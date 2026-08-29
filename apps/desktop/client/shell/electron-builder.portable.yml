@@ -53,3 +53,4 @@ publish:
   provider: github
   owner: AoharuCat
   repo: Closure
+  releaseType: release
