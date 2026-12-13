@@ -915,7 +915,7 @@ packages:
     engines: {node: '>=22.19.0'}
 
   '@earendil-works/pi-durable@file:patches/pi-runtime/tarballs/pi-durable-1.8.0-closure.tgz':
-    resolution: {integrity: sha512-TlJ9tC2/HJTCi+EE7Eu90tjxm0MwjX3spsHzUgfCi4uP8aHoAVxTMFuPZu5rq4MLs2k86lvLALMfZ31wX1IGXA==, tarball: file:patches/pi-runtime/tarballs/pi-durable-1.8.0-closure.tgz}
+    resolution: {integrity: sha512-drV+Qw08mdoEdRg3JIDJ8GthYKVGbQ3h9MnG/mjnRiGoHiHpPs5fZg5m22+XNk9V9bNnEguyr9mbeO5P7Uyc4g==, tarball: file:patches/pi-runtime/tarballs/pi-durable-1.8.0-closure.tgz}
     version: 1.8.0
     engines: {node: '>=22.19.0'}
 

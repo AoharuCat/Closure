@@ -59,6 +59,7 @@ jobs:
           else
             VENV_PY="${RUNNER_TEMP}/research-engine-venv/bin/python"
           fi
+          export VENV_PY
           echo "VENV_PY=${VENV_PY}" >> "$GITHUB_ENV"
           "${VENV_PY}" -m pip install --upgrade pip wheel setuptools
           "${VENV_PY}" -m pip install -r scripts/research-engine/requirements.txt
