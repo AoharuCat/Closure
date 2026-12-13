@@ -87,8 +87,7 @@ function stage(args) {
 // `-- <taskArgs>` 转发不受影响）。
 const rawArgs = process.argv.slice(2);
 const extraArgs = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
-let exitCode = await stage(['run', 'transcript:material', '--filter', '@closure/desktop-shell']);
-if (exitCode === 0) exitCode = await stage(['run', 'test', '--concurrency=2', ...extraArgs]);
+const exitCode = await stage(['run', 'test', '--concurrency=2', ...extraArgs]);
 
 // owned cleanup：尽力清扫合成 profile（不吞改测试退出码；残留如实报告）。
 let cleaned = true;

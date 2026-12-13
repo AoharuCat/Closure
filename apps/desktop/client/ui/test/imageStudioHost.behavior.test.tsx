@@ -234,7 +234,7 @@ describe('real Closure native zero-iframe Studio host', () => {
 
   it('surfaces save-draft failures on the native host and clears them on project switch', async () => {
     const normal = h.request.getMockImplementation()!;
-    let failSave = true;
+    const failSave = true;
     h.request.mockImplementation(async (input: ImageStudioRequest) => {
       if (input.action === 'command' && input.name === 'workbench.commit' && failSave) {
         return {

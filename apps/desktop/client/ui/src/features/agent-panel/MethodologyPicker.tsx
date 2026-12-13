@@ -53,7 +53,7 @@ type Props = { onClose: () => void };
  * - 挂载刷新期 start 禁用 + 加载失败错误态（重试钮）+ 含空白名条目禁启（CR-2/CR-4）。
  */
 function isLearnedCrystallizedSkill(skill: AgentSkillInfo): boolean {
-  if (Boolean((skill as { learned?: boolean }).learned)) return true;
+  if ((skill as { learned?: boolean }).learned) return true;
   const normalizedPath = (skill.location ?? '').replace(/\\/g, '/').toLowerCase();
   return normalizedPath.includes('/.closure/skills/learned-');
 }

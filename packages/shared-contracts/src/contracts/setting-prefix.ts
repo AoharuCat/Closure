@@ -1103,13 +1103,13 @@ function buildCreativeBriefItem(
 ): PinnedPrefixItem | null {
   const lines: string[] = [];
   const push = (label: string, value: string | undefined | null) => {
-    if (value && value.trim()) lines.push(`- ${label}：${value.trim()}`);
+    if (typeof value === 'string' && value.trim()) lines.push(`- ${label}：${value.trim()}`);
   };
-  const pushList = (label: string, arr: readonly string[] | undefined) => {
-    const cleaned = (arr ?? []).map((item) => item.trim()).filter((item) => item.length > 0);
+  const pushList = (label: string, arr: readonly unknown[] | undefined) => {
+    if (!Array.isArray(arr)) return;
+    const cleaned = arr.flatMap((x) => (typeof x === 'string' && x.trim() ? [x.trim()] : []));
     if (cleaned.length > 0) lines.push(`- ${label}：${cleaned.join('、')}`);
   };
-  // 既有 loose 字段（back-compat）+ Story 2.4 / Wave 7 M10 结构化字段。
   push('题材', brief.genre);
   push('主题', brief.theme);
   push('基调', brief.tone);
@@ -1120,9 +1120,12 @@ function buildCreativeBriefItem(
   pushList('主情节模式', brief.primary_plot_modes);
   if (brief.structure_pattern) push('情节结构 pattern', brief.structure_pattern);
   pushList('题材标签', brief.genre_tags);
-  if (brief.commitments && brief.commitments.length > 0) {
-    lines.push(`- 承诺：${brief.commitments.map((c) => `${c.type}（${c.content}）`).join('；')}`);
-  }
+  const commits = Array.isArray(brief.commitments) ? brief.commitments : [];
+  const cLines = commits.flatMap((c) => {
+    if (!c || typeof c.type !== 'string' || typeof c.content !== 'string') return [];
+    return [`${c.type}（${c.content}）`];
+  });
+  if (cLines.length > 0) lines.push(`- 承诺：${cLines.join('；')}`);
   pushList('创作禁忌（taboos）', brief.taboos);
   pushList('作者硬约束（userConstraints）', brief.userConstraints);
   push('力量体系类型', brief.power_system_type);
@@ -1136,9 +1139,7 @@ function buildCreativeBriefItem(
     if (np.protagonist_focus) npParts.push(`主角聚焦=${np.protagonist_focus}`);
     const note = np.viewpoint_notes?.trim() || np.focal_character_note?.trim();
     if (note) npParts.push(`补充=${note}`);
-    if (npParts.length > 0) {
-      lines.push(`- 叙事视角：${npParts.join(' · ')}`);
-    }
+    if (npParts.length > 0) lines.push(`- 叙事视角：${npParts.join(' · ')}`);
   }
   if (lines.length === 0) return null;
   return {
@@ -1153,7 +1154,6 @@ function buildCreativeBriefItem(
 export function summarizeWorldGuardrails(guardrails: WorldGuardrails | null | undefined): string[] {
   if (!guardrails) return [];
   const bullets: string[] = [];
-
   const gRational = guardrails.rationalAntagonistAndAntiSycophancy;
   if (gRational && gRational.enabled !== false) {
     const parts: string[] = [];

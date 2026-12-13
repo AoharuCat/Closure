@@ -926,11 +926,11 @@ describe('Round 21 — Shell dual-track media/image & network stream hardening',
     }
 
     // 3. Abort while parked on !stream.write(...) settles promptly without hanging and cancels reader
-    let stallStream: WriteStream | null = null;
+    const capturedStreams: WriteStream[] = [];
     const writeSpy = vi.spyOn(WriteStream.prototype, 'write').mockImplementation(function (
       this: WriteStream,
     ) {
-      stallStream = this;
+      capturedStreams.push(this);
       return false;
     });
     const abortCancelSpy = vi.fn();
@@ -952,14 +952,14 @@ describe('Round 21 — Shell dual-track media/image & network stream hardening',
       fetchFn: async () => new Response(stalledBody, { status: 200 }),
     });
     await new Promise((r) => setTimeout(r, 25));
-    expect(stallStream).not.toBeNull();
+    expect(capturedStreams.at(-1) ?? null).not.toBeNull();
     abortCtrl.abort(new Error('user-cancelled-mid-drain'));
     await expect(abortPromise).rejects.toThrow(/user-cancelled-mid-drain/);
     expect(abortCancelSpy).toHaveBeenCalledTimes(1);
-    expect(stallStream!.listenerCount('drain')).toBe(0);
+    expect(capturedStreams.at(-1)!.listenerCount('drain')).toBe(0);
 
     // 4. Unexpected stream close while parked on !stream.write(...) settles promptly without hanging
-    stallStream = null;
+    capturedStreams.length = 0;
     const closeCancelSpy = vi.fn();
     const closeBody = new ReadableStream<Uint8Array>({
       start(ctrl) {
@@ -977,11 +977,11 @@ describe('Round 21 — Shell dual-track media/image & network stream hardening',
       fetchFn: async () => new Response(closeBody, { status: 200 }),
     });
     await new Promise((r) => setTimeout(r, 25));
-    expect(stallStream).not.toBeNull();
-    stallStream!.emit('close');
+    expect(capturedStreams.at(-1) ?? null).not.toBeNull();
+    capturedStreams.at(-1)!.emit('close');
     await expect(closePromise).rejects.toThrow(/Write stream closed before drain/);
     expect(closeCancelSpy).toHaveBeenCalledTimes(1);
-    expect(stallStream!.listenerCount('drain')).toBe(0);
+    expect(capturedStreams.at(-1)!.listenerCount('drain')).toBe(0);
 
     // 5. [NIT-2] Already writableEnded stream (before close emits) fails fast without hanging
     writeSpy.mockImplementation(function (this: WriteStream) {

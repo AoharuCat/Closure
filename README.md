@@ -40,24 +40,24 @@
     <td width="50%" align="center">
       <img src="docs/assets/overview-setup-0.5.webp" alt="立项总览盘：全年龄 / 双轨解限番外 / 原生 R18 三模式与视角起盘" />
       <br />
-      <sub><b>立项总览盘（暗色）</b> · 全年龄连载 / 双轨 R18 解限番外 / 原生 R18 三模式与分卷规划一站起盘</sub>
+      <sub><b>立项总览盘</b> · 全年龄连载 / 双轨 R18 解限番外 / 原生 R18 三模式与视角分卷一站起盘</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/assets/genre-guardrails-0.5.webp" alt="题材承诺矩阵与六大网文防写崩护栏" />
+      <img src="docs/assets/tavern-dual-track-0.5.webp" alt="酒馆预设兼容与全年龄 / R18 物理分轨配置" />
       <br />
-      <sub><b>题材承诺与防写崩护栏（亮色）</b> · 多流派标签矩阵、世界铁律与新书默认防崩预设</sub>
+      <sub><b>酒馆预设兼容 × 全年龄 / R18 物理分轨</b> · 自备酒馆 BYO 隔离沙盒、独立分轨开关与反拒答兜底</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/assets/research-hub-0.5.webp" alt="联网研究与文档解析中心" />
+      <img src="docs/assets/genre-guardrails-0.5.webp" alt="题材承诺矩阵与六大网文防写崩护栏" />
       <br />
-      <sub><b>联网研究与全格式解析（暗色）</b> · 免 Key 多引擎聚合检索、7 大百科预设与离线 MinerU PDF</sub>
+      <sub><b>题材承诺与防写崩护栏</b> · 世界铁律、核心承诺矩阵与六大网文防崩护栏预设</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/assets/persona-studio-0.5.webp" alt="多对话人设搭档与双层净水隔离工作台" />
       <br />
-      <sub><b>对话人设工作台（亮色）</b> · 四套内置陪伴搭档、自定义人设库与正文零串味净水隔离</sub>
+      <sub><b>对话人设工作台</b> · 四套内置陪伴搭档、自定义人设库与正文零串味净水隔离</sub>
     </td>
   </tr>
 </table>
@@ -233,6 +233,8 @@ Closure 深深受益于开源社区的先行探索，在严守开源许可证与
 - **全格式材料库与随包离线解析**：支持批量导入 PDF、Word（`.docx`）、Excel（`.xlsx/.csv`）、PPT（`.pptx`）、EPUB、HTML、TXT、音视频与字幕（`.srt/.ass/.vtt`）；PDF 优先调用随包本地 **MinerU** 还原多栏版面、表格与公式（轻量版未装离线权重时自动平滑回退内置文本层与系统离线 OCR），音视频素材支持本地 **Whisper** 转写。
 - **免 Key 多引擎聚合检索 + 7 大百科预设**：开箱内置必应、百度、搜狗、Exa Free、AnySearch、DuckDuckGo 免费并行搜索，默认开启安全权威百科预设并内置萌娘百科（主站与镜像）、中文维基百科、英文 Wikipedia、明日方舟 PRTS Wiki、BWIKI、Fandom 等 7 大站点及隔离研究浏览器（亦可选配 Tavily / Bocha / SearXNG）；检索结果附**信源等级徽章**并由导演核对既有官设，发现冲突当场打回澄清。
 - **拆书蒸馏引擎**：对导入参考佳作按档位逐层拆解世界设定、叙事读法、逐章细批与文笔指纹，一键沉淀为可复用的白盒风格卡与手艺卡。
+
+![联网研究与文档解析中心](docs/assets/research-hub-0.5.webp)
 
 ### 6. Visual Studio 2.0.10 生图工作台、双层净水陪伴搭档与全通道模型路由
 - **Visual Studio `2.0.10`（三页签重构 + 多图并行标签页）**：以三页签精简流与多图并行标签页打通**角色多时期换装立绘差分、绑定故事时间 `T` 与防剧透坐标 `H` 的场景 CG、正文划词插图与书籍封面**；支持从自然语言自动提取外貌特征生成多方向 Tag 方案，由**多模态视觉模型亲自看图质检选片**回写资产库，并严格执行全年龄 / R18 双轨隔离与 NovelAI `stopAnlas` 真实余额硬停保护（单次 `maxAttempts: 1`）。
@@ -419,6 +421,12 @@ Closure 的诞生离不开众多优秀开源项目与研究先驱的铺路。完
 - **[NeuroBook](https://github.com/notnotype/neuro-book)**（AGPL-3.0）与 **[Hurricane0698/novelwriter](https://github.com/Hurricane0698/novelwriter)** — 世界状态切片、伏笔计划/事实双态、写作 Brief 分层与续写上下文回执思想参考。
 - **[LangGraph](https://github.com/langchain-ai/langgraph)**（MIT）、**[Strands Agents](https://github.com/strands-agents/harness-sdk)**（Apache-2.0）与 **[OpenAI Agents SDK](https://github.com/openai/openai-agents-python)**（MIT）— Checkpointer 人在环中断恢复、`agents-as-tools` 子代理上下文隔离与节点风险审批模式参考。
 - **[Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator)**（MIT）与 **[dagrejs/graphlib](https://github.com/dagrejs/graphlib)**（MIT）— 架空世界地图顺坡水系生成与有界最短路路由算法参考。
+
+### 社区致谢
+
+感谢真诚、友善、团结、专业的 [Linux DO 社区](https://linux.do)，让我学到了很多 AI 相关的知识和玩法。
+
+> Linux DO — 学 AI，上 L 站
 
 ---
 

@@ -3,9 +3,9 @@
   "diagram_type": "workflow",
   "meta": {
     "id": "write-chapter-chain",
-    "kicker": "CLOSURE v0.5.0 · WRITE-CHAPTER & TVD PIPELINE",
-    "title": "写章与 TVD 断言增强全流程 — 从导演意图到世界归并",
-    "subtitle": "双层净水意图 · 11 维细纲体检 · H/T/POV 零剧透装配 · 两阶段核证成稿 · TVD 断言增强回路 · 双账本世界归并",
+    "kicker": "CLOSURE v0.5.0 · WRITE-CHAPTER & DUAL-TRACK PIPELINE",
+    "title": "写章与双轨兼容执行链 — 从导演意图到统一状态刷新",
+    "subtitle": "11 维细纲体检 · k-1 防剧透锁定 · 全年龄/R18 物理分轨路由（BYO 酒馆沙盒 / 反拒答直出 / 可选 TVD）· 两阶段成稿 · SDK-NWM 写后同步",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "viewBox": [1680, 748],
@@ -17,77 +17,62 @@
           "intent",
           "director",
           "brief",
+          "track-router",
           "writer",
-          "tvd",
           "checkpoint",
           "review",
           "accept",
           "amender",
           "notify"
         ],
-        "note": "从多人设净水意图、11 维细纲体检、零剧透装配、两阶段成稿与 TVD 断言增强，到人审拍板、8 维细审与双层世界归并的完整闭环。"
+        "note": "从多人设净水意图、11 维细纲体检、k-1 防剧透装配、双轨兼容路由与两阶段核证成稿，到词级审批、多档写后加工与统一 SDK-NWM 刷新的完整闭环。"
       },
       {
-        "id": "tvd-contract",
-        "label": "TVD 断言增强回路",
-        "focus": ["writer", "tvd", "validator", "checkpoint"],
-        "note": "按需或自动切入 TVD 断言增强回路：在只读 validator 结构契约工作区多轮求解，并由宿主重跑冻结原版只读验证器执行二值终验。"
+        "id": "dual-track-route",
+        "label": "双轨路由与酒馆/TVD 策略",
+        "focus": ["controls", "brief", "track-router", "tavern-sandbox", "writer", "optional-tvd"],
+        "note": "全年龄轨原生直连并在拒答时自动切无审查兜底；R18 轨默认自备酒馆预设/正则/脚本隔离沙盒；TVD 作为高阶可选严格验证模式按需开启。"
       },
       {
         "id": "spoiler-world",
-        "label": "零剧透装配与世界归并",
-        "focus": ["controls", "ctx", "brief", "graphcheck", "accept", "amender"],
-        "note": "汇入 H/T/POV 与 k-1 随章抽屉、60 张白盒风格卡及主线/R18 番外单向防回流锁；定稿后自动归并客观/读者双账本并传播叙事涟漪。"
+        "label": "防剧透锁定与写后刷新",
+        "focus": ["ctx", "brief", "review", "post-reaudit", "accept", "amender"],
+        "note": "锁死 k-1 前章基线与双层认知账本防剧透；定稿后执行完整/轻量 15 项落盘对等、四类写后重审对齐与统一 SDK-NWM 刷新（R18 零回流）。"
       }
     ]
   },
   "legend": [
-    {
-      "kind": "frontend",
-      "label": "作者与净水搭档"
-    },
-    {
-      "kind": "backend",
-      "label": "写章与 TVD 主链"
-    },
-    {
-      "kind": "security",
-      "label": "关卡 · 验证器与拦截"
-    },
-    {
-      "kind": "localai",
-      "label": "图谱核实与词级修订"
-    },
-    {
-      "kind": "database",
-      "label": "零剧透基线与世界账本"
-    }
+    { "kind": "frontend", "label": "作者与净水搭档" },
+    { "kind": "backend", "label": "写章主链执行" },
+    { "kind": "security", "label": "分轨路由 · 审批与可选 TVD" },
+    { "kind": "localai", "label": "BYO 酒馆沙盒与写后重审" },
+    { "kind": "database", "label": "防剧透基线与 SDK-NWM" }
   ],
   "phases": [
     {
       "id": "p1",
-      "label": "01 · 意图净水与细纲体检",
+      "label": "01 · 意图净水与 11 维体检",
       "x": 58,
       "width": 232,
       "variant": "default"
     },
     {
       "id": "p2",
-      "label": "02 · 零剧透上下文装配",
+      "label": "02 · k-1 防剧透上下文装配",
       "x": 332,
       "width": 232,
       "variant": "default"
     },
     {
       "id": "p3",
-      "label": "03 · 两阶段核证成稿与 TVD 断言增强",
+      "label": "03 · 双轨兼容路由与两阶段核证成稿",
       "x": 606,
       "width": 506,
       "variant": "emphasis"
     },
     {
       "id": "p4",
-      "label": "04 · 人审拍板 · 细审与双层世界归并",
+      "label": "04 · 人审审批 · 多档写后与 SDK-NWM",
       "x": 1154,
       "width": 472,
       "variant": "dashed"
@@ -97,7 +82,7 @@
     {
       "id": "ui",
       "index": "01",
-      "label": "作者交互与净水搭档",
+      "label": "作者交互与分轨审批",
       "x": 38,
       "y": 86,
       "width": 1614,
@@ -106,7 +91,7 @@
     {
       "id": "chain",
       "index": "02",
-      "label": "写章与 TVD 增强主链",
+      "label": "写章与双轨执行主链",
       "x": 38,
       "y": 316,
       "width": 1614,
@@ -115,7 +100,7 @@
     {
       "id": "support",
       "index": "03",
-      "label": "零剧透装配与世界归并",
+      "label": "基线、沙盒与写后刷新",
       "x": 38,
       "y": 546,
       "width": 1614,
@@ -130,7 +115,7 @@
       "type": "frontend",
       "badge": "双层净水",
       "label": "多人设搭档意图",
-      "lines": ["四套内置与自建陪伴搭档", "双层净水剥离聊天口癖"],
+      "lines": ["四套内置与自建陪伴搭档", "双层净水物理剥离口癖"],
       "pos": [58, 124],
       "size": [232, 124]
     },
@@ -139,9 +124,9 @@
       "lane": "ui",
       "col": 1,
       "type": "author",
-      "badge": "白盒导演",
-      "label": "文风与尺度面板",
-      "lines": ["60 张五环节白盒风格卡", "八大镜头纪律 · 三档尺度"],
+      "badge": "白盒导演与分轨",
+      "label": "文风、技能与分轨面板",
+      "lines": ["60 张白盒风格卡 · 19 项技能", "全年龄 / 双轨 / 原生 R18 策略"],
       "pos": [332, 124],
       "size": [232, 124]
     },
@@ -150,9 +135,9 @@
       "lane": "ui",
       "col": 3,
       "type": "security",
-      "badge": "人在环拍板",
-      "label": "检查点人审拍板",
-      "lines": ["审阅落盘草稿与契约报告", "拍板放行或批注改向重跑"],
+      "badge": "人在环对比审批",
+      "label": "检查点与词级审批",
+      "lines": ["审阅落盘草稿与词级 Diff", "拍板放行或批注改向重跑"],
       "pos": [880, 124],
       "size": [232, 124]
     },
@@ -183,31 +168,31 @@
       "lane": "chain",
       "col": 1,
       "type": "backend",
-      "badge": "防回流编译",
-      "label": "零剧透 Brief 装配",
-      "lines": ["优雅降级裁剪保核心设定", "主线/R18 番外单向防回流锁"],
+      "badge": "防剧透防回流",
+      "label": "k-1 防剧透 Brief 装配",
+      "lines": ["锁死前章基线 · 双层账本门控", "主线/R18 番外单向防回流锁"],
       "pos": [332, 354],
+      "size": [232, 124]
+    },
+    {
+      "id": "track-router",
+      "lane": "chain",
+      "col": 2,
+      "type": "security",
+      "badge": "物理分轨策略路由",
+      "label": "全年龄 / R18 分轨路由",
+      "lines": ["全年龄：直连+拒答切无审查", "R18：默认 BYO 酒馆兼容轨"],
+      "pos": [606, 354],
       "size": [232, 124]
     },
     {
       "id": "writer",
       "lane": "chain",
-      "col": 2,
-      "type": "backend",
-      "badge": "证据先行",
-      "label": "两阶段核证成稿",
-      "lines": ["缺口自查 → 图谱资料核实", "成稿草稿先行安全落盘"],
-      "pos": [606, 354],
-      "size": [232, 124]
-    },
-    {
-      "id": "tvd",
-      "lane": "chain",
       "col": 3,
       "type": "backend",
-      "badge": "按需 / 自动切入",
-      "label": "TVD 断言增强回路",
-      "lines": ["只读 validator 契约多轮求解", "原版只读验证器二值终验"],
+      "badge": "两阶段调查成稿",
+      "label": "两阶段核证成稿",
+      "lines": ["缺口自查 → 六门面图谱核实", "草稿安全落盘 · 防断流续写"],
       "pos": [880, 354],
       "size": [232, 124]
     },
@@ -216,9 +201,9 @@
       "lane": "chain",
       "col": 4,
       "type": "backend",
-      "badge": "本地 + 引证",
+      "badge": "双层审核与仲裁",
       "label": "双层审核漏斗",
-      "lines": ["L1 三层引号掩码零费先滤", "L2 8 维强制附引证细审"],
+      "lines": ["L1 掩码去味 · L2 引证细审", "零工具单轮仲裁 + 修订"],
       "pos": [1154, 354],
       "size": [212, 124]
     },
@@ -227,9 +212,9 @@
       "lane": "chain",
       "col": 5,
       "type": "database",
-      "badge": "明文持久化",
+      "badge": "多档写后对等",
       "label": "落章与 Git 快照",
-      "lines": ["chapters/*.md 终稿落盘", "isomorphic-git 版本快照"],
+      "lines": ["完整/轻量 15 项落盘对等", "chapters/*.md + Git 快照"],
       "pos": [1402, 354],
       "size": [228, 124]
     },
@@ -249,42 +234,42 @@
       "lane": "support",
       "col": 1,
       "type": "database",
-      "badge": "k-1 零剧透",
-      "label": "H/T/POV 与随章抽屉",
-      "lines": ["锁死 k-1 章视角与认知资格", "马甲知情白名单 · 封禁弧"],
+      "badge": "双层认知门控",
+      "label": "k-1 基线与随章抽屉",
+      "lines": ["客观真相 vs 读者所知双账本", "H/T/POV 锁 · 马甲白名单"],
       "pos": [332, 584],
       "size": [232, 124]
     },
     {
-      "id": "graphcheck",
+      "id": "tavern-sandbox",
       "lane": "support",
       "col": 2,
       "type": "localai",
-      "badge": "四路混合检索",
-      "label": "内置图谱与考据核实",
-      "lines": ["SQLite FTS5 + vec RRF 检索", "拆书卡片与 7 大百科核实"],
+      "badge": "R18 默认 · BYO 零捆绑",
+      "label": "BYO 酒馆沙盒与协议桥",
+      "lines": ["自备 ST 预设/正则/脚本隔离", "ACP/CLI 桥 · 防串戏最小改写"],
       "pos": [606, 584],
       "size": [232, 124]
     },
     {
-      "id": "validator",
+      "id": "optional-tvd",
       "lane": "support",
       "col": 3,
       "type": "security",
-      "badge": "冻结契约终验",
-      "label": "原版只读验证器",
-      "lines": ["结构与设定事实断言契约", "宿主强制重跑杜绝假通过"],
+      "badge": "可选高阶模式",
+      "label": "可选严格验证（TVD）",
+      "lines": ["按需开启独立裁判核验闭环", "冻结只读验证器复验防敷衍"],
       "pos": [880, 584],
       "size": [232, 124]
     },
     {
-      "id": "lcs",
+      "id": "post-reaudit",
       "lane": "support",
       "col": 4,
       "type": "localai",
-      "badge": "保义与急救",
-      "label": "词级修订与微创急救",
-      "lines": ["LCS 词级 Diff 逐处拍板", "Audit-Rescue 锚点微创急救"],
+      "badge": "四类写后重审",
+      "label": "词级修订与写后重审",
+      "lines": ["LCS 保义 Diff · 微创急救", "四类写后链路统一重审对齐"],
       "pos": [1154, 584],
       "size": [212, 124]
     },
@@ -293,9 +278,9 @@
       "lane": "support",
       "col": 5,
       "type": "database",
-      "badge": "world-amender",
-      "label": "双层世界账本归并",
-      "lines": ["客观 / 读者双账本归并", "叙事依赖图涟漪传播标记"],
+      "badge": "统一 SDK-NWM",
+      "label": "SDK-NWM 与双账本刷新",
+      "lines": ["统一刷新客观/读者双账本", "下游涟漪标记 · R18 零回流"],
       "pos": [1402, 584],
       "size": [228, 124]
     }
@@ -330,7 +315,7 @@
       "id": "controls-brief",
       "from": "controls",
       "to": "brief",
-      "label": "风格与尺度",
+      "label": "风格与分轨",
       "variant": "default",
       "points": [[448, 248], [448, 354]],
       "labelPos": [448, 290]
@@ -339,50 +324,50 @@
       "id": "ctx-brief",
       "from": "ctx",
       "to": "brief",
-      "label": "k-1 零剧透注入",
+      "label": "k-1 防剧透注入",
       "variant": "default",
       "points": [[448, 584], [448, 478]],
       "labelPos": [448, 520]
     },
     {
-      "id": "brief-writer",
+      "id": "brief-router",
       "from": "brief",
-      "to": "writer",
+      "to": "track-router",
       "variant": "emphasis",
       "points": [[564, 416], [606, 416]]
     },
     {
-      "id": "writer-graphcheck",
-      "from": "writer",
-      "to": "graphcheck",
-      "label": "缺口核实",
+      "id": "router-tavern",
+      "from": "track-router",
+      "to": "tavern-sandbox",
+      "label": "R18 默认酒馆桥",
       "variant": "default",
       "bidirectional": true,
       "points": [[722, 478], [722, 584]],
       "labelPos": [722, 520]
     },
     {
-      "id": "writer-tvd",
-      "from": "writer",
-      "to": "tvd",
+      "id": "router-writer",
+      "from": "track-router",
+      "to": "writer",
       "variant": "emphasis",
       "points": [[838, 416], [880, 416]]
     },
     {
-      "id": "tvd-validator",
-      "from": "tvd",
-      "to": "validator",
-      "label": "断言求解与终验",
-      "variant": "security",
+      "id": "writer-tvd",
+      "from": "writer",
+      "to": "optional-tvd",
+      "label": "按需开启 TVD",
+      "variant": "dashed",
       "bidirectional": true,
       "points": [[996, 478], [996, 584]],
       "labelPos": [996, 520]
     },
     {
-      "id": "tvd-checkpoint",
-      "from": "tvd",
+      "id": "writer-checkpoint",
+      "from": "writer",
       "to": "checkpoint",
-      "label": "终验成稿",
+      "label": "落盘草稿审批",
       "variant": "emphasis",
       "points": [[996, 354], [996, 248]],
       "labelPos": [996, 290]
@@ -406,10 +391,10 @@
       "labelPos": [311, 20]
     },
     {
-      "id": "review-lcs",
+      "id": "review-reaudit",
       "from": "review",
-      "to": "lcs",
-      "label": "引证与 Diff",
+      "to": "post-reaudit",
+      "label": "引证与重审",
       "variant": "emphasis",
       "bidirectional": true,
       "points": [[1260, 478], [1260, 584]],
@@ -426,7 +411,7 @@
       "id": "accept-amender",
       "from": "accept",
       "to": "amender",
-      "label": "五类事件归并",
+      "label": "统一 SDK-NWM",
       "variant": "emphasis",
       "points": [[1516, 478], [1516, 584]],
       "labelPos": [1516, 520]
@@ -444,26 +429,26 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "动笔前核验与零剧透装配",
+      "title": "动笔前 11 维体检与 k-1 防剧透锁定",
       "items": [
-        "多人设陪伴搭档经双层净水器剥离口癖后进入导演 11 维细纲体检，发现设定矛盾当场挂起澄清",
-        "按 H/T/POV 与第 k-1 章基线装配随章抽屉、六大防崩护栏、60 张白盒风格卡与主线/R18 番外单向防回流锁"
+        "多人设搭档经双层净水器剥离口癖后进入导演 11 维细纲体检，设定或时序矛盾当场挂起澄清",
+        "锁死 k-1 前章基线与双层认知账本门控，同步挂载 60 张白盒风格卡、19 项主动技能与主线/R18 防回流锁"
       ]
     },
     {
       "dot": "emerald",
-      "title": "两阶段核证成稿与 TVD 断言增强回路",
+      "title": "全年龄 / R18 物理分轨与可选 TVD 严格核验",
       "items": [
-        "写手先列上下文缺口交内置 SQLite 故事图谱与考据库核实事实，成稿草稿第一时间安全落盘",
-        "按需或自动切入 TVD 断言增强回路：只读 validator 结构契约工作区多轮求解 + 宿主重跑冻结原版只读验证器执行二值终验"
+        "全年龄/公开主线轨采用原生直连，遇安全拒答自动切换无审查模型直出兜底；R18/番外轨默认运行 BYO 自备酒馆兼容沙盒（ACP/CLI 桥接 + 防串戏最小改写）",
+        "TVD 测试验证驱动生成作为按需开启的独立裁判严格核验模式，配合两阶段调查成稿与人在环词级 Diff 审批"
       ]
     },
     {
       "dot": "violet",
-      "title": "人在环拍板与双层世界归并",
+      "title": "多档写后深加工与统一 SDK-NWM 状态刷新",
       "items": [
-        "检查点暂停交作者审阅拍板，随后经双层审核漏斗（L1 掩码去味 + L2 8 维引证）与词级 LCS 保义修订定稿",
-        "world-amender 同步更新「客观真相 / 读者所知」双账本、触发下游涟漪标记、记录 Git 快照并幂等净水回注"
+        "完整链与轻量链严格保持 15 项必落盘目标 100% 对等，写章/改写/协创等四类写后链路统一重审对齐",
+        "统一触发 SDK-NWM 刷新「客观真相 / 读者所知」双层账本与下游涟漪标记，R18 番外零回流主线并记录 Git 快照"
       ]
     }
   ]

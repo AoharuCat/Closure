@@ -73,7 +73,8 @@ afterEach(() => {
 const pickBtn = (itemIdx: number, choice: 'accept' | 'revise' | 'ignore') =>
   screen
     .getAllByRole('group')
-    [itemIdx]?.querySelector(`.writing-escalate-pc-btn--${choice}`) as HTMLElement;
+    .at(itemIdx)
+    ?.querySelector(`.writing-escalate-pc-btn--${choice}`) as HTMLElement;
 
 describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
   it('渲染 findings（数据源 = escalateFindingsBySession）+ 空勾选提交禁用', () => {

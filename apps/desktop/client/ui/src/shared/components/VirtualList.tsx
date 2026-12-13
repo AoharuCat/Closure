@@ -265,7 +265,7 @@ export function useVirtualWindow(options: UseVirtualWindowOptions): VirtualWindo
         if (el && el.scrollHeight <= 0) {
           const cached = virtualizer.measurementsCache[clamped];
           let start = cached?.start ?? 0;
-          let size = cached?.size ?? resolveEstimate(estimateSize, clamped);
+          const size = cached?.size ?? resolveEstimate(estimateSize, clamped);
           if (!cached) {
             for (let i = 0; i < clamped; i += 1) start += resolveEstimate(estimateSize, i);
           }

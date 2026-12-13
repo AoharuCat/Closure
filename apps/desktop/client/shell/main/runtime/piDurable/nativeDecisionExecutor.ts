@@ -235,6 +235,9 @@ export function createNativeDecisionExecutor(
     let workspace: NativeDecisionWorkspace | undefined;
     let cleanupConfirmed = true;
     let failed: unknown;
+    let hasFailed = false;
+    let parsedResult: ReturnType<typeof parseDecisionResponse>['result'] | undefined;
+    let cleanupError: AggregateError | undefined;
     let attemptId: string | undefined;
     let dispatchStartedAt: number | undefined;
     let dispatchEndedAt: number | undefined;
@@ -368,13 +371,12 @@ export function createNativeDecisionExecutor(
           const http = response as { status: number; body: unknown };
           if (http.status < 200 || http.status >= 300)
             throw new NativeDecisionExecutionError(`http-status-${http.status}`);
-          const result = parseDecisionResponse(prepared, http.body, policies).result;
+          parsedResult = parseDecisionResponse(prepared, http.body, policies).result;
           success = true;
-          return result;
+        } else {
+          parsedResult = parseDecisionResponse(prepared, response, policies).result;
+          success = true;
         }
-        const result = parseDecisionResponse(prepared, response, policies).result;
-        success = true;
-        return result;
       } catch (error) {
         if (error instanceof NativeDecisionExecutionError && error.code.includes('cleanup'))
           cleanupConfirmed = false;
@@ -395,59 +397,61 @@ export function createNativeDecisionExecutor(
         throw error;
       }
     } catch (error) {
+      hasFailed = true;
       failed = error;
       if (error instanceof NativeDecisionExecutionError && error.code.includes('cleanup'))
         cleanupConfirmed = false;
-      throw error;
-    } finally {
-      try {
-        if (workspace && cleanupConfirmed) await workspace.dispose();
-      } catch (cleanup) {
-        const primary = failed;
-        success = false;
-        failed = new NativeDecisionExecutionError('private-cleanup-failed');
-        throw new AggregateError(
-          primary === undefined ? [cleanup] : [primary, cleanup],
-          'native-decision:private-cleanup-failed',
-        );
-      } finally {
-        // Observation follows settlement (including rejected settlement attempts).
-        // callId correlates the logical request; only the persisted attempt ID
-        // identifies a physical dispatch for the unique global usage sink.
-        if (dispatchStartedAt !== undefined)
-          dispatchGenerationCallRecord({
-            ts: dispatchStartedAt,
-            protocol: key.protocol,
-            keyId: selection.modelRef.keyId,
-            modelId: selection.modelRef.modelId,
-            taskType: `enhanced-decision:${request.purpose}`,
-            callId: request.requestId,
-            budgetAttemptId: attemptId,
-            stream: false,
-            success,
-            latencyMs: dispatchEndedAt! - dispatchStartedAt,
-            ...(billableUsage === undefined
-              ? {}
-              : {
-                  billableUsage,
-                  ...(billableUsage.inputTokens === undefined
-                    ? {}
-                    : { inputTokens: billableUsage.inputTokens }),
-                  ...(billableUsage.outputTokens === undefined
-                    ? {}
-                    : { outputTokens: billableUsage.outputTokens }),
-                  ...(billableUsage.thinkingTokens === undefined
-                    ? {}
-                    : { thinkingTokens: billableUsage.thinkingTokens }),
-                  ...(billableUsage.cacheReadTokens === undefined
-                    ? {}
-                    : { cacheReadTokens: billableUsage.cacheReadTokens }),
-                }),
-            ...(success
-              ? {}
-              : { errorKind: errorCode(failed), errorMessage: 'Native decision attempt failed.' }),
-          });
-      }
     }
+    try {
+      if (workspace && cleanupConfirmed) await workspace.dispose();
+    } catch (cleanup) {
+      const primary = failed;
+      success = false;
+      failed = new NativeDecisionExecutionError('private-cleanup-failed');
+      cleanupError = new AggregateError(
+        primary === undefined ? [cleanup] : [primary, cleanup],
+        'native-decision:private-cleanup-failed',
+      );
+    } finally {
+      // Observation follows settlement (including rejected settlement attempts).
+      // callId correlates the logical request; only the persisted attempt ID
+      // identifies a physical dispatch for the unique global usage sink.
+      if (dispatchStartedAt !== undefined)
+        dispatchGenerationCallRecord({
+          ts: dispatchStartedAt,
+          protocol: key.protocol,
+          keyId: selection.modelRef.keyId,
+          modelId: selection.modelRef.modelId,
+          taskType: `enhanced-decision:${request.purpose}`,
+          callId: request.requestId,
+          budgetAttemptId: attemptId,
+          stream: false,
+          success,
+          latencyMs: dispatchEndedAt! - dispatchStartedAt,
+          ...(billableUsage === undefined
+            ? {}
+            : {
+                billableUsage,
+                ...(billableUsage.inputTokens === undefined
+                  ? {}
+                  : { inputTokens: billableUsage.inputTokens }),
+                ...(billableUsage.outputTokens === undefined
+                  ? {}
+                  : { outputTokens: billableUsage.outputTokens }),
+                ...(billableUsage.thinkingTokens === undefined
+                  ? {}
+                  : { thinkingTokens: billableUsage.thinkingTokens }),
+                ...(billableUsage.cacheReadTokens === undefined
+                  ? {}
+                  : { cacheReadTokens: billableUsage.cacheReadTokens }),
+              }),
+          ...(success
+            ? {}
+            : { errorKind: errorCode(failed), errorMessage: 'Native decision attempt failed.' }),
+        });
+    }
+    if (cleanupError) throw cleanupError;
+    if (hasFailed) throw failed;
+    return parsedResult!;
   };
 }

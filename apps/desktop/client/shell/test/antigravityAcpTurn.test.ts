@@ -1942,16 +1942,16 @@ describe('unregistered ACP turn spike', () => {
     const onAssistant = vi.fn(async (batch: CliAssistantBatch) => [
       { id: batch.toolCalls[0]!.id, output: 'SHOULD_NOT_RUN', isError: false },
     ]);
-    let mcpHttp: Awaited<ReturnType<typeof createAntigravityAcpMcpHttp>> | undefined;
-    let turn!: ReturnType<typeof createAntigravityAcpTurn>;
+    const mcpHttpRef: { current?: Awaited<ReturnType<typeof createAntigravityAcpMcpHttp>> } = {};
+    const turnRef: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
     const callMcpHttp = (id: number, name: string, args: Record<string, unknown>) =>
-      fetch(mcpHttp!.serverUrl, {
+      fetch(mcpHttpRef.current!.serverUrl, {
         method: 'POST',
         headers: {
           Accept: 'application/json, text/event-stream',
           'Content-Type': 'application/json',
           'MCP-Protocol-Version': '2025-11-25',
-          ...mcpHttp!.headers,
+          ...mcpHttpRef.current!.headers,
         },
         body: JSON.stringify({
           jsonrpc: '2.0',
@@ -1972,7 +1972,7 @@ describe('unregistered ACP turn spike', () => {
       }),
     );
 
-    mcpHttp = await createAntigravityAcpMcpHttp({
+    const mcpHttp = await createAntigravityAcpMcpHttp({
       tools: [
         { name: tool.id, description: tool.description, inputSchema: tool.parametersJson },
         {
@@ -1988,13 +1988,14 @@ describe('unregistered ACP turn spike', () => {
       ],
       token: randomUUID(),
       assertCurrent: async () => {},
-      dispatch: (...args) => turn.nativeDispatch(...args),
+      dispatch: (...args) => turnRef.current!.nativeDispatch(...args),
       onError: (error) => {
-        turn.close(error);
+        turnRef.current!.close(error);
       },
     });
+    mcpHttpRef.current = mcpHttp;
 
-    turn = createAntigravityAcpTurn({
+    const turn = createAntigravityAcpTurn({
       streams: wire.streams,
       input: acpInput({
         mode: 'closure-tools',
@@ -2005,6 +2006,7 @@ describe('unregistered ACP turn spike', () => {
       assertCurrent: async () => {},
       profileMcp: true,
     });
+    turnRef.current = turn;
     try {
       const res = await turn.run();
       expect(res.text).toBe('{"answer":"http-ok"}');
@@ -2808,7 +2810,7 @@ describe('unregistered ACP turn spike', () => {
 
     // 1. Clean terminal park: armTerminalPark returns ack over MCP, suppresses stray post-terminal text/thoughts,
     // rejects any post-terminal tool attempt, and parks keptAliveSession on end_turn with [assistant, tool] only.
-    let turnRef!: ReturnType<typeof createAntigravityAcpTurn>;
+    const turnBox: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
     let receivedMcpReply: unknown;
     const app = acpAgent(
       async ({ params, client }) => {
@@ -2828,7 +2830,7 @@ describe('unregistered ACP turn spike', () => {
         });
         // Flush in-memory stream notifications before direct nativeDispatch call
         await new Promise((r) => setTimeout(r, 15));
-        receivedMcpReply = await turnRef.nativeDispatch('term-1', 'present_result', {
+        receivedMcpReply = await turnBox.current!.nativeDispatch('term-1', 'present_result', {
           summary: '最终成果',
         });
         // Stray chatter and thoughts after terminal ack must be strictly suppressed!
@@ -2866,12 +2868,12 @@ describe('unregistered ACP turn spike', () => {
         deltas.push({ field, text });
       },
       onAssistant: async (batch) => {
-        const armed = turnRef.armTerminalPark();
+        const armed = turnBox.current!.armTerminalPark();
         expect(armed.armed).toBe(true);
         return [{ id: batch.toolCalls[0]!.id, output: '{"delivered":true}', isError: false }];
       },
     });
-    turnRef = createAntigravityAcpTurn({
+    const turnRef = createAntigravityAcpTurn({
       router,
       keepAliveSessionOnSuccess: true,
       terminalParkTimeoutMs: 1_500,
@@ -2883,6 +2885,7 @@ describe('unregistered ACP turn spike', () => {
       callbacks: cb,
       assertCurrent: async () => {},
     });
+    turnBox.current = turnRef;
     try {
       const res = await turnRef.run([
         { type: 'http', name: 'novel-writing', url: 'http://127.0.0.1:1/mcp', headers: [] },
@@ -2921,11 +2924,13 @@ describe('unregistered ACP turn spike', () => {
     }
 
     // 2. Timeout fallback: hung end_turn after terminal ack fails cleanly with AntigravityAcpTerminalParkTimeoutError.
-    let timeoutTurnRef!: ReturnType<typeof createAntigravityAcpTurn>;
+    const timeoutTurnBox: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
     const hang = deferred<{ stopReason: 'end_turn' }>();
     const timeoutApp = acpAgent(
       async () => {
-        await timeoutTurnRef.nativeDispatch('term-hang', 'present_result', { summary: '挂起测试' });
+        await timeoutTurnBox.current!.nativeDispatch('term-hang', 'present_result', {
+          summary: '挂起测试',
+        });
         return await hang.promise;
       },
       {
@@ -2937,7 +2942,7 @@ describe('unregistered ACP turn spike', () => {
     );
     const timeoutWire = acpMemoryWire(timeoutApp);
     const timeoutRouter = new AntigravityAcpConnectionRouter(timeoutWire.streams);
-    timeoutTurnRef = createAntigravityAcpTurn({
+    const timeoutTurnRef = createAntigravityAcpTurn({
       router: timeoutRouter,
       keepAliveSessionOnSuccess: true,
       terminalParkTimeoutMs: 60,
@@ -2948,12 +2953,13 @@ describe('unregistered ACP turn spike', () => {
       }),
       callbacks: callbacks({
         onAssistant: async (batch) => {
-          expect(timeoutTurnRef.armTerminalPark().armed).toBe(true);
+          expect(timeoutTurnBox.current!.armTerminalPark().armed).toBe(true);
           return [{ id: batch.toolCalls[0]!.id, output: '{"delivered":true}', isError: false }];
         },
       }),
       assertCurrent: async () => {},
     });
+    timeoutTurnBox.current = timeoutTurnRef;
     try {
       await expect(
         timeoutTurnRef.run([
@@ -2993,13 +2999,13 @@ describe('unregistered ACP turn spike', () => {
       }),
     ).toBeUndefined();
 
-    let errorReplyTurnRef!: ReturnType<typeof createAntigravityAcpTurn>;
+    const errorReplyTurnBox: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
     let errorReplyDispatchFailed = false;
     const errorReplyWire = acpMemoryWire(
       acpAgent(
         async () => {
           try {
-            await errorReplyTurnRef.nativeDispatch('term-err', 'present_result', {
+            await errorReplyTurnBox.current!.nativeDispatch('term-err', 'present_result', {
               summary: '错误交付',
             });
           } catch {
@@ -3016,7 +3022,7 @@ describe('unregistered ACP turn spike', () => {
       ),
     );
     const errorReplyRouter = new AntigravityAcpConnectionRouter(errorReplyWire.streams);
-    errorReplyTurnRef = createAntigravityAcpTurn({
+    const errorReplyTurnRef = createAntigravityAcpTurn({
       router: errorReplyRouter,
       keepAliveSessionOnSuccess: true,
       terminalParkTimeoutMs: 500,
@@ -3027,12 +3033,13 @@ describe('unregistered ACP turn spike', () => {
       }),
       callbacks: callbacks({
         onAssistant: async (batch) => {
-          expect(errorReplyTurnRef.armTerminalPark().armed).toBe(true);
+          expect(errorReplyTurnBox.current!.armTerminalPark().armed).toBe(true);
           return [{ id: batch.toolCalls[0]!.id, output: 'validation failed', isError: true }];
         },
       }),
       assertCurrent: async () => {},
     });
+    errorReplyTurnBox.current = errorReplyTurnRef;
     try {
       await expect(
         errorReplyTurnRef.run([
@@ -3048,11 +3055,11 @@ describe('unregistered ACP turn spike', () => {
     // 4. Minor #5: while `terminalParkArmed`, `tool_call_update` is tolerated (completion frame of
     // committed terminal tool), whereas a NEW `tool_call` or disqualified tool call on a reused session
     // MUST fail closed with `cli-acp-after-terminal-park` so a dirty session is never parked.
-    let rogueToolTurnRef!: ReturnType<typeof createAntigravityAcpTurn>;
+    const rogueToolTurnBox: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
     const rogueToolWire = acpMemoryWire(
       acpAgent(
         async ({ params, client }) => {
-          await rogueToolTurnRef.nativeDispatch('term-rogue', 'present_result', {
+          await rogueToolTurnBox.current!.nativeDispatch('term-rogue', 'present_result', {
             summary: '交付后违规调工具',
           });
           await client.notify(methods.client.session.update, {
@@ -3083,7 +3090,7 @@ describe('unregistered ACP turn spike', () => {
       ),
     );
     const rogueToolRouter = new AntigravityAcpConnectionRouter(rogueToolWire.streams);
-    rogueToolTurnRef = createAntigravityAcpTurn({
+    const rogueToolTurnRef = createAntigravityAcpTurn({
       router: rogueToolRouter,
       keepAliveSessionOnSuccess: true,
       terminalParkTimeoutMs: 500,
@@ -3094,12 +3101,13 @@ describe('unregistered ACP turn spike', () => {
       }),
       callbacks: callbacks({
         onAssistant: async (batch) => {
-          expect(rogueToolTurnRef.armTerminalPark().armed).toBe(true);
+          expect(rogueToolTurnBox.current!.armTerminalPark().armed).toBe(true);
           return [{ id: batch.toolCalls[0]!.id, output: '{"delivered":true}', isError: false }];
         },
       }),
       assertCurrent: async () => {},
     });
+    rogueToolTurnBox.current = rogueToolTurnRef;
     try {
       await expect(
         rogueToolTurnRef.run([
@@ -3112,10 +3120,11 @@ describe('unregistered ACP turn spike', () => {
     }
 
     // Verify `reusedSession` binds `handleDisqualifiedToolCall` (not raw `options.onDisqualifiedToolCall`)
+    const reusedTurnBox: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
     const reusedWire = acpMemoryWire(
       acpAgent(
         async ({ params, client }) => {
-          await reusedTurnRef.nativeDispatch('term-reused', 'present_result', {
+          await reusedTurnBox.current!.nativeDispatch('term-reused', 'present_result', {
             summary: '复用会话终态',
           });
           await client.notify(methods.client.session.update, {
@@ -3150,8 +3159,7 @@ describe('unregistered ACP turn spike', () => {
       reusedSig,
     );
     const observedDisqualified: string[] = [];
-    let reusedTurnRef!: ReturnType<typeof createAntigravityAcpTurn>;
-    reusedTurnRef = createAntigravityAcpTurn({
+    const reusedTurnRef = createAntigravityAcpTurn({
       router: reusedRouter,
       reusedSession: {
         handle: reusedHandle,
@@ -3173,12 +3181,13 @@ describe('unregistered ACP turn spike', () => {
       }),
       callbacks: callbacks({
         onAssistant: async (batch) => {
-          expect(reusedTurnRef.armTerminalPark().armed).toBe(true);
+          expect(reusedTurnBox.current!.armTerminalPark().armed).toBe(true);
           return [{ id: batch.toolCalls[0]!.id, output: '{"delivered":true}', isError: false }];
         },
       }),
       assertCurrent: async () => {},
     });
+    reusedTurnBox.current = reusedTurnRef;
     try {
       await expect(reusedTurnRef.run()).rejects.toThrow('cli-acp-after-terminal-park');
       expect(observedDisqualified).toContain('host-builtin-rogue');

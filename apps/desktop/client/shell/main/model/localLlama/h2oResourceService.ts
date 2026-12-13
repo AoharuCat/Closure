@@ -513,10 +513,9 @@ export class H2oResourceService {
         registration: structuredClone(this.activeRegistration),
       };
     }
-
     let flight = this.coldStartFlight;
     if (!flight) {
-      let nextFlight!: NonNullable<H2oResourceService['coldStartFlight']>;
+      const nextFlightRef: { current?: NonNullable<H2oResourceService['coldStartFlight']> } = {};
       const promise = (async (): Promise<
         { owner: H2oOwnerHandle; registration: LocalLlamaRegistration } | undefined
       > => {
@@ -531,24 +530,25 @@ export class H2oResourceService {
           if (this.closed || this.activeDownload) return undefined;
           const weights = await this.inspectWeightsFile();
           if (!weights.present || this.closed || this.activeDownload) return undefined;
-          nextFlight.ownedLoad = true;
+          if (nextFlightRef.current) nextFlightRef.current.ownedLoad = true;
           const loadResult = await this.load();
           if (!loadResult.ok || !this.activeOwner || !this.activeRegistration || this.closed) {
             return undefined;
           }
           return { owner: this.activeOwner, registration: this.activeRegistration };
         } finally {
-          nextFlight.ownedLoad = false;
-          if (this.coldStartFlight === nextFlight) {
+          if (nextFlightRef.current) nextFlightRef.current.ownedLoad = false;
+          if (this.coldStartFlight === nextFlightRef.current) {
             this.coldStartFlight = undefined;
           }
         }
       })();
-      nextFlight = {
+      const nextFlight: NonNullable<H2oResourceService['coldStartFlight']> = {
         waiters: 0,
         ownedLoad: false,
         promise,
       };
+      nextFlightRef.current = nextFlight;
       flight = nextFlight;
       this.coldStartFlight = nextFlight;
     }

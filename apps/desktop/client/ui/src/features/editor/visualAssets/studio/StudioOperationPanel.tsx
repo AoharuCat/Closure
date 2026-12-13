@@ -1401,7 +1401,7 @@ export function StudioOperationPanel(props: Props) {
                           onClick={() => handleSetAtlasBaseClick(media.relativePath)}
                         >
                           {t('imageStudio.atlas.setAsBaseImage').replace(
-                            /^[\u{1F300}-\u{1FAFF}\uFE0F\s]+/u,
+                            /^(?:[\u{1F300}-\u{1FAFF}\s]|\uFE0F)+/u,
                             '',
                           )}
                         </Button>
@@ -1416,7 +1416,7 @@ export function StudioOperationPanel(props: Props) {
                           }
                         >
                           {t('imageStudio.atlas.bindAsLandmark').replace(
-                            /^[\u{1F300}-\u{1FAFF}\uFE0F\s]+/u,
+                            /^(?:[\u{1F300}-\u{1FAFF}\s]|\uFE0F)+/u,
                             '',
                           )}
                         </Button>

@@ -406,12 +406,12 @@ async function probeLoginShellEnv(
     let timedOut = false;
     let outputBytes = 0;
     const chunks: Buffer[] = [];
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timerRef: { current?: ReturnType<typeof setTimeout> } = {};
 
     const finish = (succeeded: boolean) => {
       if (settled) return;
       settled = true;
-      if (timer) clearTimeout(timer);
+      if (timerRef.current) clearTimeout(timerRef.current);
       const rawText = Buffer.concat(chunks).toString('utf8');
       const extracted = succeeded
         ? parseLinuxShellEnvOutput(rawText, startSentinel, endSentinel)
@@ -432,12 +432,12 @@ async function probeLoginShellEnv(
       return;
     }
 
-    timer = setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       timedOut = true;
       killShellProcessGroup(child, killProcess);
       finish(false);
     }, timeoutMs);
-    timer.unref?.();
+    timerRef.current.unref?.();
 
     child.stdout?.on('data', (chunk: Buffer | string) => {
       if (settled) return;

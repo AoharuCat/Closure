@@ -786,7 +786,7 @@ describe('Wave 13 Slice 3: ACP Human-Wait Turn Yield (Bug C) & historical compac
     const onError = vi.fn();
     const wire = acpMemoryWire(acpAgent(async () => new Promise<never>(() => {})));
     const askHold = deferred<readonly CliToolReply[]>();
-    let mcpHttp: Awaited<ReturnType<typeof createAntigravityAcpMcpHttp>> | undefined;
+    // mcpHttp created after turn setup below
     const turn = createAntigravityAcpTurn({
       streams: wire.streams,
       input: acpInput({ mode: 'closure-tools', tools: [askAuthorSpec] }),
@@ -800,7 +800,7 @@ describe('Wave 13 Slice 3: ACP Human-Wait Turn Yield (Bug C) & historical compac
       assertCurrent: async () => {},
       profileMcp: true,
     });
-    mcpHttp = await createAntigravityAcpMcpHttp({
+    const mcpHttp = await createAntigravityAcpMcpHttp({
       tools: [
         {
           name: askAuthorSpec.id,

@@ -245,14 +245,14 @@ export function createAntigravityAcpHostPool(
       const warmHome = agyProcess.workspace?.cwdDir ?? rawHomeRoot;
       warmLogDir = agyProcess.workspace?.runDir ?? warmHome;
 
-      let entryRef: WarmHostEntry | undefined;
+      const entryRef: { current?: WarmHostEntry } = {};
       router = new AntigravityAcpConnectionRouter(agyProcess.streams, {
         ...deps.routerOptions,
         onSlotOpened: () => {
-          if (entryRef) clearIdleTimer(entryRef);
+          if (entryRef.current) clearIdleTimer(entryRef.current);
         },
         onSlotSettled: () => {
-          if (entryRef) syncIdleTimer(entryRef);
+          if (entryRef.current) syncIdleTimer(entryRef.current);
         },
       });
 
@@ -295,7 +295,7 @@ export function createAntigravityAcpHostPool(
         activeLeases: 0,
         evicted: false,
       };
-      entryRef = entry;
+      entryRef.current = entry;
 
       hostLaunch.configure(
         lifetimeController.signal,

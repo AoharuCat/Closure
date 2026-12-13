@@ -10,6 +10,10 @@ import type { GenerationDelta } from '../src';
 import { postSse } from '../src/http';
 import type { SseEvent } from '../src/http';
 import { withRetry } from '../src/retry';
+import {
+  DEFAULT_TRANSIENT_MAX_ATTEMPTS,
+  DEFAULT_TRANSIENT_RETRY_DELAYS_MS,
+} from '../src/withPolicyRetry';
 
 // Dogfood T1 Stage 0 — streaming + D2 resilience (design §1 / implement.md S0):
 // postSse framing, dual-protocol delta mapping, retry-window split, first-event
@@ -275,14 +279,34 @@ const OPENAI_DONE = 'data: [DONE]\n\n';
 
 // ── retry.ts defaults (D2) ──
 
-describe('withRetry defaults (D2 fail-fast)', () => {
-  it('retries retryable failures at most twice by default', async () => {
+describe('withRetry defaults (unified 7-step transient backoff)', () => {
+  it('retries retryable failures across the unified 7-step backoff schedule by default', async () => {
+    let calls = 0;
+    const delays: number[] = [];
+    const fn = vi.fn(async () => {
+      calls += 1;
+      throw new ProtocolHttpError('overloaded', 503, undefined);
+    });
+    await expect(
+      withRetry(fn, {
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(calls).toBe(DEFAULT_TRANSIENT_MAX_ATTEMPTS);
+    expect(delays).toEqual([...DEFAULT_TRANSIENT_RETRY_DELAYS_MS]);
+  });
+
+  it('respects explicit maxAttempts override (e.g. fail-fast 2 attempts)', async () => {
     let calls = 0;
     const fn = vi.fn(async () => {
       calls += 1;
       throw new ProtocolHttpError('overloaded', 503, undefined);
     });
-    await expect(withRetry(fn)).rejects.toMatchObject({ status: 503 });
+    await expect(withRetry(fn, { maxAttempts: 2, sleep: async () => {} })).rejects.toMatchObject({
+      status: 503,
+    });
     expect(calls).toBe(2);
   });
 

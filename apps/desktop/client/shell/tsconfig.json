@@ -13,6 +13,7 @@
     "preload/**/*.ts",
     "test/**/*.ts",
     "../ui/src/shared/preload.d.ts",
-    "../ui/src/shared/vite-client.d.ts"
+    "../ui/src/shared/vite-client.d.ts",
+    "../ui/src/shared/i18n/virtual-i18n.d.ts"
   ]
 }

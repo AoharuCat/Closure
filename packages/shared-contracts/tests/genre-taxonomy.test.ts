@@ -113,8 +113,11 @@ describe.skipIf(!playbookDirExists)('genre-taxonomy playbookRef 映射', () => {
         referenced.add(entry.playbookRef);
       }
     }
-    // 全映射（每件 playbook 至少被一个题材值引用）——对实际 id 集断言，加 playbook 不用改测试。
+    // 全映射（每件题材 playbook 至少被一个题材值引用）——对实际 id 集断言，加题材 playbook 不用改测试；
+    // 跨题材通用工作流/训练手册不归属单一题材轴，在此显式列明。
+    const NON_GENRE_WORKFLOW_PLAYBOOK_IDS = new Set(['screenwriting-training-writers-room']);
     for (const id of playbookIds) {
+      if (NON_GENRE_WORKFLOW_PLAYBOOK_IDS.has(id)) continue;
       expect(referenced.has(id), `playbook「${id}」无任何题材值引用（全映射破缺）`).toBe(true);
     }
     // taxonomy 侧也须有引用面（非空防「删光 playbookRef 全跳过」假绿）。

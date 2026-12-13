@@ -430,8 +430,7 @@ describe('DeepInquiry Wave 2 ACP UTF-8 Budget Governance', () => {
       history: readonly PiNativeHistoryMessage[];
       user: string;
     }> = [];
-    let runnerRef!: AllyCardRunner;
-    runnerRef = new AllyCardRunner({
+    const runnerRef: AllyCardRunner = new AllyCardRunner({
       readConfig: () => mockModelConfig,
       readCliConsent: () => ({ state: 'ok' }),
       readAgyTextAgentConsent: () => ({ enabled: true }) as never,
@@ -861,8 +860,7 @@ describe('DeepInquiry Wave 2 ACP UTF-8 Budget Governance', () => {
       ],
     };
     let maxClaudeBytes = 0;
-    let claudeRunner!: AllyCardRunner;
-    claudeRunner = new AllyCardRunner({
+    const claudeRunner: AllyCardRunner = new AllyCardRunner({
       readConfig: () => mockModelConfig,
       readCliConsent: () => ({ state: 'ok' }),
       readAgyTextAgentConsent: () => ({ enabled: true }) as never,

@@ -309,12 +309,12 @@ describe('actual native capacity and deferred Studio persistence', () => {
         settlement = deferred();
       const normal = h.request.getMockImplementation()!;
       let opened: StudioWireResult | undefined, retryResult: StudioWireResult | undefined;
-      let openingAnswer!: StudioWireResult;
+      const openingAnswerRef: { current?: StudioWireResult } = {};
       h.request.mockImplementation(async (input: ImageStudioRequest): Promise<StudioWireResult> => {
         if (input.action === 'open') {
           opened = await normal(input);
           await opening.promise;
-          return openingAnswer;
+          return openingAnswerRef.current!;
         }
         if (
           input.action === 'draft-handoff' &&
@@ -345,7 +345,7 @@ describe('actual native capacity and deferred Studio persistence', () => {
         input: { name: 'New document author edits' },
       });
       if (!author.ok) throw new Error(author.error.message);
-      openingAnswer = author;
+      openingAnswerRef.current = author;
       const currentBinding = author.view.binding;
       const authorBytes = readFileSync(workbenchFile(), 'utf8');
       await act(async () => opening.resolve());

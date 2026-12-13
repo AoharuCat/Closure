@@ -2093,7 +2093,7 @@ export function auditGoldenOpeningNamedCast(
     for (const node of input.sceneGraph.nodes) {
       if (!node || typeof node !== 'object') continue;
       const nodeEpIds = getSceneEpisodeIds(node).filter((id) => openingEpIdSet.has(id));
-      let matchedEpId: string | undefined = nodeEpIds[0];
+      const matchedEpId: string | undefined = nodeEpIds[0];
       let inOpening = nodeEpIds.length > 0;
       if (!inOpening && openingEpisodes.length === 0) {
         const chap = node.presentationOrder?.chapter;

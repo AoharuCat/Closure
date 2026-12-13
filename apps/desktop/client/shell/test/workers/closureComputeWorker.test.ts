@@ -240,7 +240,7 @@ describe('ClosureComputeWorker (Wave 24B Lane 5)', () => {
 
   it('disposes ClosureComputeWorker via MainShutdownCoordinator strictly BEFORE closeAllDbs / closeRegistryDb (normal & failed quit)', async () => {
     const events: string[] = [];
-    let coordinator!: ReturnType<typeof createMainShutdownCoordinator>;
+    const coordinatorRef: { current?: ReturnType<typeof createMainShutdownCoordinator> } = {};
     const baseDeps: MainShutdownCoordinatorDeps = {
       logger: { info: () => {}, warn: () => {}, error: () => {} },
       stopObservability: () => {},
@@ -296,14 +296,15 @@ describe('ClosureComputeWorker (Wave 24B Lane 5)', () => {
       },
       closeDesktopLogs: async () => ({ healthy: true }),
       requestAppQuit: () => {
-        coordinator.handleWillQuit({ preventDefault: () => {} });
+        coordinatorRef.current!.handleWillQuit({ preventDefault: () => {} });
       },
       exitApp: (code) => {
         events.push(`exit-${code}`);
       },
     };
 
-    coordinator = createMainShutdownCoordinator(baseDeps);
+    const coordinator = createMainShutdownCoordinator(baseDeps);
+    coordinatorRef.current = coordinator;
     coordinator.handleWillQuit({ preventDefault: () => {} });
     await vi.waitFor(() => expect(events).toContain('exit-0'));
 

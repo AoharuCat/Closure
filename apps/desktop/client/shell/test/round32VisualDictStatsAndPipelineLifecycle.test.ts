@@ -190,7 +190,7 @@ function seedProjectDir(
 
 function createShutdownFixture(overrides: Partial<MainShutdownCoordinatorDeps> = {}) {
   const events: string[] = [];
-  let coordinator!: ReturnType<typeof createMainShutdownCoordinator>;
+  const coordinatorRef: { current?: ReturnType<typeof createMainShutdownCoordinator> } = {};
   const mocks: MainShutdownCoordinatorDeps = {
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     stopObservability: vi.fn(() => {
@@ -240,14 +240,15 @@ function createShutdownFixture(overrides: Partial<MainShutdownCoordinatorDeps> =
     }),
     closeDesktopLogs: vi.fn(async () => ({ healthy: true })),
     requestAppQuit: vi.fn(() => {
-      coordinator.handleWillQuit({ preventDefault: vi.fn() });
+      coordinatorRef.current!.handleWillQuit({ preventDefault: vi.fn() });
     }),
     exitApp: vi.fn((code: number) => {
       events.push(`app-exit-${code}`);
     }),
     ...overrides,
   };
-  coordinator = createMainShutdownCoordinator(mocks);
+  const coordinator = createMainShutdownCoordinator(mocks);
+  coordinatorRef.current = coordinator;
   return { coordinator, mocks, events };
 }
 

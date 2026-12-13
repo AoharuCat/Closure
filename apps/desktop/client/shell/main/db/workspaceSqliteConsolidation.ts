@@ -250,7 +250,7 @@ function backupLegacySourceFile(backupDir: string, srcAbsPath: string, relPath: 
 }
 
 function makeCreateTableIfNotExists(sql: string, originalName: string, targetName: string): string {
-  let rewritten = sql.replace(
+  const rewritten = sql.replace(
     /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|[^\s(]+)/i,
     `CREATE TABLE IF NOT EXISTS ${quoteIdent(targetName)}`,
   );

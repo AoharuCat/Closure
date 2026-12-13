@@ -477,7 +477,7 @@ describe.skipIf(!sqliteUsable)(
       );
     });
 
-    let releaseDeconOps: Array<() => void> = [];
+    const releaseDeconOps: Array<() => void> = [];
 
     afterEach(() => {
       for (const release of releaseDeconOps.splice(0)) release();

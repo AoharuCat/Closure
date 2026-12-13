@@ -239,7 +239,7 @@ describe('RuntimeIncidentInbox & RuntimeIncidentCoordinator (A/B/C/D routing + s
   });
 
   it('surfaces Tier D zero-model card directly on auth/quota/network/dialogue errors and downgrades failed wakes', async () => {
-    let nowMs = 3_000_000;
+    const nowMs = 3_000_000;
     const inbox = createRuntimeIncidentInbox({ now: () => nowMs });
     const wakeLeader = vi.fn().mockRejectedValue(new Error('401 unauthorized invalid api key'));
     const cards: RuntimeIncidentCardPayload[] = [];

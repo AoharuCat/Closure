@@ -1,4 +1,3 @@
-/// <reference path="./virtual-i18n.d.ts" />
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { availableLocales as manifestLocales, localeLoaders } from 'virtual:closure-i18n/manifest';
 import {

@@ -212,8 +212,8 @@ export function createIdleUnloadController(
       return false;
     }
     clearTimer();
-    let flight!: Promise<boolean>;
-    flight = (async (): Promise<boolean> => {
+    const flightRef: { current?: Promise<boolean> } = {};
+    const flight: Promise<boolean> = (async (): Promise<boolean> => {
       try {
         options.logger?.info?.(
           { label: options.label, idleMs },
@@ -230,7 +230,7 @@ export function createIdleUnloadController(
         );
         return false;
       } finally {
-        if (unloadFlight === flight) {
+        if (unloadFlight === flightRef.current) {
           unloadFlight = undefined;
         }
         if (!disposed && options.isLoaded() && activeCount === 0) {
@@ -239,6 +239,7 @@ export function createIdleUnloadController(
         }
       }
     })();
+    flightRef.current = flight;
     unloadFlight = flight;
     return flight;
   };

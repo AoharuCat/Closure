@@ -826,7 +826,13 @@ describe('Wave 9B.1 Shared Visual Contracts & Pure TS NovelAI Metadata Parser', 
       expect(COVER_OPUS_FREE_SPEC.totalPixels).toBeLessThanOrEqual(
         COVER_OPUS_FREE_SPEC.maxOpusFreePixels,
       );
-      expect(BUILTIN_COVER_PLATFORM_SAFE_AREAS).toHaveLength(3);
+      expect(BUILTIN_COVER_PLATFORM_SAFE_AREAS).toHaveLength(4);
+      expect(BUILTIN_COVER_PLATFORM_SAFE_AREAS.map((p) => p.platform)).toEqual([
+        'qidian_tomato_3_4',
+        'light_novel_b6',
+        'jjwxc_romance',
+        'vertical_webnovel_9_16',
+      ]);
       for (const p of BUILTIN_COVER_PLATFORM_SAFE_AREAS) {
         expect(p.thumbnailCheckPx).toBe(100);
       }

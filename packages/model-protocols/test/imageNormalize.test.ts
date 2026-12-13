@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ImageGenerationResponse } from '@closure/shared-contracts';
 import { normalizeImageResponse } from '../src/imageNormalize';
 import { ProtocolHttpError } from '../src/errors';
@@ -43,12 +43,20 @@ describe('normalizeImageResponse', () => {
   });
 
   it('throws ProtocolHttpError when image download fails', async () => {
+    vi.useFakeTimers();
     globalThis.fetch = (async () => new Response('oops', { status: 502 })) as typeof fetch;
     try {
-      await expect(
-        normalizeImageResponse(buildResponse([{ url: 'https://example.test/x.png' }])),
-      ).rejects.toMatchObject({ name: 'ProtocolHttpError', status: 502 });
+      const pending = normalizeImageResponse(
+        buildResponse([{ url: 'https://example.test/x.png' }]),
+      );
+      const assertion = expect(pending).rejects.toMatchObject({
+        name: 'ProtocolHttpError',
+        status: 502,
+      });
+      await vi.runAllTimersAsync();
+      await assertion;
     } finally {
+      vi.useRealTimers();
       globalThis.fetch = ORIGINAL_FETCH;
     }
   });

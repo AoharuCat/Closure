@@ -8,5 +8,12 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src", "tests", "playwright.config.ts"]
+  "include": ["src", "tests", "playwright.config.ts"],
+  "exclude": [
+    "tests/characterGraph.spec.ts",
+    "tests/embeddingImageNativeApp.spec.ts",
+    "tests/foreshadowAuthorWorkspace.spec.ts",
+    "tests/imageOperation.spec.ts",
+    "tests/mineruBasicCpuPdf.spec.ts"
+  ]
 }

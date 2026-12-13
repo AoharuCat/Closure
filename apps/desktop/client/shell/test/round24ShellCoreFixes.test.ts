@@ -218,7 +218,7 @@ function mkGlobalMaterial(materialId: string): Material {
 
 function createShutdownFixture(overrides: Partial<MainShutdownCoordinatorDeps> = {}) {
   const events: string[] = [];
-  let coordinator!: ReturnType<typeof createMainShutdownCoordinator>;
+  const coordinatorRef: { current?: ReturnType<typeof createMainShutdownCoordinator> } = {};
   const mocks = {
     stopObservability: vi.fn(),
     onBeginQuitDrain: vi.fn(),
@@ -266,7 +266,7 @@ function createShutdownFixture(overrides: Partial<MainShutdownCoordinatorDeps> =
       return { healthy: true };
     }),
     requestAppQuit: vi.fn(() => {
-      coordinator.handleWillQuit({ preventDefault: vi.fn() });
+      coordinatorRef.current!.handleWillQuit({ preventDefault: vi.fn() });
     }),
     exitApp: vi.fn((code: number) => {
       events.push(`exit-${code}`);
@@ -278,7 +278,8 @@ function createShutdownFixture(overrides: Partial<MainShutdownCoordinatorDeps> =
     ...mocks,
     ...overrides,
   };
-  coordinator = createMainShutdownCoordinator(deps);
+  const coordinator = createMainShutdownCoordinator(deps);
+  coordinatorRef.current = coordinator;
   return { coordinator, mocks, deps, events };
 }
 

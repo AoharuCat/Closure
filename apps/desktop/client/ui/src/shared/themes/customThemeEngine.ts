@@ -423,8 +423,7 @@ export function persistCustomThemePreference(seed: CustomThemeSeed): Promise<boo
   if (!canSavePreferences()) return Promise.resolve(false);
   pendingPersistSeed = normalizeCustomThemePreference(seed) ?? DEFAULT_CUSTOM_THEME_SEED;
   if (!activePersistRun) {
-    let run!: Promise<boolean>;
-    run = prefsWriteChain.then(async () => {
+    const run: Promise<boolean> = prefsWriteChain.then(async () => {
       let ok = false;
       try {
         while (pendingPersistSeed) {
@@ -458,8 +457,8 @@ export function hydrateCustomThemeFromPreferences(): Promise<CustomThemeSeed> {
   if (inFlightHydration) return inFlightHydration;
   if (!canLoadPreferencesSafe()) return Promise.resolve(getCustomThemeSeed());
   const startVersion = seedMutationVersion;
-  let task!: Promise<CustomThemeSeed>;
-  task = (async (): Promise<CustomThemeSeed> => {
+  const taskRef: { current?: Promise<CustomThemeSeed> } = {};
+  const task = (async (): Promise<CustomThemeSeed> => {
     try {
       const prefs = await loadPreferences();
       if (!prefs || typeof prefs !== 'object') return getCustomThemeSeed();
@@ -507,9 +506,10 @@ export function hydrateCustomThemeFromPreferences(): Promise<CustomThemeSeed> {
     } catch {
       return getCustomThemeSeed();
     } finally {
-      if (inFlightHydration === task) inFlightHydration = null;
+      if (inFlightHydration === taskRef.current) inFlightHydration = null;
     }
   })();
+  taskRef.current = task;
   inFlightHydration = task;
   return task;
 }
