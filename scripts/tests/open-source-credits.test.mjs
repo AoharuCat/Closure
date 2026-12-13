@@ -26,6 +26,7 @@ import {
   parseElectronCredits,
   publishGeneratedFiles,
   readAdditionalProjects,
+  readElectronChromiumLicenseHtml,
   readNotices,
   sourceUrl,
 } from '../generate-open-source-credits.mjs';
@@ -1565,5 +1566,52 @@ test('cross-platform credits equivalence accepts host platform optional/electron
       optionalOnlyPackageIds,
     }),
     false,
+  );
+});
+
+test('readElectronChromiumLicenseHtml falls back to committed license only when version and SHA-256 match (Electron 45 lazy dist)', () => {
+  const f = fixture();
+  const electronDir = path.join(f.rootDir, 'node_modules/electron');
+  const htmlLf =
+    '<div class="product"><span class="title">Chromium</span><div class="license"><pre>BSD-3-Clause\n</pre></div></div>\n';
+  const htmlLfBuf = Buffer.from(htmlLf, 'utf8');
+  const expectedSha = createHash('sha256').update(htmlLfBuf).digest('hex');
+
+  f.write(
+    'node_modules/electron/package.json',
+    JSON.stringify({ name: 'electron', version: '45.6.1' }),
+  );
+  f.write('LICENSES/electron/LICENSES.chromium.html', htmlLf.replace(/\n/g, '\r\n'));
+  f.write(
+    'apps/desktop/client/ui/src/shared/data/openSourceCredits.json',
+    JSON.stringify({
+      metadata: {
+        electron: {
+          version: '45.6.1',
+          projectCount: 1,
+          sha256: expectedSha,
+        },
+      },
+    }),
+  );
+
+  // 1. Missing dist/LICENSES.chromium.html falls back cleanly and restores canonical LF digest
+  const resolved = readElectronChromiumLicenseHtml(f.rootDir, electronDir, '45.6.1');
+  assert.equal(createHash('sha256').update(resolved).digest('hex'), expectedSha);
+
+  // 2. Installed Electron version mismatch must fail closed
+  assert.throws(
+    () => readElectronChromiumLicenseHtml(f.rootDir, electronDir, '46.0.0'),
+    /does not match Electron 46\.0\.0/,
+  );
+
+  // 3. Tampered committed LICENSES.chromium.html must fail closed
+  f.write(
+    'LICENSES/electron/LICENSES.chromium.html',
+    '<div class="product"><span class="title">Chromium</span><div class="license"><pre>Tampered\n</pre></div></div>\n',
+  );
+  assert.throws(
+    () => readElectronChromiumLicenseHtml(f.rootDir, electronDir, '45.6.1'),
+    /does not match Electron 45\.6\.1/,
   );
 });
