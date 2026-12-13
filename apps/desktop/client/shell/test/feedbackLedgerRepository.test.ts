@@ -5,7 +5,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror worldStateRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-feedback-ledger-repo');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-feedback-ledger-repo',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -56,16 +59,16 @@ describe.skipIf(!sqliteUsable)('feedbackLedgerRepository (Story 7.4 §2.2)', () 
   it('creates the closure_feedback_ledger table + index on initSchema', () => {
     const db = getDb();
     const tables = new Set(
-      (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(
-        (r) => r.name,
-      ),
+      (
+        db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+      ).map((r) => r.name),
     );
     expect(tables.has('closure_feedback_ledger')).toBe(true);
 
     const indexes = new Set(
-      (db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all() as { name: string }[]).map(
-        (r) => r.name,
-      ),
+      (
+        db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all() as { name: string }[]
+      ).map((r) => r.name),
     );
     expect(indexes.has('idx_closure_feedback_ledger_proj_ep')).toBe(true);
   });
@@ -114,11 +117,15 @@ describe.skipIf(!sqliteUsable)('feedbackLedgerRepository (Story 7.4 §2.2)', () 
     upsertFeedbackLedger(PID, 'ep3', 'emotion_verify_result', { data: 'ep3-emotion' });
     upsertFeedbackLedger(PID, 'ep4', 'review.latest', { data: 'ep4-review' });
 
-    expect(readFeedbackLedger(PID, 'ep3', 'review.latest')!.payload).toEqual({ data: 'ep3-review' });
+    expect(readFeedbackLedger(PID, 'ep3', 'review.latest')!.payload).toEqual({
+      data: 'ep3-review',
+    });
     expect(readFeedbackLedger(PID, 'ep3', 'emotion_verify_result')!.payload).toEqual({
       data: 'ep3-emotion',
     });
-    expect(readFeedbackLedger(PID, 'ep4', 'review.latest')!.payload).toEqual({ data: 'ep4-review' });
+    expect(readFeedbackLedger(PID, 'ep4', 'review.latest')!.payload).toEqual({
+      data: 'ep4-review',
+    });
   });
 
   it('upsertFeedbackLedger isolates by project_id (composite PK)', () => {

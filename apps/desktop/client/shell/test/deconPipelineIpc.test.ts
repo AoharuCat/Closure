@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
+import { mainFrame } from './piDurable/globalMaterialOwnerFixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Material } from '@orison/shared-contracts';
-import type { DeconProgressEvent } from '@orison/shared-contracts';
+import type { Material } from '@closure/shared-contracts';
+import type { DeconProgressEvent } from '@closure/shared-contracts';
 
 // E10.3a W6（收官）：P0→P2 全链集成测试——IPC 通道族（create/start/pause/cancel/delete/get/list）
 // × 后台管线编排（runDeconPassSequence）× 合成 fixture 材料（别名对/幻觉实体名/flashback
@@ -14,7 +19,9 @@ import type { DeconProgressEvent } from '@orison/shared-contracts';
 // 三 checkpoint 到点暂停→approve-review 续跑零重付 + craft 闸门前置（coarse 不空停）+
 // 维度×档位序列矩阵（buildDeconPhaseSteps 纯函数）。ABI 门控 + throwaway home。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-ipc');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-ipc',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -39,8 +46,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', () => ({ resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/desktop-agent', () => ({
+  resolveTaskModel: vi.fn(),
+  assignmentThinkingControl: vi.fn(),
+}));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -66,7 +80,11 @@ import { listDeconCanonEntries } from '../main/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { estimateDeconCost } from '../main/decon/deconBudget';
 import { reconcileStaleDeconJobsOnStartup } from '../main/decon/deconJob';
-import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import {
+  installDeconLlmCoreProduction,
+  __clearDeconLlmCoreForTest,
+  type DeconGenerateText,
+} from '../main/decon/deconLlmCore';
 import {
   buildDeconPhaseSteps,
   runDeconPassSequence,
@@ -74,6 +92,9 @@ import {
   type DeconPhaseStep,
 } from '../main/ipc/deconIpc';
 import { createDeconIpcHandlers, type DeconIpcHandlers } from '../main/ipc/deconIpc';
+import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
+import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+import type { NativeDialoguePorts } from '@closure/shared-contracts';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
 
@@ -86,7 +107,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -114,7 +138,10 @@ const CH2 = [
   '观中规矩：入夜后不可下山，弟子必须按时回房。',
 ].join('\n\n');
 
-function composeFixture(bodies: readonly string[]): { derived: string; chapters: Material['chapters'] } {
+function composeFixture(bodies: readonly string[]): {
+  derived: string;
+  chapters: Material['chapters'];
+} {
   // 章间空行分隔——块严格落章内（mirror deconP2Canon.test.ts）。
   const normalized = bodies.join('\n\n');
   let off = 0;
@@ -186,7 +213,13 @@ function mkMaterial(): Material {
 
 function blockSpan(chapterIndex: number, k: number) {
   const i = chapterIndex * 3 + k;
-  return { chapterIndex, charStart: BLOCKS[i]!.start, charEnd: BLOCKS[i]!.end, paraStart: i, paraEnd: i + 1 };
+  return {
+    chapterIndex,
+    charStart: BLOCKS[i]!.start,
+    charEnd: BLOCKS[i]!.end,
+    paraStart: i,
+    paraEnd: i + 1,
+  };
 }
 
 /** 每章 facts 响应（真实锚定——paraRange/quote 取自块文本；raw 形态 = LLM 输出契约）。 */
@@ -208,27 +241,68 @@ function factsJsonForChapter(chapterIndex: number, seg: { blockStart: number }):
             { name: '古碑', type: 'item', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) },
           ]
         : [
-            { name: '李逍遥', type: 'person', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) },
+            {
+              name: '李逍遥',
+              type: 'person',
+              paraRange: { start: b + 1, end: b + 2 },
+              quote: q(1),
+            },
             { name: '赵灵兒', type: 'person', paraRange: { start: b, end: b + 1 }, quote: q(0) },
-            { name: '老道人', type: 'person', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) },
+            {
+              name: '老道人',
+              type: 'person',
+              paraRange: { start: b + 1, end: b + 2 },
+              quote: q(1),
+            },
           ];
   const events =
     chapterIndex === 0
       ? [{ what: '集市初遇', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }]
       : chapterIndex === 1
         ? [
-            { what: '触碰古碑引异象', paraRange: { start: b + 1, end: b + 2 }, quote: q(1), kernel: true },
+            {
+              what: '触碰古碑引异象',
+              paraRange: { start: b + 1, end: b + 2 },
+              quote: q(1),
+              kernel: true,
+            },
             { what: '回忆起十年前的雨夜', paraRange: { start: b + 2, end: b + 3 }, quote: q(2) },
           ]
         : [{ what: '老道人示警妖物', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }];
   const edges =
     chapterIndex === 0
-      ? [{ from: '李逍遥', to: '赵灵儿', kind: '相识', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }]
+      ? [
+          {
+            from: '李逍遥',
+            to: '赵灵儿',
+            kind: '相识',
+            paraRange: { start: b + 1, end: b + 2 },
+            quote: q(1),
+          },
+        ]
       : chapterIndex === 1
-        ? [{ from: '灵儿', to: '李逍遥', kind: '同门', paraRange: { start: b, end: b + 1 }, quote: q(0) }]
-        : [{ from: '赵灵兒', to: '李逍遥', kind: '同行', paraRange: { start: b, end: b + 1 }, quote: q(0) }];
+        ? [
+            {
+              from: '灵儿',
+              to: '李逍遥',
+              kind: '同门',
+              paraRange: { start: b, end: b + 1 },
+              quote: q(0),
+            },
+          ]
+        : [
+            {
+              from: '赵灵兒',
+              to: '李逍遥',
+              kind: '同行',
+              paraRange: { start: b, end: b + 1 },
+              quote: q(0),
+            },
+          ];
   const foreshadow =
-    chapterIndex === 1 ? [{ hint: '古碑来历不明', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }] : [];
+    chapterIndex === 1
+      ? [{ hint: '古碑来历不明', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }]
+      : [];
   const infoGap =
     chapterIndex === 0
       ? [{ type: '爽感预期', paraRange: { start: b + 2, end: b + 3 }, quote: q(2) }]
@@ -281,7 +355,11 @@ function mkChainGenerate(counts: ChainMockCounts): DeconGenerateText {
       counts.classify += 1;
       const candidates = [...user.matchAll(/^\d+ \| (.+?) \| \d+$/gm)].map((m) => m[1]!);
       const picked = candidates.filter((name) => DICT_TYPES[name] !== undefined);
-      return { text: JSON.stringify(picked.map((name) => ({ name, type: DICT_TYPES[name], confidence: 0.9 }))) };
+      return {
+        text: JSON.stringify(
+          picked.map((name) => ({ name, type: DICT_TYPES[name], confidence: 0.9 })),
+        ),
+      };
     }
     if (system.includes('事实层提取器')) {
       counts.facts += 1;
@@ -312,7 +390,10 @@ function mkChainGenerate(counts: ChainMockCounts): DeconGenerateText {
     }
     if (system.includes('设定档案整理器')) {
       counts.recall += 1;
-      const paras = [...user.matchAll(/^【P(\d+)】(.*)$/gm)].map((m) => ({ p: Number(m[1]), text: m[2]!.replace(/……$/, '') }));
+      const paras = [...user.matchAll(/^【P(\d+)】(.*)$/gm)].map((m) => ({
+        p: Number(m[1]),
+        text: m[2]!.replace(/……$/, ''),
+      }));
       if (paras.length < 2) return { text: '{"entries":[]}' };
       return {
         text: JSON.stringify({
@@ -323,14 +404,21 @@ function mkChainGenerate(counts: ChainMockCounts): DeconGenerateText {
               paraRanges: [{ start: paras[0]!.p, end: paras[0]!.p + 1 }],
               quote: paras[0]!.text.slice(0, 10),
             },
-            { name: '召回条目B', summary: '归纳条目', paraRanges: [{ start: paras[1]!.p, end: paras[1]!.p + 1 }] },
+            {
+              name: '召回条目B',
+              summary: '归纳条目',
+              paraRanges: [{ start: paras[1]!.p, end: paras[1]!.p + 1 }],
+            },
           ],
         }),
       };
     }
     if (system.includes('时间线标注器')) {
       counts.timeline += 1;
-      const events = [...user.matchAll(/^(e\d+) \| 第\d+章 \| (.+)$/gm)].map((m) => ({ id: m[1]!, what: m[2]!.split('，')[0]! }));
+      const events = [...user.matchAll(/^(e\d+) \| 第\d+章 \| (.+)$/gm)].map((m) => ({
+        id: m[1]!,
+        what: m[2]!.split('，')[0]!,
+      }));
       return {
         text: JSON.stringify({
           events: events.map((e, i) =>
@@ -389,7 +477,12 @@ function mkChainGenerate(counts: ChainMockCounts): DeconGenerateText {
               {
                 insight: '开篇用人物情感钩立期待',
                 elaboration: '钩子出现早且第二章即回收，间隔短密度高。',
-                evidence: [{ paraRange: { start: Number(chapter[1]), end: Number(chapter[1]) + 1 }, quote: chapter[2]!.slice(0, 8) }],
+                evidence: [
+                  {
+                    paraRange: { start: Number(chapter[1]), end: Number(chapter[1]) + 1 },
+                    quote: chapter[2]!.slice(0, 8),
+                  },
+                ],
                 craftHint: null,
               },
             ],
@@ -405,7 +498,9 @@ function mkChainGenerate(counts: ChainMockCounts): DeconGenerateText {
               {
                 insight: '弧级蓄放结构清晰',
                 elaboration: '压与放的章距拿捏得当，爽点兑现密度稳定。',
-                evidence: [{ paraRange: { start: Number(arc[2]), end: Number(arc[3]) + 1 }, quote: arc[1] }],
+                evidence: [
+                  { paraRange: { start: Number(arc[2]), end: Number(arc[3]) + 1 }, quote: arc[1] },
+                ],
                 craftHint: null,
               },
             ],
@@ -450,7 +545,10 @@ function deferredVoid(): { promise: Promise<void>; resolve: () => void } {
 let currentDerived = DERIVED;
 const progressEvents: DeconProgressEvent[] = [];
 
-function buildHandlers(counts: ChainMockCounts): { handlers: DeconIpcHandlers; pipelineDone: () => Promise<DeconPassSequenceResult> } {
+function buildHandlers(counts: ChainMockCounts): {
+  handlers: DeconIpcHandlers;
+  pipelineDone: () => Promise<DeconPassSequenceResult>;
+} {
   let done: Promise<DeconPassSequenceResult> = Promise.resolve({ status: 'done' });
   const handlers = createDeconIpcHandlers({
     runPipeline: (jobId) => {
@@ -467,7 +565,10 @@ function buildHandlers(counts: ChainMockCounts): { handlers: DeconIpcHandlers; p
       done = p;
       return p;
     },
-    readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: sha(currentDerived) }),
+    readCurrentFingerprints: () => ({
+      materialContentHash: CONTENT_HASH,
+      derivedHash: sha(currentDerived),
+    }),
     // CR-1 拍板 B：getDecon 章 label 装配注入（生产 readDeconDerivedTextFor 读 fs——测试零文件依赖）。
     readMaterialDerivedText: () => currentDerived,
     now: () => NOW,
@@ -476,15 +577,16 @@ function buildHandlers(counts: ChainMockCounts): { handlers: DeconIpcHandlers; p
   return { handlers, pipelineDone: () => done };
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   if (sqliteUsable) {
     rmBestEffort(TEST_HOME);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
   }
 });
 
-afterAll(() => {
-  clean();
+afterAll(async () => {
+  await clean();
 });
 
 const maybe = sqliteUsable ? describe : describe.skip;
@@ -505,8 +607,69 @@ maybe('decon IPC 全链（P0→P2）', () => {
     pipelineDone = built.pipelineDone;
   });
 
+  it('normal Continue captures only server-side failed units and keeps completed steps, with in-flight replay a no-op', async () => {
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
+    if (!created.ok) throw new Error('owned fixture create failed');
+    const jobId = created.job.jobId;
+    upsertDeconJob({ ...created.job, status: 'failed' });
+    for (const unit of ['0', '1', '2'])
+      closureDeconDb.upsertDeconPassState({
+        jobId,
+        pass: 'p1b',
+        unit,
+        status: unit === '2' ? 'failed' : 'done',
+        outputRef: unit === '2' ? null : `facts:${unit}`,
+        outputHash: unit === '2' ? null : 'sha256:' + 'a'.repeat(64),
+        updatedAt: NOW.toISOString(),
+      });
+    const completed = listDeconPassStates(jobId).filter((row) => row.status === 'done');
+    const gate = deferredVoid();
+    const pipeline = vi.fn(
+      async (
+        id: string,
+        _revision?: boolean,
+        _units?: readonly { pass: string; unit: string }[],
+      ) => {
+        const release = registerInflightDeconPipeline(id, { cancel: () => {} });
+        if (!release) throw new Error('duplicate fixture pipeline');
+        try {
+          await gate.promise;
+          return { status: 'paused' as const };
+        } finally {
+          release();
+        }
+      },
+    );
+    const normal = createDeconIpcHandlers({
+      runPipeline: pipeline,
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: sha(currentDerived),
+      }),
+      now: () => NOW,
+    });
+    const started = await normal.startDecon({ jobId, retryUnits: [{ pass: 'p1b', unit: '0' }] });
+    expect(started.ok).toBe(true);
+    expect(pipeline).toHaveBeenCalledTimes(1);
+    expect(pipeline.mock.calls[0][2]).toEqual([{ pass: 'p1b', unit: '2' }]);
+    expect(listDeconPassStates(jobId).filter((row) => row.status === 'done')).toEqual(completed);
+    const duplicate = await normal.startDecon({ jobId });
+    expect(duplicate.ok && duplicate.noop).toBe(true);
+    expect(pipeline).toHaveBeenCalledTimes(1);
+    gate.resolve();
+    await pipeline.mock.results[0].value;
+  });
+
   it('create→start→跑完：六域产物 + 词典 + 实体 + facts 齐全且锚定可验 + 进度事件序列 + 幻觉过滤', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     expect(created.inheritedP1).toEqual({ p1a: false, p1b: false, p1c: false }); // CR-17 per-pass 旗标
@@ -544,7 +707,15 @@ maybe('decon IPC 全链（P0→P2）', () => {
     // E10.3b W5：phases 接线后 coarse = A 四 pass + p3 计量 + p5:book_reading（闸门关——本用例
     // 测无闸路径；零手艺维无 p6）。
     const phaseEvents = progressEvents.filter((e) => e.status === 'running' && e.unit === null);
-    expect(phaseEvents.map((e) => e.pass)).toEqual(['p1a', 'p1b', 'p1c', 'p2', 'p3a', 'p3b', 'p5:book_reading']);
+    expect(phaseEvents.map((e) => e.pass)).toEqual([
+      'p1a',
+      'p1b',
+      'p1c',
+      'p2',
+      'p3a',
+      'p3b',
+      'p5:book_reading',
+    ]);
     expect(progressEvents.at(-1)).toMatchObject({ jobId, status: 'done', pass: null });
 
     // 词典 + 实体 + facts 齐全。
@@ -559,12 +730,16 @@ maybe('decon IPC 全链（P0→P2）', () => {
     const entities = listDeconEntities(MAT_REF, DERIVED_HASH);
     const zhao = entities.find((e) => e.canonicalName === '赵灵儿');
     expect(zhao?.aliases.sort()).toEqual(['灵儿', '赵灵兒']); // 别名归并（containment + LLM 裁决）
-    expect(entities.find((e) => e.canonicalName === '幻影真人')?.audit.hallucinationFiltered).toBe(true); // 幻觉过滤
+    expect(entities.find((e) => e.canonicalName === '幻影真人')?.audit.hallucinationFiltered).toBe(
+      true,
+    ); // 幻觉过滤
 
     // 六域 canon 产物 + 全锚定可验（章区间包含 + 切片非空）。
     const canon = listDeconCanonEntries(jobId);
     const domains = new Set(canon.map((e) => e.domain));
-    expect(domains).toEqual(new Set(['world', 'rule', 'character', 'tone', 'timeline', 'relationship']));
+    expect(domains).toEqual(
+      new Set(['world', 'rule', 'character', 'tone', 'timeline', 'relationship']),
+    );
     for (const entry of canon) {
       expect(entry.anchors.length).toBeGreaterThanOrEqual(1);
       for (const anchor of entry.anchors) {
@@ -584,7 +759,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('done→start 幂等 no-op（不重跑）+ 同指纹新 job P1 零重算（F-07 跨 job 继承）', async () => {
-    const first = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const first = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     await handlers.startDecon({ jobId: first.job.jobId });
@@ -597,7 +776,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
     if (restart.ok) expect(restart.noop).toBe(true);
 
     // 同指纹新 job：P1 三表继承（inheritedP1 per-pass 旗标全真 + 预估打折——byPass 无 p1a/p1b/p1c）。
-    const second = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const second = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.inheritedP1).toEqual({ p1a: true, p1b: true, p1c: true });
@@ -623,7 +806,12 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('capped 实测：小预算挂起 → start 带 budget 调预算续跑完成', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false, budget: { totalTokens: 1, perPass: {} } });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+      budget: { totalTokens: 1, perPass: {} },
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -634,7 +822,10 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(counts.classify).toBe(0); // 预算门前置不烧 token
 
     // start 通道 budget 字段生效（capped-hold 重入语义）。
-    const resumed = await handlers.startDecon({ jobId, budget: { totalTokens: 100_000_000, perPass: {} } });
+    const resumed = await handlers.startDecon({
+      jobId,
+      budget: { totalTokens: 100_000_000, perPass: {} },
+    });
     expect(resumed.ok).toBe(true);
     if (!resumed.ok) return;
     expect(resumed.noop).toBe(false);
@@ -645,7 +836,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('材料校对（派生 .md 变更）→ get 返回 stale + 产物面不供给', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -662,7 +857,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('W7 小补③：stale → confirm-rerun（刷新指纹 + 复位产物 + 自动 start）→ 续跑到 done', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -677,7 +876,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect((await handlers.getDecon({ jobId }))?.job.status).toBe('stale');
 
     // 守卫①：非 stale 态 → invalid-state（stale 不算在途——同材料可建第二 job 探针）。
-    const guardJob = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const guardJob = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(guardJob.ok).toBe(true);
     if (guardJob.ok) {
       const badState = await handlers.confirmRerunDecon({ jobId: guardJob.job.jobId });
@@ -692,7 +895,10 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(badInput.ok).toBe(false);
     if (!badInput.ok) expect(badInput.error).toBe('invalid-input');
     // 守卫③：材料已删（指纹读取面 null）→ material-not-found（job 保持 stale 不被半改）。
-    const goneHandlers = createDeconIpcHandlers({ readCurrentFingerprints: () => null, now: () => NOW });
+    const goneHandlers = createDeconIpcHandlers({
+      readCurrentFingerprints: () => null,
+      now: () => NOW,
+    });
     const gone = await goneHandlers.confirmRerunDecon({ jobId });
     expect(gone.ok).toBe(false);
     if (!gone.ok) expect(gone.error).toBe('material-not-found');
@@ -718,7 +924,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('decon:delete per-job 级联：job/pass_state/canon 清 + 事实层三表材料级保留（F-07）', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -739,7 +949,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('cancel：pending 态取消终态 + list 过滤面', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -762,10 +976,18 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toBe('invalid-input');
 
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
-    const inflight = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const inflight = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(inflight.ok).toBe(false);
     if (!inflight.ok) {
       expect(inflight.error).toBe('inflight-exists');
@@ -774,7 +996,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('materials:delete 级联四清接线：材料删除后拆书产物全表零残留', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -782,9 +1008,23 @@ maybe('decon IPC 全链（P0→P2）', () => {
     await pipelineDone();
     expect(listDeconCanonEntries(jobId).length).toBeGreaterThanOrEqual(6);
 
-    const materialHandlers = createMaterialIpcHandlers({ notify: () => undefined });
-    const removed = await materialHandlers.deleteMaterial({ materialId: MAT_ID });
-    expect(removed.ok).toBe(true);
+    // The injected generator created no native operation. Exercise the production cancellation
+    // adapter with an exact positive absence read, without admitting any model invocation.
+    installDeconLlmCoreProduction();
+    __setNativeRoutingPortsForTest({
+      readNativeOperation: async () => undefined,
+    } as unknown as NativeDialoguePorts);
+    try {
+      const materialHandlers = createMaterialIpcHandlers({
+        notify: () => undefined,
+        event: mainFrame().event,
+      });
+      const removed = await materialHandlers.deleteMaterial({ materialId: MAT_ID });
+      expect(removed, JSON.stringify(removed)).toMatchObject({ ok: true });
+    } finally {
+      __setNativeRoutingPortsForTest(undefined);
+      __clearDeconLlmCoreForTest();
+    }
 
     expect(await handlers.getDecon({ jobId })).toBeNull();
     expect(getDeconDictionary(MAT_REF, DERIVED_HASH)).toBeNull();
@@ -798,10 +1038,28 @@ maybe('decon IPC 全链（P0→P2）', () => {
     const stats = { chapterCount: FIXTURE.chapters.length, charCount: DERIVED.length };
     const p1None = { p1a: false, p1b: false, p1c: false };
     const coarse = estimateDeconCost({ tier: 'coarse', dimensions: [], stats, p1Reusable: p1None });
-    const fine = estimateDeconCost({ tier: 'fine', dimensions: ['qidaigan'], stats, p1Reusable: p1None });
+    const fine = estimateDeconCost({
+      tier: 'fine',
+      dimensions: ['qidaigan'],
+      stats,
+      p1Reusable: p1None,
+    });
     const deep = estimateDeconCost({
       tier: 'deep',
-      dimensions: ['huoke', 'qidaigan', 'jiegou', 'renshe', 'shijieguan', 'qingxu', 'wenbi', 'zaogeng', 'xinxicha', 'shijianzhou', 'fubi', 'duizhao'],
+      dimensions: [
+        'huoke',
+        'qidaigan',
+        'jiegou',
+        'renshe',
+        'shijieguan',
+        'qingxu',
+        'wenbi',
+        'zaogeng',
+        'xinxicha',
+        'shijianzhou',
+        'fubi',
+        'duizhao',
+      ],
       stats,
       p1Reusable: p1None,
     });
@@ -832,16 +1090,27 @@ maybe('decon IPC 全链（P0→P2）', () => {
         pipelineCalls += 1;
         lastPipeline = runDeconPassSequence(
           jobId,
-          { generateText: mkGatedChain(localCounts, gate.promise), readDerivedText: () => currentDerived, now: () => NOW },
+          {
+            generateText: mkGatedChain(localCounts, gate.promise),
+            readDerivedText: () => currentDerived,
+            now: () => NOW,
+          },
           (event) => progressEvents.push(event),
         );
         return lastPipeline;
       },
-      readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: sha(currentDerived) }),
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: sha(currentDerived),
+      }),
       now: () => NOW,
       notify: (event) => progressEvents.push(event),
     });
-    const created = await localHandlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await localHandlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -864,7 +1133,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('CR-1：kill 残留假 running（注册表无项）→ 启动对账翻 paused → start 续跑（AC2 IPC 路径）', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -888,7 +1161,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('CR-1：会话内假 running（异常吞掉残留）→ start 对账翻 paused 重启（不依赖进程重启）', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -913,16 +1190,27 @@ maybe('decon IPC 全链（P0→P2）', () => {
       runPipeline: (jobId) => {
         lastPipeline = runDeconPassSequence(
           jobId,
-          { generateText: mkGatedChain(localCounts, gate.promise), readDerivedText: () => currentDerived, now: () => NOW },
+          {
+            generateText: mkGatedChain(localCounts, gate.promise),
+            readDerivedText: () => currentDerived,
+            now: () => NOW,
+          },
           (event) => progressEvents.push(event),
         );
         return lastPipeline;
       },
-      readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: sha(currentDerived) }),
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: sha(currentDerived),
+      }),
       now: () => NOW,
       notify: (event) => progressEvents.push(event),
     });
-    const created = await localHandlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await localHandlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -947,16 +1235,27 @@ maybe('decon IPC 全链（P0→P2）', () => {
       runPipeline: (jobId) => {
         lastPipeline = runDeconPassSequence(
           jobId,
-          { generateText: mkGatedChain(localCounts, gate.promise), readDerivedText: () => currentDerived, now: () => NOW },
+          {
+            generateText: mkGatedChain(localCounts, gate.promise),
+            readDerivedText: () => currentDerived,
+            now: () => NOW,
+          },
           (event) => progressEvents.push(event),
         );
         return lastPipeline;
       },
-      readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: sha(currentDerived) }),
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: sha(currentDerived),
+      }),
       now: () => NOW,
       notify: (event) => progressEvents.push(event),
     });
-    const created = await localHandlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await localHandlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -974,13 +1273,19 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('CR-8：progress 事件带 elapsedMs + P1b 逐章 running unit 事件', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     await handlers.startDecon({ jobId });
     await pipelineDone();
-    const chapterEvents = progressEvents.filter((e) => e.status === 'running' && e.pass === 'p1b' && e.unit !== null);
+    const chapterEvents = progressEvents.filter(
+      (e) => e.status === 'running' && e.pass === 'p1b' && e.unit !== null,
+    );
     expect(chapterEvents.map((e) => e.unit)).toEqual(['0', '1', '2']); // 逐章 running（CR-8）
     for (const event of progressEvents) {
       expect(event.elapsedMs).toBeGreaterThanOrEqual(0); // 全事件带 elapsedMs（stamped）
@@ -994,13 +1299,19 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
-    expect(listDeconReviews(jobId).map((r) => r.checkpoint)).toEqual(['dictionary', 'canon', 'craft']);
+    expect(listDeconReviews(jobId).map((r) => r.checkpoint)).toEqual([
+      'dictionary',
+      'canon',
+      'craft',
+    ]);
 
     await handlers.startDecon({ jobId });
     let result = await pipelineDone();
     expect(result.status).toBe('paused'); // dictionary 闸门到点
     expect(getDeconJob(jobId)?.status).toBe('paused');
-    expect(listDeconReviews(jobId).find((r) => r.checkpoint === 'dictionary')?.status).toBe('pending');
+    expect(listDeconReviews(jobId).find((r) => r.checkpoint === 'dictionary')?.status).toBe(
+      'pending',
+    );
     // 进度事件注记「待人工确认」（review 行区分「等审暂停」与用户暂停；CR-10——note 软提示
     // 通道承载，error 留给真失败不污染诊断面）。
     expect(progressEvents.at(-1)?.status).toBe('paused');
@@ -1014,7 +1325,9 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(approvedDict.ok).toBe(true);
     result = await pipelineDone();
     expect(result.status).toBe('paused'); // canon 闸门到点
-    expect(listDeconReviews(jobId).find((r) => r.checkpoint === 'dictionary')?.status).toBe('approved');
+    expect(listDeconReviews(jobId).find((r) => r.checkpoint === 'dictionary')?.status).toBe(
+      'approved',
+    );
     // P1 零重付（mock 计数不变——台账 skip 已 done pass；p2 属首次运行不在零重付面）。
     expect(counts.classify).toBe(countsAfterP1.classify);
     expect(counts.facts).toBe(countsAfterP1.facts);
@@ -1039,13 +1352,23 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('craft 闸门（fine）：findings 在场 → 到点暂停；approve 后续跑完成', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'fine', dimensions: ['qidaigan'] });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'fine',
+      dimensions: ['qidaigan'],
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     // 前两闸门预确认（本用例聚焦 craft 闸门——upsert 覆盖 pending）。
     for (const cp of ['dictionary', 'canon'] as const) {
-      upsertDeconReview({ jobId, checkpoint: cp, status: 'approved', note: null, updatedAt: NOW.toISOString() });
+      upsertDeconReview({
+        jobId,
+        checkpoint: cp,
+        status: 'approved',
+        note: null,
+        updatedAt: NOW.toISOString(),
+      });
     }
     await handlers.startDecon({ jobId });
     const result = await pipelineDone();
@@ -1079,7 +1402,10 @@ maybe('decon IPC 全链（P0→P2）', () => {
     const bad = await handlers.approveDeconReview({ jobId, checkpoint: '词典' });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toBe('invalid-input');
-    const missing = await handlers.approveDeconReview({ jobId: 'decon-0000000000ff', checkpoint: 'canon' });
+    const missing = await handlers.approveDeconReview({
+      jobId: 'decon-0000000000ff',
+      checkpoint: 'canon',
+    });
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.error).toBe('not-found');
 
@@ -1094,7 +1420,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('off 闸门（reviewCheckpoints:false）：三行 off + 不空停全程 done + approve 拒 invalid-state', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -1117,7 +1447,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   // ── E10.3b W5：读面 handler（products/reports + get 回执 reviews/reportCounts + freshness 门）──
 
   it('W5 读面：products 投影与过滤 + reports meta 列表/单取 + get reviews/reportCounts + stale 门', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -1170,7 +1504,11 @@ maybe('decon IPC 全链（P0→P2）', () => {
   });
 
   it('CR-8：products passStem 前缀过滤（p4 匹配全部 p4:<dim> 含 p4:style——排除逻辑留 UI）', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -1195,9 +1533,33 @@ maybe('decon IPC 全链（P0→P2）', () => {
       bookTitle: '全链拆解测试小说',
       materialId: MAT_ID,
     };
-    expect(upsertDeconProduct({ jobId, pass: 'p3a', unit: '0', payload: emptyLabels, updatedAt: NOW.toISOString() })).toBe(true);
-    expect(upsertDeconProduct({ jobId, pass: 'p4:huoke', unit: 'ch:0', payload: { findings: [], synthesis: '' }, updatedAt: NOW.toISOString() })).toBe(true);
-    expect(upsertDeconProduct({ jobId, pass: 'p4:style', unit: 'all', payload: minStyle, updatedAt: NOW.toISOString() })).toBe(true);
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p3a',
+        unit: '0',
+        payload: emptyLabels,
+        updatedAt: NOW.toISOString(),
+      }),
+    ).toBe(true);
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p4:huoke',
+        unit: 'ch:0',
+        payload: { findings: [], synthesis: '' },
+        updatedAt: NOW.toISOString(),
+      }),
+    ).toBe(true);
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p4:style',
+        unit: 'all',
+        payload: minStyle,
+        updatedAt: NOW.toISOString(),
+      }),
+    ).toBe(true);
 
     // passStem='p4'：命中全部 p4:<dim> 行（含 p4:style——通道层不做维内裁剪，排除归 UI）。
     const p4 = await handlers.productsDecon({ jobId, passStem: 'p4' });
@@ -1238,18 +1600,34 @@ maybe('decon IPC 全链（P0→P2）', () => {
     const after = await handlers.listDecon({ materialId: MAT_ID });
     expect(after).toEqual(before);
     // 回滚后同材料再 create 照常成功（无残留 job 挡路）。
-    const retry = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const retry = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(retry.ok).toBe(true);
   });
 
   it('CR-24：reports 坏 kind 串显式拒收（invalid-input——不静默降级全列表）', async () => {
-    const created = await handlers.createDecon({ materialId: MAT_ID, tier: 'coarse', reviewCheckpoints: false });
+    const created = await handlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     // 种子一行合法报告（好 kind 路径对照）。
     expect(
-      upsertDeconReport({ jobId, kind: 'book_reading', unit: 'all', contentMd: '# 拆书读法\n\n递进阶梯式。', anchors: [], dimension: null, updatedAt: NOW.toISOString() }),
+      upsertDeconReport({
+        jobId,
+        kind: 'book_reading',
+        unit: 'all',
+        contentMd: '# 拆书读法\n\n递进阶梯式。',
+        anchors: [],
+        dimension: null,
+        updatedAt: NOW.toISOString(),
+      }),
     ).toBe(true);
 
     // 坏 kind 单取：显式 invalid-input（旧实现静默降级 list 形态回全列表）。
@@ -1270,6 +1648,69 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(goodSingle.error).toBeUndefined();
     expect(goodSingle.report?.contentMd).toContain('拆书读法');
   });
+
+  it('P0 cold global-lane cancelDecon and deleteDecon pass globalCapture from main-frame event (non-running / post-restart)', async () => {
+    // Use production native cancellation path (deps.runPipeline === undefined) with no active in-process operation.
+    const coldHandlers = createDeconIpcHandlers({
+      now: () => NOW,
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: DERIVED_HASH,
+      }),
+      readMaterialDerivedText: () => DERIVED,
+    });
+
+    const createdForCancel = await coldHandlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
+    expect(createdForCancel.ok).toBe(true);
+    if (!createdForCancel.ok) return;
+    const cancelJobId = createdForCancel.job.jobId;
+
+    // Without main-frame IPC event, cold global cancellation must still fail closed.
+    const cancelWithoutEvent = await coldHandlers.cancelDecon({ jobId: cancelJobId });
+    expect(cancelWithoutEvent.ok).toBe(false);
+    if (!cancelWithoutEvent.ok) {
+      expect(cancelWithoutEvent.message).toContain('global-material-main-frame-required');
+    }
+    expect(getDeconJob(cancelJobId)?.status).toBe('pending');
+
+    // With main-frame IPC event, globalCapture is captured and cold cancel succeeds.
+    const cancelWithEvent = await coldHandlers.cancelDecon(
+      { jobId: cancelJobId },
+      mainFrame().event,
+    );
+    expect(cancelWithEvent.ok).toBe(true);
+    if (cancelWithEvent.ok) {
+      expect(cancelWithEvent.job.status).toBe('cancelled');
+    }
+
+    // Create a second cold global job and verify deleteDecon also fails closed without event and succeeds with event.
+    const createdForDelete = await coldHandlers.createDecon({
+      materialId: MAT_ID,
+      tier: 'coarse',
+      reviewCheckpoints: false,
+    });
+    expect(createdForDelete.ok).toBe(true);
+    if (!createdForDelete.ok) return;
+    const deleteJobId = createdForDelete.job.jobId;
+
+    const deleteWithoutEvent = await coldHandlers.deleteDecon({ jobId: deleteJobId });
+    expect(deleteWithoutEvent.ok).toBe(false);
+    if (!deleteWithoutEvent.ok) {
+      expect(deleteWithoutEvent.message).toContain('global-material-main-frame-required');
+    }
+    expect(getDeconJob(deleteJobId)).not.toBeNull();
+
+    const deleteWithEvent = await coldHandlers.deleteDecon(
+      { jobId: deleteJobId },
+      mainFrame().event,
+    );
+    expect(deleteWithEvent).toEqual({ ok: true });
+    expect(getDeconJob(deleteJobId)).toBeNull();
+  });
 });
 
 // ── E10.3b W3b/W5：维度×档位序列矩阵（buildDeconPhaseSteps 纯函数——design §9 权威序）──
@@ -1289,7 +1730,9 @@ describe('buildDeconPhaseSteps（phases 动态化矩阵）', () => {
     expect(passLabels([], 'coarse')).toEqual([...A_TAIL, 'p5:book_reading']);
     expect(gateCheckpoints([])).toEqual(['dictionary', 'canon', 'craft']);
     // 闸门插位：p1c 后 / p2 后 / craft 后接 P5。
-    const kinds = buildDeconPhaseSteps([], 'coarse').map((s) => (s.kind === 'gate' ? `gate:${s.checkpoint}` : s.pass));
+    const kinds = buildDeconPhaseSteps([], 'coarse').map((s) =>
+      s.kind === 'gate' ? `gate:${s.checkpoint}` : s.pass,
+    );
     expect(kinds.indexOf('gate:dictionary')).toBe(3); // p1a,p1b,p1c 之后
     expect(kinds.indexOf('gate:canon')).toBe(5); // p2 之后
     expect(kinds.indexOf('gate:craft')).toBe(8); // p3a,p3b 之后
@@ -1314,8 +1757,18 @@ describe('buildDeconPhaseSteps（phases 动态化矩阵）', () => {
 
   it('deep 全 12 手艺维 + style 可选 + 三 P5 kind；用户序 style 在前也殿后（design §9 style 排末）', () => {
     const all12 = [
-      'huoke', 'qidaigan', 'jiegou', 'renshe', 'shijieguan', 'qingxu',
-      'wenbi', 'zaogeng', 'xinxicha', 'shijian', 'fubi', 'duizhao',
+      'huoke',
+      'qidaigan',
+      'jiegou',
+      'renshe',
+      'shijieguan',
+      'qingxu',
+      'wenbi',
+      'zaogeng',
+      'xinxicha',
+      'shijian',
+      'fubi',
+      'duizhao',
     ];
     expect(passLabels(all12, 'deep')).toEqual([
       ...A_TAIL,
@@ -1325,10 +1778,22 @@ describe('buildDeconPhaseSteps（phases 动态化矩阵）', () => {
       'p5:scene_annotation',
       'p6',
     ]);
-    expect(passLabels(['style', 'fubi'], 'fine')).toEqual([...A_TAIL, 'p4:fubi', 'p4:style', 'p5:book_reading', 'p5:chapter_review', 'p6']);
+    expect(passLabels(['style', 'fubi'], 'fine')).toEqual([
+      ...A_TAIL,
+      'p4:fubi',
+      'p4:style',
+      'p5:book_reading',
+      'p5:chapter_review',
+      'p6',
+    ]);
   });
 
   it('tier 缺省（删行竞态）= coarse 下限（book_reading 无章评）——首 runner 运行门如实 cancelled', () => {
-    expect(passLabels(['qidaigan'], undefined)).toEqual([...A_TAIL, 'p4:qidaigan', 'p5:book_reading', 'p6']);
+    expect(passLabels(['qidaigan'], undefined)).toEqual([
+      ...A_TAIL,
+      'p4:qidaigan',
+      'p5:book_reading',
+      'p6',
+    ]);
   });
 });

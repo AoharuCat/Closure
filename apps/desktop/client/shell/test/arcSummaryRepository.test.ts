@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror feedbackLedgerRepository.test.ts / worldStateRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-arc-summary-repo');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-arc-summary-repo',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -28,7 +30,7 @@ import {
   type ArcSummaryUpsertInput,
 } from '../main/db/arcSummaryRepository';
 import { resetWorldState } from '../main/db/worldStateRepository';
-import type { ArcAuditResult } from '@orison/shared-contracts';
+import type { ArcAuditResult } from '@closure/shared-contracts';
 
 // better-sqlite3 ABI gate (mirror feedbackLedgerRepository.test.ts): skip the SQL suite
 // instead of failing when the native addon cannot load under plain-Node vitest.
@@ -91,9 +93,9 @@ describe.skipIf(!sqliteUsable)('arcSummaryRepository (Story 8.2 design §4)', ()
   it('creates the closure_arc_summary table on initSchema（composite PK 四列）', () => {
     const db = getDb();
     const tables = new Set(
-      (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(
-        (r) => r.name,
-      ),
+      (
+        db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+      ).map((r) => r.name),
     );
     expect(tables.has('closure_arc_summary')).toBe(true);
 
@@ -127,6 +129,62 @@ describe.skipIf(!sqliteUsable)('arcSummaryRepository (Story 8.2 design §4)', ()
     expect(rec!.producedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it('unit 单元弧闭合轻量专注审（arcKind=unit, auditKind=closure）upsert → read / listLatest 往返落盘与读出', () => {
+    const unitResult: ArcAuditResult = {
+      arcRef: 'unit-1',
+      arcKind: 'unit',
+      span: { fromEpisodeIndex: 3, toEpisodeIndex: 5 },
+      findings: [
+        {
+          category: 'volume-arc',
+          route: 'defect',
+          verdict: 'under-developed',
+          entityId: 'unit-1',
+          entityLabel: '雨夜客栈单元',
+          quote: '雨势骤停，掌柜递来钥匙。',
+          location: 'ep-5',
+          explanation: '障碍解法的伏笔回收偏急',
+          suggestedFix: '在第4章补一处掌柜与密信的细节铺垫',
+        },
+      ],
+      degraded: false,
+    };
+    upsertArcSummary(
+      PID,
+      mkRow({
+        arcRef: 'unit-1',
+        arcKind: 'unit',
+        auditKind: 'closure',
+        fromEpisodeIndex: 3,
+        toEpisodeIndex: 5,
+        result: unitResult,
+        tokenEstimate: 640,
+      }),
+    );
+
+    const rec = readArcSummary(PID, 'unit-1', 'closure');
+    expect(rec).toBeDefined();
+    expect(rec!.corruptPayload).toBeUndefined();
+    expect(rec!.arcRef).toBe('unit-1');
+    expect(rec!.arcKind).toBe('unit');
+    expect(rec!.auditKind).toBe('closure');
+    expect(rec!.fromEpisodeIndex).toBe(3);
+    expect(rec!.toEpisodeIndex).toBe(5);
+    expect(rec!.result).toStrictEqual(unitResult);
+    expect(rec!.tokenEstimate).toBe(640);
+
+    const latest = listLatestArcSummaries(PID, 'unit-1');
+    expect(latest).toHaveLength(1);
+    expect(latest[0]).toMatchObject({
+      arcRef: 'unit-1',
+      arcKind: 'unit',
+      auditKind: 'closure',
+      fromEpisodeIndex: 3,
+      toEpisodeIndex: 5,
+    });
+    expect(latest[0].result).toStrictEqual(unitResult);
+  });
+
   it('read 未命中返 undefined', () => {
     expect(readArcSummary(PID, 'arc-ghost', 'closure')).toBeUndefined();
   });
@@ -135,7 +193,11 @@ describe.skipIf(!sqliteUsable)('arcSummaryRepository (Story 8.2 design §4)', ()
     upsertArcSummary(PID, mkRow({ arcRef: 'phase-2', toEpisodeIndex: 20 }));
     upsertArcSummary(
       PID,
-      mkRow({ arcRef: 'phase-2', toEpisodeIndex: 20, result: mkResult('phase-2', { degraded: true }) }),
+      mkRow({
+        arcRef: 'phase-2',
+        toEpisodeIndex: 20,
+        result: mkResult('phase-2', { degraded: true }),
+      }),
     );
     const rec = readArcSummary(PID, 'phase-2', 'closure');
     expect(rec!.result?.degraded).toBe(true);
@@ -160,16 +222,28 @@ describe.skipIf(!sqliteUsable)('arcSummaryRepository (Story 8.2 design §4)', ()
   });
 
   it('closure / stagnation 两 audit_kind 并列独立（PK 含 audit_kind）', () => {
-    upsertArcSummary(PID, mkRow({ arcRef: 'line-a', arcKind: 'line', auditKind: 'closure', toEpisodeIndex: 12 }));
-    upsertArcSummary(PID, mkRow({ arcRef: 'line-a', arcKind: 'line', auditKind: 'stagnation', toEpisodeIndex: 14 }));
+    upsertArcSummary(
+      PID,
+      mkRow({ arcRef: 'line-a', arcKind: 'line', auditKind: 'closure', toEpisodeIndex: 12 }),
+    );
+    upsertArcSummary(
+      PID,
+      mkRow({ arcRef: 'line-a', arcKind: 'line', auditKind: 'stagnation', toEpisodeIndex: 14 }),
+    );
 
     expect(readArcSummary(PID, 'line-a', 'closure')?.toEpisodeIndex).toBe(12);
     expect(readArcSummary(PID, 'line-a', 'stagnation')?.toEpisodeIndex).toBe(14);
   });
 
   it('listLatest：每 (arc_ref, audit_kind) 最新行 + arcRef 收窄 + project 隔离', () => {
-    upsertArcSummary(PID, mkRow({ arcRef: 'z-line', arcKind: 'line', auditKind: 'stagnation', toEpisodeIndex: 30 }));
-    upsertArcSummary(PID, mkRow({ arcRef: 'z-line', arcKind: 'line', auditKind: 'stagnation', toEpisodeIndex: 44 }));
+    upsertArcSummary(
+      PID,
+      mkRow({ arcRef: 'z-line', arcKind: 'line', auditKind: 'stagnation', toEpisodeIndex: 30 }),
+    );
+    upsertArcSummary(
+      PID,
+      mkRow({ arcRef: 'z-line', arcKind: 'line', auditKind: 'stagnation', toEpisodeIndex: 44 }),
+    );
     upsertArcSummary(PID, mkRow({ arcRef: 'a-phase', toEpisodeIndex: 9 }));
 
     const all = listLatestArcSummaries(PID);
@@ -191,7 +265,17 @@ describe.skipIf(!sqliteUsable)('arcSummaryRepository (Story 8.2 design §4)', ()
     const db = getDb();
     db.prepare(
       'INSERT OR REPLACE INTO closure_arc_summary (project_id, arc_ref, arc_kind, audit_kind, from_episode_index, to_episode_index, result, token_estimate, produced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(PID, 'arc-corrupt', 'volume', 'closure', 0, 5, '{malformed json', 0, '2026-01-01T00:00:00.000Z');
+    ).run(
+      PID,
+      'arc-corrupt',
+      'volume',
+      'closure',
+      0,
+      5,
+      '{malformed json',
+      0,
+      '2026-01-01T00:00:00.000Z',
+    );
 
     const rec = readArcSummary(PID, 'arc-corrupt', 'closure');
     expect(rec).toBeDefined();

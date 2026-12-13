@@ -1,7 +1,15 @@
 import { describe, expect, it, vi, beforeAll } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
+import type { ResolvedModel } from '@closure/shared-contracts';
 
-const { handle, warn, info, resolveModel, abortBridgeSessionMock, abortRunMock, turnProductionDepsSpy } = vi.hoisted(() => ({
+const {
+  handle,
+  warn,
+  info,
+  resolveModel,
+  abortBridgeSessionMock,
+  abortRunMock,
+  turnProductionDepsSpy,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   warn: vi.fn(),
   info: vi.fn(),
@@ -11,6 +19,8 @@ const { handle, warn, info, resolveModel, abortBridgeSessionMock, abortRunMock, 
   turnProductionDepsSpy: vi.fn(),
 }));
 
+// Dedicated sign-in registration has its own lifecycle/owner integration tests.
+vi.mock('../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle },
   safeStorage: {
@@ -46,12 +56,16 @@ vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => {
 // under test is exercised against the module state the runtime actually reads.
 // Only the heavyweight runtime factory is stubbed (mirror agentIpcTaskSlotWiring
 // 先例——同形态并行文件，避免占用该在途文件)。
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return {
     ...actual,
     // abortRun：agent:abort-run handler 调用（F17 W3 联动测试需要可调用/可断言）。
-    createWorkflowRuntime: vi.fn(() => ({ __stub: 'agentIpcAgyBridgeWiring', abortRun: abortRunMock })),
+    createWorkflowRuntime: vi.fn(() => ({
+      __stub: 'agentIpcAgyBridgeWiring',
+      getSession: vi.fn(() => undefined),
+      abortRun: abortRunMock,
+    })),
   };
 });
 
@@ -65,14 +79,19 @@ vi.mock('../main/ipc/agyBridgeIpc', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/ipc/agyBridgeIpc')>();
   return {
     ...actual,
-    createAgyBridgeTurnProduction: (deps: Parameters<typeof actual.createAgyBridgeTurnProduction>[0]) => {
+    createAgyBridgeTurnProduction: (
+      deps: Parameters<typeof actual.createAgyBridgeTurnProduction>[0],
+    ) => {
       turnProductionDepsSpy(deps);
       return actual.createAgyBridgeTurnProduction(deps);
     },
   };
 });
 
-import { __getAgyBridgeModeResolverForTest, __getAgyBridgeTurnFnForTest } from '@orison/desktop-agent';
+import {
+  __getAgyBridgeModeResolverForTest,
+  __getAgyBridgeTurnFnForTest,
+} from '@closure/desktop-agent';
 import { registerAgentIpc } from '../main/ipc/agentIpc';
 
 // ── 子4 W4：agentIpc 桥 seam 注入接线钉死 ──
@@ -109,7 +128,9 @@ describe('agentIpc agy-bridge seam wiring（子4 W4）', () => {
     });
     const resolver = __getAgyBridgeModeResolverForTest();
     expect(resolver).toBeDefined();
-    const decision = resolver!({ modelRef: { keyId: 'no-such-key-bridge-wiring', modelId: 'no-such-model' } });
+    const decision = resolver!({
+      modelRef: { keyId: 'no-such-key-bridge-wiring', modelId: 'no-such-model' },
+    });
     // 生产实现 catch 后按 not-cli 降级 off——mock 钉死抛错，零机器态依赖。
     expect(decision.mode).toBe('off');
   });
@@ -125,12 +146,17 @@ describe('agentIpc agy-bridge seam wiring（子4 W4）', () => {
     abortBridgeSessionMock.mockReset();
     abortBridgeSessionMock.mockReturnValueOnce(true);
     abortRunMock.mockClear();
-    const abortRunCalls = handle.mock.calls.filter(([channel]) => channel === 'agent:abort-run') as unknown as Array<
-      [string, (_event: unknown, sessionId: string) => Promise<boolean>]
-    >;
+    const abortRunCalls = handle.mock.calls.filter(
+      ([channel]) => channel === 'agent:abort-run',
+    ) as unknown as Array<[string, (_event: unknown, sessionId: string) => Promise<boolean>]>;
     expect(abortRunCalls.length).toBeGreaterThan(0);
     const handler = abortRunCalls[0]![1];
-    const result = await handler({}, 'sess-bridge-abort');
+    const mainFrame = { id: 1, url: 'app://renderer/index.html' };
+    const mainEvent = {
+      sender: { id: 1, mainFrame, isDestroyed: () => false },
+      senderFrame: mainFrame,
+    };
+    const result = await handler(mainEvent, 'sess-bridge-abort');
     // 桥会话 abort 先于 runtime.abortRun（在途本地工具执行即刻掐断，不等 runtime 轮询）。
     // CR-9（09-21 三层 CR）：次序断言钉死——此前只断言「都调过」，注释宣称的先序无守门。
     expect(abortBridgeSessionMock.mock.invocationCallOrder[0]).toBeLessThan(

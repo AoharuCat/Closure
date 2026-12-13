@@ -12,7 +12,8 @@
  * 本文件直接驱动 wire 事件（handleAgentStreamEvent / store seed），端到端行为由
  * 同型载荷保证（agent 侧发射面见 loop.contextUsage.test.ts）。
  */
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
 
@@ -104,11 +105,14 @@ describe('agentEvents context-usage case（R6 数据通道）', () => {
       set,
     }));
     expect(() =>
-      handleAgentStreamEvent(bare as unknown as Parameters<typeof handleAgentStreamEvent>[0], {
-        type: 'context-usage',
-        data: { usedTokens: 1, windowTokens: null, redlinePercent: 95 },
-        sessionId: 's1',
-      } as AgentStreamWireEvent),
+      handleAgentStreamEvent(
+        bare as unknown as Parameters<typeof handleAgentStreamEvent>[0],
+        {
+          type: 'context-usage',
+          data: { usedTokens: 1, windowTokens: null, redlinePercent: 95 },
+          sessionId: 's1',
+        } as AgentStreamWireEvent,
+      ),
     ).not.toThrow();
     expect('contextUsageBySession' in (bare.getState() as Record<string, unknown>)).toBe(false);
   });
@@ -158,17 +162,19 @@ describe('AgentPanel 上下文余量条（R6 UI 三态）', () => {
     expect(contextBar()).toBeNull();
   });
 
-  it('有快照 + 有窗口 → 条 + 百分比 + 「估算」小标 + title 千分位 token 数', () => {
+  it('有快照 + 有窗口 → 底部环形进度 + 百分比 + title 千分位 token 数；点击弹 Popover 显估算与操作', async () => {
     seedStore({
       'session-1': { usedTokens: 50000, windowTokens: 200000, redlinePercent: 95, updatedAt: 1 },
     });
+    const user = userEvent.setup();
     render(<AgentPanel />);
     const bar = contextBar();
     expect(bar).not.toBeNull();
     expect(bar!.textContent).toContain('25%');
-    expect(bar!.textContent).toContain('est.');
     expect(bar!.getAttribute('title')).toBe('50,000 / 200,000 tokens');
     expect(bar!.className).not.toContain('is-redline');
+    await user.click(bar!);
+    expect(await screen.findByText('est.')).toBeInTheDocument();
   });
 
   it('占用 ≥ redlinePercent → is-redline 变色', () => {

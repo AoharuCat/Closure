@@ -1,39 +1,30 @@
-import type { GenerateFallbackEntry, SceneGraph, ThinkingControl } from '@orison/shared-contracts';
-import { mergeWorldEvents, type AxisExtraction, type MergedWorldWrite, type PerAxisEvents } from './world-state-merge';
-import { createWorldExtractorNode, type WorldWriter } from './world-extractor-node';
+import { createHash } from 'node:crypto';
+import type {
+  GenerateFallbackEntry,
+  SceneGraph,
+  ThinkingControl,
+  WorldGenerationAxisOutcomes,
+} from '@closure/shared-contracts';
+import {
+  mergeWorldEvents,
+  type AxisExtraction,
+  type MergedWorldWrite,
+  type PerAxisEvents,
+} from './world-state-merge';
+import {
+  createWorldExtractorNode,
+  worldGenerationAnnotationCandidates,
+  worldAxisOutcomeEntryFor,
+  type AxisExtractionWithOutcome,
+  type WorldGenerationPublisher,
+  type WorldWriter,
+} from './world-extractor-node';
 import type { GenerateFn, LlmNodeDeps } from './llm-node';
 import type { AgentNode, NodeRunInput, RunSnapshot } from '../contracts/run';
-import type { WorldPatchAxis } from '@orison/shared-contracts';
+import type { WorldPatchAxis } from '@closure/shared-contracts';
 import { logger } from '../logger';
 
-// ── Story 3.4（C-A1）：旧章 world-state 补提取入口（design §3 / implement.md 1.1）──
-//
-// 旧章（链段接通前已写好的正文）无 world state events（extractor 只在 chapter-chain 内跑，
-// redo 不重提）→ 涟漪诊断（design §2.3 graceful）对这些场标 degraded「无实际轨数据」。
-// 本模块提供 standalone 补提取入口：对旧章正文跑 5 轴 createWorldExtractorNode + merge，
-// mirror chapter-chain 内 world-extractor-<axis> + world-merge-node 的组合，但在 chain 外组装。
-//
-// 复用资产（design §3 / implement.md 1.1）：
-// - createWorldExtractorNode(axis, deps)（world-extractor-node.ts）：LLM 单轴提取，不改其行为。
-// - mergeWorldEvents(perAxis, episodeId)（world-state-merge.ts 纯函数）：机械组装 5 轴 → writes。
-// - WorldWriter（= write_world_events builtin 调用，mirror chapter-chain.ts 装配）：落表。
-//
-// **幂等性**（design §3 硬要求）：per-slice idempotency —— insertWorldSlice(source='derived') 删同
-// slice.id 全 patches（derived + amendment）再插。稳定 slice.id = `${episodeId}:${storyTime}`
-// （mergeWorldEvents 产）。重跑同 episode 产同 slice.id → 替换不累积。**全量 clean backfill**
-// （删已删章的 orphan slices）由 caller 调 resetWorldState（worldStateRepository.ts:476）先清——
-// 本函数不调 resetWorldState（它是 shell db 函数，agent 侧不直碰 db；caller 负责）。
-//
-// **范式判据（ADR-3）**：本模块纯编排（组装 artifacts → 复用 extractor 节点 → merge → writer）。
-// 提取 = LLM 语义（createWorldExtractorNode 内）；merge / 写表 = 纯代码机械。本模块零语义判断。
-//
-// **触发时机**（design §3）：「诊断前置检查：若无 world state 则触发 backfill」——Phase 2 ripple-diagnosis
-// 节点（或 leader 侧诊断 precheck）查 world state 存在性，无则调本函数。本 Phase 1 只落核心函数 +
-// 幂等测试；磁盘读 + episode→chapter 解析 + resetWorldState 触发接线的 caller 见下方 TODO。
-
-// ════════════════════════════════════════════════════════════════════════════
 // TODO（Phase 2 ripple-diagnosis 接线）：磁盘 → episode → prose 解析 + resetWorldState 触发
-// ════════════════════════════════════════════════════════════════════════════
 // 本模块的 backfillWorldState(input, deps) 接受**已解析**的 episode prose（caller 从磁盘读好）。
 // 完整的「项目磁盘 → episode→chapter 映射 → prose 读取 → resetWorldState → backfill」orchestrator
 // 属 Phase 2 ripple-diagnosis 节点（或 leader 侧诊断 precheck），因为：
@@ -47,6 +38,8 @@ import { logger } from '../logger';
 //
 // 拿不准的地方不瞎猜产坏 events：本核心函数只接受已解析的 episode prose + episodeId（机械组装），
 // 不做磁盘解析推断。caller 保证 episodeId 与 prose 对齐（同一章）。
+
+export type { WorldGenerationPublisher } from './world-extractor-node';
 
 /** 5 轴顺序（mirror chapter-chain.ts CHAPTER_CHAIN_NODE_IDS 物理串行序）。 */
 const BACKFILL_AXES: readonly WorldPatchAxis[] = [
@@ -99,6 +92,14 @@ export interface BackfillDeps {
    * 缺省 → 只产 writes 摘要不落表（graceful，同 world-merge-node 测试用 / 工具未注册）。
    */
   writeWorldEvents?: WorldWriter;
+  /**
+   * task2 S4/F6 整章生成 publisher（可选）：注入 → per-episode envelope 单口发布（`{generation,
+   * writes}` 整章替换 + 轴结局门 + 零事件合法发布语义）；缺省 → legacy per-write 落表（零回归）。
+   * S6 durable 缺口游标以 shell generation 行为凭——publisher 路径下失败/零事件也产 durable 行。
+   */
+  publishWorldGeneration?: WorldGenerationPublisher;
+  /** 单章全部 5 轴成功提取并完成落表后回调（用于增量落盘进度，中途第 15 章断网时保留 1..14 章进度）。 */
+  onEpisodeCompleted?: (episode: BackfillEpisodeResult) => void;
 }
 
 /** 单个 episode 补提取结果。 */
@@ -110,6 +111,18 @@ export interface BackfillEpisodeResult {
   skipped: boolean;
   /** 跳过/失败原因（skipped=true 或 error 时填）。 */
   reason?: string;
+  /** 本章 5 轴提取是否全部成功（任一轴网络/解析报错降级为 failed 则为 false，供断点续传判定不误标完成）。 */
+  allAxesSucceeded?: boolean;
+  /**
+   * task2 S4/F6 整章生成结局（publisher 注入时填）：published=true 含零事件合法发布；
+   * failed/rejected = durable 行已记、membership 未动（诚实失败 ≠ 成功零事件）。
+   */
+  generation?: {
+    published: boolean;
+    generation?: number;
+    generationStatus?: 'published' | 'failed' | 'rejected';
+    detail?: string;
+  };
 }
 
 /** 补提取总结果。 */
@@ -152,7 +165,10 @@ export interface BackfillResult {
  * @param deps  generate + writer。
  * @returns     总结果（逐 episode writes + 汇总计数 + writeErrors）。
  */
-export async function backfillWorldState(input: BackfillInput, deps: BackfillDeps): Promise<BackfillResult> {
+export async function backfillWorldState(
+  input: BackfillInput,
+  deps: BackfillDeps,
+): Promise<BackfillResult> {
   const { episodes, sceneGraph } = input;
   const result: BackfillResult = {
     episodesProcessed: 0,
@@ -169,7 +185,6 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
     generate: deps.generate,
     modelRef: deps.modelRef,
     ...(deps.thinking ? { thinking: deps.thinking } : {}),
-    // 09-12 子2（H2）：extraction 档回退链透传（空链不占位）。
     ...(deps.fallbacks?.length ? { fallbacks: deps.fallbacks } : {}),
     // 09-12 usage-panel：taskType 透传（未标注不占位）。
     ...(deps.taskType ? { taskType: deps.taskType } : {}),
@@ -184,10 +199,10 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
   };
 
   for (const ep of episodes) {
+    if (deps.signal?.aborted) break;
     result.episodesProcessed += 1;
     const epResult: BackfillEpisodeResult = { episodeId: ep.episodeId, writes: [], skipped: false };
 
-    // CR-2 mirror：episodeId 空串 → merge 会返 []；提前标 skipped 避白跑 5 轴 LLM。
     if (!ep.episodeId) {
       epResult.skipped = true;
       epResult.reason = 'episodeId empty (avoid cross-chapter slice.id collision)';
@@ -202,19 +217,29 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
 
     // 5 轴物理串行提取（mirror chapter-chain 顺序驱动）。
     const perAxis: PerAxisEvents = {};
+    let episodeAborted = false;
     for (const axis of BACKFILL_AXES) {
+      if (deps.signal?.aborted) {
+        episodeAborted = true;
+        break;
+      }
       const node = extractorNodes[axis];
       try {
         const nodeResult = await node.run(nodeInput);
-        // createWorldExtractorNode 的 CR-E3 wrapper 保证：LLM 失败也产空 AxisExtraction（非 error artifact）。
-        // 正常态产 AxisExtraction。类型 narrow 防御。
         const artifact = nodeResult.artifact as Partial<AxisExtraction> | undefined;
-        if (artifact && typeof artifact === 'object' && 'storyTime' in artifact && Array.isArray(artifact.patches)) {
+        if (
+          artifact &&
+          typeof artifact === 'object' &&
+          'storyTime' in artifact &&
+          Array.isArray(artifact.patches)
+        ) {
           perAxis[axis] = artifact as AxisExtraction;
         }
-        // 非预期形态（理论上 CR-E3 wrapper 兜底了）→ 该轴缺省，merge 跳过。
       } catch (err) {
-        // extractor 抛（仅 AbortError 传播语义；其他已被 CR-E3 wrapper 兜底）。记日志不崩该 episode。
+        if (deps.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+          episodeAborted = true;
+          break;
+        }
         const msg = err instanceof Error ? err.message : String(err);
         logger.warn(
           { episodeId: ep.episodeId, axis, err: msg },
@@ -223,9 +248,122 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
       }
     }
 
+    if (episodeAborted) {
+      epResult.skipped = true;
+      epResult.allAxesSucceeded = false;
+      epResult.reason = 'aborted mid-episode';
+      result.episodes.push(epResult);
+      break;
+    }
+
+    const axisOutcomes: WorldGenerationAxisOutcomes = {
+      physical: worldAxisOutcomeEntryFor(
+        'physical',
+        perAxis.physical as AxisExtractionWithOutcome | undefined,
+      ),
+      cognitive: worldAxisOutcomeEntryFor(
+        'cognitive',
+        perAxis.cognitive as AxisExtractionWithOutcome | undefined,
+      ),
+      emotional: worldAxisOutcomeEntryFor(
+        'emotional',
+        perAxis.emotional as AxisExtractionWithOutcome | undefined,
+      ),
+      relational: worldAxisOutcomeEntryFor(
+        'relational',
+        perAxis.relational as AxisExtractionWithOutcome | undefined,
+      ),
+      factional: worldAxisOutcomeEntryFor(
+        'factional',
+        perAxis.factional as AxisExtractionWithOutcome | undefined,
+      ),
+    };
+    const allAxesSucceeded = BACKFILL_AXES.every(
+      (axis) => axisOutcomes[axis].outcome === 'succeeded',
+    );
+    epResult.allAxesSucceeded = allAxesSucceeded;
+
     // merge 5 轴 → writes（纯函数机械组装）。
     const writes = mergeWorldEvents(perAxis, ep.episodeId);
     epResult.writes = writes;
+
+    // ── task2 S4/F6 envelope 发布路径（publisher 注入时；单口整章替换 + 轴结局门）──
+    // 全轴 succeeded + 空 writes = 合法零事件发布（撤销旧 membership）——与 legacy「空=skipped」
+    // 不同语义（S4/F3：成功零事件 ≠ 失败也不 ≠ 跳过）；轴不全 → shell 记 durable failed 行
+    // （S6 缺口游标以 durable 行为凭）。工具未注册（publisher 返 undefined）→ skipped graceful。
+    if (deps.publishWorldGeneration) {
+      const basis =
+        ep.prose.length > 0
+          ? { draftSha256: createHash('sha256').update(ep.prose, 'utf8').digest('hex') }
+          : undefined;
+      let pubWriteFailed = false;
+      try {
+        const annotationCandidates = worldGenerationAnnotationCandidates(perAxis, ep.episodeId);
+        const summary = await deps.publishWorldGeneration({
+          ...(annotationCandidates.length
+            ? { sourceAnnotationCandidates: annotationCandidates }
+            : {}),
+          generation: {
+            episodeId: ep.episodeId,
+            axisOutcomes,
+            ...(basis !== undefined ? { basis } : {}),
+          },
+          writes: writes.map((write) => ({
+            slice: {
+              id: write.sliceId,
+              episodeId: write.episodeId,
+              storyTime: write.storyTime,
+              ...(write.kind !== undefined && { kind: write.kind }),
+              ...(write.summary !== undefined && { summary: write.summary }),
+              title: write.title,
+            },
+            patches: write.patches,
+            subjects: write.subjects,
+          })),
+        });
+        if (summary !== undefined) {
+          epResult.generation = {
+            published: summary.published,
+            ...(summary.generation !== undefined ? { generation: summary.generation } : {}),
+            ...(summary.generationStatus !== undefined
+              ? { generationStatus: summary.generationStatus }
+              : {}),
+            ...(summary.detail !== undefined ? { detail: summary.detail } : {}),
+          };
+          if (summary.published) {
+            // 零事件发布也算「落表 episode」（membership 已替换）。
+            result.episodesWritten += 1;
+          }
+        } else {
+          epResult.skipped = true;
+          epResult.reason =
+            'generation publisher unavailable (tool not registered / graceful absent)';
+        }
+      } catch (err) {
+        pubWriteFailed = true;
+        const msg = err instanceof Error ? err.message : String(err);
+        logger.warn(
+          { episodeId: ep.episodeId, err: msg },
+          'backfillWorldState: generation publication failed (membership unchanged, continuing)',
+        );
+        result.writeErrors.push({ episodeId: ep.episodeId, sliceId: '(generation)', error: msg });
+      }
+      result.totalWrites += writes.length;
+      for (const write of writes) {
+        result.totalPatches += write.patches.length;
+        result.totalSubjects += write.subjects.length;
+      }
+      result.episodes.push(epResult);
+      if (
+        !epResult.skipped &&
+        epResult.generation?.published === true &&
+        !pubWriteFailed &&
+        allAxesSucceeded
+      ) {
+        deps.onEpisodeCompleted?.(epResult);
+      }
+      continue;
+    }
 
     if (writes.length === 0) {
       // merge 跳过（全空 patches / 无非空轴 / episodeId 空）—— 非错误，标 skipped。
@@ -237,6 +375,7 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
 
     result.episodesWritten += 1;
     result.totalWrites += writes.length;
+    let episodeHasWriteError = false;
     for (const write of writes) {
       result.totalPatches += write.patches.length;
       result.totalSubjects += write.subjects.length;
@@ -244,12 +383,19 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
       if (deps.writeWorldEvents) {
         try {
           await deps.writeWorldEvents({
-            // Story 8.1：episodeId 显式落列（merge 产，免 slice.id 前缀解析，design §4 写路径落列）。
-            slice: { id: write.sliceId, episodeId: write.episodeId, storyTime: write.storyTime, ...(write.kind !== undefined && { kind: write.kind }), ...(write.summary !== undefined && { summary: write.summary }), title: write.title },
+            slice: {
+              id: write.sliceId,
+              episodeId: write.episodeId,
+              storyTime: write.storyTime,
+              ...(write.kind !== undefined && { kind: write.kind }),
+              ...(write.summary !== undefined && { summary: write.summary }),
+              title: write.title,
+            },
             patches: write.patches,
             subjects: write.subjects,
           });
         } catch (err) {
+          episodeHasWriteError = true;
           const msg = err instanceof Error ? err.message : String(err);
           logger.warn(
             { episodeId: ep.episodeId, sliceId: write.sliceId, err: msg },
@@ -260,6 +406,9 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
       }
     }
     result.episodes.push(epResult);
+    if (!episodeHasWriteError && allAxesSucceeded) {
+      deps.onEpisodeCompleted?.(epResult);
+    }
   }
 
   return result;
@@ -275,7 +424,10 @@ export async function backfillWorldState(input: BackfillInput, deps: BackfillDep
  *
  * 其余 RunSnapshot 字段 extractor 不读，填机械默认（满足类型，mirror world-extractor.test.ts makeRun）。
  */
-function makeBackfillRun(ep: BackfillEpisodeInput, sceneGraph: SceneGraph | undefined): RunSnapshot {
+function makeBackfillRun(
+  ep: BackfillEpisodeInput,
+  sceneGraph: SceneGraph | undefined,
+): RunSnapshot {
   return {
     runId: `backfill_${ep.episodeId}`,
     status: 'running',
@@ -293,4 +445,95 @@ function makeBackfillRun(ep: BackfillEpisodeInput, sceneGraph: SceneGraph | unde
     delivery: null,
     feedback: null,
   };
+}
+
+// ── task2 S6（ACS5/F3）：durable 缺口驱动的有界 batch 补提取（task3 workflow 接线的适配目标）──
+//
+// shell 侧 planWorldBackfillGaps（worldStateBackfill.ts）以 durable 生成行 + 资格层判定缺口；
+// 本驱动把「计划 → 逐缺口读正文 → backfillWorldState 执行」组装为一个可注入调用。agent 纯编排
+// （ADR-2）：计划/读正文/发布都是注入 port（生产经 IPC 由 shell 实现提供——适配请求见任务交付），
+// 本模块零 db/磁盘直连。无状态可重启：重启后计划重扫 durable 行，已完成章不再入选（不重复
+// 调用 LLM）；取消经 deps.signal 贯穿 extractor 节点；重试 = 再次调本函数（缺口仍在即重选）。
+
+/** shell planWorldBackfillGaps 的注入 port 形状（生产：IPC → shell 实现）。 */
+export type PlanWorldBackfillPort = (
+  projectPath: string,
+  opts?: { limit?: number },
+) => Promise<{
+  scannedEpisodes: number;
+  completeCount: number;
+  unverifiedCount: number;
+  limit: number;
+  gaps: Array<{
+    episodeId: string;
+    reason: 'never-extracted' | 'attempt-failed' | 'source-changed' | 'unproved-basis';
+    lastPublishedGeneration?: number;
+  }>;
+}>;
+
+/** shell readEpisodeProse 的注入 port 形状（生产：IPC → shell 实现）。 */
+export type ReadEpisodeProsePort = (
+  projectPath: string,
+  episodeId: string,
+) => Promise<{ episodeId: string; chapterId: string; prose: string } | undefined>;
+
+/** 缺口驱动 deps：backfill deps + 两个 shell port。 */
+export interface BackfillGapsDeps extends BackfillDeps {
+  planWorldBackfill: PlanWorldBackfillPort;
+  readEpisodeProse: ReadEpisodeProsePort;
+}
+
+/** 缺口驱动输入。 */
+export interface BackfillGapsInput {
+  projectPath: string;
+  /** batch 上限（缺省沿用 shell 侧 20）。 */
+  limit?: number;
+  sceneGraph?: SceneGraph;
+}
+
+/** 缺口驱动结果。 */
+export interface BackfillGapsResult {
+  /** shell 计划原样回传（durable 账 + batch 选择）。 */
+  plan: Awaited<ReturnType<PlanWorldBackfillPort>>;
+  /** 执行结果（无可读正文缺口时 undefined——计划有缺口但全读不出 = 不空跑 LLM）。 */
+  backfill?: BackfillResult;
+  /** 计划内但正文不可读（映射失败/章文件缺失/空白正文）的 episode——诚实 skip 名单，不猜文。 */
+  unreadableEpisodes: string[];
+}
+
+/**
+ * durable 缺口驱动的有界 batch 补提取：计划（durable 行）→ 读正文（映射单源）→ 执行（S4 发布路径）。
+ *
+ * 流程：
+ *  1. `planWorldBackfill(projectPath, {limit})`（shell durable 缺口选择——已完成/当前章不入选）。
+ *  2. 逐 gap `readEpisodeProse`（episode→chapter 映射 + 章文件读取）；不可读/空白 → 记 skip 名单
+ *     （不猜文、不空跑 5 轴 LLM）。
+ *  3. `backfillWorldState` 执行（publisher 注入时走 S4 整章发布路径——失败/零事件 durable 行落账，
+ *     下次计划重选；signal 贯穿取消）。
+ *
+ * 幂等/可重启：本函数无自身状态；重启后 step 1 重扫，已发布且 current 的章不再进入 batch。
+ */
+export async function backfillWorldStateGaps(
+  input: BackfillGapsInput,
+  deps: BackfillGapsDeps,
+): Promise<BackfillGapsResult> {
+  const plan = await deps.planWorldBackfill(input.projectPath, { limit: input.limit });
+  if (plan.gaps.length === 0) {
+    return { plan, unreadableEpisodes: [] };
+  }
+  const episodes: BackfillEpisodeInput[] = [];
+  const unreadableEpisodes: string[] = [];
+  for (const gap of plan.gaps) {
+    const read = await deps.readEpisodeProse(input.projectPath, gap.episodeId);
+    if (read === undefined || read.prose.trim().length === 0) {
+      unreadableEpisodes.push(gap.episodeId);
+      continue;
+    }
+    episodes.push({ episodeId: gap.episodeId, prose: read.prose });
+  }
+  if (episodes.length === 0) {
+    return { plan, unreadableEpisodes };
+  }
+  const backfill = await backfillWorldState({ episodes, sceneGraph: input.sceneGraph }, deps);
+  return { plan, backfill, unreadableEpisodes };
 }

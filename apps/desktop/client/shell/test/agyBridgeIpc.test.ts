@@ -2,9 +2,10 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModelRef, ResolvedModel } from '@orison/shared-contracts';
+import type { ModelRef, ResolvedModel } from '@closure/shared-contracts';
 
 const { handle } = vi.hoisted(() => ({ handle: vi.fn() }));
+const { loggerWarn } = vi.hoisted(() => ({ loggerWarn: vi.fn() }));
 // R9 观测：导出换「记调用 + 真实现（注入收集 sink）」包装——取景时机由 cliLogCalls 断，
 // 行内容由 cliLogLines 断（真定位 / 真归类 / 真降级路径全在链上跑，非 mock 掉断言）。
 const { cliLogCalls, cliLogLines } = vi.hoisted(() => ({
@@ -14,6 +15,12 @@ const { cliLogCalls, cliLogLines } = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   ipcMain: { handle },
+}));
+
+// CR-09-25-…-9：清扫守卫的「零误报」断言面——turn finally 孤儿清扫失败走 logger.warn
+//（agy-bridge turn finally: orphan pending-question sweep failed），守卫删了也不红的对治。
+vi.mock('../main/logger', () => ({
+  getLogger: () => ({ warn: loggerWarn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
 vi.mock('../main/ipc/agyCliLog', async (importOriginal) => {
@@ -29,16 +36,27 @@ vi.mock('../main/ipc/agyCliLog', async (importOriginal) => {
 
 // Partial mock：runAgyBridgeTurn 换 spy（零真 agy / 零真池），其余导出保持真身
 //（BRIDGE_MCP_SERVER_NAME 等被 agyBridge/modelGatewayIpc 链消费）。
-vi.mock('@orison/model-protocols', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/model-protocols')>();
+vi.mock('@closure/model-protocols', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/model-protocols')>();
   return {
     ...actual,
     runAgyBridgeTurn: vi.fn(),
   };
 });
 
-import { classifyCliError, runAgyBridgeTurn, BRIDGE_MCP_SERVER_NAME } from '@orison/model-protocols';
-import type { ChainStreamEvent, ChildStreamEvent, WorkflowRuntime } from '@orison/desktop-agent';
+import {
+  classifyCliError,
+  runAgyBridgeTurn,
+  BRIDGE_MCP_SERVER_NAME,
+} from '@closure/model-protocols';
+import {
+  createQuestionChannel,
+  registerBuiltinTools,
+  registry as agentRegistry,
+  type ChainStreamEvent,
+  type ChildStreamEvent,
+  type WorkflowRuntime,
+} from '@closure/desktop-agent';
 import type { BrowserWindow } from 'electron';
 import {
   __resetAgyBridgeUsedForTest,
@@ -49,14 +67,19 @@ import {
   wasAgyBridgeUsed,
   type AgyBridgeProductionDeps,
 } from '../main/ipc/agyBridgeIpc';
-import { createAgyBridgeRegistry, defaultAgyBridgeHomeRoot, type BridgeSessionRecord } from '../main/ipc/agyBridge';
+import {
+  createAgyBridgeRegistry,
+  defaultAgyBridgeHomeRoot,
+  executeBridgeToolCall,
+  type BridgeSessionRecord,
+} from '../main/ipc/agyBridge';
 import { agyCliLogDirFor } from '../main/ipc/agyCliLog';
 import {
   createAgyBridgeConsentStore,
   type AgyBridgeConsentStore,
 } from '../main/ipc/agyBridgeConsent';
 import { rmBestEffort } from './rmBestEffort';
-import type { BridgeTurnRequest } from '@orison/desktop-agent';
+import type { BridgeTurnRequest } from '@closure/desktop-agent';
 
 // ── 子4 W4：桥车道生产实现 + IPC 三通道测试 ──
 //
@@ -95,11 +118,9 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmBestEffort(dir);
 });
 
-function makeDeps(opts: {
-  resolved?: ResolvedModel;
-  consent?: 'allowed' | 'declined';
-  settings?: string;
-} = {}): {
+function makeDeps(
+  opts: { resolved?: ResolvedModel; consent?: 'allowed' | 'declined'; settings?: string } = {},
+): {
   deps: AgyBridgeProductionDeps;
   store: AgyBridgeConsentStore;
   realHome: string;
@@ -121,7 +142,9 @@ function makeDeps(opts: {
     );
   }
   const deps: AgyBridgeProductionDeps = {
-    resolveModelRef: vi.fn(() => opts.resolved ?? HTTP_RESOLVED) as unknown as (ref: ModelRef) => ResolvedModel,
+    resolveModelRef: vi.fn(() => opts.resolved ?? HTTP_RESOLVED) as unknown as (
+      ref: ModelRef,
+    ) => ResolvedModel,
     registry: () => createAgyBridgeRegistry(),
     consentStore: () => store,
     realHome,
@@ -134,7 +157,8 @@ function makeDeps(opts: {
 
 type CliLogCallInput = { homeRoot: string; sessionId: string; reason: string };
 
-const cliLogReasons = (): string[] => cliLogCalls.mock.calls.map(([i]) => (i as CliLogCallInput).reason);
+const cliLogReasons = (): string[] =>
+  cliLogCalls.mock.calls.map(([i]) => (i as CliLogCallInput).reason);
 const cliLogCount = (reason: string): number => cliLogReasons().filter((r) => r === reason).length;
 const cliLogPayloads = (reason: string): Record<string, unknown>[] =>
   [...cliLogLines.info.mock.calls, ...cliLogLines.warn.mock.calls]
@@ -180,18 +204,24 @@ describe('模式判定生产实现（createAgyBridgeLaneModeResolver）', () => 
     expect(resolver({ modelRef: REF })).toEqual({ mode: 'off', reason: 'declined' });
   });
 
-  it('未同意 → rejected missing-consent；deny/ask 压制 → rejected conflict（规则原文随行）', () => {
+  it('未手动拒绝且无冲突 → 默认启用 bridge；deny/ask 压制 → rejected conflict（规则原文随行）', () => {
     const noConsent = makeDeps({ resolved: CLI_RESOLVED });
-    expect(createAgyBridgeLaneModeResolver(noConsent.deps)({ modelRef: REF }))
-      .toEqual({ mode: 'rejected', state: 'missing-consent', conflicts: [] });
+    expect(createAgyBridgeLaneModeResolver(noConsent.deps)({ modelRef: REF })).toEqual({
+      mode: 'bridge',
+    });
 
     const conflicted = makeDeps({
       resolved: CLI_RESOLVED,
       consent: 'allowed',
-      settings: JSON.stringify({ permissions: { deny: ['mcp(novel-writing/*)'], ask: ['mcp(*)'] } }),
+      settings: JSON.stringify({
+        permissions: { deny: ['mcp(novel-writing/*)'], ask: ['mcp(*)'] },
+      }),
     });
-    expect(createAgyBridgeLaneModeResolver(conflicted.deps)({ modelRef: REF }))
-      .toEqual({ mode: 'rejected', state: 'conflict', conflicts: ['mcp(novel-writing/*)', 'mcp(*)'] });
+    expect(createAgyBridgeLaneModeResolver(conflicted.deps)({ modelRef: REF })).toEqual({
+      mode: 'rejected',
+      state: 'conflict',
+      conflicts: ['mcp(novel-writing/*)', 'mcp(*)'],
+    });
   });
 
   it('ok：已同意 + 无冲突 → bridge', () => {
@@ -206,6 +236,7 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
     cliLogCalls.mockReset();
     cliLogLines.info.mockReset();
     cliLogLines.warn.mockReset();
+    loggerWarn.mockClear();
     __resetAgyBridgeUsedForTest();
   });
 
@@ -213,15 +244,19 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
     __resetAgyBridgeUsedForTest();
   });
 
-  it('consent 硬门（CR-27）：declined / missing-consent 直调 seam 也拦——零绕过面', async () => {
+  it('consent 硬门（CR-27）：declined / conflict 直调 seam 也拦——零绕过面', async () => {
     const declined = makeDeps({ resolved: CLI_RESOLVED, consent: 'declined' });
     const turn = createAgyBridgeTurnProduction(declined.deps);
     await expect(turn(makeRequest())).rejects.toThrow('agy_bridge_consent|state=declined');
     expect(runAgyBridgeTurn).not.toHaveBeenCalled();
 
-    const missing = makeDeps({ resolved: CLI_RESOLVED });
-    await expect(createAgyBridgeTurnProduction(missing.deps)(makeRequest()))
-      .rejects.toThrow('agy_bridge_consent|state=missing-consent');
+    const conflicted = makeDeps({
+      resolved: CLI_RESOLVED,
+      settings: JSON.stringify({ permissions: { deny: ['mcp(*)'] } }),
+    });
+    await expect(createAgyBridgeTurnProduction(conflicted.deps)(makeRequest())).rejects.toThrow(
+      'agy_bridge_consent|state=conflict',
+    );
     expect(runAgyBridgeTurn).not.toHaveBeenCalled();
   });
 
@@ -236,12 +271,25 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
       const record = registry.getSession('sess-1');
       expect(record).toBeDefined();
       record!.callListener?.({
-        id: 1, toolId: 'query_story', arguments: { q: 'x' }, ok: true, output: '结果', metadata: { m: 1 },
-        gate: 'face', at: Date.now(),
+        id: 1,
+        toolId: 'query_story',
+        arguments: { q: 'x' },
+        ok: true,
+        output: '结果',
+        metadata: { m: 1 },
+        gate: 'face',
+        at: Date.now(),
       });
       return {
-        text: '终文', usage: undefined, presentResultCalled: false, presentResultAwaiting: undefined,
-        sentBack: false, secondPassMissedPresentResult: false, mcpSoftDenied: false, bridgeToolCalls: 1,
+        text: '终文',
+        usage: undefined,
+        presentResultCalled: false,
+        presentResultAwaiting: undefined,
+        sentBack: false,
+        secondPassMissedPresentResult: false,
+        stallNudged: false,
+        mcpSoftDenied: false,
+        bridgeToolCalls: 1,
         toolSteps: [],
       };
     });
@@ -278,8 +326,15 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
       releaseB = resolve;
     });
     const outcomeOf = (text: string) => ({
-      text, usage: undefined, presentResultCalled: false, presentResultAwaiting: undefined,
-      sentBack: false, secondPassMissedPresentResult: false, mcpSoftDenied: false, bridgeToolCalls: 0,
+      text,
+      usage: undefined,
+      presentResultCalled: false,
+      presentResultAwaiting: undefined,
+      sentBack: false,
+      secondPassMissedPresentResult: false,
+      stallNudged: false,
+      mcpSoftDenied: false,
+      bridgeToolCalls: 0,
       toolSteps: [],
     });
     vi.mocked(runAgyBridgeTurn)
@@ -326,8 +381,90 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
   it('registry 未装配 → 响亮失败（startup wiring 漏装不静默）', async () => {
     const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
     deps.registry = () => undefined;
-    await expect(createAgyBridgeTurnProduction(deps)(makeRequest())).rejects.toThrow(/installShellAgyBridgeCore/);
+    await expect(createAgyBridgeTurnProduction(deps)(makeRequest())).rejects.toThrow(
+      /installShellAgyBridgeCore/,
+    );
   });
+
+  it('G5 W2：权限/面变更 turn → 预开不重建（同记录同管道/token，record 反映新态）+ 同输入预开幂等', async () => {
+    const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
+    const registry = createAgyBridgeRegistry();
+    deps.registry = () => registry;
+    const outcome = (text: string) => ({
+      text,
+      usage: undefined,
+      presentResultCalled: false,
+      presentResultAwaiting: undefined,
+      sentBack: false,
+      secondPassMissedPresentResult: false,
+      stallNudged: false,
+      mcpSoftDenied: false,
+      bridgeToolCalls: 0,
+      toolSteps: [],
+    });
+    vi.mocked(runAgyBridgeTurn).mockImplementation(async () => outcome('ok'));
+    const turn = createAgyBridgeTurnProduction(deps);
+    await turn(makeRequest());
+    const firstRecord = registry.getSession('sess-1')!;
+    expect(firstRecord).toBeDefined();
+    const identity = { pipeName: firstRecord.pipeName, token: firstRecord.token };
+    // 同输入预开幂等（第三 turn 同输入 → 同记录同身份）。
+    await turn(makeRequest());
+    expect(registry.getSession('sess-1')!.pipeName).toBe(identity.pipeName);
+    // 权限 + 面同时变更 turn → 状态更新分支：同记录对象（未 revoke 重建）+ 身份不变 + 新态。
+    const biggerFace = [
+      { name: 'present_result', description: '呈现结果。', inputSchema: { type: 'object' } },
+      { name: 'wiki_search', description: '检索维基。', inputSchema: { type: 'object' } },
+    ];
+    await turn(makeRequest({ permissionMode: 'auto', face: biggerFace }));
+    const secondRecord = registry.getSession('sess-1')!;
+    expect(secondRecord).toBe(firstRecord); // 同一记录对象（零重建）
+    expect(secondRecord.pipeName).toBe(identity.pipeName);
+    expect(secondRecord.token).toBe(identity.token);
+    expect(secondRecord.permissionMode).toBe('auto');
+    expect(secondRecord.face).toEqual(biggerFace);
+    expect(secondRecord.faceNames.has('wiki_search')).toBe(true);
+    registry.disposeAll();
+  });
+
+  it('F-501 孤儿提问清扫：turn 终（成功/失败）finally 调 runtime.abortPendingQuestions（agentRuntime 缺席不炸）', async () => {
+    const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
+    const abortPendingQuestions = vi.fn();
+    deps.agentRuntime = () => ({ abortPendingQuestions }) as unknown as WorkflowRuntime;
+    vi.mocked(runAgyBridgeTurn).mockResolvedValueOnce(okOutcome());
+    await createAgyBridgeTurnProduction(deps)(makeRequest());
+    expect(abortPendingQuestions).toHaveBeenCalledWith('sess-1');
+
+    // 失败 turn 同样清扫（finally 语义——quota 族错误也终局）。
+    const abortPendingQuestions2 = vi.fn();
+    deps.agentRuntime = () =>
+      ({ abortPendingQuestions: abortPendingQuestions2 }) as unknown as WorkflowRuntime;
+    vi.mocked(runAgyBridgeTurn).mockRejectedValueOnce(new Error('quota exceeded'));
+    await expect(createAgyBridgeTurnProduction(deps)(makeRequest())).rejects.toThrow(/quota/);
+    expect(abortPendingQuestions2).toHaveBeenCalledWith('sess-1');
+
+    // CR-09-25-…-9 缺席腿真构造腿 A：agentRuntime 属性真 undefined（显式清除前置 stub——
+    // 旧写法不清理 = 残留上一腿 stub，缺席分支从未被走到）→ finally 静默跳过，不翻 turn 结果。
+    vi.mocked(runAgyBridgeTurn).mockResolvedValueOnce(okOutcome());
+    delete (deps as { agentRuntime?: unknown }).agentRuntime;
+    await expect(createAgyBridgeTurnProduction(deps)(makeRequest())).resolves.toBeDefined();
+
+    // 缺席腿真构造腿 B：runtime 在场但**无 abortPendingQuestions 方法**（typeof 守卫的真实
+    // 保护对象——旧 runtime 形态）。守卫在位 → 硬调不发生、零 sweep-failure warn（守卫被删
+    // 即 TypeError 落该 warn，本断言翻红）。
+    const warnsBefore = sweepFailureWarnCount();
+    vi.mocked(runAgyBridgeTurn).mockResolvedValueOnce(okOutcome());
+    deps.agentRuntime = () => ({}) as unknown as WorkflowRuntime;
+    await createAgyBridgeTurnProduction(deps)(makeRequest());
+    expect(sweepFailureWarnCount()).toBe(warnsBefore);
+  });
+
+  /** turn finally 孤儿清扫失败的特征 warn 计数（CR-09-25-…-9 守卫断言面）。 */
+  function sweepFailureWarnCount(): number {
+    return loggerWarn.mock.calls.filter(([, msg]) =>
+      String(msg).includes('orphan pending-question sweep'),
+    ).length;
+  }
 
   // ── 09-20 F17 W3（design §3）：turn 开记录即挂事件发送器——wiring 钉死 ──
 
@@ -336,7 +473,7 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
     const registry = createAgyBridgeRegistry();
     deps.registry = () => registry;
     const send = vi.fn();
-    deps.getWin = () => ({ webContents: { send } } as unknown as BrowserWindow);
+    deps.getWin = () => ({ webContents: { send } }) as unknown as BrowserWindow;
     const runtimeStub = { runChapterChain: vi.fn() } as unknown as WorkflowRuntime;
     deps.agentRuntime = () => runtimeStub;
     let emitter: ((event: ChainStreamEvent) => void) | undefined;
@@ -364,19 +501,35 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
       projectPath: 'C:/proj',
     });
     // child 事件自带 sessionId 字段——载荷键由记录覆盖（子代理组按 leader 会话键位进 UI）。
-    childEmitter!({ source: 'subagent', role: 'planner', sessionId: 'child-own-id', depth: 1, event: { type: 'started', data: {} } });
-    expect(send).toHaveBeenCalledWith('agent:stream-event', expect.objectContaining({
-      sessionId: 'sess-1',
-      projectPath: 'C:/proj',
-    }));
+    childEmitter!({
+      source: 'subagent',
+      role: 'planner',
+      sessionId: 'child-own-id',
+      depth: 1,
+      event: { type: 'started', data: {} },
+    });
+    expect(send).toHaveBeenCalledWith(
+      'agent:stream-event',
+      expect.objectContaining({
+        sessionId: 'sess-1',
+        projectPath: 'C:/proj',
+      }),
+    );
     registry.disposeAll();
   });
 
   // ── R9 观测取景（三时机；真实现链上跑——记调用断取景，收集 sink 断行内容）──
 
   const okOutcome = (text = '终文') => ({
-    text, usage: undefined, presentResultCalled: false, presentResultAwaiting: undefined,
-    sentBack: false, secondPassMissedPresentResult: false, mcpSoftDenied: false, bridgeToolCalls: 0,
+    text,
+    usage: undefined,
+    presentResultCalled: false,
+    presentResultAwaiting: undefined,
+    sentBack: false,
+    secondPassMissedPresentResult: false,
+    stallNudged: false,
+    mcpSoftDenied: false,
+    bridgeToolCalls: 0,
     toolSteps: [],
   });
   const writeLoadedLog = (root: string, sessionId: string): string => {
@@ -402,7 +555,11 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
     await turn(makeRequest());
     await turn(makeRequest());
     expect(cliLogCount('session-open')).toBe(1);
-    expect(cliLogCalls).toHaveBeenCalledWith({ homeRoot, sessionId: 'sess-1', reason: 'session-open' });
+    expect(cliLogCalls).toHaveBeenCalledWith({
+      homeRoot,
+      sessionId: 'sess-1',
+      reason: 'session-open',
+    });
     registry.disposeAll();
   });
 
@@ -431,11 +588,18 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
 
     // 空回合失败族①：内置工具无头自动拒（真实分类产物 412）。
     vi.mocked(runAgyBridgeTurn).mockRejectedValueOnce(
-      classifyCliError('', 'jetski: no output produced — the "read_file" permission that headless mode cannot prompt for'),
+      classifyCliError(
+        '',
+        'jetski: no output produced — the "read_file" permission that headless mode cannot prompt for',
+      ),
     );
     await expect(turn(makeRequest())).rejects.toThrow(/auto-denied/);
     expect(cliLogCount('empty-turn-failure')).toBe(1);
-    expect(cliLogCalls).toHaveBeenCalledWith({ homeRoot, sessionId: 'sess-1', reason: 'empty-turn-failure' });
+    expect(cliLogCalls).toHaveBeenCalledWith({
+      homeRoot,
+      sessionId: 'sess-1',
+      reason: 'empty-turn-failure',
+    });
 
     // 空回合失败族②：空 SUCCESS 终态（协议层 EMPTY 原文）。
     vi.mocked(runAgyBridgeTurn).mockRejectedValueOnce(
@@ -464,11 +628,17 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
     await turn(makeRequest());
     await turn(makeRequest());
     expect(cliLogCount('first-turn-completed')).toBe(1);
-    expect(cliLogCalls).toHaveBeenCalledWith({ homeRoot, sessionId: 'sess-1', reason: 'first-turn-completed' });
+    expect(cliLogCalls).toHaveBeenCalledWith({
+      homeRoot,
+      sessionId: 'sess-1',
+      reason: 'first-turn-completed',
+    });
     // 健康会话专道走 info（警示面只留空回合失败）。
     expect(cliLogPayloads('first-turn-completed')).toHaveLength(1);
     expect(
-      cliLogLines.warn.mock.calls.filter(([p]) => (p as { reason?: string }).reason === 'first-turn-completed'),
+      cliLogLines.warn.mock.calls.filter(
+        ([p]) => (p as { reason?: string }).reason === 'first-turn-completed',
+      ),
     ).toHaveLength(0);
     registry.disposeAll();
   });
@@ -506,7 +676,11 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
     // ② 格式漂移（认不出任何三态）——换会话验证（取景③ 每会话恰一次）。
     const logDir = agyCliLogDirFor(homeRoot, 'sess-2');
     mkdirSync(logDir, { recursive: true });
-    writeFileSync(path.join(logDir, 'cli-20260919_191305.log'), 'unrelated line\nanother\n', 'utf8');
+    writeFileSync(
+      path.join(logDir, 'cli-20260919_191305.log'),
+      'unrelated line\nanother\n',
+      'utf8',
+    );
     const second = await turn(makeRequest({ sessionId: 'sess-2' }));
     expect(second.text).toBe('救回正文');
     expect(cliLogPayloads('first-turn-completed').at(-1)).toMatchObject({
@@ -536,13 +710,18 @@ describe('turn 生产入口（createAgyBridgeTurnProduction）', () => {
 // ── 09-20 F17 W3（design §3/§4-2）：记录级事件发送器装配（attachBridgeRecordEventSenders）──
 
 describe('attachBridgeRecordEventSenders（chain/child 发送器 + runtime 缝挂记录）', () => {
-  function makeRecordForAttach(): { record: BridgeSessionRecord; registry: ReturnType<typeof createAgyBridgeRegistry> } {
+  function makeRecordForAttach(): {
+    record: BridgeSessionRecord;
+    registry: ReturnType<typeof createAgyBridgeRegistry>;
+  } {
     const registry = createAgyBridgeRegistry();
     registry.openSession({
       sessionId: 'sess-attach',
       projectDir: 'C:/proj-attach',
       permissionMode: 'auto',
-      face: [{ name: 'present_result', description: '呈现结果。', inputSchema: { type: 'object' } }],
+      face: [
+        { name: 'present_result', description: '呈现结果。', inputSchema: { type: 'object' } },
+      ],
     });
     const record = registry.getSession('sess-attach')!;
     return { record, registry };
@@ -552,8 +731,8 @@ describe('attachBridgeRecordEventSenders（chain/child 发送器 + runtime 缝�
     const { record, registry } = makeRecordForAttach();
     const send = vi.fn();
     const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
-    deps.getWin = () => ({ webContents: { send } } as unknown as BrowserWindow);
-    attachBridgeRecordEventSenders(record, deps);
+    deps.getWin = () => ({ webContents: { send } }) as unknown as BrowserWindow;
+    attachBridgeRecordEventSenders(record, deps, makeRequest({ sessionId: 'sess-attach' }));
 
     record.lastActivityAt = 0;
     record.emitChainEvent!({ type: 'chain-node-done', data: { nodeId: 'n2', status: 'error' } });
@@ -588,7 +767,7 @@ describe('attachBridgeRecordEventSenders（chain/child 发送器 + runtime 缝�
     const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
     const runtimeStub = { runChapterChain: vi.fn() } as unknown as WorkflowRuntime;
     deps.agentRuntime = () => runtimeStub;
-    attachBridgeRecordEventSenders(record, deps);
+    attachBridgeRecordEventSenders(record, deps, makeRequest({ sessionId: 'sess-attach' }));
     expect(record.emitChainEvent).toBeUndefined();
     expect(record.emitChildEvent).toBeUndefined();
     expect(record.agentRuntime).toBe(deps.agentRuntime);
@@ -599,18 +778,146 @@ describe('attachBridgeRecordEventSenders（chain/child 发送器 + runtime 缝�
     const { record, registry } = makeRecordForAttach();
     const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
     deps.getWin = () => null;
-    attachBridgeRecordEventSenders(record, deps);
-    expect(() => record.emitChainEvent!({ type: 'chain-node-done', data: { nodeId: 'n', status: 'done' } })).not.toThrow();
+    attachBridgeRecordEventSenders(record, deps, makeRequest({ sessionId: 'sess-attach' }));
+    expect(() =>
+      record.emitChainEvent!({ type: 'chain-node-done', data: { nodeId: 'n', status: 'done' } }),
+    ).not.toThrow();
     expect(record.lastActivityAt).toBeGreaterThan(0); // touch 先于 send（守卫不吞续活）
 
     const boom = vi.fn(() => {
       throw new Error('webContents gone');
     });
-    deps.getWin = () => ({ webContents: { send: boom } } as unknown as BrowserWindow);
-    attachBridgeRecordEventSenders(record, deps);
-    expect(() => record.emitChainEvent!({ type: 'chain-node-done', data: { nodeId: 'n', status: 'done' } })).not.toThrow();
+    deps.getWin = () => ({ webContents: { send: boom } }) as unknown as BrowserWindow;
+    attachBridgeRecordEventSenders(record, deps, makeRequest({ sessionId: 'sess-attach' }));
+    expect(() =>
+      record.emitChainEvent!({ type: 'chain-node-done', data: { nodeId: 'n', status: 'done' } }),
+    ).not.toThrow();
     expect(boom).toHaveBeenCalledTimes(1);
     registry.disposeAll();
+  });
+
+  it('F-501 activeSkill turn 入口快照：request.activeSkill → 记录三键；下一 turn 无 activeSkill → 清零（覆写语义）', () => {
+    const { record, registry } = makeRecordForAttach();
+    const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
+    // 预置脏态（上一 turn 的 skill 工具执行遗留）→ 快照必须整体覆写不残留。
+    record.activeSkillAllowedTools = ['stale_tool'];
+    record.activeSkillKind = 'methodology';
+    record.activeSkillPermission = 'auto';
+    record.activeSkillProduces = 'stale-produces';
+    record.answeredAskAuthorCount = 99;
+    attachBridgeRecordEventSenders(
+      record,
+      deps,
+      makeRequest({
+        sessionId: 'sess-attach',
+        activeSkill: {
+          kind: 'methodology',
+          permission: 'suggest',
+          allowedTools: ['info_release_map_update', 'promise_ledger_update'],
+          produces: 'info-release-design',
+        },
+        // R8 时序闸：agent 侧反扫计数随快照 seed（脏态 99 → 1）。
+        answeredAskAuthorCount: 1,
+      }),
+    );
+    expect(record.activeSkillAllowedTools).toEqual([
+      'info_release_map_update',
+      'promise_ledger_update',
+    ]);
+    expect(record.activeSkillKind).toBe('methodology');
+    expect(record.activeSkillPermission).toBe('suggest');
+    // R8 时序闸：produces / 已答计数同快照覆写。
+    expect(record.activeSkillProduces).toBe('info-release-design');
+    expect(record.answeredAskAuthorCount).toBe(1);
+
+    // 下一 turn 历史反扫 = 无 activeSkill（end_methodology 已落）→ 三键清零（不残留旧收窄），
+    // produces / 计数同序清零（时序闸 kind 短路后记录态不留陈值）。
+    attachBridgeRecordEventSenders(record, deps, makeRequest({ sessionId: 'sess-attach' }));
+    expect(record.activeSkillAllowedTools).toBeUndefined();
+    expect(record.activeSkillKind).toBeUndefined();
+    expect(record.activeSkillPermission).toBeUndefined();
+    expect(record.activeSkillProduces).toBeUndefined();
+    expect(record.answeredAskAuthorCount).toBe(0);
+    registry.disposeAll();
+  });
+
+  it('CR-09-25-…-10 emitNotice wiring：getWin 在场 → bridge-notice 发送器挂记录（同通道同载荷形态）；缺席 → undefined', () => {
+    const { record, registry } = makeRecordForAttach();
+    const send = vi.fn();
+    const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
+    deps.getWin = () => ({ webContents: { send } }) as unknown as BrowserWindow;
+    attachBridgeRecordEventSenders(record, deps, makeRequest({ sessionId: 'sess-attach' }));
+    expect(record.emitNotice).toBeTypeOf('function');
+    record.emitNotice!({ notice: 'skill-narrow-denied', toolName: 'write_chapter' });
+    expect(send).toHaveBeenCalledWith('agent:stream-event', {
+      type: 'bridge-notice',
+      data: { notice: 'skill-narrow-denied', toolName: 'write_chapter' },
+      sessionId: 'sess-attach',
+      projectPath: 'C:/proj-attach',
+    });
+    registry.disposeAll();
+
+    const { record: bareRecord, registry: registry2 } = makeRecordForAttach();
+    const { deps: deps2 } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
+    attachBridgeRecordEventSenders(bareRecord, deps2, makeRequest({ sessionId: 'sess-attach' }));
+    expect(bareRecord.emitNotice).toBeUndefined();
+    registry2.disposeAll();
+  });
+
+  it('CR-09-25-…-4 快照源集成：attach 写入 kind/permission → executeBridgeToolCall 接受 ask_author（D12 豁免 + 真通道挂起登记）', async () => {
+    // 主场景联合覆盖：turn 装配快照（attachBridgeRecordEventSenders 是生产写入点）→ 闸1b
+    // 收窄期豁免放行提问件 → 真 ask_author（registerBuiltinTools 本地件）经真 questionChannel
+    // 挂起、键位 = 桥会话 sessionId（R-2）、abort 收口三面同测。
+    agentRegistry.__clearForTest();
+    registerBuiltinTools();
+    try {
+      const { record, registry } = makeRecordForAttach();
+      const { deps } = makeDeps({ resolved: CLI_RESOLVED, consent: 'allowed' });
+      const channel = createQuestionChannel();
+      deps.agentRuntime = () => ({ questionChannel: channel }) as unknown as WorkflowRuntime;
+      // 闸1 消费会话注册面——快照集成主场景的面须含 ask_author（面装配产物对拍形态）。
+      record.face = [
+        ...record.face,
+        { name: 'ask_author', description: '提问', inputSchema: { type: 'object' } },
+        {
+          name: 'info_release_map_update',
+          description: '信息释放地图写',
+          inputSchema: { type: 'object' },
+        },
+      ];
+      record.faceNames = new Set(record.face.map((t) => t.name));
+      attachBridgeRecordEventSenders(
+        record,
+        deps,
+        makeRequest({
+          sessionId: 'sess-attach',
+          activeSkill: {
+            kind: 'methodology',
+            permission: 'suggest',
+            allowedTools: ['info_release_map_update', 'promise_ledger_update'],
+          },
+        }),
+      );
+      const pending = executeBridgeToolCall(record, 'ask_author', { question: '信息差从哪揭？' });
+      await vi.waitFor(
+        () => {
+          expect(channel.hasPending('sess-attach')).toBe(true);
+        },
+        { timeout: 5_000 },
+      );
+      const [registeredQuestion] = channel.listPending('sess-attach');
+      expect(registeredQuestion?.question).toBe('信息差从哪揭？');
+      channel.resolve('sess-attach', registeredQuestion!.questionId, {
+        kind: 'write',
+        text: '第二章末揭',
+      });
+      const result = await pending;
+      expect(result).toMatchObject({ ok: true });
+      if (result.ok) expect(result.output).toContain('作者自己写道');
+      registry.disposeAll();
+    } finally {
+      agentRegistry.__clearForTest();
+    }
   });
 });
 
@@ -623,7 +930,9 @@ describe('IPC 三通道（registerAgyBridgeIpc）', () => {
     realHome: string;
     registry: ReturnType<typeof createAgyBridgeRegistry> | undefined;
   } = {
-    store: createAgyBridgeConsentStore({ filePath: path.join(os.tmpdir(), 'agy-bridge-ipc-once-consent.json') }),
+    store: createAgyBridgeConsentStore({
+      filePath: path.join(os.tmpdir(), 'agy-bridge-ipc-once-consent.json'),
+    }),
     realHome: '',
     registry: undefined,
   };
@@ -631,8 +940,12 @@ describe('IPC 三通道（registerAgyBridgeIpc）', () => {
   const invoke = <T>(channel: string, ...args: unknown[]): T => {
     const call = handle.mock.calls.find(([c]) => c === channel);
     if (call === undefined) throw new Error(`channel ${channel} not registered`);
-    // handler 首参是 IpcMainInvokeEvent（约定不用）——invoke 传 undefined 占位。
-    return (call[1] as (...a: unknown[]) => T)(undefined, ...args);
+    const mainFrame = { isDestroyed: () => false };
+    const trustedEvent = {
+      sender: { id: 1, mainFrame, isDestroyed: () => false },
+      senderFrame: mainFrame,
+    };
+    return (call[1] as (...a: unknown[]) => T)(trustedEvent, ...args);
   };
 
   beforeAll(() => {
@@ -661,40 +974,52 @@ describe('IPC 三通道（registerAgyBridgeIpc）', () => {
     rmBestEffort(path.dirname(holder.store.filePath()));
   });
 
-  it('status：未同意 → missing-consent 态 + 路径字段', () => {
-    const view = invoke<ReturnType<() => { state: string; homeRoot: string; consentFilePath: string }>>('agy-bridge:status');
-    expect(view.state).toBe('missing-consent');
+  it('status：未手动拒绝且无冲突 → 默认 ok 态 + 路径字段', () => {
+    const view =
+      invoke<ReturnType<() => { state: string; homeRoot: string; consentFilePath: string }>>(
+        'agy-bridge:status',
+      );
+    expect(view.state).toBe('ok');
     expect(view.homeRoot).toContain('agy-bridge');
     expect(view.consentFilePath).toBe(holder.store.filePath());
   });
 
   it('consent：allowed 写入 + 回显视图；垃圾值 → operation-failed 不落盘', () => {
-    const result = invoke<{ ok: boolean; view?: { state: string; consent: string } }>('agy-bridge:consent', { consent: 'allowed' });
+    const result = invoke<{ ok: boolean; view?: { state: string; consent: string } }>(
+      'agy-bridge:consent',
+      { consent: 'allowed' },
+    );
     expect(result.ok).toBe(true);
     expect(result.view!.state).toBe('ok');
     expect(result.view!.consent).toBe('allowed');
     expect(holder.store.read()).toBe('allowed');
 
-    const bad = invoke<{ ok: boolean; error?: string }>('agy-bridge:consent', { consent: 'hacked' });
+    const bad = invoke<{ ok: boolean; error?: string }>('agy-bridge:consent', {
+      consent: 'hacked',
+    });
     expect(bad).toEqual({ ok: false, error: 'operation-failed' });
     expect(holder.store.read()).toBe('allowed');
   });
 
-  it('revoke：活动会话 → active-sessions 附 id（不翻转）；会话结束后 → ok + 翻转', () => {
+  it('revoke：活动会话 → active-sessions 附 id（不翻转）；会话结束后 → ok + 持久化 declined', () => {
     holder.store.set('allowed');
     holder.registry = createAgyBridgeRegistry();
     holder.registry.openSession({
-      sessionId: 'live-1', projectDir: 'C:/p', permissionMode: 'suggest',
+      sessionId: 'live-1',
+      projectDir: 'C:/p',
+      permissionMode: 'suggest',
       face: [{ name: 'present_result', description: '', inputSchema: {} }],
     });
-    const busy = invoke<{ ok: boolean; error?: string; activeSessions?: string[] }>('agy-bridge:revoke');
+    const busy = invoke<{ ok: boolean; error?: string; activeSessions?: string[] }>(
+      'agy-bridge:revoke',
+    );
     expect(busy).toEqual({ ok: false, error: 'active-sessions', activeSessions: ['live-1'] });
     expect(holder.store.read()).toBe('allowed');
 
     holder.registry.revokeSession('live-1');
     const okResult = invoke<{ ok: boolean }>('agy-bridge:revoke');
     expect(okResult).toEqual({ ok: true });
-    expect(holder.store.read()).toBeUndefined();
+    expect(holder.store.read()).toBe('declined');
   });
 
   it('revoke：存储错误（CR-8）→ 独立 operation-failed 变体（不伪装 active-sessions 空列表）', () => {
@@ -702,11 +1027,17 @@ describe('IPC 三通道（registerAgyBridgeIpc）', () => {
     const throwingDir = mkdtempSync(path.join(os.tmpdir(), 'agy-bridge-ipc-throw-'));
     holder.store = {
       read: () => 'allowed' as const,
-      set: () => {},
-      clear: () => { throw new Error('EACCES: consent.json'); },
+      set: () => {
+        throw new Error('EACCES: consent.json');
+      },
+      clear: () => {
+        throw new Error('EACCES: consent.json');
+      },
       filePath: () => path.join(throwingDir, 'consent.json'),
     };
-    const result = invoke<{ ok: boolean; error?: string; activeSessions?: string[] }>('agy-bridge:revoke');
+    const result = invoke<{ ok: boolean; error?: string; activeSessions?: string[] }>(
+      'agy-bridge:revoke',
+    );
     expect(result).toEqual({ ok: false, error: 'operation-failed' });
     expect(result.activeSessions).toBeUndefined(); // 无会话 id 假载荷
   });

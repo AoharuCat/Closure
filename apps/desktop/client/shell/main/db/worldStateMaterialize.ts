@@ -1,4 +1,6 @@
+import path from 'node:path';
 import {
+  canonicalSourceRefJson,
   CHECKPOINT_MIN_PATCH_DELTA,
   assembleChapterStateSummary,
   episodeOutlineSchema,
@@ -6,16 +8,26 @@ import {
   promiseBeatSchema,
   promiseEntrySchema,
   sceneNodeSchema,
+  sourceLifecycleRefSchema,
   type ChapterSubjectActivityInput,
   type PromiseBeat,
   type PromiseEntry,
   type ReducedState,
   type SceneNode,
+  type SourceRef,
   type WorldSlice,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getLogger } from '../logger';
+import { assertWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
+import { getDb } from './index';
 import { reindexChapterSummaryEntry } from './chapterSummaryIndexer';
+import type { ChapterReindexDeps } from './chapterChunkIndexer';
+import { getProject } from './projectRepository';
 import {
+  DERIVED_BASIS_REPLAY_DEPTH_CAP,
+  REPLAY_BASIS_JSON_MAX_CHARS,
+  REPLAY_TOTAL_REF_CAP,
+  SOURCE_BASIS_MAX_REFS,
   backfillWorldSliceEpisodeIds,
   getWorldPatchRowidHigh,
   listWorldSlices,
@@ -26,6 +38,145 @@ import {
   type CheckpointedReduceResult,
   type WorldCheckpointInsert,
 } from './worldStateRepository';
+import {
+  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterWorldSource,
+} from '../runtime/nativeChapterSourceReceipt';
+
+/**
+ * gate-v5（root integration finding）+ gate-v6（root 两条记账边界修正）：发布前传递回放成本
+ * 走查——**逐条镜像**消费侧 replayBasisClosure 的记账与遍历语义：
+ *  - **root 序列化也计费**（gate-v6 2a）：消费侧对顶层 summary basis_json 与嵌套 basis 同一
+ *    charsBudget 计费；走查同样先收 root 序列化字符（调用方传入 writer 同形序列化——
+ *    `JSON.stringify({sourceRefs})`，与 upsertChapterSummary 落表字节一致，非估算开销），
+ *    且 root 的 per-basis 信封（>4MiB / >4096）先于任何映射/分配执行（mirror 消费侧 pre-loop 闸）。
+ *  - **前向 DFS + per-basis seen + 完成后 memo**（gate-v6 2b）：消费侧按 sourceRefs 正序逐条
+ *    深度优先、per-basis 去重、memo 只在资格**完成时**写入——进行中的 ref 不算已完成，环会
+ *    一直递归到深度帽（DERIVED_BASIS_REPLAY_DEPTH_CAP）被拒。走查同构：正序递归（深度帽使
+ *    递归有界）、每 basis 一个 seen、全局 completed 集只在子树走完后加入——环与深菱形是否
+ *    超界与消费侧**同序同判**（旧实现 stack.pop 逆序 + 入栈即标记会在环上提前终止、顺序敏感
+ *    场景错位——两条都与消费侧分歧）。
+ *  - raw 候选计费先于 schema 校验/去重（畸形/重复候选同样计数）；去重只省**走查**不省计费；
+ *  - world-generation 行取最新代但**只在 status='published' 时回放其 basis**（mirror 消费侧
+ *    superseded → stale 不进回放器、不产生字符计费）；chapter-summary 行 basis 非空即回放。
+ * 纯 DB 读（生成/摘要行 basis_json），无 IO 活读、无资格判定——只回答「这个 basis 是否有
+ * 任何一次请求能在共享预算内回放完」。producer 只比顶层 length ≠ 传递一致：顶层 ≤4096 的
+ * basis（如 1500 个各带真实依赖的 world-generation ref）仍可传递超 4096——发布它就是又一个
+ * 「永久不可证 → 重物化 → 同一 basis → 再不可证」的 rebuild 环种子。
+ */
+function transitiveReplayCostWithinEnvelope(
+  projectId: string,
+  rootBasisJson: string,
+): { refs: number; chars: number; exceeded: 'refs' | 'chars' | 'depth' | null } {
+  const db = getDb();
+  const genStmt = db.prepare(
+    'SELECT status, basis_json FROM closure_world_generation WHERE project_id = ? AND episode_id = ? ORDER BY generation DESC LIMIT 1',
+  );
+  const summaryStmt = db.prepare(
+    'SELECT basis_json FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+  );
+  let refs = 0;
+  let chars = 0;
+  // mirror 消费侧请求级 memo：只在子树**完成后**加入——进行中（递归栈上）的 ref 不在其中，
+  // 环会继续递归至深度帽（与消费侧同判）。
+  const completed = new Set<string>();
+  // root per-basis 信封先于任何映射/分配（mirror 消费侧 pre-loop 闸），root 序列化本身计费
+  //（消费侧顶层 basis_json 与嵌套同一 charsBudget——root 恰在信封下 + 嵌套近限的形状，
+  // 只收嵌套的旧走查会放行而消费侧必拒）。
+  if (rootBasisJson.length > REPLAY_BASIS_JSON_MAX_CHARS) return { refs, chars, exceeded: 'chars' };
+  chars += rootBasisJson.length;
+  if (chars > REPLAY_BASIS_JSON_MAX_CHARS) return { refs, chars, exceeded: 'chars' };
+  // root 是调用方刚刚 JSON.stringify 的串（writer 同形）——parse 必成；防御分支保持同型。
+  let rootParsed: { sourceRefs?: unknown };
+  try {
+    rootParsed = JSON.parse(rootBasisJson) as { sourceRefs?: unknown };
+  } catch {
+    return { refs, chars, exceeded: null };
+  }
+  if (!Array.isArray(rootParsed.sourceRefs)) return { refs, chars, exceeded: null };
+  if (rootParsed.sourceRefs.length > SOURCE_BASIS_MAX_REFS)
+    return { refs, chars, exceeded: 'refs' };
+
+  /** 单个 basis 的正序遍历（mirror replayBasisClosure 循环体：计费→校验→per-basis 去重→memo→深度→嵌套）。 */
+  const visitBasis = (
+    rawRefs: readonly unknown[],
+    depth: number,
+  ): 'ok' | 'refs' | 'chars' | 'depth' => {
+    const seen = new Set<string>(); // per-basis（mirror 消费侧每次回放调用的局部 seen）
+    for (const raw of rawRefs) {
+      refs += 1;
+      if (refs > REPLAY_TOTAL_REF_CAP) return 'refs';
+      const parsedRef = sourceLifecycleRefSchema.safeParse(raw);
+      if (!parsedRef.success) continue; // 畸形：计费已收，无走查（mirror 消费侧 malformed 路径）
+      const ref = parsedRef.data;
+      const key = canonicalSourceRefJson(ref);
+      if (seen.has(key)) continue; // per-basis 重复：计费已收，不重走
+      seen.add(key);
+      if (completed.has(key)) continue; // 请求 memo 命中：首度完成时已计费走查，不重走
+      if (ref.domain !== 'world-generation' && ref.domain !== 'chapter-summary') {
+        completed.add(key); // 非派生域：资格即活读即完成（mirror 消费侧 memo 写入点）
+        continue;
+      }
+      // 深度帽：进行中的环在此终止（mirror 消费侧 replayDepth+1 > cap 的 fail-visible 拒）。
+      if (depth + 1 > DERIVED_BASIS_REPLAY_DEPTH_CAP) return 'depth';
+      let nested: { sourceRefs?: unknown } | null = null;
+      let nestedOutcome: 'refs' | 'chars' | null = null;
+      if (ref.domain === 'world-generation') {
+        const row = genStmt.get(projectId, ref.sourceId) as
+          | { status: string; basis_json: string | null }
+          | undefined;
+        // mirror 消费侧：最新代非 published（superseded/failed）→ stale 路径不进回放器、零字符。
+        if (
+          row !== undefined &&
+          row.status === 'published' &&
+          typeof row.basis_json === 'string' &&
+          row.basis_json.length > 0
+        ) {
+          const r = parseNestedBasis(row.basis_json);
+          nested = r.basis;
+          nestedOutcome = r.exceeded;
+        }
+      } else {
+        const row = summaryStmt.get(projectId, ref.sourceId) as
+          | { basis_json: string | null }
+          | undefined;
+        if (row !== undefined && typeof row.basis_json === 'string' && row.basis_json.length > 0) {
+          const r = parseNestedBasis(row.basis_json);
+          nested = r.basis;
+          nestedOutcome = r.exceeded;
+        }
+      }
+      const outcome =
+        nestedOutcome !== null
+          ? nestedOutcome
+          : nested === null
+            ? 'ok'
+            : visitBasis(nested.sourceRefs as readonly unknown[], depth + 1);
+      completed.add(key); // memo 在资格完成后写入（成功或失败照写——mirror 消费侧 set 点）
+      if (outcome !== 'ok') return outcome;
+    }
+    return 'ok';
+  };
+  /** 嵌套 basis 的 per-basis 闸 + 计费 + 解析（mirror replayBasisClosure 顶部三闸的同序执行）。 */
+  const parseNestedBasis = (
+    basisJson: string,
+  ): { exceeded: 'refs' | 'chars' | null; basis: { sourceRefs?: unknown } | null } => {
+    if (basisJson.length > REPLAY_BASIS_JSON_MAX_CHARS) return { exceeded: 'chars', basis: null };
+    chars += basisJson.length;
+    if (chars > REPLAY_BASIS_JSON_MAX_CHARS) return { exceeded: 'chars', basis: null };
+    try {
+      const parsed = JSON.parse(basisJson) as { sourceRefs?: unknown };
+      if (!Array.isArray(parsed.sourceRefs)) return { exceeded: null, basis: null };
+      if (parsed.sourceRefs.length > SOURCE_BASIS_MAX_REFS)
+        return { exceeded: 'refs', basis: null };
+      return { exceeded: null, basis: parsed };
+    } catch {
+      return { exceeded: null, basis: null }; // 不可解析：计费已收，无嵌套（mirror 消费侧 unreadable 路径）
+    }
+  };
+  const outcome = visitBasis(rootParsed.sourceRefs as readonly unknown[], 0);
+  return { refs, chars, exceeded: outcome === 'ok' ? null : outcome };
+}
 
 // ── Story 8.1（Step 3）：ChapterStateSummary 物化核心（design §2/§3.3/§5）──
 //
@@ -59,23 +210,24 @@ interface ChapterProjectSources {
 /**
  * 读 materialize 需要的三个 creative field（episode_outlines / promise_registry / scene_graph.nodes）。
  *
- * loader 选 local-bff `loadProject` 单源（mirror promiseLedgerHandlers.readPromiseRegistry /
- * closureChainIpc——含 1.2/1.3/6.5 就地迁移 + 整档 schema 校验，shell 不自带第二套 yaml 读法）；本函数
+ * loader 复用 native 同 fd 只读文档 parser，不迁移或隔离正式源；本函数
  * 只做 **direct 字段抽取 + per-element safeParse**（不 full parent schema safeParse——parent 含
  * required-no-default 字段如 creativeBrief.rawRequirement，full parse 会因无关字段缺失失败丢全数据）。
  *
- * 缺源 graceful（design §5）：loadProject 抛/null → 全缺（outlines 空 + promises null）；单 field 缺 →
+ * 缺源 graceful（design §5）：只读 parser 抛 → 全缺（outlines 空 + promises null）；单 field 缺 →
  * 该 field degraded，不阻断物化（summary 是 DERIVED，db 侧数据照常汇编）。
  */
 async function readChapterProjectSources(projectDir: string): Promise<ChapterProjectSources> {
   let doc: Record<string, unknown> | null = null;
   try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
-    doc = loadProject(projectDir) as Record<string, unknown> | null;
+    doc = readNativeChapterProjectDocumentWithSha(projectDir).doc;
   } catch (err) {
-    // loadProject 正常不抛（corrupt 返 null）；抛是异常。物化是 DERIVED 摘要，降级不阻断。
+    // Corrupt/unreadable formal input stays in place. Derived output is degraded.
     const msg = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: msg, projectDir }, 'materialize_chapter_summary: loadProject threw');
+    getLogger().warn(
+      { err: msg, projectDir },
+      'materialize_chapter_summary: readonly project source unavailable',
+    );
   }
   if (doc === null) {
     return { outlines: [], promises: null, beats: [], sceneById: new Map() };
@@ -133,6 +285,15 @@ async function readChapterProjectSources(projectDir: string): Promise<ChapterPro
 export async function readKnownEpisodeIds(projectDir: string): Promise<Set<string>> {
   const sources = await readChapterProjectSources(projectDir);
   return new Set(sources.outlines.map((o) => o.id));
+}
+
+/**
+ * task2 S6（ACS5）：episode 全集的 index 升序序列（outlines safeParse 过滤，非 loose 形状过滤）——
+ * durable world-generation 缺口选择的扫描序源。源缺失/为空 → 空数组（gap 计划如实空，不编造）。
+ */
+export async function readOrderedEpisodeIds(projectDir: string): Promise<string[]> {
+  const sources = await readChapterProjectSources(projectDir);
+  return [...sources.outlines].sort((a, b) => a.index - b.index).map((o) => o.id);
 }
 
 /** beat 的候选 episode ids（episodeId 直挂 + scene 单挂 + presentationSpans 全展开——M:N 场跨多章）。 */
@@ -199,6 +360,76 @@ export interface MaterializeChapterSummaryResult {
   checkpointCount: number;
 }
 
+// ── task2 S5（2026-10-21）：章摘要物化的依赖闭包锚定 ─────────────────────────────
+//
+// chapter-summary 域资格判定需要**发布时锁定的依赖闭包**（mirror closure_world_generation.basis_json
+// 语义）：本摘要消费了 project.yaml 三源（loadProject 读）与世界状态（slices/patches/subjects），闭包
+// = project-document ref（contentHash = 原始字节 sha，版本时钟 meta.version 原义保留）+ world-
+// projection ref（readNativeChapterWorldSource valueSha256）。qualifyDerived 逐依赖活读复验。
+//
+// **TOCTOU 安全序**（root 裁定方向：false stale 可接受、false current 不可）：闭包锚必须在**所有
+// 数据读取之前**取——锚先于 listWorldSlices/loadProject，则锚后落盘的变更最多造成「锚比消费旧」的
+// 假 stale（安全方向）；反序会在锚与消费读之间留窗口铸「summary 消费新态而锚指旧态」的假 current。
+//
+// **不可证降级**（诚实优先）：身份闸失败（未注册/meta.id 缺失/registryId 不配对）或世界投影读失败
+//（readWorldSourceProjection 行/字节超窗抛出）→ 返回 undefined → basis_json 落 NULL → 行如实成
+// 未证明代（unverified 'dependency-unverified'，显式缺口恢复），不伪造部分闭包冒充可证。
+function readChapterSummaryBasisClosure(
+  projectId: string,
+  projectDir: string,
+):
+  | { work: { namespace: 'project'; workId: string; registryId: string }; sourceRefs: SourceRef[] }
+  | undefined {
+  // 身份闸（mirror sourceObserver.resolveProjectSource）：registration + meta.id + registryId 配对。
+  const registration = getProject(path.resolve(projectDir));
+  if (registration === undefined || registration.projectId !== projectId) return undefined;
+  let documentSha256: string;
+  let version = 0;
+  let workId: string;
+  try {
+    // 单读变体（root 2026-10-21 producer-proof）：doc 解析与 contentHash 指纹同源同刻。
+    const read = readNativeChapterProjectDocumentWithSha(projectDir);
+    documentSha256 = read.sha256;
+    const meta = (read.doc.meta as { id?: unknown; version?: unknown } | undefined) ?? undefined;
+    workId = typeof meta?.id === 'string' && meta.id.length > 0 ? meta.id : '';
+    if (typeof meta?.version === 'number' && Number.isFinite(meta.version) && meta.version >= 0) {
+      version = meta.version;
+    }
+  } catch {
+    return undefined;
+  }
+  if (workId === '') return undefined;
+  const work = { namespace: 'project' as const, workId, registryId: projectId };
+  let worldSha256: string;
+  try {
+    ({ valueSha256: worldSha256 } = readNativeChapterWorldSource(projectId));
+  } catch {
+    return undefined;
+  }
+  return {
+    work,
+    sourceRefs: [
+      {
+        work,
+        domain: 'project-document',
+        sourceId: 'project.yaml',
+        clock: 'project-document-version',
+        revision: String(version),
+        contentHash: documentSha256,
+        locator: { kind: 'project-document', key: 'project.yaml' },
+      },
+      {
+        work,
+        domain: 'world-projection',
+        sourceId: projectId,
+        clock: 'world-projection-sha',
+        revision: worldSha256,
+        locator: { kind: 'world-projection', key: projectId },
+      },
+    ],
+  };
+}
+
 /**
  * materialize 核心（handler 主体，导出供 Step 6 backfill「重提取后逐 episode 重建」复用）：
  * db 单次全扫（slices+patches → 本章窗 / per-episode 归类 / per-subject 活动）+ project.yaml 三源
@@ -217,9 +448,48 @@ export async function materializeChapterSummaryCore(
   projectId: string,
   projectDir: string,
   episodeId: string,
+  summaryReindexDeps?: ChapterReindexDeps,
 ): Promise<MaterializeChapterSummaryResult> {
+  // ── task2 S5：依赖闭包锚定（TOCTOU 安全序——先于一切数据读取，见 readChapterSummaryBasisClosure）──
+  const basisClosure = readChapterSummaryBasisClosure(projectId, projectDir);
+  if (basisClosure === undefined) {
+    getLogger().warn(
+      { projectId, episodeId },
+      'materialize_chapter_summary: basis closure unprovable (identity gate or world projection) — row lands as unproved generation',
+    );
+  }
+  // ── task2（2026-10-22 channel fix，auditor1）：消费 episode 的 published 生成代锚 ──
+  // 也在一切数据读取（backfill/listWorldSlices）之前取（TOCTOU 安全序同上——锚后新发布的代
+  // 最多造成假 stale，安全方向）。summary 折叠的事实实际来自各消费 episode 的 published 世界
+  // 代：本章（第 N 章）视角截断内、有 ≥1 patch 的 episode 即消费方；其生成代引用进 basis，
+  // qualifyDerived 递归回放（章 20 编辑未重提取时 world 投影行未动，唯生成代闭包能看见章源
+  // 已变——chapter100 的 summary 因此如实呈 stale）。
+  const publishedGenerationByEpisode = new Map<string, number>();
+  if (basisClosure !== undefined) {
+    for (const row of getDb()
+      .prepare(
+        // gate-v2 ECH1 复核（root 追问的错代认证/重试环）：锚必须是该 episode 的 **MAX published
+        // 代本身**且该行带 basis（basis_json 非空）。取「最新带 basis 的代」当锚会认证被更新
+        // NULL-basis 代超越的旧事实（generationMovedOn 判 stale → 重物化又锚同一旧代 → 无限
+        // 重试环）。MAX 代不带 basis（legacy 未证明）→ 该 episode 无锚 → basis undefined（显式
+        // 不可证，恢复路径 = 该章重新提取发布带 basis 的新代）——不冒充、不猜测。
+        `SELECT g.episode_id AS episode_id, g.generation AS g
+         FROM closure_world_generation g
+         JOIN (SELECT episode_id, MAX(generation) AS mg
+               FROM closure_world_generation
+               WHERE project_id = ? AND status = 'published'
+               GROUP BY episode_id) m
+           ON m.episode_id = g.episode_id AND m.mg = g.generation
+         WHERE g.project_id = ? AND g.status = 'published' AND g.basis_json IS NOT NULL`,
+      )
+      .all(projectId, projectId) as Array<{ episode_id: string; g: number }>) {
+      publishedGenerationByEpisode.set(row.episode_id, row.g);
+    }
+  }
+
   // ── 存量行 episode_id 懒补（design §4：一次性 backfill UPDATE，幂等——首跑补齐后常态返 0；
   //    CR-12 EXISTS 守卫使常态零 UPDATE 开销）──
+  await assertWorkbenchWriteGuard(projectDir);
   backfillWorldSliceEpisodeIds(projectId);
 
   // ── db：单次全扫 ──
@@ -227,6 +497,7 @@ export async function materializeChapterSummaryCore(
 
   // ── project.yaml 三源 ──
   const sources = await readChapterProjectSources(projectDir);
+  await assertWorkbenchWriteGuard(projectDir);
   const indexById = new Map(sources.outlines.map((o) => [o.id, o.index]));
   const n = indexById.get(episodeId) ?? null;
   const nextEpisodeId =
@@ -234,8 +505,7 @@ export async function materializeChapterSummaryCore(
 
   // ── 本章窗 + 本章 patches ──
   const chapterSlices = allSlices.filter((s) => worldSliceEpisodeId(s) === episodeId);
-  const storyTimeStart =
-    chapterSlices.length > 0 ? chapterSlices[0].storyTime : null;
+  const storyTimeStart = chapterSlices.length > 0 ? chapterSlices[0].storyTime : null;
   const storyTimeEnd =
     chapterSlices.length > 0 ? chapterSlices[chapterSlices.length - 1].storyTime : null;
   const chapterPatches = chapterSlices.flatMap((s) => s.patches ?? []);
@@ -248,6 +518,9 @@ export async function materializeChapterSummaryCore(
     maxEpisodeIndex: number | null;
   }
   const activity = new Map<string, SubjectActivity>();
+  // The target's actual published generation also proves an empty extraction.
+  // Other episodes enter only when their patches are consumed below.
+  const consumedEpisodeIds = new Set<string>([episodeId]);
   for (const slice of allSlices) {
     const epId = worldSliceEpisodeId(slice);
     const epIndex = epId !== undefined ? (indexById.get(epId) ?? null) : null;
@@ -264,13 +537,13 @@ export async function materializeChapterSummaryCore(
         if (!withinWindow) continue;
       }
     }
+    if (epId !== undefined && (slice.patches ?? []).length > 0) consumedEpisodeIds.add(epId);
     for (const patch of slice.patches ?? []) {
-      const cur =
-        activity.get(patch.subjectId) ?? {
-          lastStoryTime: Number.NEGATIVE_INFINITY,
-          lastEpisodeId: undefined,
-          maxEpisodeIndex: null,
-        };
+      const cur = activity.get(patch.subjectId) ?? {
+        lastStoryTime: Number.NEGATIVE_INFINITY,
+        lastEpisodeId: undefined,
+        maxEpisodeIndex: null,
+      };
       // slices 已按 story_time 升序——同 storyTime 取首个（确定性）。
       if (patch.storyTime > cur.lastStoryTime) {
         cur.lastStoryTime = patch.storyTime;
@@ -384,6 +657,70 @@ export async function materializeChapterSummaryCore(
     }
   }
 
+  // ── task2（2026-10-22 channel fix，auditor1）：basis 终值 = 三源闭包 + 消费 episode 生成引用 ──
+  // 任一消费 episode 无 published 生成代（从未提取 / 仅失败尝试在案）→ 本摘要不可证（undefined，
+  // 行如实成未证明代；恢复路径 = 该章重新提取后再物化）——绝不为无账事实伪造生成引用，也不把
+  // 未消费的无关章虚列为因果依赖。超长篇（>256 消费 episode）：如实全量落引用（不截断消费
+  // 事实），回放侧按页校验全部依赖（gate-v2 ECH1——producer/consumer 共识：长闭包可证）。
+  let basis: { sourceRefs: SourceRef[] } | undefined =
+    basisClosure === undefined ? undefined : { sourceRefs: basisClosure.sourceRefs };
+  if (basisClosure !== undefined && consumedEpisodeIds.size > 0) {
+    const generationRefs: SourceRef[] = [];
+    let unprovable = false;
+    for (const consumedEpisodeId of consumedEpisodeIds) {
+      const generation = publishedGenerationByEpisode.get(consumedEpisodeId);
+      if (generation === undefined) {
+        getLogger().warn(
+          { projectId, episodeId, consumedEpisodeId },
+          'materialize_chapter_summary: consumed episode has no published world generation — summary basis unprovable (re-extract the episode to prove)',
+        );
+        unprovable = true;
+        break;
+      }
+      generationRefs.push({
+        work: basisClosure.work,
+        domain: 'world-generation',
+        sourceId: consumedEpisodeId,
+        clock: 'source-generation',
+        revision: `${generation}:published`,
+        locator: { kind: 'world-generation', key: `${consumedEpisodeId}#${generation}` },
+      });
+    }
+    basis = unprovable
+      ? undefined
+      : { sourceRefs: [...basisClosure.sourceRefs, ...generationRefs] };
+  }
+  // gate-v4 §2 + gate-v5/v6（root integration finding）：producer 信封校验。gate-v4 只比顶层
+  // basis.sourceRefs.length ≤ 4096——但消费预算是**传递**的：root basis 里每个 world-generation/
+  // chapter-summary ref 递归回放自带的 basis 也计入同一 4096 refs / 4MiB chars 请求预算（含
+  // root 序列化本身——gate-v6 2a）。顶层 ≤4096 仍可传递超预算（如 1500 个各带真实依赖的生成
+  // 引用）——那样的 basis 没有任何请求能 qualify，发布它就是「不可证 → 重物化 → 同一 basis →
+  // 再不可证」的 rebuild 环种子。gate-v5 起发布前走 transitiveReplayCostWithinEnvelope（同常量
+  // 同账本，worldStateRepository 单源；gate-v6 起遍历/标记序与消费侧逐条同构），顶层或传递任一
+  // 超界都如实**不发布**（basis undefined → 行成未证明代，恢复 = 显式），绝不截断消费事实、
+  // 不静默丢弃引用、不自动付费重提取。>256 长闭包照常支持（真实长闭包的传递成本远在预算内
+  // ——由走查证明，不靠「4096 远超现实」的规模假设）。
+  if (basis !== undefined) {
+    // gate-v6 2a：走查输入 = writer 落表的**同一序列化**（upsertChapterSummary 同表达式
+    // `JSON.stringify({sourceRefs})`）——root basis 字符与嵌套同账本计费，非估算开销。
+    const rootBasisJson = JSON.stringify({ sourceRefs: basis.sourceRefs });
+    const cost = transitiveReplayCostWithinEnvelope(projectId, rootBasisJson);
+    if (cost.exceeded !== null) {
+      getLogger().warn(
+        {
+          projectId,
+          episodeId,
+          topLevelRefs: basis.sourceRefs.length,
+          transitiveRefs: cost.refs,
+          transitiveChars: cost.chars,
+          exceeded: cost.exceeded,
+        },
+        `materialize_chapter_summary: basis closure exceeds the supported transitive replay envelope (refs ${cost.refs}/${REPLAY_TOTAL_REF_CAP}, chars ${cost.chars}/${REPLAY_BASIS_JSON_MAX_CHARS}, ${cost.exceeded}) — summary lands as unproved generation (explicit recovery; consumed episodes are never truncated)`,
+      );
+      basis = undefined;
+    }
+  }
+
   // ── 落盘：单 WAL 事务（summary upsert + checkpoint 批；同 episode 重物化 last-wins 幂等，design §2）──
   upsertChapterSummaryWithCheckpoints(
     projectId,
@@ -396,6 +733,8 @@ export async function materializeChapterSummaryCore(
       truncated: summary.truncated,
       // 观测水印（非有效性判据——checkpoint 有效性归显式失效 + 水印，design §4）。
       patchRowidHigh: getWorldPatchRowidHigh(projectId),
+      // task2 S5：依赖闭包（undefined = 不可证——行如实成未证明代，不伪造）。
+      basis,
     },
     checkpointRows,
   );
@@ -411,7 +750,7 @@ export async function materializeChapterSummaryCore(
   // backfill 兜底）。确定性收口（rebuild 尾部 prune 前 / 测试）经 waitForSummaryIndexQueue。
   enqueueSummaryIndexWork(async () => {
     try {
-      await reindexChapterSummaryEntry(projectId, projectDir, episodeId);
+      await reindexChapterSummaryEntry(projectId, projectDir, episodeId, summaryReindexDeps);
     } catch (err) {
       getLogger().warn(
         { err: err instanceof Error ? err.message : String(err), projectId, episodeId },

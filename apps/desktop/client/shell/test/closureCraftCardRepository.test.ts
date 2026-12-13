@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -7,13 +8,19 @@ import type {
   CraftCard,
   CraftMergeReview,
   CraftTerm,
-  CraftTeaching,
-} from '@orison/shared-contracts';
+  CraftTextTeaching,
+} from '@closure/shared-contracts';
+import {
+  closeVectorIntegration,
+  installSyntheticVectorOwner,
+} from './helpers/syntheticVectorOwner';
 
 // E10.2b Wave 2（W2.4）：手艺卡四表往返 + entry 状态机同步 + #claim 向量同步 + 无模型降级。
 // ABI 门控 + throwaway home（mirror closureSchema.test.ts 形态）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-card-repo');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-card-repo',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -79,7 +86,8 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+async function clean() {
+  await closeVectorIntegration();
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -104,7 +112,7 @@ function vec1024(slot = 0): number[] {
 
 // ── fixtures ──
 
-function mkTeaching(over: Partial<CraftTeaching> = {}): CraftTeaching {
+function mkTeaching(over: Partial<CraftTextTeaching> = {}): CraftTextTeaching {
   return {
     teachingId: 'tea-000000000001',
     materialId: 'mat-000000000001',
@@ -201,7 +209,7 @@ describe.skipIf(!sqliteUsable)('closure_craft_card 四表 + 状态机 + 派生�
   afterAll(clean);
 
   it('schema：四表存在 + CHECK 约束 + category 刻意无 CHECK（F-20）+ UNIQUE(category,name)', () => {
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     seedTerms(); // 前置（词目 fixture——后续测试的 termName/分类依赖）
     const db = getDb();
     for (const t of [
@@ -257,48 +265,25 @@ describe.skipIf(!sqliteUsable)('closure_craft_card 四表 + 状态机 + 派生�
   it('insertCraftCard：行往返 + #claim 向量落（去重面常驻）+ pending 无 entry 行（F-06）', async () => {
     const card = mkCard();
     const embedInputs: string[] = [];
-    await insertCraftCard(card, {
-      resolveModel: () => stubModel(),
-      embed: async (_m, text) => {
-        embedInputs.push(text);
-        return vec1024(3);
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
+      embed: (texts) => {
+        embedInputs.push(...texts);
+        return texts.map(() => [1, ...new Array<number>(127).fill(0)]);
       },
     });
-    // 向量文本 = condensed（同形状去重面 F-09——非检索 body）。
-    expect(embedInputs).toEqual([card.claim.condensed]);
+    try {
+      await insertCraftCard(card);
+      // 向量文本 = condensed（同形状去重面 F-09——非检索 body）。
+      expect(embedInputs).toEqual([card.claim.condensed]);
 
-    const stored = getCraftCard(card.cardId);
-    expect(stored).toEqual(card);
-    const row = getCraftCardRow(card.cardId);
-    expect(row?.claimModel).toBe('embed-model-a');
-    expect(row?.claimDim).toBe(EMBED_DIM);
-
-    if (isSqliteVecAvailable()) {
-      const db = getDb();
-      const vecRows = db
-        .prepare(
-          'SELECT vector_id, vector_kind, craft_type, source_kind FROM closure_craft_vec WHERE craft_id=?',
-        )
-        .all(cardCraftId(card.cardId)) as Array<{
-        vector_id: string;
-        vector_kind: string;
-        craft_type: string;
-        source_kind: string;
-      }>;
-      expect(vecRows).toHaveLength(1);
-      expect(vecRows[0]).toEqual({
-        vector_id: `${cardCraftId(card.cardId)}#claim`,
-        vector_kind: 'claim',
-        craft_type: 'qingxu',
-        source_kind: 'craft_card',
-      });
-      // KNN 可命中。
-      const knn = db
-        .prepare(
-          `SELECT craft_id FROM closure_craft_vec WHERE embedding MATCH ? AND k = 1 AND vector_kind='claim'`,
-        )
-        .all(floatArrayToBuffer(vec1024(3))) as { craft_id: string }[];
-      expect(knn.map((r) => r.craft_id)).toContain(cardCraftId(card.cardId));
+      const stored = getCraftCard(card.cardId);
+      expect(stored).toEqual(card);
+      const row = getCraftCardRow(card.cardId);
+      expect(row?.claimModel).toBe(owner.descriptor.model);
+      expect(row?.claimDim).toBe(128);
+    } finally {
+      await closeVectorIntegration();
     }
 
     // pending 起板——检索面零行（检索可见性 = 人审状态）。
@@ -507,59 +492,60 @@ describe.skipIf(!sqliteUsable)('closure_craft_card 四表 + 状态机 + 派生�
   });
 
   it('verify 状态机：entry 行写（craft_type=大类 slug / body 五件 / tags / model 镜像）+ FTS 可检回', async () => {
-    const card = mkCard({ cardId: 'card-000000000006' });
-    await insertCraftCard(card, {
-      resolveModel: () => stubModel(),
-      embed: async () => vec1024(5),
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
     });
-    const res = await reviewCraftCard(card.cardId, 'verify', {}, { resolveModel: () => null });
-    expect(res.ok).toBe(true);
-    if (res.ok) expect(res.card.status).toBe('verified');
+    try {
+      const card = mkCard({ cardId: 'card-000000000006' });
+      await insertCraftCard(card);
+      const res = await reviewCraftCard(card.cardId, 'verify', {}, { resolveModel: () => null });
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.card.status).toBe('verified');
 
-    const entry = cardEntryRow(card.cardId);
-    expect(entry).toBeTruthy();
-    expect(entry?.craft_type).toBe('qingxu'); // F-10 大类 slug
-    expect(entry?.source_kind).toBe(CRAFT_CARD_SOURCE_KIND);
-    expect(entry?.name).toBe('先抑后扬'); // title
-    // body = 词目名 + 大类 gloss 短标签 + title + condensed + 引文（F-10 词目级检索面）。
-    expect(entry?.body_text).toContain('先抑后扬'); // 词目名（term-00000001 → 先抑后扬）
-    expect(entry?.body_text).toContain('情绪手法'); // gloss 短标签
-    expect(entry?.body_text).toContain('压低起手再回报'); // condensed
-    expect(entry?.body_text).toContain('压三拍起手再回报，落差即爽点'); // 讲法引文
-    expect(JSON.parse(entry?.tags ?? '[]')).toEqual(['开篇', '情绪']);
-    expect(entry?.model).toBe('embed-model-a'); // 镜像卡行 claim 记账
-    expect(entry?.dim).toBe(EMBED_DIM);
-    expect(entry?.content_hash).toHaveLength(64);
+      const entry = cardEntryRow(card.cardId);
+      expect(entry).toBeTruthy();
+      expect(entry?.craft_type).toBe('qingxu'); // F-10 大类 slug
+      expect(entry?.source_kind).toBe(CRAFT_CARD_SOURCE_KIND);
+      expect(entry?.name).toBe('先抑后扬'); // title
+      // body = 词目名 + 大类 gloss 短标签 + title + condensed + 引文（F-10 词目级检索面）。
+      expect(entry?.body_text).toContain('先抑后扬'); // 词目名（term-00000001 → 先抑后扬）
+      expect(entry?.body_text).toContain('情绪手法'); // gloss 短标签
+      expect(entry?.body_text).toContain('压低起手再回报'); // condensed
+      expect(entry?.body_text).toContain('压三拍起手再回报，落差即爽点'); // 讲法引文
+      expect(JSON.parse(entry?.tags ?? '[]')).toEqual(['开篇', '情绪']);
+      expect(entry?.model).toBe(owner.descriptor.model); // 镜像卡行 claim 记账
+      expect(entry?.dim).toBe(128);
+      expect(entry?.content_hash).toHaveLength(64);
 
-    // FTS 臂 = entry 行既有 trigger。
-    const ftsHits = getDb()
-      .prepare('SELECT craft_id FROM closure_craft_fts WHERE closure_craft_fts MATCH ?')
-      .all('压低起手再回报') as { craft_id: string }[];
-    expect(ftsHits.map((h) => h.craft_id)).toContain(cardCraftId(card.cardId));
+      // FTS 臂 = entry 行既有 trigger。
+      const ftsHits = getDb()
+        .prepare('SELECT craft_id FROM closure_craft_fts WHERE closure_craft_fts MATCH ?')
+        .all('压低起手再回报') as { craft_id: string }[];
+      expect(ftsHits.map((h) => h.craft_id)).toContain(cardCraftId(card.cardId));
 
-    // 非法转换：verified 再 verify = invalid-state。
-    const again = await reviewCraftCard(card.cardId, 'verify');
-    expect(again).toEqual({ ok: false, error: 'invalid-state' });
+      // 非法转换：verified 再 verify = invalid-state。
+      const again = await reviewCraftCard(card.cardId, 'verify');
+      expect(again).toEqual({ ok: false, error: 'invalid-state' });
+    } finally {
+      await closeVectorIntegration();
+    }
   });
 
   it('verify 补嵌重试：落卡时无模型 pending → verify 时模型就位 → vec 落 + entry 带记账', async () => {
     const card = mkCard({ cardId: 'card-000000000007' });
     await insertCraftCard(card, { resolveModel: () => null });
     expect(getCraftCardRow(card.cardId)?.claimModel).toBeNull();
-    // prevailing = card-000000000001 的 'embed-model-a'（卡行记账兜底探针）——同模型补嵌。
-    const res = await reviewCraftCard(
-      card.cardId,
-      'verify',
-      {},
-      {
-        resolveModel: () => stubModel('embed-model-a'),
-        embed: async () => vec1024(6),
-      },
-    );
-    expect(res.ok).toBe(true);
-    expect(getCraftCardRow(card.cardId)?.claimModel).toBe('embed-model-a');
-    expect(claimVecCount(card.cardId)).toBe(isSqliteVecAvailable() ? 1 : -1);
-    expect(cardEntryRow(card.cardId)?.model).toBe('embed-model-a');
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    try {
+      const res = await reviewCraftCard(card.cardId, 'verify', {});
+      expect(res.ok).toBe(true);
+      expect(getCraftCardRow(card.cardId)?.claimModel).toBe(owner.descriptor.model);
+      expect(cardEntryRow(card.cardId)?.model).toBe(owner.descriptor.model);
+    } finally {
+      await closeVectorIntegration();
+    }
   });
 
   it('reject：entry 行删 + claim 向量保留（去重面常驻全卡）+ recover 救回 + 再 verify 复活', async () => {
@@ -605,77 +591,51 @@ describe.skipIf(!sqliteUsable)('closure_craft_card 四表 + 状态机 + 派生�
     expect(cardEntryRow(card.cardId)).toBeTruthy(); // 复活
   });
 
-  it('patch 编辑即降级：verified → pending + entry 删；condensed 变更才重嵌；termId 改挂 category 跟随', async () => {
+  it('patch 编辑（P1-09）：verified 卡保留 verified 并同步检索行；condensed 变更才重嵌；termId 改挂 category 跟随', async () => {
     const card = mkCard({ cardId: 'card-000000000009' });
-    await insertCraftCard(card, {
-      resolveModel: () => stubModel(),
-      embed: async () => vec1024(),
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
     });
-    await reviewCraftCard(card.cardId, 'verify', {}, { resolveModel: () => null });
-    expect(cardEntryRow(card.cardId)).toBeTruthy();
+    try {
+      await insertCraftCard(card);
+      await reviewCraftCard(card.cardId, 'verify', {});
+      expect(cardEntryRow(card.cardId)).toBeTruthy();
 
-    let embedCalls = 0;
-    // 非 condensed 编辑（tags/title）——claim 向量不重嵌（condensed 未变）。
-    const p1 = await patchCraftCard(
-      card.cardId,
-      { tags: ['结构'], title: '先抑后扬·修订' },
-      {
-        resolveModel: () => stubModel(),
-        embed: async () => {
-          embedCalls++;
-          return vec1024();
-        },
-      },
-    );
-    expect(p1.ok).toBe(true);
-    if (p1.ok) {
-      expect(p1.card.status).toBe('pending_review'); // 编辑即降级（uniform）
-      expect(p1.card.title).toBe('先抑后扬·修订');
-    }
-    expect(cardEntryRow(card.cardId)).toBeUndefined(); // 降级 ⇒ 检索行删
-    expect(embedCalls).toBe(0); // condensed 未变不重嵌
-    expect(getCraftCardRow(card.cardId)?.claimModel).toBe('embed-model-a'); // 向量记账保持
+      owner.clearCalls();
+      // 非 condensed 编辑（tags/title）——claim 向量不重嵌（condensed 未变），且 verified 状态与检索行保持同步。
+      const p1 = await patchCraftCard(card.cardId, { tags: ['结构'], title: '先抑后扬·修订' });
+      expect(p1.ok).toBe(true);
+      if (p1.ok) {
+        expect(p1.card.status).toBe('verified');
+        expect(p1.card.title).toBe('先抑后扬·修订');
+      }
+      const syncedEntry = cardEntryRow(card.cardId);
+      expect(syncedEntry).toBeTruthy();
+      expect(syncedEntry?.body_text).toContain('先抑后扬·修订');
+      expect(owner.calls).toHaveLength(0); // condensed 未变不重嵌
+      expect(getCraftCardRow(card.cardId)?.claimModel).toBe(owner.descriptor.model); // 向量记账保持
 
-    // termId 改挂 → category 随新 term（F-15 单源）。
-    const p2 = await patchCraftCard(
-      card.cardId,
-      { termId: 'term-00000002' },
-      { resolveModel: () => null },
-    );
-    expect(p2.ok).toBe(true);
-    if (p2.ok) expect(p2.card.category).toBe('qiaoduan');
+      // termId 改挂 → category 随新 term（F-15 单源）。
+      const p2 = await patchCraftCard(card.cardId, { termId: 'term-00000002' });
+      expect(p2.ok).toBe(true);
+      if (p2.ok) expect(p2.card.category).toBe('qiaoduan');
 
-    // 词目不存在 → invalid-input。
-    expect(await patchCraftCard(card.cardId, { termId: 'term-ffffffff' })).toEqual({
-      ok: false,
-      error: 'invalid-input',
-    });
+      // 词目不存在 → invalid-input。
+      expect(await patchCraftCard(card.cardId, { termId: 'term-ffffffff' })).toEqual({
+        ok: false,
+        error: 'invalid-input',
+      });
 
-    // condensed 变更 → 重嵌 + 记账翻新（prevailing = embed-model-a——verify 落的 entry 记账；
-    // 同模型 id 重嵌，测的是「condensed 变更触发重嵌 + 旧向量清除」非模型翻新）。
-    const p3 = await patchCraftCard(
-      card.cardId,
-      { claim: { condensed: '修订后的保义浓缩主张' } },
-      {
-        resolveModel: () => stubModel('embed-model-a'),
-        embed: async () => {
-          embedCalls++;
-          return vec1024(9);
-        },
-      },
-    );
-    expect(p3.ok).toBe(true);
-    expect(embedCalls).toBe(1);
-    expect(getCraftCardRow(card.cardId)?.claimModel).toBe('embed-model-a');
-    // 旧向量被清、新向量就位（CR-craft-kb-009 同款）。
-    if (isSqliteVecAvailable()) {
-      const db = getDb();
-      const knn = db
-        .prepare(
-          `SELECT craft_id FROM closure_craft_vec WHERE embedding MATCH ? AND k = 5 AND vector_kind='claim'`,
-        )
-        .all(floatArrayToBuffer(vec1024(9))) as { craft_id: string }[];
-      expect(knn.map((r) => r.craft_id)).toContain(cardCraftId(card.cardId));
+      // condensed 变更 → 重嵌 + 记账翻新 + 检索行同步更新。
+      const p3 = await patchCraftCard(card.cardId, {
+        claim: { condensed: '修订后的保义浓缩主张' },
+      });
+      expect(p3.ok).toBe(true);
+      expect(owner.calls).toHaveLength(1);
+      expect(getCraftCardRow(card.cardId)?.claimModel).toBe(owner.descriptor.model);
+      expect(cardEntryRow(card.cardId)?.body_text).toContain('修订后的保义浓缩主张');
+    } finally {
+      await closeVectorIntegration();
     }
   });
 
@@ -928,34 +888,33 @@ describe.skipIf(!sqliteUsable)('closure_craft_card 四表 + 状态机 + 派生�
   it('patch 并发覆写防护（CR-2b-6）：condensed 重嵌窗口的并发编辑不被旧快照全行 UPDATE 吞', async () => {
     const cardId = 'card-00000000000f';
     await insertCraftCard(mkCard({ cardId }), { resolveModel: () => null });
-    // 第一路：condensed 变更（触发 embed 网络窗口）；窗口内第二路并发改 tags/title。
-    // better-sqlite3 同步——嵌套 patch 落库时第一路尚未开终事务（embed 在事务外）。
+    // 第一路：condensed 变更（触发 vectorIntegration embed 异步窗口）；窗口内第二路并发改 tags/title。
     let concurrentRan = false;
-    const res = await patchCraftCard(
-      cardId,
-      { claim: { condensed: '并发窗口后的新主张表述' } },
-      {
-        resolveModel: () => stubModel('embed-model-a'),
-        embed: async () => {
-          if (!concurrentRan) {
-            concurrentRan = true;
-            const nested = await patchCraftCard(
-              cardId,
-              { tags: ['并发标签'], title: '并发改的标题' },
-              { resolveModel: () => null },
-            );
-            expect(nested.ok).toBe(true);
-          }
-          return vec1024(11);
-        },
+    installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
+      embed: async (texts) => {
+        if (!concurrentRan) {
+          concurrentRan = true;
+          const nested = await patchCraftCard(cardId, {
+            tags: ['并发标签'],
+            title: '并发改的标题',
+          });
+          expect(nested.ok).toBe(true);
+        }
+        return texts.map(() => [1, ...new Array<number>(127).fill(0)]);
       },
-    );
-    expect(res.ok).toBe(true);
-    const after = getCraftCard(cardId)!;
-    expect(after.claim.condensed).toBe('并发窗口后的新主张表述'); // 本路 condensed 落
-    expect(after.tags).toEqual(['并发标签']); // 并发编辑存活（原实现被旧快照全行 UPDATE 吞）
-    expect(after.title).toBe('并发改的标题');
-    expect(after.status).toBe('pending_review');
+    });
+    try {
+      const res = await patchCraftCard(cardId, { claim: { condensed: '并发窗口后的新主张表述' } });
+      expect(res.ok).toBe(true);
+      const after = getCraftCard(cardId)!;
+      expect(after.claim.condensed).toBe('并发窗口后的新主张表述'); // 本路 condensed 落
+      expect(after.tags).toEqual(['并发标签']); // 并发编辑存活（原实现被旧快照全行 UPDATE 吞）
+      expect(after.title).toBe('并发改的标题');
+      expect(after.status).toBe('pending_review');
+    } finally {
+      await closeVectorIntegration();
+    }
   });
 
   it('runCraftMergeResolveTransaction（CR-2b-1）：resolution 落账失败 → 卡动作同事务回滚（无幻影卡）', async () => {

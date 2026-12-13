@@ -35,7 +35,7 @@ describe('leader system prompt — Research 段（Story 3.6 WP8.2）', () => {
 
   it('leader system prompt 含 Research 段（派发判据 + 五段 brief + manual 协议红线 + 策展提醒）', async () => {
     const capturedSystem: string[] = [];
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async (_messages, system) => {
         if (typeof system === 'string') capturedSystem.push(system);
@@ -71,5 +71,13 @@ describe('leader system prompt — Research 段（Story 3.6 WP8.2）', () => {
     // 策展提醒（两个工具都提，WP9 落地）。
     expect(leaderSystem).toContain('save_craft_doc');
     expect(leaderSystem).toContain('asset_cards_update');
+    // Story 9.6 广义域扩面：广义域例（医 / 史 / 别家作品专有名词）+ 动笔前查证纪律 + 免责句
+    // + kaogu 策展路由（craft_type='kaogu' + sourceUrl 必带，挂 Archive 句位）。
+    expect(leaderSystem).toContain('急诊抢救');
+    expect(leaderSystem).toContain('别家作品的专有名词');
+    expect(leaderSystem).toContain('动笔前先查证');
+    expect(leaderSystem).toContain('不是专业依据');
+    expect(leaderSystem).toContain("craft_type='kaogu'");
+    expect(leaderSystem).toContain('sourceUrl');
   });
 });

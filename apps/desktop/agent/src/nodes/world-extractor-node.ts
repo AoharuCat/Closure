@@ -1,17 +1,39 @@
+import { chapterFinalSourceText } from '@closure/shared-contracts/server';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
+  WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS,
+  collectAllStoryUnits,
+  normalizeUnitPhase,
+  resolveEpisodeUnitRef,
   selectScenesForEpisode,
+  worldPatchAxisSchema,
   worldPatchInputSchema,
-  worldSubjectId,
+  worldSimAutonomyModeSchema,
+  type ActorAgendaClock,
+  type AssetCard,
+  type CausalRipple,
+  type EpisodeOutline,
+  type PublishWorldGenerationRequest,
+  type RelationshipGraph,
   type SceneGraph,
+  type WorldAxisOutcomeEntry,
+  type WorldGenerationAxisOutcomes,
   type WorldPatchAxis,
-  type WorldPatchInput,
+  type WorldSimAutonomyMode,
+  type WorldSimPatch,
+  type WorldSimTickTriggerKind,
   type WriteWorldStateRequest,
   type WorldSubject,
-} from '@orison/shared-contracts';
-import { createLlmNode, type GenerateFn, type LlmNodeDeps } from './llm-node';
+  stripChapterFrontmatter,
+} from '@closure/shared-contracts';
+import { sourceAnnotationCandidateSchema } from '@closure/shared-contracts/server';
+import { shouldTriggerAutoWorldSimTick } from '../worldSim/worldClockEngine';
+import { createLlmNode, isAbortError, type LlmNodeDeps } from './llm-node';
+import { currentNativeChapterOperation } from './native-chapter-operation';
 import { extractJson } from './extract-json';
-import type { ReusableAgentNodeContract } from '@orison/shared-contracts';
+import { artifactAsRecord, resolveEpisodeId, scalarOf } from './nodeArtifactHelpers';
+import type { ReusableAgentNodeContract } from '@closure/shared-contracts';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import {
   mergeWorldEvents,
@@ -21,42 +43,32 @@ import {
   type MergedWorldWrite,
   type PerAxisEvents,
 } from './world-state-merge';
+import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { logger } from '../logger';
-
-// ── Story 6.6 Phase C1：物理轴提取器 + merge 节点（design §3 / §6 / implement.md Phase C）──
-//
-// 两节点挂 chapter-chain（draft 后）：
-// 1. **world-extractor-agent**（LLM，createLlmNode）：读 draft.initial + scene_graph → 单次 generate →
-//    从正文提取该轴 patches（subjectId/path/op/value/summary/grounding）→ 产 `world_events.<axis>` artifact
-//    （AxisExtraction：storyTime + title + subjects + patches）。
-//    范式判据（ADR-3）：提取 = 语义判断（哪些状态变化发生了 + grounding 锚定）归 LLM；axis 强制注入
-//    （提取器单轴专注，patch.axis 不信 LLM，parseOutput 机械覆盖）。
-// 2. **world-merge-node**（纯代码）：读 `world_events.*`（5 轴：physical/cognitive/emotional/relational/
-//    factional）→ mergeWorldEvents 机械组装 → 逐 write 调 writeWorldEvents 落表（source='derived'，writer
-//    调 write_world_events builtin）→ 产 `world_state.events` artifact（writes 摘要）。merge = 非语义对账
-//    （ADR-3 纯代码机械组装）。
-//
-// 照 recording-principles（docs/neuro-book-reference/world-engine/recording-principles.md）：
-// - 最少支持当前叙事：只提取会被后续读取依赖的状态变化（prompt 指令编码；不穷举细节行动）。
-// - 群体 subject：功能相同的龙套用单一 subject（group:cultist-patrol-01），prompt 指令编码。
-// - 按需涌现：有 asset_cards 卡的引用卡 id（sourceCardId），无卡的独立 id；首次提取自动建 subject（merge 赋
-//   firstSeenStoryTime）。
-//
-// 物理串行（design §6 / feedback-api-concurrency-no-parallel）：chainRunner 本便顺序驱动（一次只跑一个 LLM
-// 节点），5 轴提取器顺序跑，不引入并发。
-//
-// 稳定 slice.id（Phase B insertWorldSlice per-slice idempotency 要求）：`${episodeId}:${storyTime}`
-// （mergeWorldEvents 产）——重提取同 slice.id 替换其 patches 不累积。
-//
-// expected_downstream_consumers:
-// - Story 6.6 Phase C2：认知/情绪/关系/势力 4 轴提取器（复用 createWorldExtractorNode(axis) + 新 yaml）+
-//   merge 节点 requiredArtifactKeys 扩多轴。
-// - Story 6.6 Phase D：brief-compiler #6 stateAtT（reduce 反哺）+ Reader-Audit world_state_snapshot 基底
-//   （读 closure_world_state，非本 artifact）。
-
-// ════════════════════════════════════════════════════════════════════════════
-// 提取器 LLM 输出解析（robust，CR-4.1-07 哲学：坏条目丢弃不全丢）
-// ════════════════════════════════════════════════════════════════════════════
+import { registry } from '../tool/registry';
+import { executeChainToolCall } from '../gateway';
+import { currentChainNodeScope } from '../runtime/chainNodeScope';
+import type { EpistemicGateAudit } from '@closure/shared-contracts/agent-tools';
+import {
+  applyRelationalGraphDeltaAfterMerge,
+  extractRelationalGraphActionsFromWrites,
+  type RelationshipGraphApplier,
+  type RelationshipGraphApplyAction,
+} from './worldExtractorRelationSync';
+import {
+  resolvePostWriteDualTrackPolicy,
+  sanitizeWorldWritesForFactsOnly,
+} from './postWriteDualTrackPolicy';
+export {
+  applyRelationalGraphDeltaAfterMerge,
+  extractRelationalGraphActionsFromWrites,
+  type RelationshipGraphApplier,
+  type RelationshipGraphApplyAction,
+};
+import {
+  applyEpistemicAdmissionGateToWrites,
+  remapAnnotationCandidatesForGatedWrites,
+} from './epistemicAdmissionBridge';
 
 /** 提取器产的主体 schema（无 firstSeenStoryTime，merge 跨轴收集时赋）。 */
 const extractedSubjectSchema = z.object({
@@ -75,6 +87,7 @@ const extractionRootSchema = z.object({
   title: z.string().min(1),
   subjects: z.array(z.unknown()).default([]),
   patches: z.array(z.unknown()).default([]),
+  sourceAnnotations: z.array(sourceAnnotationCandidateSchema).max(512).optional(),
 });
 
 /** 单轴最多提取 patches 数（程序兜底，防 misbehaving 提取器灌超量 patch 拖累 merge + 写表）。 */
@@ -94,7 +107,6 @@ const MAX_SUBJECTS_PER_AXIS = 50;
 export function parseAxisExtraction(content: string, axis: WorldPatchAxis): AxisExtraction {
   const root = extractionRootSchema.parse(JSON.parse(extractJson(content)));
 
-  // 逐条 safeParse subjects（坏条目单独丢，好条目保留——mirror CR-4.1-07 哲学）。
   const subjects: ExtractedSubject[] = [];
   for (const raw of root.subjects) {
     if (subjects.length >= MAX_SUBJECTS_PER_AXIS) break;
@@ -117,28 +129,30 @@ export function parseAxisExtraction(content: string, axis: WorldPatchAxis): Axis
     patches.push(patch);
   }
 
-  // dogfood R2 #91：subject ID 单源规范化（五提取器共用本 parse 点）。LLM 产 id 形态不一（裸 slug /
-  // `type:` 前缀 / 连字符差异——实证同角色三形态并存）→ 统一收敛 canonical `<type>:<slug>`
-  // （worldSubjectId 单源）。有卡主体 id = sourceCardId 原样（对齐目标轨契约，优先于 LLM 产 id）。
-  // patch.subjectId 同步改写（本轴 subjects 表内精确映射）；表外 subjectId 留 shell 写入门
-  // resolveWorldSubjectIdentity 兜底归一（belt——跨轴连字符变体等此处不可判）。
-  const idMap = new Map<string, string>();
-  for (const subject of subjects) {
-    idMap.set(subject.id, subject.sourceCardId || worldSubjectId(subject.type, subject.id));
-  }
-  for (const patch of patches) {
-    const mapped = idMap.get(patch.subjectId);
-    if (mapped !== undefined) patch.subjectId = mapped;
-  }
-  // 规范化后同轴撞 id（`shen-yan` + `shenyan` 双登记同收敛一 id）→ 合并登记（name/sourceCardId
-  // COALESCE 首非空，mirror merge buildSubjects 哲学），避免 artifact 内重复登记。
+  // A timed target names the original answer array; dropping/capping members
+  // cannot silently rebase that index onto another accepted patch.
+  if (
+    root.sourceAnnotations?.some((row) => row.worldPatchTime || row.worldPatch) &&
+    patches.length !== root.patches.length
+  )
+    throw new Error('source-annotation-patch-array-unqualified');
+  // Preserve opaque IDs across card/subject/mention namespaces. Exact repeated
+  // registrations may coalesce; neither names nor spelling variants are identity.
+  const idMap = new Map(subjects.map((subject) => [subject.id, subject.id]));
   const deduped = new Map<string, ExtractedSubject>();
   for (const subject of subjects) {
     const canonical = idMap.get(subject.id) ?? subject.id;
     const existing = deduped.get(canonical);
     if (existing) {
+      if (
+        existing.sourceCardId &&
+        subject.sourceCardId &&
+        existing.sourceCardId !== subject.sourceCardId
+      )
+        throw new Error('world-subject-card-identity-conflict');
       if (!existing.name && subject.name) existing.name = subject.name;
-      if (!existing.sourceCardId && subject.sourceCardId) existing.sourceCardId = subject.sourceCardId;
+      if (!existing.sourceCardId && subject.sourceCardId)
+        existing.sourceCardId = subject.sourceCardId;
     } else {
       deduped.set(canonical, { ...subject, id: canonical });
     }
@@ -151,12 +165,90 @@ export function parseAxisExtraction(content: string, axis: WorldPatchAxis): Axis
     title: root.title,
     patches,
     subjects,
+    ...(root.sourceAnnotations === undefined ? {} : { sourceAnnotations: root.sourceAnnotations }),
   };
 }
 
-// ════════════════════════════════════════════════════════════════════════════
+/** Grounding already expresses the model's claim. Locate only unique verbatim
+ * quotes mechanically; repeated text requires the model's explicit UTF-16 span. */
+export function attachWorldPatchEvidence(
+  extraction: AxisExtraction,
+  prose: string,
+  axis: WorldPatchAxis,
+): AxisExtraction {
+  prose = stripChapterFrontmatter(prose.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'));
+  const rows = [...(extraction.sourceAnnotations ?? [])];
+  extraction.patches.forEach((patch, patchIndex) => {
+    if (rows.some((row) => row.worldPatch?.patchIndex === patchIndex)) return;
+    const quote = patch.grounding;
+    if (!quote) return;
+    const start = prose.indexOf(quote);
+    if (start < 0 || prose.indexOf(quote, start + 1) !== -1) return;
+    rows.push({
+      id: `${axis}:patch:${patchIndex}`,
+      source: { quote, bodyStart: start, bodyEnd: start + quote.length },
+      worldPatch: { patchIndex, domain: 'unknown' },
+    });
+  });
+  return rows.length ? { ...extraction, sourceAnnotations: rows } : extraction;
+}
+
+export function worldGenerationAnnotationCandidates(
+  perAxis: PerAxisEvents,
+  episodeId: string,
+): NonNullable<PublishWorldGenerationRequest['sourceAnnotationCandidates']> {
+  const scopedId = (axis: string, kind: string, id: string) => {
+    const value = `${axis}:${id}`;
+    return value.length <= 256
+      ? value
+      : `${kind}:${createHash('sha256').update(JSON.stringify({ axis, kind, id })).digest('hex')}`;
+  };
+  return worldPatchAxisSchema.options.flatMap((axis) => {
+    const extraction = perAxis[axis];
+    if (!extraction) return [];
+    const preceding = worldPatchAxisSchema.options
+      .slice(0, worldPatchAxisSchema.options.indexOf(axis))
+      .reduce(
+        (count, name) =>
+          count +
+          (perAxis[name]?.storyTime === extraction.storyTime ? perAxis[name]!.patches.length : 0),
+        0,
+      );
+    return (extraction.sourceAnnotations ?? []).map((annotation) => ({
+      sliceId: `${episodeId}:${extraction.storyTime}`,
+      annotation: {
+        ...annotation,
+        id: scopedId(axis, 'annotation', annotation.id),
+        ...(annotation.promise
+          ? {
+              promise: {
+                ...annotation.promise,
+                occurrenceId: scopedId(axis, 'occurrence', annotation.promise.occurrenceId),
+              },
+            }
+          : {}),
+        ...(annotation.worldPatch
+          ? {
+              worldPatch: {
+                ...annotation.worldPatch,
+                patchIndex: preceding + annotation.worldPatch.patchIndex,
+              },
+            }
+          : {}),
+        ...(annotation.worldPatchTime
+          ? {
+              worldPatchTime: {
+                ...annotation.worldPatchTime,
+                patchIndex: preceding + annotation.worldPatchTime.patchIndex,
+              },
+            }
+          : {}),
+      },
+    }));
+  });
+}
+
 // world-extractor-agent 节点（LLM，createLlmNode 工厂）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 构造提取器节点契约（per-axis；C1 physical）。
@@ -178,19 +270,6 @@ function extractorContract(axis: WorldPatchAxis): ReusableAgentNodeContract {
 }
 
 /**
- * 从 chapter_brief_input artifact 解析 episodeId（mirror chapter-nodes resolveEpisodeId）。
- * 链段装配总产 chapter_brief_input 含 episodeId；缺省 → undefined（CR-2：merge 跳过写，不退 'unknown' 前缀）。
- */
-function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return undefined;
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
-  }
-  return undefined;
-}
-
-/**
  * 从 scene_graph 本章场取首个 storyTime 数值（CR-E3 failed-extraction 兜底用）。
  *
  * 提取器失败时无 LLM 输出 storyTime，故从 scene_graph 推本章代表 storyTime 作占位（失败 artifact 的 patches/
@@ -208,33 +287,151 @@ function resolveSceneStoryTime(
   return undefined;
 }
 
-/** 安全取 artifact record（过滤非对象/数组）。 */
-function artifactAsRecord(run: RunSnapshot, key: string): Record<string, unknown> | undefined {
-  const raw = run.artifacts[key];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  return raw as Record<string, unknown>;
-}
-
-function scalarOf(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  return String(value);
-}
-
 /**
  * 构造 storyTime 提示串（from scene_graph 本章场的 storyTimeLabel/storyTime）。
  *
  * 提取器 prompt 用 `{{storyTime}}` 注入本章场的故事时间线索，供 LLM 判断 patches 所属 storyTime。
  * 优先 storyTimeLabel（语义标签如「day 3 dusk」）；缺省退 storyTime 数值；全缺 → 占位提示。
  */
-function buildStoryTimeHint(sceneGraph: SceneGraph | undefined, episodeId: string | undefined): string {
+function buildStoryTimeHint(
+  sceneGraph: SceneGraph | undefined,
+  episodeId: string | undefined,
+): string {
   const scenes = selectScenesForEpisode(sceneGraph, episodeId);
   if (scenes.length === 0) return '（scene_graph 未提供本章场的故事时间线索）';
-  const labels = scenes.map((s) => s.storyTimeLabel).filter((l): l is string => typeof l === 'string' && l.length > 0);
+  const labels = scenes
+    .map((s) => s.storyTimeLabel)
+    .filter((l): l is string => typeof l === 'string' && l.length > 0);
   if (labels.length > 0) return labels.join(' / ');
-  const times = scenes
-    .map((s) => s.storyTime)
-    .filter((t): t is number => typeof t === 'number');
+  const times = scenes.map((s) => s.storyTime).filter((t): t is number => typeof t === 'number');
   return times.length > 0 ? `storyTime ${times.join(', ')}` : '（scene_graph 未提供故事时间线索）';
+}
+
+/** Shared extraction prompt projection cache entry (reused across 5 axes for identical chapter input). */
+interface WorldExtractionPromptCacheEntry {
+  prose: string;
+  episodeId: string | undefined;
+  sceneGraph: SceneGraph | undefined;
+  nodesLen: number;
+  calendarsLen: number;
+  anchorsLen: number;
+  vars: Record<string, string>;
+}
+
+const WORLD_EXTRACTION_PROMPT_CACHE_MAX = 8;
+const worldExtractionPromptCache: WorldExtractionPromptCacheEntry[] = [];
+
+/** Shared production prompt projection; this carries no execution authority. */
+export function worldExtractionPromptVariables(
+  prose: string,
+  episodeId: string | undefined,
+  sceneGraph: SceneGraph | undefined,
+): Record<string, string> {
+  const nodesLen = sceneGraph?.nodes?.length ?? 0;
+  const calendarsLen = sceneGraph?.narrativeTime?.calendars?.length ?? 0;
+  const anchorsLen = sceneGraph?.narrativeTime?.anchors?.length ?? 0;
+  for (let i = worldExtractionPromptCache.length - 1; i >= 0; i--) {
+    const entry = worldExtractionPromptCache[i]!;
+    if (
+      entry.prose === prose &&
+      entry.episodeId === episodeId &&
+      entry.sceneGraph === sceneGraph &&
+      entry.nodesLen === nodesLen &&
+      entry.calendarsLen === calendarsLen &&
+      entry.anchorsLen === anchorsLen
+    ) {
+      return { ...entry.vars };
+    }
+  }
+  const vars: Record<string, string> = {
+    sourceAnnotationContext: JSON.stringify({
+      coordinateSpace: 'chapter-body-bom-stripped-crlf-lf',
+      timeDomains: [
+        ...new Map(
+          [
+            ...(sceneGraph?.narrativeTime?.calendars.map((c) => c.domain) ?? []),
+            ...(sceneGraph?.narrativeTime?.anchors.map((a) => a.domain) ?? []),
+          ].map((d) => [JSON.stringify(d), d]),
+        ).values(),
+      ],
+      rule: 'Use exact source assertions and independent event/acquisition/disclosure times. Omit unsupported dimensions. This context is not a publication credential.',
+    }),
+    draftText: stripChapterFrontmatter(prose.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')),
+    sceneGraph: formatCompactPromptKv(selectScenesForEpisode(sceneGraph, episodeId)),
+    episodeId: episodeId ?? '（未提供）',
+    storyTime: buildStoryTimeHint(sceneGraph, episodeId),
+  };
+  const frozenVars = Object.freeze({ ...vars });
+  worldExtractionPromptCache.push({
+    prose,
+    episodeId,
+    sceneGraph,
+    nodesLen,
+    calendarsLen,
+    anchorsLen,
+    vars: frozenVars,
+  });
+  if (worldExtractionPromptCache.length > WORLD_EXTRACTION_PROMPT_CACHE_MAX) {
+    worldExtractionPromptCache.shift();
+  }
+  return { ...frozenVars };
+}
+
+export const DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY = 2;
+
+export interface BoundedWorldExtractionOptions {
+  /** 受控并发上限（默认 2；防 API 429）。 */
+  maxConcurrency?: number;
+  /** 原生运行模式（currentNativeChapterOperation 在场）强制降为串行 1，保持逐轴 invocationKey 契约（默认 true）。 */
+  respectNativeSerialGate?: boolean;
+  signal?: AbortSignal;
+}
+
+/**
+ * 5 轴世界状态提取器的受控并发执行池（P2-1）：
+ * - 非原生/批量独立提取：按 `maxConcurrency`（默认 2）有界并发运行，避免无界 5 并发打爆 API 429；
+ * - 原生 `chapter-operation` 模式（`respectNativeSerialGate !== false` 且 `currentNativeChapterOperation()` 活跃）：
+ *   自动门控为严格串行（concurrency = 1），保留 `native-chapter-operation` 的每轴独立 `nodeKey` / `invocationKey` 与时序契约。
+ */
+export async function runWorldExtractorsBounded(
+  nodes: ReadonlyArray<{ axis: WorldPatchAxis; node: AgentNode }>,
+  input: NodeRunInput,
+  options: BoundedWorldExtractionOptions = {},
+): Promise<Array<{ axis: WorldPatchAxis; result: NodeResult; effectiveConcurrency: number }>> {
+  if (nodes.length === 0) return [];
+  const requested = Math.max(
+    1,
+    Math.floor(options.maxConcurrency ?? DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY),
+  );
+  const nativeActive =
+    options.respectNativeSerialGate !== false && Boolean(currentNativeChapterOperation());
+  const effectiveConcurrency = nativeActive ? 1 : Math.min(requested, nodes.length);
+  const outputs: Array<{ axis: WorldPatchAxis; result: NodeResult; effectiveConcurrency: number }> =
+    new Array(nodes.length);
+  let nextIdx = 0;
+
+  const runWorker = async (): Promise<void> => {
+    while (true) {
+      if (options.signal?.aborted) {
+        const err = new Error('World extraction aborted');
+        err.name = 'AbortError';
+        throw err;
+      }
+      const idx = nextIdx++;
+      if (idx >= nodes.length) return;
+      const item = nodes[idx]!;
+      try {
+        const result = await item.node.run(input);
+        outputs[idx] = { axis: item.axis, result, effectiveConcurrency };
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        throw err;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: effectiveConcurrency }, () => runWorker()));
+  return outputs;
 }
 
 /**
@@ -263,12 +460,11 @@ export function createWorldExtractorNode(axis: WorldPatchAxis, deps: LlmNodeDeps
         const draft = artifactAsRecord(run, 'draft.initial');
         const sceneGraph = run.artifacts['scene_graph'] as SceneGraph | undefined;
         const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
-        return {
-          draftText: scalarOf(draft?.text),
-          sceneGraph: JSON.stringify(selectScenesForEpisode(sceneGraph, episodeId)),
-          episodeId: episodeId ?? '（未提供）',
-          storyTime: buildStoryTimeHint(sceneGraph, episodeId),
-        };
+        return worldExtractionPromptVariables(
+          chapterFinalSourceText(run.artifacts, scalarOf(draft?.text)) ?? '',
+          episodeId,
+          sceneGraph,
+        );
       },
       parseOutput: (content: string) => {
         const extraction = parseAxisExtraction(content, axis);
@@ -278,8 +474,6 @@ export function createWorldExtractorNode(axis: WorldPatchAxis, deps: LlmNodeDeps
     deps,
   );
 
-  // CR-E3：包一层 run——innerNode 返 error artifact 时转空 AxisExtraction（world-state 增强非硬约束，
-  // 单轴失败 graceful 跳过，不破 chapter chain）。
   return {
     contract: innerNode.contract,
     async run(input: NodeRunInput): Promise<NodeResult> {
@@ -295,24 +489,28 @@ export function createWorldExtractorNode(axis: WorldPatchAxis, deps: LlmNodeDeps
         );
         const sceneGraph = input.run.artifacts['scene_graph'] as SceneGraph | undefined;
         const episodeId = resolveEpisodeId(input.run.artifacts['chapter_brief_input']);
-        // 占位 storyTime（patches/subjects 空 → CR-E8 跳组，该值不进 timeline；仅满足 AxisExtraction 类型）。
         const storyTime = resolveSceneStoryTime(sceneGraph, episodeId) ?? 0;
-        const emptyExtraction: AxisExtraction = {
+        const emptyExtraction: AxisExtractionWithOutcome = {
           storyTime,
           title: `${axis}-extraction-failed`,
           patches: [],
           subjects: [],
+          outcome: 'extraction-failed',
         };
         return { stateKey: `world_events.${axis}`, artifact: emptyExtraction };
+      }
+      if (result.artifact !== null && typeof result.artifact === 'object') {
+        const draft = artifactAsRecord(input.run, 'draft.initial');
+        const prose = chapterFinalSourceText(input.run.artifacts, scalarOf(draft?.text)) ?? '';
+        const extraction = attachWorldPatchEvidence(result.artifact as AxisExtraction, prose, axis);
+        return { ...result, artifact: { ...extraction, outcome: 'succeeded' } };
       }
       return result;
     },
   };
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // world-merge-node 节点（纯代码：merge + 写表）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 世界状态写入器（DI'd；调用方注入——生产环境调 write_world_events builtin 工具，测试注入 mock）。
@@ -322,13 +520,617 @@ export function createWorldExtractorNode(axis: WorldPatchAxis, deps: LlmNodeDeps
  */
 export type WorldWriter = (req: WriteWorldStateRequest) => Promise<void> | void;
 
-/** world-merge-node deps（writer DI + abort signal）。 */
+/**
+ * task2 S4/F3：AxisExtraction + additive 轴结局标记（提取器 CR-E3 包装挂在 artifact 对象上；
+ * AxisExtraction 本体归 world-state-merge.ts，不动它）。merge 节点只读此键，不传给 mergeWorldEvents。
+ */
+export interface AxisExtractionWithOutcome extends AxisExtraction {
+  outcome?: 'succeeded' | 'extraction-failed';
+}
+
+/** task2 S4/F3：整章生成发布摘要（publisher 返 undefined = 工具未注册 graceful 跳过）。 */
+export interface WorldGenerationPublicationSummary {
+  published: boolean;
+  generation?: number;
+  generationStatus?: 'published' | 'failed' | 'rejected';
+  detail?: string;
+}
+
+/**
+ * task2 S4/F3 整章生成发布器（DI'd；生产环境调 write_world_events 的 envelope 形态——chapter-chain.ts
+ * 装配，测试注入 mock）。接受 PublishWorldGenerationRequest，返发布摘要；metadata.ok===false（未提交/
+ * 异常）由装配层 throw（mirror WorldWriter 的「工具未注册 → skip + warn」graceful 哲学）。
+ */
+export type WorldGenerationPublisher = (
+  req: PublishWorldGenerationRequest,
+) =>
+  | Promise<WorldGenerationPublicationSummary | undefined>
+  | WorldGenerationPublicationSummary
+  | undefined;
+
+/**
+ * task2 S4/F3：per-axis 结局条目（merge 节点与 world-state-backfill 单源共用——两站点会用到，
+ * interface-contracts helper 纪律）。artifact 缺失/形态异常 → 'unknown' 诚实占位，不猜成功
+ * （requiredArtifactKeys 门下正常不出现，防御链装配回归）。
+ */
+export function worldAxisOutcomeEntryFor(
+  axis: WorldPatchAxis,
+  extraction: AxisExtractionWithOutcome | undefined,
+): WorldAxisOutcomeEntry {
+  if (
+    extraction === undefined ||
+    !Array.isArray(extraction.patches) ||
+    !Array.isArray(extraction.subjects)
+  ) {
+    return { outcome: 'unknown', error: 'axis-artifact-missing-or-malformed' };
+  }
+  if (extraction.outcome === 'extraction-failed') {
+    return { outcome: 'extraction-failed', error: `${axis}-extraction-failed` };
+  }
+  if (extraction.outcome !== 'succeeded') {
+    return { outcome: 'unknown', error: 'axis-outcome-untagged' };
+  }
+  return {
+    outcome: 'succeeded',
+    storyTime: extraction.storyTime,
+    patchCount: extraction.patches.length,
+    subjectCount: extraction.subjects.length,
+  };
+}
+
+export interface DerivedPatchManifestCandidate {
+  patchId: string;
+  sliceId: string;
+  episodeId: string;
+  storyTime: number;
+  subjectId: string;
+  axis: WorldPatchAxis;
+  targetRef: string;
+  op: string;
+  value?: unknown;
+  summary?: string;
+}
+
+export interface ReconcileUndercurrentManifestationInput {
+  episodeId?: string;
+  derivedPatches: readonly DerivedPatchManifestCandidate[];
+  activeSimPatches?: readonly WorldSimPatch[];
+  activeRipples?: readonly CausalRipple[];
+  activeActorClocks?: readonly ActorAgendaClock[];
+}
+
+export interface ManifestedSimPatchRecord {
+  simPatchId: string;
+  manifestedPatchId: string;
+  subjectId: string;
+  axis: WorldPatchAxis;
+  targetRef: string;
+}
+
+export interface ReconcileUndercurrentManifestationResult {
+  simPatches: WorldSimPatch[];
+  ripples: CausalRipple[];
+  actorClocks: ActorAgendaClock[];
+  manifestedPatches: ManifestedSimPatchRecord[];
+  manifestedRipples: Array<{ rippleId: string; manifestedPatchId: string }>;
+  manifestedSteps: Array<{ clockId: string; stepId: string; manifestedPatchId: string }>;
+  manifestedCount: number;
+}
+
+export interface UndercurrentManifestationHookInput {
+  projectPath: string;
+  episodeId: string;
+  writes: readonly MergedWorldWrite[];
+  derivedPatches: readonly DerivedPatchManifestCandidate[];
+  run: RunSnapshot;
+}
+
+export interface UndercurrentManifestationHookResult {
+  manifestedPatchCount: number;
+  manifestedRippleCount: number;
+  manifestedStepCount: number;
+  manifestedPatches: ManifestedSimPatchRecord[];
+  manifestedRipples?: Array<{ rippleId: string; manifestedPatchId: string }>;
+  manifestedSteps?: Array<{ clockId: string; stepId: string; manifestedPatchId: string }>;
+}
+
+export type UndercurrentManifestationReconciler = (
+  input: UndercurrentManifestationHookInput,
+) =>
+  | Promise<UndercurrentManifestationHookResult | void>
+  | UndercurrentManifestationHookResult
+  | void;
+
+export interface WorldSimTickTriggerEvaluationInput {
+  episodeId?: string;
+  configuredAutonomyMode?: WorldSimAutonomyMode | null;
+  hasAnyNpcAutonomy?: boolean;
+  isNewOrEnabledProject?: boolean;
+  triggerOnStoryUnitBoundary?: boolean;
+  storyTimeTriggerDeltaDays?: number;
+  explicitStoryUnitBoundary?: boolean;
+  explicitStoryTimeDeltaDays?: number;
+  previousStoryTimeDays?: number;
+  currentStoryTimeDays?: number;
+  episodeOutlines?: readonly EpisodeOutline[];
+  storyUnits?: ReadonlyArray<{
+    id?: string;
+    start_episode_index?: number;
+    end_episode_index?: number;
+  }>;
+  outlinePhases?: ReadonlyArray<{
+    id?: string;
+    story_units?: ReadonlyArray<{
+      id?: string;
+      start_episode_index?: number;
+      end_episode_index?: number;
+    }>;
+  }>;
+  sceneGraph?: SceneGraph;
+}
+
+export interface WorldSimTickTriggerDecision {
+  shouldTrigger: boolean;
+  autonomyMode: WorldSimAutonomyMode;
+  triggerKind?: Extract<WorldSimTickTriggerKind, 'story_unit_boundary' | 'story_time_jump'>;
+  isStoryUnitBoundary: boolean;
+  storyTimeDeltaDays: number;
+  reason?: 'passive_ledger' | 'threshold_not_met';
+}
+
+export interface ScheduleWorldSimTickPayload {
+  projectPath: string;
+  episodeId: string;
+  autonomyMode: Exclude<WorldSimAutonomyMode, 'passive_ledger'>;
+  triggerKind: Extract<WorldSimTickTriggerKind, 'story_unit_boundary' | 'story_time_jump'>;
+  storyTimeDeltaDays: number;
+  isStoryUnitBoundary: boolean;
+  derivedPatchCount: number;
+  manifestedCount: number;
+}
+
+export type WorldSimTickScheduler = (payload: ScheduleWorldSimTickPayload) => Promise<void> | void;
+
+let moduleUndercurrentReconciler: UndercurrentManifestationReconciler | undefined;
+let moduleWorldSimTickScheduler: WorldSimTickScheduler | undefined;
+
+export function setPostWorldMergeUndercurrentReconciler(
+  handler: UndercurrentManifestationReconciler | undefined,
+): void {
+  moduleUndercurrentReconciler = handler;
+}
+
+export function getPostWorldMergeUndercurrentReconciler():
+  | UndercurrentManifestationReconciler
+  | undefined {
+  return moduleUndercurrentReconciler;
+}
+
+export function setWorldSimTickScheduler(scheduler: WorldSimTickScheduler | undefined): void {
+  moduleWorldSimTickScheduler = scheduler;
+}
+
+export function getWorldSimTickScheduler(): WorldSimTickScheduler | undefined {
+  return moduleWorldSimTickScheduler;
+}
+
+function normalizeManifestTargetRef(raw: string | undefined): string {
+  if (typeof raw !== 'string') return '';
+  let trimmed = raw.trim();
+  if (trimmed.startsWith('subject://')) {
+    trimmed = trimmed.slice('subject://'.length).trim();
+  }
+  while (trimmed.startsWith('/')) {
+    trimmed = trimmed.slice(1);
+  }
+  return trimmed;
+}
+
+/**
+ * 纯代码构建 `world-merge` 刚落库的 `derived` 补丁候选项列表 `(subjectId, axis, targetRef)`。
+ */
+export function buildDerivedPatchManifestCandidates(
+  writes: readonly MergedWorldWrite[],
+  fallbackEpisodeId?: string,
+): DerivedPatchManifestCandidate[] {
+  const out: DerivedPatchManifestCandidate[] = [];
+  for (const write of writes) {
+    const epId = write.episodeId || fallbackEpisodeId || '';
+    for (let idx = 0; idx < write.patches.length; idx += 1) {
+      const p = write.patches[idx]!;
+      out.push({
+        patchId: `${write.sliceId}#${idx}`,
+        sliceId: write.sliceId,
+        episodeId: epId,
+        storyTime: write.storyTime,
+        subjectId: p.subjectId,
+        axis: p.axis,
+        targetRef: p.path,
+        op: p.op,
+        ...(p.value !== undefined ? { value: p.value } : {}),
+        ...(p.summary !== undefined ? { summary: p.summary } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * 写后正文显化纯代码对账钩子：
+ * - 比对刚落库的 `derived` 补丁 `(subjectId, axis, targetRef)` 与活跃暗流（`WorldSimPatch` / `CausalRipple` / `ActorAgendaStep`）；
+ * - 命中时标为 `manifested_in_prose` 并绑定 `manifestedPatchId`（与 `manifestedEpisodeId`），杜绝正文真相与暗流双重叠加；
+ * - 100% 幂等：已标 `manifested_in_prose` / `rolled_back` / `superseded_by_amendment` 的条目绝不重复改写。
+ */
+export function reconcileUndercurrentManifestation(
+  input: ReconcileUndercurrentManifestationInput,
+): ReconcileUndercurrentManifestationResult {
+  const derived = input.derivedPatches ?? [];
+  const manifestedPatches: ManifestedSimPatchRecord[] = [];
+  const manifestedRipples: Array<{ rippleId: string; manifestedPatchId: string }> = [];
+  const manifestedSteps: Array<{ clockId: string; stepId: string; manifestedPatchId: string }> = [];
+
+  const simPatches: WorldSimPatch[] = (input.activeSimPatches ?? []).map((sp) => {
+    if (sp.status !== 'active') return sp;
+    const simRef = normalizeManifestTargetRef(sp.fieldKey);
+    if (!simRef) return sp;
+    const hit = derived.find(
+      (dp) =>
+        dp.subjectId === sp.subjectId &&
+        dp.axis === sp.axis &&
+        normalizeManifestTargetRef(dp.targetRef) === simRef,
+    );
+    if (!hit) return sp;
+    const epId = input.episodeId || hit.episodeId || sp.asOfEpisodeId;
+    manifestedPatches.push({
+      simPatchId: sp.simPatchId,
+      manifestedPatchId: hit.patchId,
+      subjectId: sp.subjectId,
+      axis: sp.axis,
+      targetRef: sp.fieldKey,
+    });
+    return {
+      ...sp,
+      status: 'manifested_in_prose',
+      manifestedPatchId: hit.patchId,
+      ...(epId ? { manifestedEpisodeId: epId } : {}),
+    };
+  });
+
+  const ripples: CausalRipple[] = (input.activeRipples ?? []).map((ripple) => {
+    if (ripple.status !== 'arrived' && ripple.status !== 'in_transit') return ripple;
+    const targetNodeNorm = normalizeManifestTargetRef(ripple.targetNodeId);
+    const rippleIdNorm = normalizeManifestTargetRef(ripple.rippleId);
+    const kindNorm = normalizeManifestTargetRef(ripple.expectedConsequenceKind);
+
+    const hit = derived.find((dp) => {
+      const dpRefNorm = normalizeManifestTargetRef(dp.targetRef);
+      const dpValNorm = typeof dp.value === 'string' ? normalizeManifestTargetRef(dp.value) : '';
+      const matchesActor =
+        !ripple.targetActorIds?.length ||
+        ripple.targetActorIds.includes(dp.subjectId) ||
+        (targetNodeNorm.length > 0 && dp.subjectId === ripple.targetNodeId);
+      if (
+        targetNodeNorm.length > 0 &&
+        matchesActor &&
+        (dp.subjectId === ripple.targetNodeId ||
+          dpRefNorm === targetNodeNorm ||
+          dpValNorm === targetNodeNorm)
+      ) {
+        return true;
+      }
+      if (
+        ripple.targetActorIds?.includes(dp.subjectId) &&
+        (dpRefNorm === rippleIdNorm || dpRefNorm === kindNorm)
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (!hit) return ripple;
+    const epId = input.episodeId || hit.episodeId;
+    manifestedRipples.push({ rippleId: ripple.rippleId, manifestedPatchId: hit.patchId });
+    return {
+      ...ripple,
+      status: 'manifested_in_prose',
+      manifestedPatchId: hit.patchId,
+      ...(epId ? { manifestedEpisodeId: epId } : {}),
+    };
+  });
+
+  const activeStepStatuses = new Set<string>(['pending', 'in_progress', 'completed_offstage']);
+  const actorClocks: ActorAgendaClock[] = (input.activeActorClocks ?? []).map((clock) => {
+    let clockChanged = false;
+    const nextSteps = clock.steps.map((step) => {
+      if (!activeStepStatuses.has(step.status)) return step;
+      const stepIdNorm = normalizeManifestTargetRef(step.stepId);
+      const reqLocNorm = normalizeManifestTargetRef(step.triggerCondition?.requiredLocationId);
+      const depRefs = new Set(
+        (step.resourceDependencies ?? [])
+          .map((d) => normalizeManifestTargetRef(d.refId))
+          .filter(Boolean),
+      );
+      const hit = derived.find((dp) => {
+        if (dp.subjectId !== clock.actorId) return false;
+        const dpRefNorm = normalizeManifestTargetRef(dp.targetRef);
+        const dpValNorm = typeof dp.value === 'string' ? normalizeManifestTargetRef(dp.value) : '';
+        if (dpRefNorm === stepIdNorm) return true;
+        if (reqLocNorm && (dpRefNorm === reqLocNorm || dpValNorm === reqLocNorm)) return true;
+        if (depRefs.has(dpRefNorm)) return true;
+        return false;
+      });
+      if (!hit) return step;
+      clockChanged = true;
+      const epId = input.episodeId || hit.episodeId;
+      manifestedSteps.push({
+        clockId: clock.clockId,
+        stepId: step.stepId,
+        manifestedPatchId: hit.patchId,
+      });
+      return {
+        ...step,
+        status: 'manifested_in_prose' as const,
+        ...(epId ? { manifestedEpisodeId: epId } : {}),
+      };
+    });
+    return clockChanged ? { ...clock, steps: nextSteps } : clock;
+  });
+
+  return {
+    simPatches,
+    ripples,
+    actorClocks,
+    manifestedPatches,
+    manifestedRipples,
+    manifestedSteps,
+    manifestedCount: manifestedPatches.length + manifestedRipples.length + manifestedSteps.length,
+  };
+}
+
+const CHINESE_SMALL_NUM: Readonly<Record<string, number>> = {
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+  十: 10,
+};
+
+function parseAbsoluteDayFromLabel(label: string | undefined): number | undefined {
+  if (!label) return undefined;
+  const trimmed = label.trim();
+  const zhNum = /第\s*(\d+)\s*[天日]/.exec(trimmed);
+  if (zhNum) return Number(zhNum[1]);
+  const enNum = /\bday\s*#?\s*(\d+)\b/i.exec(trimmed);
+  if (enNum) return Number(enNum[1]);
+  const zhWord = /第\s*([一二两三四五六七八九十])\s*[天日]/.exec(trimmed);
+  if (zhWord && CHINESE_SMALL_NUM[zhWord[1]!] !== undefined) return CHINESE_SMALL_NUM[zhWord[1]!];
+  return undefined;
+}
+
+function parseRelativeJumpDaysFromLabel(label: string | undefined): number | undefined {
+  if (!label) return undefined;
+  const trimmed = label.trim();
+  const numAfter = /(\d+(?:\.\d+)?)\s*(?:天|日|days?)\s*(?:后|之后|later)/i.exec(trimmed);
+  if (numAfter) return Number(numAfter[1]);
+  const plusNum = /\+\s*(\d+(?:\.\d+)?)\s*(?:天|日|d|days?)\b/i.exec(trimmed);
+  if (plusNum) return Number(plusNum[1]);
+  const zhWordAfter = /([一二两三四五六七八九十])\s*[天日]\s*(?:后|之后)/.exec(trimmed);
+  if (zhWordAfter && CHINESE_SMALL_NUM[zhWordAfter[1]!] !== undefined)
+    return CHINESE_SMALL_NUM[zhWordAfter[1]!];
+  if (trimmed.includes('数日后') || trimmed.includes('几天后')) return 3;
+  if (trimmed.includes('半月后')) return 15;
+  if (trimmed.includes('一月后') || trimmed.includes('一个月后')) return 30;
+  if (trimmed.includes('次日') || trimmed.includes('翌日')) return 1;
+  return undefined;
+}
+
+function deriveStoryTimeDeltaDaysFromSceneGraph(
+  sceneGraph: SceneGraph | undefined,
+  episodeOutlines: readonly EpisodeOutline[] | undefined,
+  episodeId: string | undefined,
+): number {
+  if (!sceneGraph || !episodeId) return 0;
+  const currScenes = selectScenesForEpisode(sceneGraph, episodeId);
+  if (currScenes.length === 0) return 0;
+
+  let maxRelativeJump = 0;
+  let currMaxAbsDay: number | undefined;
+  for (const sc of currScenes) {
+    const rel = parseRelativeJumpDaysFromLabel(sc.storyTimeLabel);
+    if (rel !== undefined && rel > maxRelativeJump) maxRelativeJump = rel;
+    const abs = parseAbsoluteDayFromLabel(sc.storyTimeLabel);
+    if (abs !== undefined && (currMaxAbsDay === undefined || abs > currMaxAbsDay)) {
+      currMaxAbsDay = abs;
+    }
+  }
+  if (maxRelativeJump > 0) return maxRelativeJump;
+
+  if (currMaxAbsDay !== undefined && Array.isArray(episodeOutlines) && episodeOutlines.length > 0) {
+    const sorted = [...episodeOutlines].sort((a, b) => a.index - b.index);
+    const currIdx = sorted.findIndex((e) => e.id === episodeId);
+    if (currIdx > 0) {
+      const prevEp = sorted[currIdx - 1]!;
+      const prevScenes = selectScenesForEpisode(sceneGraph, prevEp.id);
+      let prevMaxAbsDay: number | undefined;
+      for (const sc of prevScenes) {
+        const abs = parseAbsoluteDayFromLabel(sc.storyTimeLabel);
+        if (abs !== undefined && (prevMaxAbsDay === undefined || abs > prevMaxAbsDay)) {
+          prevMaxAbsDay = abs;
+        }
+      }
+      if (prevMaxAbsDay !== undefined && currMaxAbsDay >= prevMaxAbsDay) {
+        return currMaxAbsDay - prevMaxAbsDay;
+      }
+    }
+  }
+  return 0;
+}
+
+function detectStoryUnitEndBoundary(input: WorldSimTickTriggerEvaluationInput): boolean {
+  if (input.triggerOnStoryUnitBoundary === false) return false;
+  if (input.explicitStoryUnitBoundary === true) return true;
+  if (
+    !input.episodeId ||
+    !Array.isArray(input.episodeOutlines) ||
+    input.episodeOutlines.length === 0
+  ) {
+    return false;
+  }
+
+  const sorted = [...input.episodeOutlines].sort((a, b) => a.index - b.index);
+  const currPos = sorted.findIndex((e) => e.id === input.episodeId);
+  if (currPos < 0) return false;
+  const currEp = sorted[currPos]!;
+
+  if (normalizeUnitPhase(currEp.unit_phase) === 'harvest') {
+    return true;
+  }
+
+  const currUnitRef = resolveEpisodeUnitRef(currEp as EpisodeOutline & { story_unit_id?: unknown });
+  const mergedUnits = collectAllStoryUnits({
+    phases: input.outlinePhases as
+      | ReadonlyArray<{ id?: string; story_units?: ReadonlyArray<Record<string, unknown>> }>
+      | undefined,
+    story_units: input.storyUnits as ReadonlyArray<Record<string, unknown>> | undefined,
+  }) as unknown as Array<{ id?: string; start_episode_index?: number; end_episode_index?: number }>;
+
+  for (const unit of mergedUnits) {
+    if (!unit) continue;
+    const matchesUnit =
+      (currUnitRef && unit.id && unit.id.trim() === currUnitRef) ||
+      (typeof unit.start_episode_index === 'number' &&
+        typeof unit.end_episode_index === 'number' &&
+        currEp.index >= unit.start_episode_index &&
+        currEp.index <= unit.end_episode_index);
+    if (
+      matchesUnit &&
+      typeof unit.end_episode_index === 'number' &&
+      currEp.index === unit.end_episode_index
+    ) {
+      return true;
+    }
+  }
+
+  if (currUnitRef) {
+    const sameUnitEps = sorted.filter(
+      (e) =>
+        resolveEpisodeUnitRef(e as EpisodeOutline & { story_unit_id?: unknown }) === currUnitRef,
+    );
+    const isLastOfUnit =
+      sameUnitEps.length > 0 && sameUnitEps[sameUnitEps.length - 1]!.id === currEp.id;
+    const nextEp = sorted[currPos + 1];
+    const nextUnitRef = nextEp
+      ? resolveEpisodeUnitRef(nextEp as EpisodeOutline & { story_unit_id?: unknown })
+      : undefined;
+    if (isLastOfUnit && ((nextUnitRef && nextUnitRef !== currUnitRef) || sameUnitEps.length >= 2)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * 写后世界模拟 V2 异步推演触发器纯代码判定（复用 `worldSim/worldClockEngine.shouldTriggerAutoWorldSimTick` 单源真值）：
+ * - 仅当 `autonomyMode ∈ {'undercurrent_auto', 'sandbox_emergent'}`（`passive_ledger` 或静默兼容老书严格零触发）；
+ * - 命中 **`StoryUnit` 收尾边界** 或 **`Δt >= 3 天`**（可配置阈值）时返回 `shouldTrigger: true`。
+ */
+export function evaluateWorldSimTickTrigger(
+  input: WorldSimTickTriggerEvaluationInput,
+): WorldSimTickTriggerDecision {
+  const isStoryUnitBoundary = detectStoryUnitEndBoundary(input);
+  let storyTimeDeltaDays = 0;
+  if (
+    typeof input.explicitStoryTimeDeltaDays === 'number' &&
+    Number.isFinite(input.explicitStoryTimeDeltaDays)
+  ) {
+    storyTimeDeltaDays = Math.max(0, input.explicitStoryTimeDeltaDays);
+  } else if (
+    typeof input.currentStoryTimeDays === 'number' &&
+    Number.isFinite(input.currentStoryTimeDays) &&
+    typeof input.previousStoryTimeDays === 'number' &&
+    Number.isFinite(input.previousStoryTimeDays)
+  ) {
+    storyTimeDeltaDays = Math.max(0, input.currentStoryTimeDays - input.previousStoryTimeDays);
+  } else {
+    storyTimeDeltaDays = deriveStoryTimeDeltaDaysFromSceneGraph(
+      input.sceneGraph,
+      input.episodeOutlines,
+      input.episodeId,
+    );
+  }
+
+  const thresholdDays =
+    typeof input.storyTimeTriggerDeltaDays === 'number' &&
+    Number.isFinite(input.storyTimeTriggerDeltaDays) &&
+    input.storyTimeTriggerDeltaDays > 0
+      ? input.storyTimeTriggerDeltaDays
+      : WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS;
+
+  const coreDecision = shouldTriggerAutoWorldSimTick({
+    configuredAutonomyMode: input.configuredAutonomyMode,
+    hasAnyNpcAutonomy: Boolean(input.hasAnyNpcAutonomy),
+    isNewOrEnabledProject: Boolean(input.isNewOrEnabledProject),
+    isStoryUnitBoundary,
+    storyTimeDeltaDays,
+    storyTimeTriggerDeltaDays: thresholdDays,
+    triggerOnStoryUnitBoundary: input.triggerOnStoryUnitBoundary,
+  });
+
+  if (coreDecision.effectiveAutonomyMode === 'passive_ledger') {
+    return {
+      shouldTrigger: false,
+      autonomyMode: 'passive_ledger',
+      isStoryUnitBoundary: false,
+      storyTimeDeltaDays: 0,
+      reason: 'passive_ledger',
+    };
+  }
+
+  if (coreDecision.shouldTrigger && coreDecision.triggerKind) {
+    return {
+      shouldTrigger: true,
+      autonomyMode: coreDecision.effectiveAutonomyMode,
+      triggerKind: coreDecision.triggerKind,
+      isStoryUnitBoundary: coreDecision.triggerKind === 'story_unit_boundary',
+      storyTimeDeltaDays,
+    };
+  }
+
+  return {
+    shouldTrigger: false,
+    autonomyMode: coreDecision.effectiveAutonomyMode,
+    isStoryUnitBoundary: false,
+    storyTimeDeltaDays,
+    reason: 'threshold_not_met',
+  };
+}
+
+/** world-merge-node deps（writer/publisher DI + Wave 9A 可选对账/异步推演端口）。 */
 export interface WorldMergeNodeDeps {
   /**
    * 可选写入器。缺省 → merge 节点只产 artifact 不落表（graceful，测试用 / 工具未注册时）。
    * 生产环境由 chapter-chain.ts 装配处注入（调 write_world_events builtin）。
    */
   writeWorldEvents?: WorldWriter;
+  /**
+   * task2 S4/F3 可选整章发布器。注入 → merge 走 envelope 发布路径（5 轴全 succeeded 才发布；任一轴
+   * 失败仍发 envelope——shell 落 durable failed 生成行，membership 不动，**不回退 per-slice 半发布**：
+   * 「部分失败冒充成功零事件 / 新旧混代」正是 S4 要修的静默病）。未注入 → legacy per-slice 路径
+   * （task3 workflow.ts 等未接线调用方的既有行为，root 集成后收敛到发布路径）。
+   */
+  publishWorldGeneration?: WorldGenerationPublisher;
+  /** Wave 9A：可选写后正文显化暗流对账端口（缺省尝试读取模块级注册器，均缺省时安全 no-op）。 */
+  reconcileUndercurrentManifestation?: UndercurrentManifestationReconciler;
+  /** Wave 9A：可选异步非阻断世界模拟推演调度端口（缺省尝试读取模块级注册器，绝不阻塞正文流式输出）。 */
+  scheduleWorldSimTick?: WorldSimTickScheduler;
+  /** Wave 2 / WS-2：可选关系图增量同步器（缺省自动桥接 `relationship_graph_apply` 原生通道）。 */
+  applyRelationshipGraph?: RelationshipGraphApplier;
 }
 
 /** world-merge-node 产出 artifact（writes 摘要 + 落表结果）。 */
@@ -347,6 +1149,38 @@ export interface WorldStateEventsArtifact {
   totalSubjects: number;
   /** 写入失败的 sliceId + 错误信息（writer 抛错时记；链段不崩，继续下一 write）。 */
   writeErrors: Array<{ sliceId: string; error: string }>;
+  /**
+   * task2 S4/F3 整章生成结局（publishWorldGeneration 注入时填充；undefined = legacy per-slice 路径）。
+   * published=false 的 failed/rejected = durable 生成行已记、membership 未动（诚实失败 ≠ 成功零事件）。
+   */
+  generation?: {
+    episodeId: string;
+    axisOutcomes: WorldGenerationAxisOutcomes;
+    allAxesSucceeded: boolean;
+    published: boolean;
+    generation?: number;
+    generationStatus?: 'published' | 'failed' | 'rejected';
+    detail?: string;
+  };
+  /** Wave 9A：写后暗流显化对账与异步推演触发摘要（仅当挂载端口或存在 V2 暗流上下文时填充，老测零变更）。 */
+  worldSimV2?: {
+    manifestedPatchCount: number;
+    manifestedRippleCount: number;
+    manifestedStepCount: number;
+    tickScheduled: boolean;
+    autonomyMode: WorldSimAutonomyMode;
+    triggerKind?: Extract<WorldSimTickTriggerKind, 'story_unit_boundary' | 'story_time_jump'>;
+    storyTimeDeltaDays: number;
+    skippedReason?: 'passive_ledger' | 'threshold_not_met' | 'no_scheduler';
+  };
+  /** Wave 2 / WS-2：E1 关系增量经 `relationship_graph_apply` 原生通道回流人物关系图摘要。 */
+  relationshipGraphSync?: {
+    actionsAttempted: number;
+    applied: boolean;
+    skippedReason?: string;
+    error?: string;
+  };
+  epistemicGateAudit?: EpistemicGateAudit;
 }
 
 const WORLD_MERGE_CONTRACT: ReusableAgentNodeContract = {
@@ -354,10 +1188,6 @@ const WORLD_MERGE_CONTRACT: ReusableAgentNodeContract = {
   displayName: 'World State Merge Node',
   inputSchemaName: 'perAxisEvents',
   outputSchemaName: 'worldStateEvents',
-  // Story 6.6 Phase C2：5 轴全 required（physical/cognitive/emotional/relational/factional）。
-  // 5 轴提取器须全跑完才 merge（机械组装 5 轴 events）。单轴缺失 → merge blocked（缺轴 events 非正常态，
-  // 5 轴提取器都挂链段，正常都会产 artifact；只在提取器全失败时 blocked，graceful 由 createLlmNode 兜底
-  // error artifact 触发——此时 requiredArtifactKeys 检查在 error artifact 上走 createLlmNode 既定路径）。
   requiredArtifactKeys: [
     'world_events.physical',
     'world_events.cognitive',
@@ -387,16 +1217,262 @@ const WORLD_MERGE_CONTRACT: ReusableAgentNodeContract = {
  *
  * @param deps writer DI（缺省 → 不落表，只产 artifact）。
  */
+function asRecordOpt(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function extractTriggerInputsFromRun(
+  run: RunSnapshot,
+  episodeId: string,
+): WorldSimTickTriggerEvaluationInput {
+  const artifacts = run.artifacts;
+  const basisProject = asRecordOpt(asRecordOpt(artifacts['native_chapter_source_basis'])?.project);
+  const v2State = asRecordOpt(artifacts['world_sim_v2_state']);
+  const v2Config =
+    asRecordOpt(artifacts['world_sim_v2']) ?? asRecordOpt(basisProject?.world_sim_v2);
+  const creativePrefs =
+    asRecordOpt(artifacts['creative_preferences']) ??
+    asRecordOpt(basisProject?.creative_preferences);
+
+  const rawConfigured =
+    artifacts['world_sim_autonomy_mode'] ??
+    v2Config?.autonomyMode ??
+    v2State?.configuredAutonomyMode ??
+    v2State?.effectiveAutonomyMode ??
+    creativePrefs?.worldSimAutonomyMode;
+  const parsedMode = worldSimAutonomyModeSchema.safeParse(rawConfigured);
+  const configuredAutonomyMode = parsedMode.success ? parsedMode.data : undefined;
+
+  const rawCards = artifacts['asset_cards'] ?? basisProject?.asset_cards;
+  const hasAnyNpcAutonomy =
+    Array.isArray(rawCards) &&
+    rawCards.some((raw) => {
+      const c = raw as Partial<AssetCard> | undefined;
+      if (!c || c.type !== 'character' || !c.npcAutonomy) return false;
+      const a = c.npcAutonomy;
+      return Boolean(
+        a.independentAgenda?.trim() ||
+          a.localSuperiority?.trim() ||
+          a.resourceCeiling?.trim() ||
+          a.flipPrerequisites?.trim(),
+      );
+    });
+
+  const isNewOrEnabledProject = Boolean(
+    v2Config?.enabled === true ||
+      v2State !== undefined ||
+      artifacts['world_sim_v2_enabled'] === true,
+  );
+
+  const rawOutlines = artifacts['episode_outlines'] ?? basisProject?.episode_outlines;
+  const episodeOutlines: EpisodeOutline[] | undefined = Array.isArray(rawOutlines)
+    ? (rawOutlines as EpisodeOutline[])
+    : asRecordOpt(rawOutlines) && Array.isArray(asRecordOpt(rawOutlines)?.episodes)
+      ? (asRecordOpt(rawOutlines)?.episodes as EpisodeOutline[])
+      : undefined;
+
+  const outlineV2 = asRecordOpt(basisProject?.outline_v2) ?? asRecordOpt(basisProject?.outline);
+  const outlinePhases = (artifacts['outline_phases'] ?? outlineV2?.phases) as
+    | WorldSimTickTriggerEvaluationInput['outlinePhases']
+    | undefined;
+  const storyUnits = (artifacts['story_units'] ?? outlineV2?.story_units) as
+    | WorldSimTickTriggerEvaluationInput['storyUnits']
+    | undefined;
+
+  const explicitDelta = artifacts['world_sim_story_time_delta_days'];
+  const prevDays = artifacts['world_sim_prev_story_time_days'];
+  const currDays = artifacts['world_sim_story_time_days'];
+  const explicitBoundary = artifacts['world_sim_story_unit_boundary'];
+
+  return {
+    episodeId,
+    configuredAutonomyMode,
+    hasAnyNpcAutonomy,
+    isNewOrEnabledProject,
+    ...(typeof v2Config?.triggerOnStoryUnitBoundary === 'boolean'
+      ? { triggerOnStoryUnitBoundary: v2Config.triggerOnStoryUnitBoundary }
+      : {}),
+    ...(typeof v2Config?.storyTimeTriggerDeltaDays === 'number'
+      ? { storyTimeTriggerDeltaDays: v2Config.storyTimeTriggerDeltaDays }
+      : {}),
+    ...(typeof explicitBoundary === 'boolean'
+      ? { explicitStoryUnitBoundary: explicitBoundary }
+      : {}),
+    ...(typeof explicitDelta === 'number' && Number.isFinite(explicitDelta)
+      ? { explicitStoryTimeDeltaDays: explicitDelta }
+      : {}),
+    ...(typeof prevDays === 'number' && Number.isFinite(prevDays)
+      ? { previousStoryTimeDays: prevDays }
+      : {}),
+    ...(typeof currDays === 'number' && Number.isFinite(currDays)
+      ? { currentStoryTimeDays: currDays }
+      : {}),
+    ...(episodeOutlines ? { episodeOutlines } : {}),
+    ...(storyUnits ? { storyUnits } : {}),
+    ...(outlinePhases ? { outlinePhases } : {}),
+    sceneGraph: (artifacts['scene_graph'] ?? basisProject?.scene_graph) as SceneGraph | undefined,
+  };
+}
+
+export async function runPostWorldMergeWorldSimV2Hooks(params: {
+  run: RunSnapshot;
+  episodeId: string | undefined;
+  writes: readonly MergedWorldWrite[];
+  reconcileHook?: UndercurrentManifestationReconciler;
+  scheduleHook?: WorldSimTickScheduler;
+}): Promise<WorldStateEventsArtifact['worldSimV2'] | undefined> {
+  const { run, episodeId, writes } = params;
+  if (!episodeId) return undefined;
+  if (
+    resolvePostWriteDualTrackPolicy({
+      projectPath: run.projectPath,
+      artifacts: run.artifacts,
+      episodeId,
+    }).shouldSkipPublicPostWrite
+  ) {
+    return undefined;
+  }
+
+  const reconciler = params.reconcileHook ?? getPostWorldMergeUndercurrentReconciler();
+  const scheduler = params.scheduleHook ?? getWorldSimTickScheduler();
+  const artifacts = run.artifacts;
+  const hasV2Artifacts = Boolean(
+    artifacts['world_sim_v2_state'] !== undefined ||
+      artifacts['world_sim_patches'] !== undefined ||
+      artifacts['world_sim_autonomy_mode'] !== undefined ||
+      artifacts['world_sim_v2'] !== undefined ||
+      artifacts['world_sim_story_time_delta_days'] !== undefined ||
+      artifacts['world_sim_story_unit_boundary'] !== undefined,
+  );
+
+  if (!reconciler && !scheduler && !hasV2Artifacts) {
+    return undefined;
+  }
+
+  const derivedPatches = buildDerivedPatchManifestCandidates(writes, episodeId);
+  let manifestedPatchCount = 0;
+  let manifestedRippleCount = 0;
+  let manifestedStepCount = 0;
+
+  if (reconciler) {
+    try {
+      const hookRes = await reconciler({
+        projectPath: run.projectPath,
+        episodeId,
+        writes,
+        derivedPatches,
+        run,
+      });
+      if (hookRes) {
+        manifestedPatchCount = hookRes.manifestedPatchCount;
+        manifestedRippleCount = hookRes.manifestedRippleCount;
+        manifestedStepCount = hookRes.manifestedStepCount;
+      }
+    } catch (err) {
+      logger.warn(
+        { episodeId, err: err instanceof Error ? err.message : String(err) },
+        'world-merge-node: reconcileUndercurrentManifestation hook failed cleanly (non-blocking)',
+      );
+    }
+  } else {
+    const v2State = asRecordOpt(artifacts['world_sim_v2_state']);
+    const rawSimPatches = (artifacts['world_sim_patches'] ?? v2State?.recentPatches) as
+      | readonly WorldSimPatch[]
+      | undefined;
+    const rawRipples = (artifacts['world_sim_ripples'] ?? v2State?.ripples) as
+      | readonly CausalRipple[]
+      | undefined;
+    const rawClocks = (artifacts['world_sim_actor_clocks'] ?? v2State?.activeActorClocks) as
+      | readonly ActorAgendaClock[]
+      | undefined;
+    if (
+      (Array.isArray(rawSimPatches) && rawSimPatches.length > 0) ||
+      (Array.isArray(rawRipples) && rawRipples.length > 0) ||
+      (Array.isArray(rawClocks) && rawClocks.length > 0)
+    ) {
+      const reconciled = reconcileUndercurrentManifestation({
+        episodeId,
+        derivedPatches,
+        activeSimPatches: Array.isArray(rawSimPatches) ? rawSimPatches : undefined,
+        activeRipples: Array.isArray(rawRipples) ? rawRipples : undefined,
+        activeActorClocks: Array.isArray(rawClocks) ? rawClocks : undefined,
+      });
+      manifestedPatchCount = reconciled.manifestedPatches.length;
+      manifestedRippleCount = reconciled.manifestedRipples.length;
+      manifestedStepCount = reconciled.manifestedSteps.length;
+    }
+  }
+
+  const triggerDecision = evaluateWorldSimTickTrigger(extractTriggerInputsFromRun(run, episodeId));
+  let tickScheduled = false;
+  let skippedReason: 'passive_ledger' | 'threshold_not_met' | 'no_scheduler' | undefined =
+    triggerDecision.reason;
+
+  if (
+    triggerDecision.shouldTrigger &&
+    triggerDecision.triggerKind &&
+    triggerDecision.autonomyMode !== 'passive_ledger'
+  ) {
+    if (scheduler) {
+      tickScheduled = true;
+      skippedReason = undefined;
+      const tickPayload: ScheduleWorldSimTickPayload = {
+        projectPath: run.projectPath,
+        episodeId,
+        autonomyMode: triggerDecision.autonomyMode,
+        triggerKind: triggerDecision.triggerKind,
+        storyTimeDeltaDays: triggerDecision.storyTimeDeltaDays,
+        isStoryUnitBoundary: triggerDecision.isStoryUnitBoundary,
+        derivedPatchCount: derivedPatches.length,
+        manifestedCount: manifestedPatchCount + manifestedRippleCount + manifestedStepCount,
+      };
+      // 严格异步非阻断（fire-and-forget）：绝不 await 推演耗时，零阻断正文流式输出与链段收尾。
+      try {
+        const pending = scheduler(tickPayload);
+        void Promise.resolve(pending).catch((err) => {
+          logger.warn(
+            { episodeId, err: err instanceof Error ? err.message : String(err) },
+            'world-merge-node: async scheduleWorldSimTick rejected cleanly',
+          );
+        });
+      } catch (err) {
+        logger.warn(
+          { episodeId, err: err instanceof Error ? err.message : String(err) },
+          'world-merge-node: async scheduleWorldSimTick threw synchronously',
+        );
+      }
+    } else {
+      skippedReason = 'no_scheduler';
+    }
+  }
+
+  return {
+    manifestedPatchCount,
+    manifestedRippleCount,
+    manifestedStepCount,
+    tickScheduled,
+    autonomyMode: triggerDecision.autonomyMode,
+    ...(triggerDecision.triggerKind ? { triggerKind: triggerDecision.triggerKind } : {}),
+    storyTimeDeltaDays: triggerDecision.storyTimeDeltaDays,
+    ...(skippedReason ? { skippedReason } : {}),
+  };
+}
+
 export function createWorldMergeNode(deps: WorldMergeNodeDeps): AgentNode {
-  const { writeWorldEvents } = deps;
+  const {
+    writeWorldEvents,
+    publishWorldGeneration,
+    reconcileUndercurrentManifestation: reconcileHook,
+    scheduleWorldSimTick: scheduleHook,
+    applyRelationshipGraph,
+  } = deps;
   return {
     contract: WORLD_MERGE_CONTRACT,
     async run(input: NodeRunInput): Promise<NodeResult> {
       const { run } = input;
 
-      // Story 6.6 Phase C2：5 轴全读（physical/cognitive/emotional/relational/factional）。各轴 optional——
-      // createLlmNode 兜底 error artifact 时该轴 artifact 形态非 AxisExtraction，merge 跳过（undefined）；
-      // 正常态 5 轴提取器都产 AxisExtraction。PerAxisEvents 缺省轴 → mergeWorldEvents 跳过该轴。
       const perAxis: PerAxisEvents = {
         physical: run.artifacts['world_events.physical'] as AxisExtraction | undefined,
         cognitive: run.artifacts['world_events.cognitive'] as AxisExtraction | undefined,
@@ -405,37 +1481,155 @@ export function createWorldMergeNode(deps: WorldMergeNodeDeps): AgentNode {
         factional: run.artifacts['world_events.factional'] as AxisExtraction | undefined,
       };
       const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
-      // CR-2：episodeId 缺省 → mergeWorldEvents 返 []（避 'unknown:storyTime' 跨章节 slice.id 撞 → 误替换
-      // 他章 patches）。空 writes 不调 writer（graceful）+ warning 日志告知。chapter_brief_input 是链段总装配件，
-      // 缺它非正常态（chain 装配 bug 或 brief-compiler 未产 episodeId）——记日志便于排查，链段不崩。
       if (!episodeId) {
         logger.warn(
           'world-merge-node: chapter_brief_input.episodeId missing → skip world-state writes (avoid cross-chapter slice.id collision)',
         );
       }
-      const writes = mergeWorldEvents(perAxis, episodeId ?? '');
+      const dualTrackPolicy = resolvePostWriteDualTrackPolicy({
+        projectPath: run.projectPath,
+        artifacts: run.artifacts,
+        episodeId,
+      });
+      if (dualTrackPolicy.shouldSkipPublicPostWrite) {
+        return {
+          stateKey: 'world_state.events',
+          artifact: {
+            writes: [],
+            totalPatches: 0,
+            totalSubjects: 0,
+            writeErrors: [],
+            skippedDualTrackPolicy: dualTrackPolicy.canonMemoryPolicy,
+          },
+        };
+      }
+      const {
+        gatedWrites: rawGatedWrites,
+        audit: epistemicGateAudit,
+        patchIndexMapBySlice,
+      } = applyEpistemicAdmissionGateToWrites({
+        run,
+        writes: mergeWorldEvents(perAxis, episodeId ?? ''),
+        episodeId,
+      });
+      const writes = dualTrackPolicy.shouldSanitizePublicPostWrite
+        ? sanitizeWorldWritesForFactsOnly(rawGatedWrites)
+        : rawGatedWrites;
+
+      const axisOutcomes = Object.fromEntries(
+        worldPatchAxisSchema.options.map((axis) => [
+          axis,
+          worldAxisOutcomeEntryFor(axis, perAxis[axis] as AxisExtractionWithOutcome | undefined),
+        ]),
+      ) as WorldGenerationAxisOutcomes;
+      const allAxesSucceeded = worldPatchAxisSchema.options.every(
+        (axis) => axisOutcomes[axis]?.outcome === 'succeeded',
+      );
 
       const artifact: WorldStateEventsArtifact = {
         writes: [],
         totalPatches: 0,
         totalSubjects: 0,
         writeErrors: [],
+        ...(epistemicGateAudit.evaluatedCount > 0 ? { epistemicGateAudit } : {}),
       };
 
-      for (const write of writes) {
-        const patchCount = write.patches.length;
-        const subjectCount = write.subjects.length;
+      const runPostMergeHooks = async () => {
+        if (episodeId) {
+          const relSync = await applyRelationalGraphDeltaAfterMerge({
+            run,
+            episodeId,
+            writes,
+            applier: applyRelationshipGraph,
+          });
+          if (relSync) artifact.relationshipGraphSync = relSync;
+        }
+        const worldSimV2 = await runPostWorldMergeWorldSimV2Hooks({
+          run,
+          episodeId,
+          writes,
+          reconcileHook,
+          scheduleHook,
+        });
+        if (worldSimV2) artifact.worldSimV2 = worldSimV2;
+      };
+      const recordWriteSummary = (write: MergedWorldWrite) => {
         artifact.writes.push({
           sliceId: write.sliceId,
           storyTime: write.storyTime,
           title: write.title,
-          patchCount,
-          subjectCount,
+          patchCount: write.patches.length,
+          subjectCount: write.subjects.length,
         });
-        artifact.totalPatches += patchCount;
-        artifact.totalSubjects += subjectCount;
+        artifact.totalPatches += write.patches.length;
+        artifact.totalSubjects += write.subjects.length;
+      };
 
-        // 写表（writer 未注入 → skip，测试/graceful 用）。
+      if (publishWorldGeneration) {
+        writes.forEach(recordWriteSummary);
+        if (!episodeId) {
+          artifact.writeErrors.push({
+            sliceId: '(generation)',
+            error: 'episodeId missing — generation envelope not publishable (CR-2 skip)',
+          });
+          return { stateKey: 'world_state.events', artifact };
+        }
+        const draftText = chapterFinalSourceText(
+          run.artifacts,
+          scalarOf(artifactAsRecord(run, 'draft.initial')?.text),
+        );
+        const basis =
+          typeof draftText === 'string' && draftText.length > 0
+            ? { draftSha256: createHash('sha256').update(draftText, 'utf8').digest('hex') }
+            : undefined;
+        let publishSucceeded = false;
+        try {
+          const annotationCandidates = remapAnnotationCandidatesForGatedWrites(
+            worldGenerationAnnotationCandidates(perAxis, episodeId),
+            patchIndexMapBySlice,
+            epistemicGateAudit.rejectedCount,
+          );
+          const summary = await publishWorldGeneration({
+            generation: {
+              episodeId,
+              axisOutcomes,
+              ...(basis !== undefined ? { basis } : {}),
+            },
+            writes: writes.map(toWriteRequest),
+            ...(annotationCandidates.length
+              ? { sourceAnnotationCandidates: annotationCandidates }
+              : {}),
+          });
+          if (summary !== undefined) {
+            artifact.generation = {
+              episodeId,
+              axisOutcomes,
+              allAxesSucceeded,
+              published: summary.published,
+              ...(summary.generation !== undefined ? { generation: summary.generation } : {}),
+              ...(summary.generationStatus !== undefined
+                ? { generationStatus: summary.generationStatus }
+                : {}),
+              ...(summary.detail !== undefined ? { detail: summary.detail } : {}),
+            };
+            publishSucceeded = summary.published;
+          } else {
+            publishSucceeded = true;
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          logger.warn(
+            { episodeId, err: msg },
+            'world-merge-node: generation publication failed (membership unchanged)',
+          );
+          artifact.writeErrors.push({ sliceId: '(generation)', error: msg });
+        }
+        if (publishSucceeded) await runPostMergeHooks();
+        return { stateKey: 'world_state.events', artifact };
+      }
+
+      for (const write of writes) {
+        recordWriteSummary(write);
         if (writeWorldEvents) {
           try {
             await writeWorldEvents(toWriteRequest(write));
@@ -449,25 +1643,23 @@ export function createWorldMergeNode(deps: WorldMergeNodeDeps): AgentNode {
           }
         }
       }
-
+      await runPostMergeHooks();
       return { stateKey: 'world_state.events', artifact };
     },
   };
 }
 
-/** MergedWorldWrite → WriteWorldStateRequest（worldSliceInputSchema 形态：无 projectId，handler 解析注入）。 */
+export { toWriteRequest as worldEventWriteRequest };
 function toWriteRequest(write: MergedWorldWrite): WriteWorldStateRequest {
-  const slice: WriteWorldStateRequest['slice'] = {
-    id: write.sliceId,
-    // Story 8.1：episode 归属显式落列（免 slice.id 前缀解析 magic string，design §4）。
-    episodeId: write.episodeId,
-    storyTime: write.storyTime,
-    title: write.title,
-  };
-  if (write.kind !== undefined) slice.kind = write.kind;
-  if (write.summary !== undefined) slice.summary = write.summary;
   return {
-    slice,
+    slice: {
+      id: write.sliceId,
+      episodeId: write.episodeId,
+      storyTime: write.storyTime,
+      title: write.title,
+      ...(write.kind !== undefined ? { kind: write.kind } : {}),
+      ...(write.summary !== undefined ? { summary: write.summary } : {}),
+    },
     patches: write.patches,
     subjects: write.subjects as WorldSubject[],
   };

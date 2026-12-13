@@ -31,9 +31,62 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../main/db/settingMdIndexer', () => ({
   reindexSettingMd: vi.fn(async () => true),
+  reindexAllSettingMd: vi.fn(async () => 0),
+}));
+vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/runtime/piDurable/dialogueHostRegistry')>()),
+  prepareNativeDocSummaryContextForProject: async () => undefined,
+}));
+vi.mock('../main/ipc/toolHandlers/nativeFormalSourceApply', () => ({
+  applyNativeFormalSource: async (
+    ctx: { projectDir: string },
+    toolId: string,
+    _targets: unknown,
+    perform: (writer: {
+      before: unknown;
+      assertCurrent: () => Promise<void>;
+      markEffectStarted: () => void;
+      recordMutation: () => Promise<void>;
+    }) => Promise<{ output: string; metadata?: Record<string, unknown>; noEffect?: true }>,
+  ) => {
+    const { withProjectLock } = await import('../main/fs/projectWriteLock');
+    return withProjectLock(ctx.projectDir, async () => {
+      let started = false;
+      try {
+        const res = await perform({
+          before: {},
+          assertCurrent: async () => undefined,
+          markEffectStarted: () => {
+            started = true;
+          },
+          recordMutation: async () => undefined,
+        });
+        if (res.noEffect && !started) {
+          return {
+            title: toolId,
+            output: res.output,
+            metadata: { ok: true, ...res.metadata, applied: false },
+          };
+        }
+        return {
+          title: toolId,
+          output: res.output,
+          metadata: { ...res.metadata, ok: true, applied: true },
+        };
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        return {
+          title: toolId,
+          output: `写入被拒：${reason}`,
+          metadata: { ok: false, applied: false, reason },
+        };
+      }
+    });
+  },
 }));
 
 import { reindexSettingMd } from '../main/db/settingMdIndexer';
+import { allowPath } from '../main/ipc/pathGuard';
 import {
   settingMdUpdateHandler,
   slugifySettingDoc,
@@ -42,6 +95,7 @@ import {
   applyAndPersistSettingMd,
 } from '../main/ipc/toolHandlers/settingMdHandlers';
 import { parseSettingMd, deriveSettingId } from '../main/db/settingMd';
+import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
 
 const ctx = (params: Record<string, unknown>) => ({
   params,
@@ -57,6 +111,7 @@ function clean() {
 beforeAll(() => {
   clean();
   mkdirSync(SETTINGS_DIR, { recursive: true });
+  allowPath(PROJECT_DIR);
 });
 afterEach(() => {
   vi.mocked(reindexSettingMd).mockClear();
@@ -94,9 +149,18 @@ describe('slug sanitize（mirror 3.6 lesson）', () => {
 
 describe('suggest 档（缺省）：setting_md_patch envelope，不写盘', () => {
   it('create_file 从 title 派生 slug → envelope（before="" / after=全文 / created），文件未写', async () => {
-    const res = await settingMdUpdateHandler(ctx({
-      actions: [{ op: 'create_file', title: '幽冥秘境地理', content: '## 入口\n北境冰原之下。', type: 'location' }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        actions: [
+          {
+            op: 'create_file',
+            title: '幽冥秘境地理',
+            content: '## 入口\n北境冰原之下。',
+            type: 'location',
+          },
+        ],
+      }),
+    );
     expect(res.metadata?.type).toBe('setting_md_patch');
     const meta = res.metadata as Record<string, unknown>;
     expect(meta.settingId).toBe('幽冥秘境地理');
@@ -108,10 +172,16 @@ describe('suggest 档（缺省）：setting_md_patch envelope，不写盘', () =
   });
 
   it('冲突 -2 不覆盖：既有同名文件 → 派生 slug 加后缀，原文件内容保持', async () => {
-    writeFileSync(path.join(SETTINGS_DIR, '桥段笔记.md'), '---\nid: 桥段笔记\n---\n# 原内容', 'utf-8');
-    const res = await settingMdUpdateHandler(ctx({
-      actions: [{ op: 'create_file', title: '桥段笔记', content: '新内容' }],
-    }));
+    writeFileSync(
+      path.join(SETTINGS_DIR, '桥段笔记.md'),
+      '---\nid: 桥段笔记\n---\n# 原内容',
+      'utf-8',
+    );
+    const res = await settingMdUpdateHandler(
+      ctx({
+        actions: [{ op: 'create_file', title: '桥段笔记', content: '新内容' }],
+      }),
+    );
     expect((res.metadata as Record<string, unknown>).settingId).toBe('桥段笔记-2');
     expect(readFileSync(path.join(SETTINGS_DIR, '桥段笔记.md'), 'utf-8')).toContain('原内容');
     expect(existsSync(path.join(SETTINGS_DIR, '桥段笔记-2.md'))).toBe(false); // suggest 不写盘
@@ -119,17 +189,29 @@ describe('suggest 档（缺省）：setting_md_patch envelope，不写盘', () =
 
   it('冲突面含 settings/ 子目录同 frontmatter id 文档（scan 面）', async () => {
     mkdirSync(path.join(SETTINGS_DIR, 'magic'), { recursive: true });
-    writeFileSync(path.join(SETTINGS_DIR, 'magic', 'sub.md'), '---\nid: dup-id\n---\n# 子目录文档', 'utf-8');
+    writeFileSync(
+      path.join(SETTINGS_DIR, 'magic', 'sub.md'),
+      '---\nid: dup-id\n---\n# 子目录文档',
+      'utf-8',
+    );
     expect(pickConflictFreeSettingSlug(PROJECT_DIR, 'dup-id')).toBe('dup-id-2');
   });
 
   it('span 编辑既有文档 → before=原文 / after=改后，盘上文件不变', async () => {
     const file = path.join(SETTINGS_DIR, 'rules.md');
     writeFileSync(file, '---\nid: rules\n---\n# 规则\n\n第一条规则。', 'utf-8');
-    const res = await settingMdUpdateHandler(ctx({
-      settingId: 'rules',
-      actions: [{ op: 'replace_span', anchor: { quote: '第一条规则。' }, replacement: '第一条规则（修订）。' }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        settingId: 'rules',
+        actions: [
+          {
+            op: 'replace_span',
+            anchor: { quote: '第一条规则。' },
+            replacement: '第一条规则（修订）。',
+          },
+        ],
+      }),
+    );
     const meta = res.metadata as Record<string, unknown>;
     expect(meta.type).toBe('setting_md_patch');
     expect(meta.before).toContain('第一条规则。');
@@ -138,29 +220,35 @@ describe('suggest 档（缺省）：setting_md_patch envelope，不写盘', () =
   });
 
   it('定位失败（quote 不存在）→ 友好拒绝，无 envelope 无写盘', async () => {
-    const res = await settingMdUpdateHandler(ctx({
-      settingId: 'rules',
-      actions: [{ op: 'replace_span', anchor: { quote: '不存在的原文' }, replacement: 'x' }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        settingId: 'rules',
+        actions: [{ op: 'replace_span', anchor: { quote: '不存在的原文' }, replacement: 'x' }],
+      }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('not found');
   });
 
   it('span 操作缺 settingId → 拒绝并说明', async () => {
-    const res = await settingMdUpdateHandler(ctx({
-      actions: [{ op: 'remove_span', anchor: { quote: 'x' } }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        actions: [{ op: 'remove_span', anchor: { quote: 'x' } }],
+      }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('必须提供 settingId');
   });
 
   it('显式 settingId 路径穿越 → 拒绝（不改写）', async () => {
     for (const evil of ['../evil', 'a/b', 'a\\b', 'con']) {
-      const res = await settingMdUpdateHandler(ctx({
-        settingId: evil,
-        actions: [{ op: 'remove_span', anchor: { quote: 'x' } }],
-      }));
+      const res = await settingMdUpdateHandler(
+        ctx({
+          settingId: evil,
+          actions: [{ op: 'remove_span', anchor: { quote: 'x' } }],
+        }),
+      );
       expect(res.metadata).toBeUndefined();
       expect(res.output).toContain('不是安全的标识符');
     }
@@ -178,10 +266,12 @@ describe('suggest 档（缺省）：setting_md_patch envelope，不写盘', () =
   it('settings/<id>.md 存在但读不了（目录占位 → EISDIR）→ 友好拒绝不抛穿（CR-08-16-110）', async () => {
     // 目录占位：existsSync=true + readFileSync throws EISDIR——绝不能当「不存在」放行 create_file 语义。
     mkdirSync(path.join(SETTINGS_DIR, 'not-a-file.md'), { recursive: true });
-    const res = await settingMdUpdateHandler(ctx({
-      settingId: 'not-a-file',
-      actions: [{ op: 'replace_span', anchor: { quote: 'x' }, replacement: 'y' }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        settingId: 'not-a-file',
+        actions: [{ op: 'replace_span', anchor: { quote: 'x' }, replacement: 'y' }],
+      }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('无法读取');
     // 不是「不存在」分支的文案（那会引导 LLM 去 create_file 覆盖）。
@@ -191,11 +281,20 @@ describe('suggest 档（缺省）：setting_md_patch envelope，不写盘', () =
 
 describe('autoApply 档：withProjectLock + 落盘 + 直接 reindex', () => {
   it('create_file autoApply → 写盘（parseSettingMd round-trip 验真）+ reindexSettingMd 调用', async () => {
-    const res = await settingMdUpdateHandler(ctx({
-      autoApply: true,
-      actions: [{ op: 'create_file', title: '北境地理', content: '## 冰原\n终年积雪。', tags: ['地理'] }],
-    }));
-    expect(res.metadata).toMatchObject({ ok: true, applied: true, settingId: '北境地理', indexed: true });
+    const res = await settingMdUpdateHandler(
+      ctx({
+        autoApply: true,
+        actions: [
+          { op: 'create_file', title: '北境地理', content: '## 冰原\n终年积雪。', tags: ['地理'] },
+        ],
+      }),
+    );
+    expect(res.metadata).toMatchObject({
+      ok: true,
+      applied: true,
+      settingId: '北境地理',
+      indexed: true,
+    });
     const filePath = (res.metadata as Record<string, unknown>).filePath as string;
     expect(existsSync(filePath)).toBe(true);
 
@@ -207,17 +306,29 @@ describe('autoApply 档：withProjectLock + 落盘 + 直接 reindex', () => {
     expect(body).toContain('# 北境地理');
     expect(deriveSettingId(path.basename(filePath), frontmatter)).toBe('北境地理');
 
-    expect(reindexSettingMd).toHaveBeenCalledWith(PROJECT_DIR, filePath);
+    expect(reindexSettingMd).toHaveBeenCalledWith(
+      PROJECT_DIR,
+      filePath,
+      expect.objectContaining({ nativeSummaryContext: undefined }),
+    );
   });
 
   it('span autoApply → 改写盘上文件（内容落定）+ reindex', async () => {
     const file = path.join(SETTINGS_DIR, 'auto-rules.md');
     writeFileSync(file, '---\nid: auto-rules\n---\n# 规则\n\n第二条规则。', 'utf-8');
-    const res = await settingMdUpdateHandler(ctx({
-      autoApply: true,
-      settingId: 'auto-rules',
-      actions: [{ op: 'replace_span', anchor: { quote: '第二条规则。' }, replacement: '第二条规则（已改）。' }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        autoApply: true,
+        settingId: 'auto-rules',
+        actions: [
+          {
+            op: 'replace_span',
+            anchor: { quote: '第二条规则。' },
+            replacement: '第二条规则（已改）。',
+          },
+        ],
+      }),
+    );
     expect(res.metadata).toMatchObject({ ok: true, applied: true });
     expect(readFileSync(file, 'utf-8')).toContain('第二条规则（已改）。');
     expect(reindexSettingMd).toHaveBeenCalled();
@@ -225,37 +336,45 @@ describe('autoApply 档：withProjectLock + 落盘 + 直接 reindex', () => {
 
   it('reindex 失败 → 文档仍保存 + indexed:false + watcher 恢复提示（never un-save）', async () => {
     vi.mocked(reindexSettingMd).mockRejectedValue(new Error('db locked'));
-    const res = await settingMdUpdateHandler(ctx({
-      autoApply: true,
-      actions: [{ op: 'create_file', title: '降级测试', content: '正文' }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        autoApply: true,
+        actions: [{ op: 'create_file', title: '降级测试', content: '正文' }],
+      }),
+    );
     expect(res.metadata).toMatchObject({ ok: true, applied: true, indexed: false });
-    expect(res.output).toContain('监视器');
+    expect(res.output).toContain('检索尚未更新');
     expect(existsSync(path.join(SETTINGS_DIR, '降级测试.md'))).toBe(true);
   });
 
   it('reindex 返回 false（项目未注册跳过索引，非 throw）→ indexed:false + 真话文案（CR-08-16-108）', async () => {
     vi.mocked(reindexSettingMd).mockResolvedValue(false);
-    const res = await settingMdUpdateHandler(ctx({
-      autoApply: true,
-      actions: [{ op: 'create_file', title: '未注册项目', content: '正文' }],
-    }));
+    const res = await settingMdUpdateHandler(
+      ctx({
+        autoApply: true,
+        actions: [{ op: 'create_file', title: '未注册项目', content: '正文' }],
+      }),
+    );
     expect(res.metadata).toMatchObject({ ok: true, applied: true, indexed: false });
     // 不谎称「Reindexed — query_story can retrieve it now」；真话 = 已保存未索引。
-    expect(res.output).toContain('尚未同步检索');
+    expect(res.output).toContain('检索尚未更新');
     expect(res.output).not.toContain('现在可检索到该文档');
     expect(existsSync(path.join(SETTINGS_DIR, '未注册项目.md'))).toBe(true);
   });
 
   it('autoApply 定位失败 → 无写盘', async () => {
-    const res = await settingMdUpdateHandler(ctx({
-      autoApply: true,
-      settingId: 'auto-rules',
-      actions: [{ op: 'remove_span', anchor: { quote: '不存在的段落' } }],
-    }));
-    expect(res.metadata).toBeUndefined();
-    expect(res.output).toContain('未做任何改动');
-    expect(readFileSync(path.join(SETTINGS_DIR, 'auto-rules.md'), 'utf-8')).toContain('第二条规则（已改）。');
+    const res = await settingMdUpdateHandler(
+      ctx({
+        autoApply: true,
+        settingId: 'auto-rules',
+        actions: [{ op: 'remove_span', anchor: { quote: '不存在的段落' } }],
+      }),
+    );
+    expect(res.metadata).toMatchObject({ ok: false, applied: false });
+    expect(res.output).toContain('被拒');
+    expect(readFileSync(path.join(SETTINGS_DIR, 'auto-rules.md'), 'utf-8')).toContain(
+      '第二条规则（已改）。',
+    );
   });
 });
 
@@ -263,7 +382,9 @@ describe('applyAndPersistSettingMd（accept IPC persist core：重放非写 stal
   it('提议后文件未变 → 重放成功落盘 + reindex', async () => {
     const file = path.join(SETTINGS_DIR, 'accept-fresh.md');
     writeFileSync(file, '---\nid: accept-fresh\n---\n# 文档\n\n目标段落。', 'utf-8');
-    const actions = [{ op: 'replace_span' as const, anchor: { quote: '目标段落。' }, replacement: '改后段落。' }];
+    const actions = [
+      { op: 'replace_span' as const, anchor: { quote: '目标段落。' }, replacement: '改后段落。' },
+    ];
 
     const res = await applyAndPersistSettingMd(PROJECT_DIR, 'accept-fresh', actions);
     expect(res.ok).toBe(true);
@@ -276,7 +397,9 @@ describe('applyAndPersistSettingMd（accept IPC persist core：重放非写 stal
   it('提议后锚定段被用户改掉 → 重放定位失败 ok:false（防覆盖中间编辑）', async () => {
     const file = path.join(SETTINGS_DIR, 'accept-drift.md');
     writeFileSync(file, '---\nid: accept-drift\n---\n# 文档\n\n锚定段落。', 'utf-8');
-    const actions = [{ op: 'replace_span' as const, anchor: { quote: '锚定段落。' }, replacement: 'x' }];
+    const actions = [
+      { op: 'replace_span' as const, anchor: { quote: '锚定段落。' }, replacement: 'x' },
+    ];
 
     // 用户在提议与接受之间编辑了锚定段（quote 漂移）。
     writeFileSync(file, '---\nid: accept-drift\n---\n# 文档\n\n锚定段落（用户手改）。', 'utf-8');
@@ -293,7 +416,9 @@ describe('applyAndPersistSettingMd（accept IPC persist core：重放非写 stal
   it('提议后文档他处被编辑（锚未漂移）→ 重放仍成功（锚是局部的）', async () => {
     const file = path.join(SETTINGS_DIR, 'accept-unrelated.md');
     writeFileSync(file, '# 文档\n\n锚定段落。', 'utf-8');
-    const actions = [{ op: 'insert_after' as const, anchor: { quote: '锚定段落。' }, insertion: '\n\n新段。' }];
+    const actions = [
+      { op: 'insert_after' as const, anchor: { quote: '锚定段落。' }, insertion: '\n\n新段。' },
+    ];
 
     writeFileSync(file, '# 文档\n\n（用户新开头。）\n\n锚定段落。', 'utf-8');
 
@@ -312,5 +437,58 @@ describe('applyAndPersistSettingMd（accept IPC persist core：重放非写 stal
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.reason).toContain('越出了设定文档目录');
+  });
+
+  it('P2-6: 并发 applyAndPersistSettingMd 经 withProjectLock 串行化且支持已在锁内重入不死锁', async () => {
+    const file = path.join(PROJECT_DIR, 'settings', 'locked-concurrent.md');
+    writeFileSync(file, '# 并发测试\n\n第一段。\n\n第二段。\n', 'utf-8');
+
+    const events: string[] = [];
+    let activeWriters = 0;
+    let maxConcurrentWriters = 0;
+
+    const makeHook = (tag: string, delayMs: number) => ({
+      beforeWrite: async () => {
+        activeWriters++;
+        maxConcurrentWriters = Math.max(maxConcurrentWriters, activeWriters);
+        events.push(`${tag}:start`);
+        expect(isProjectLockHeld(PROJECT_DIR)).toBe(true);
+        await new Promise((r) => setTimeout(r, delayMs));
+      },
+      afterWrite: async () => {
+        events.push(`${tag}:end`);
+        activeWriters--;
+      },
+    });
+
+    const [r1, r2] = await Promise.all([
+      applyAndPersistSettingMd(
+        PROJECT_DIR,
+        'locked-concurrent',
+        [{ op: 'insert_after', anchor: { quote: '第一段。' }, insertion: '并发A。' }],
+        makeHook('A', 30),
+      ),
+      applyAndPersistSettingMd(
+        PROJECT_DIR,
+        'locked-concurrent',
+        [{ op: 'insert_after', anchor: { quote: '第二段。' }, insertion: '并发B。' }],
+        makeHook('B', 10),
+      ),
+    ]);
+    expect(r1.ok).toBe(true);
+    expect(r2.ok).toBe(true);
+    expect(maxConcurrentWriters).toBe(1);
+    expect(events).toEqual(['A:start', 'A:end', 'B:start', 'B:end']);
+    const content = readFileSync(file, 'utf-8');
+    expect(content).toContain('并发A。');
+    expect(content).toContain('并发B。');
+
+    const nested = await withProjectLock(PROJECT_DIR, () =>
+      applyAndPersistSettingMd(PROJECT_DIR, 'locked-concurrent', [
+        { op: 'insert_after', anchor: { quote: '并发B。' }, insertion: '锁内C。' },
+      ]),
+    );
+    expect(nested.ok).toBe(true);
+    expect(readFileSync(file, 'utf-8')).toContain('锁内C。');
   });
 });

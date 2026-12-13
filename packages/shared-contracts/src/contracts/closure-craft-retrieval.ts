@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { modelRefSchema } from './generation';
+import { modelRefSchema } from './model-ref';
 
 // ── Global craft KB hybrid retrieval (ADR-3 / Story 2.1) ──
 //
@@ -69,7 +69,11 @@ export const closureCraftQuerySchema = z.object({
   query: z.string().default(''),
   craft_type: z.string().optional(),
   tags: z.array(z.string().min(1)).optional(),
-  k: z.number().int().default(10).transform((v) => Math.max(1, Math.min(50, v))),
+  k: z
+    .number()
+    .int()
+    .default(10)
+    .transform((v) => Math.max(1, Math.min(50, v))),
 });
 
 export type ClosureCraftQuery = z.infer<typeof closureCraftQuerySchema>;

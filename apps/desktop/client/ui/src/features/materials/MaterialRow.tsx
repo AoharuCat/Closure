@@ -12,21 +12,27 @@
  * 〔点击重试〕/材料已删——distill-status + progress 事件源，合成单源
  * craftView.materialDistillBadge；done tooltip = 台账 stats + 产出分解 + error note
  * 〔CR-2b-10 AC1「落库可见」〕）；操作列 += 「蒸馏」按钮（pending/failed 材料与运行中
- * 禁用——not-ready/already-running 契约语义的客户端前置）。
+ * 禁用——not-ready/already-running 契约语义的客户端前置）+ F8「拆书」按钮（deconView
+ * 资格单源启用——§7.11 按材料类型启用并解释）。
+ *
+ * F8（Fluent 2 迁移）：行操作图标 Material ligature → 共享 FluentIcon 语义映射
+ * （document/openFolder/edit/refresh/dataUsage/book/delete）。
  *
  * 纯展示 + 回调上抛（操作编排归 MaterialsPage——mirror SettingCardList/CardSummary 分层）。
  */
 import { useEffect, useRef } from 'react';
-import type { MaterialSummary } from '@orison/shared-contracts';
+import type { MaterialSummary } from '@closure/shared-contracts';
+import { Badge, Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { isMacPlatform } from '../../shared/platform/macosShortcuts';
 import { useAppStore } from '../../shared/store/appStore';
-import { Tooltip } from '../../shared/components/Tooltip';
 import {
   craftDoneTooltipLines,
   craftPhaseLabelKey,
   formatElapsedMs,
   type CraftDistillBadge,
 } from '../craft/craftView';
+import { deconEligibleMaterials } from '../decon/deconView';
 
 /** medium 受控词表（V1 六值 + R1 五值预留——i18n 全呈现；未知值在 ProvenanceForm 原样补 option）。 */
 export const MATERIAL_MEDIUM_OPTIONS = [
@@ -59,12 +65,17 @@ export interface MaterialRowProps {
   onOpenDerived: () => void;
   onReveal: () => void;
   busy?: boolean;
+  writesDisabled?: boolean;
   /** E10.2b 蒸馏徽章（null = 未装载——隐藏徽章，不谎报「未蒸馏」）。 */
   distill?: CraftDistillBadge | null;
   /** 「蒸馏」入队（含失败徽章点击重试）。 */
   onDistill?: () => void;
   /** 已蒸馏·N 卡点击 → 手艺页该材料过滤。 */
   onOpenCraft?: () => void;
+  /** F8：材料 → 拆书 预填入口（deconSlice.requestDeconMaterialPrefill + 页内切换）。 */
+  onDecon?: () => void;
+  /** Wave 18D：一键送入共读 DAG 工作区深读。 */
+  onDeepRead?: () => void;
 }
 
 export function MaterialRow({
@@ -76,9 +87,12 @@ export function MaterialRow({
   onOpenDerived,
   onReveal,
   busy = false,
+  writesDisabled = false,
   distill = null,
   onDistill,
   onOpenCraft,
+  onDecon,
+  onDeepRead,
 }: MaterialRowProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
@@ -107,12 +121,13 @@ export function MaterialRow({
     chapterRow.status === 'low-confidence' ||
     (chapterRow.chapterConfidence === 'low' && chapterRow.chapterMethod !== 'none');
   const failed = row.status === 'failed';
+  const deletePending = row.status === 'delete-pending';
   // CR-012：parseNotes 服务器原文（LLM 挂起原因/端点降级原因等）进质量徽章 tooltip；
   // data-quality-notes 锚 = tooltip 组料单源（测试/调试可断言）。
   const qualityNotes = row.parseNotes.length > 0 ? row.parseNotes.join('；') : null;
   const time = (() => {
     try {
-      return new Date(row.ingestedAt).toLocaleString(resolvedLocale === 'zh-CN' ? 'zh-CN' : undefined, {
+      return new Date(row.ingestedAt).toLocaleString(resolvedLocale || undefined, {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
@@ -126,8 +141,11 @@ export function MaterialRow({
 
   // E10.2b：蒸馏可入队前置（not-ready 契约语义客户端面——pending/failed 不可蒸）+ 运行中
   // 禁重复入队（already-running）。服务端仍强制（客户端门只是省一次往返 + 即时禁用态）。
-  const distillInFlight = distill !== null && (distill.state === 'running' || distill.state === 'pending');
-  const distillNotDistillable = row.status === 'pending' || row.status === 'failed';
+  const distillInFlight =
+    distill !== null && (distill.state === 'running' || distill.state === 'pending');
+  const distillNotDistillable = row.status === 'pending' || failed || deletePending;
+  // F8：拆书资格（deconView.deconEligibleMaterials 单源——ready + 有章 + 分章置信非 low）。
+  const deconEligible = deconEligibleMaterials([row]).eligible.length === 1;
 
   /** 蒸馏徽章（E10.2b W5——合成单源 craftView.materialDistillBadge；done 点击跳手艺页、failed 点击重试）。 */
   const renderDistillBadge = () => {
@@ -154,7 +172,11 @@ export function MaterialRow({
             })}
             placement="top"
           >
-            <span className="materials-badge materials-badge--amber" data-distill-badge="running" data-distill-phase={distill.phase}>
+            <span
+              className="materials-badge materials-badge--amber"
+              data-distill-badge="running"
+              data-distill-phase={distill.phase}
+            >
               {t('craft.distill.runningBadge', {
                 phase: t(craftPhaseLabelKey(distill.phase)),
                 elapsed: formatElapsedMs(distill.elapsedMs),
@@ -165,8 +187,10 @@ export function MaterialRow({
       case 'done':
         return (
           <Tooltip label={craftDoneTooltipLines(distill, t).join('\n')} placement="top" multiline>
-            <button
+            <Button
               type="button"
+              size="small"
+              appearance="subtle"
               className="materials-chip materials-crafttag is-active"
               onClick={onOpenCraft}
               title={t('craft.distill.jump')}
@@ -174,25 +198,31 @@ export function MaterialRow({
               data-distill-card-count={distill.cardCount}
             >
               {t('craft.distill.doneBadge', { count: distill.cardCount })}
-            </button>
+            </Button>
           </Tooltip>
         );
       case 'failed':
         return (
           <Tooltip label={distill.error ?? t('craft.distill.failedBadge')} placement="top">
-            <button
+            <Button
               type="button"
+              size="small"
+              appearance="subtle"
               className="materials-badge materials-badge--danger"
               onClick={onDistill}
+              disabled={writesDisabled}
               data-distill-badge="failed"
             >
               {t('craft.distill.failedBadge')}
-            </button>
+            </Button>
           </Tooltip>
         );
       case 'material-deleted':
         return (
-          <span className="materials-badge materials-badge--ok" data-distill-badge="material-deleted">
+          <span
+            className="materials-badge materials-badge--ok"
+            data-distill-badge="material-deleted"
+          >
             {t('craft.distill.deletedBadge')}
           </span>
         );
@@ -205,31 +235,50 @@ export function MaterialRow({
       data-material-id={row.materialId}
     >
       <div className="materials-cell materials-cell--name" title={row.sourcePath}>
-        <span className="materials-name">{row.name}</span>
+        <span className="materials-name" title={row.name}>
+          {row.name}
+        </span>
         <span className="materials-format">{t(`materials.format.${row.format}`)}</span>
+        {deletePending && (
+          <Tooltip label={t('materials.action.deletePendingHint')} placement="top" multiline>
+            <span className="materials-badge materials-badge--amber" data-delete-pending="true">
+              {t('materials.action.deletePending')}
+            </span>
+          </Tooltip>
+        )}
         {renderDistillBadge()}
       </div>
       <div className="materials-cell materials-cell--medium">
         <span className="materials-chip">{mediumLabel(row.medium, t)}</span>
         {row.tier !== 'unspecified' && (
-          <span className="materials-chip materials-chip--tier">{t(`materials.tier.${row.tier}`)}</span>
+          <span className="materials-chip materials-chip--tier">
+            {t(`materials.tier.${row.tier}`)}
+          </span>
         )}
       </div>
       <div className="materials-cell materials-cell--quality">
         {(() => {
-          // 徽章簇（单源渲染，两形态复用）：failed 红徽章（CR-030，列可见性——登记行落
-          // failed 是组 2 的面）优先呈现，「质量正常」不与失败并排（矛盾态）。
+          const hasQualityIssue = failed || row.scanned || row.nonUtf8;
+          if (!hasQualityIssue && qualityNotes === null) return null;
           const renderBadges = (extraProps?: { 'data-quality-notes'?: string }) => (
             <span className="materials-quality" {...extraProps}>
               {failed && (
-                <span className="materials-badge materials-badge--danger" data-failed="true">
+                <Badge size="small" appearance="tint" color="danger" data-failed="true">
                   {t('materials.quality.failed')}
-                </span>
+                </Badge>
               )}
-              {row.scanned && <span className="materials-badge materials-badge--warn">{t('materials.quality.scanned')}</span>}
-              {row.nonUtf8 && <span className="materials-badge materials-badge--warn">{t('materials.quality.nonUtf8')}</span>}
-              {!failed && !row.scanned && !row.nonUtf8 && (
-                <span className="materials-badge materials-badge--ok">{t('materials.quality.ok')}</span>
+              {row.scanned && (
+                <Badge size="small" appearance="tint" color="warning">
+                  {t('materials.quality.scanned')}
+                </Badge>
+              )}
+              {row.nonUtf8 && (
+                <Badge size="small" appearance="tint" color="warning">
+                  {t('materials.quality.nonUtf8')}
+                </Badge>
+              )}
+              {!hasQualityIssue && qualityNotes !== null && (
+                <FluentIcon name="info" className="materials-quality-note-icon" />
               )}
             </span>
           );
@@ -243,89 +292,157 @@ export function MaterialRow({
         })()}
       </div>
       <div className="materials-cell materials-cell--chapters">
-        <span className="materials-chip">{t('materials.chapter.count', { count: chapterRow.chapterCount })}</span>
+        <span className="materials-chapter-count" data-chapter-count={chapterRow.chapterCount}>
+          {t('materials.chapter.count', { count: chapterRow.chapterCount })}
+        </span>
         {lowConfidence ? (
           <Tooltip label={t('materials.chapter.lowConfidenceHint')} placement="top">
-            <span className="materials-badge materials-badge--amber" data-low-confidence="true">
+            <Badge size="small" appearance="tint" color="warning" data-low-confidence="true">
               {t('materials.chapter.lowConfidenceBadge')}
-            </span>
+            </Badge>
           </Tooltip>
-        ) : (
-          <span className="materials-chip materials-chip--muted">
-            {t(`materials.chapter.method.${chapterRow.chapterMethod}`)}·{t(`materials.chapter.confidence.${chapterRow.chapterConfidence}`)}
-          </span>
-        )}
+        ) : chapterRow.chapterMethod === 'none' ? (
+          <span className="materials-format">{t('materials.chapter.method.none')}</span>
+        ) : null}
       </div>
-      <div className="materials-cell materials-cell--chars">{row.charCount.toLocaleString()}</div>
-      <div className="materials-cell materials-cell--time">{time}</div>
+      <div className="materials-cell materials-cell--chars">
+        <span className="materials-compact-label">{t('materials.list.chars')}</span>
+        <span>{row.charCount.toLocaleString()}</span>
+      </div>
+      <div className="materials-cell materials-cell--time">
+        <span className="materials-compact-label">{t('materials.list.time')}</span>
+        <span>{time}</span>
+      </div>
       <div className="materials-cell materials-cell--actions">
         <Tooltip label={t('materials.action.openDerived')} placement="top">
-          <button
+          <Button
             type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="document" />}
             className="materials-iconbtn"
             aria-label={t('materials.action.openDerived')}
             onClick={onOpenDerived}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">article</span>
-          </button>
+          />
         </Tooltip>
-        <Tooltip label={t('materials.action.revealDerived')} placement="top">
-          <button
+        <Tooltip
+          label={t(
+            isMacPlatform() ? 'materials.action.revealInFinder' : 'materials.action.revealDerived',
+          )}
+          placement="top"
+        >
+          <Button
             type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="openFolder" />}
             className="materials-iconbtn"
-            aria-label={t('materials.action.revealDerived')}
+            aria-label={t(
+              isMacPlatform()
+                ? 'materials.action.revealInFinder'
+                : 'materials.action.revealDerived',
+            )}
             onClick={onReveal}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">folder_open</span>
-          </button>
+          />
         </Tooltip>
         <Tooltip label={t('materials.action.editProvenance')} placement="top">
-          <button
+          <Button
             type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="edit" />}
             className={`materials-iconbtn${expanded ? ' materials-iconbtn--active' : ''}`}
             aria-label={t('materials.action.editProvenance')}
+            aria-pressed={expanded}
             onClick={onToggleProvenance}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">sell</span>
-          </button>
+          />
         </Tooltip>
         <Tooltip label={t('materials.action.reingest')} placement="top">
-          <button
+          <Button
             type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="refresh" />}
             className="materials-iconbtn"
             aria-label={t('materials.action.reingest')}
             onClick={onReingest}
-            disabled={busy}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
-          </button>
+            disabled={busy || writesDisabled || deletePending}
+          />
         </Tooltip>
         {/* E10.2b 蒸馏入队（徽章见名称列；disabled 态 tooltip 诚实说明原因）。 */}
         <Tooltip
           label={distillNotDistillable ? t('craft.distill.notDistillable') : t('craft.distill.run')}
           placement="top"
         >
-          <button
+          <Button
             type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="dataUsage" />}
             className="materials-iconbtn"
             aria-label={t('craft.distill.run')}
             onClick={onDistill}
-            disabled={busy || distillInFlight || distillNotDistillable}
+            disabled={busy || writesDisabled || distillInFlight || distillNotDistillable}
             data-distill-run="true"
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">science</span>
-          </button>
+          />
         </Tooltip>
-        <Tooltip label={t('materials.action.delete')} placement="top">
-          <button
+        {/* F8 拆书入口（§7.11——按拆书资格启用并解释；disabled tooltip 说明不可拆原因）。 */}
+        <Tooltip
+          label={
+            deconEligible ? t('materials.action.deconHint') : t('materials.action.deconNotEligible')
+          }
+          placement="top"
+        >
+          <Button
             type="button"
-            className="materials-iconbtn materials-iconbtn--danger"
-            aria-label={t('materials.action.delete')}
-            onClick={onDelete}
-            disabled={busy}
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="book" />}
+            className="materials-iconbtn"
+            aria-label={t('materials.action.decon')}
+            onClick={onDecon}
+            disabled={busy || writesDisabled || !deconEligible}
+            data-decon-run="true"
+          />
+        </Tooltip>
+        {onDeepRead && (
+          <Tooltip
+            label={
+              distillNotDistillable
+                ? t('materials.action.deepReadNotReady')
+                : t('materials.action.deepReadHint')
+            }
+            placement="top"
           >
-            <span className="material-symbols-outlined" aria-hidden="true">delete</span>
-          </button>
+            <Button
+              type="button"
+              size="small"
+              appearance="subtle"
+              icon={<FluentIcon name="branch" />}
+              className="materials-iconbtn"
+              aria-label={t('materials.action.deepRead')}
+              onClick={onDeepRead}
+              disabled={busy || distillNotDistillable}
+              data-deep-read-run="true"
+            />
+          </Tooltip>
+        )}
+        <Tooltip
+          label={t(deletePending ? 'materials.action.deleteAgain' : 'materials.action.delete')}
+          placement="top"
+        >
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="delete" />}
+            className="materials-iconbtn materials-iconbtn--danger"
+            aria-label={t(
+              deletePending ? 'materials.action.deleteAgain' : 'materials.action.delete',
+            )}
+            onClick={onDelete}
+            disabled={busy || writesDisabled}
+          />
         </Tooltip>
       </div>
     </div>

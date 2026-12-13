@@ -2,7 +2,7 @@ import path from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import type { ModelConfig } from '@orison/shared-contracts';
+import type { ModelConfig } from '@closure/shared-contracts';
 
 const { handle, warn, info } = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -10,6 +10,8 @@ const { handle, warn, info } = vi.hoisted(() => ({
   info: vi.fn(),
 }));
 
+// Dedicated sign-in registration has its own lifecycle/owner integration tests.
+vi.mock('../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle },
   safeStorage: {
@@ -27,8 +29,8 @@ vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 // test is exercised end-to-end against the module state the runtime actually
 // reads. Only the heavyweight runtime factory is stubbed — its construction is
 // irrelevant to the resolver seam.
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return {
     ...actual,
     createWorkflowRuntime: vi.fn(() => ({ __stub: 'agentIpcTaskSlotWiring' })),
@@ -39,11 +41,16 @@ vi.mock('@orison/desktop-agent', async (importOriginal) => {
 // this file never pulls the full toolHandlers graph.
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
 
-import { resolveTaskModel, readContextPolicy } from '@orison/desktop-agent';
+import { resolveTaskModel, resolvePool, readContextPolicy } from '@closure/desktop-agent';
 import { registerAgentIpc } from '../main/ipc/agentIpc';
-import { _setModelConfigDirForTest, readTaskModelSlots, readUserPreferencesFromDisk } from '../main/ipc/configIpc';
+import {
+  _setModelConfigDirForTest,
+  readTaskModelSlots,
+  readTaskModelPools,
+  readUserPreferencesFromDisk,
+} from '../main/ipc/configIpc';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
-import { taskModelSlotSchema } from '@orison/shared-contracts';
+import { taskModelSlotSchema } from '@closure/shared-contracts';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-agent-slot-wiring');
 const SIDECAR = () => path.join(TEST_MODEL_DIR, 'task-models.yaml');
@@ -160,7 +167,10 @@ describe('agentIpc task-slot resolver wiring (C3.2 / CR-001)', () => {
       thinkingCustom: '8192',
     });
     // Ref-only entries carry NO policy keys (auto semantics preserved verbatim).
-    expect(resolveTaskModel('review-judge')).toEqual({ keyId: 'key_001', modelId: 'deepseek-v4-pro' });
+    expect(resolveTaskModel('review-judge')).toEqual({
+      keyId: 'key_001',
+      modelId: 'deepseek-v4-pro',
+    });
     expect('thinking' in (resolveTaskModel('review-judge') ?? {})).toBe(false);
   });
 
@@ -255,5 +265,72 @@ describe('agentIpc context-policy provider wiring (08-25 S4b)', () => {
     expect(policy).toEqual(expected);
     expect(policy?.redlinePercent).toBeGreaterThanOrEqual(50);
     expect(policy?.redlinePercent).toBeLessThanOrEqual(100);
+  });
+});
+
+// ── 9.8 创作模式 W1：模型池注入线钉死（mirror CR-001 姿态）──
+//
+// agentIpc 的 `setModelPoolResolver((name) => readTaskModelPools()?.[name])` 与 slot
+// resolver 同族——删了接线全绿（resolvePool 恒 undefined → 池派发全部静默回落 slot
+// 路由，「用户配了池」与「接线漏了」不可观测区分）。断言读 agent 包自身模块态：
+// 注入线在位时 resolvePool 与 sidecar 现读闭包的投影逐字段相等。
+describe('agentIpc model-pool resolver wiring (9.8 W1)', () => {
+  beforeAll(() => {
+    // registerAgentIpc 的 registered 守卫是模块级的——上方 describe 已注册过，
+    // setModelPoolResolver 已随之注入；直接读 agent 包模块态断言。
+  });
+
+  beforeEach(() => {
+    _setModelConfigDirForTest(TEST_MODEL_DIR);
+    rmBestEffort(TEST_MODEL_DIR);
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+  });
+
+  afterEach(() => {
+    _setModelConfigDirForTest(null);
+    rmBestEffort(TEST_MODEL_DIR);
+  });
+
+  it('injects the sidecar-backed pool resolver: named pool → member refs, unknown name → undefined', () => {
+    writeFileSync(
+      SIDECAR(),
+      [
+        'pools.council.0.keyId: key_001',
+        'pools.council.0.modelId: glm-5.3',
+        'pools.council.1.keyId: key_002',
+        'pools.council.1.modelId: deepseek-chat',
+      ].join('\n') + '\n',
+      'utf8',
+    );
+
+    expect(resolvePool('council')).toEqual([
+      { keyId: 'key_001', modelId: 'glm-5.3' },
+      { keyId: 'key_002', modelId: 'deepseek-chat' },
+    ]);
+    expect(resolvePool('other')).toBeUndefined();
+    // The injected closure is exactly the per-name projection of the sidecar.
+    expect(resolvePool('council')).toEqual(readTaskModelPools()?.council);
+  });
+
+  it('no sidecar / no pool keys on disk → the injected resolver yields undefined (dispatch falls back to slot routing)', () => {
+    writeFileSync(SIDECAR(), 'dialogue.keyId: key_001\ndialogue.modelId: qwen-max\n', 'utf8');
+    expect(resolvePool('council')).toBeUndefined();
+  });
+
+  it('a sidecar pool change becomes visible without re-registration (fresh-query semantics — no mtime cache on the pool reader)', () => {
+    writeFileSync(
+      SIDECAR(),
+      ['pools.council.0.keyId: key_001', 'pools.council.0.modelId: m-one'].join('\n') + '\n',
+      'utf8',
+    );
+    expect(resolvePool('council')).toEqual([{ keyId: 'key_001', modelId: 'm-one' }]);
+
+    // No size dance needed (no stat cache) — a plain rewrite is visible.
+    writeFileSync(
+      SIDECAR(),
+      ['pools.council.0.keyId: key_001', 'pools.council.0.modelId: m-two-longer'].join('\n') + '\n',
+      'utf8',
+    );
+    expect(resolvePool('council')).toEqual([{ keyId: 'key_001', modelId: 'm-two-longer' }]);
   });
 });

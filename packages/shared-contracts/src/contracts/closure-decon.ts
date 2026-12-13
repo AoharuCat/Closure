@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { craftCardCategorySchema, craftTeachingAnchorSchema } from './closure-craft-card';
+import { plotRulerProfileSchema } from './creative-fields';
 
 // ── E10.3a（task 09-05）W1：小说拆解管线契约（parent design §2 数据模型——Zod 单源，ADR-4）──
 //
@@ -147,6 +148,21 @@ export const deconCostSchema = z.object({
   /** per-pass 累计（键 = pass 全值含后缀，如 'p1b' / 'p4:huoke'）。 */
   byPass: z.record(z.string(), deconCostPassSchema).default({}),
   estimated: z.boolean().default(true),
+  /** Read-only native accounting projection. Known zero with unknown/holds is not free work. */
+  nativeAccounting: z
+    .object({
+      /** Complete native enumeration at projection time; pending/unknown fees may still exist. */
+      complete: z.literal(true),
+      knownSettledTokens: z.number().int().nonnegative(),
+      heldTokens: z.number().int().nonnegative(),
+      hasUnknown: z.boolean(),
+      hasViolation: z.boolean(),
+      /** Exact immutable native roots whose existing attempt facts produced this display. */
+      nativeOperations: z.array(
+        z.object({ sessionId: z.string().min(1), originalRequestId: z.string().min(1) }),
+      ),
+    })
+    .optional(),
 });
 
 export type DeconCost = z.infer<typeof deconCostSchema>;
@@ -193,8 +209,7 @@ export type DeconJob = z.infer<typeof deconJobSchema>;
  * child A 用 p1a/p1b/p1c/p2；p3a/p3b/p4:/p5:/p6 为 child B 预留（枚举一次定义，B 不改契约）。
  * 后缀字符集 `[a-z0-9_-]`（p5 kind 词形含下划线：book_reading/chapter_review/scene_annotation）。
  */
-export const DECON_PASS_PATTERN =
-  /^(p1a|p1b|p1c|p2|p3a|p3b|p6|p4:[a-z0-9_-]+|p5:[a-z0-9_-]+)$/;
+export const DECON_PASS_PATTERN = /^(p1a|p1b|p1c|p2|p3a|p3b|p6|p4:[a-z0-9_-]+|p5:[a-z0-9_-]+)$/;
 export const deconPassSchema = z.string().regex(DECON_PASS_PATTERN);
 
 /**
@@ -296,6 +311,98 @@ export const DECON_INFO_GAP_TYPES = [
 ] as const;
 export type DeconInfoGapType = (typeof DECON_INFO_GAP_TYPES)[number];
 export const deconInfoGapTypeSchema = z.enum(DECON_INFO_GAP_TYPES);
+
+/**
+ * P1b model segment wire (paraRange + quote), before host anchoring into persisted spans.
+ * Used only by the already-qualified decon-p1b-facts CLI purpose. SDK callers detach
+ * this readonly contract; the normal parser, item limits and source-anchor checks remain authoritative.
+ */
+export const DECON_P1B_SEGMENT_WIRE_JSON_SCHEMA = {
+  type: 'object',
+  definitions: {
+    nonEmptyText: { type: 'string', minLength: 1, pattern: '\\S' },
+    paraRange: {
+      type: 'object',
+      properties: { start: { type: 'integer', minimum: 0 }, end: { type: 'integer', minimum: 0 } },
+      required: ['start', 'end'],
+      additionalProperties: false,
+    },
+  },
+  properties: {
+    synopsis: { $ref: '#/definitions/nonEmptyText' },
+    entities: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { $ref: '#/definitions/nonEmptyText' },
+          type: { type: 'string', enum: DECON_ENTITY_TYPES },
+          paraRange: { $ref: '#/definitions/paraRange' },
+          quote: { $ref: '#/definitions/nonEmptyText' },
+        },
+        required: ['name', 'type', 'paraRange', 'quote'],
+        additionalProperties: false,
+      },
+    },
+    events: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          what: { $ref: '#/definitions/nonEmptyText' },
+          kernel: { type: 'boolean' },
+          paraRange: { $ref: '#/definitions/paraRange' },
+          quote: { $ref: '#/definitions/nonEmptyText' },
+        },
+        required: ['what', 'paraRange', 'quote'],
+        additionalProperties: false,
+      },
+    },
+    relationshipEdges: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          from: { $ref: '#/definitions/nonEmptyText' },
+          to: { $ref: '#/definitions/nonEmptyText' },
+          kind: { $ref: '#/definitions/nonEmptyText' },
+          paraRange: { $ref: '#/definitions/paraRange' },
+          quote: { $ref: '#/definitions/nonEmptyText' },
+        },
+        required: ['from', 'to', 'kind', 'paraRange', 'quote'],
+        additionalProperties: false,
+      },
+    },
+    foreshadowPlanted: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          hint: { $ref: '#/definitions/nonEmptyText' },
+          paraRange: { $ref: '#/definitions/paraRange' },
+          quote: { $ref: '#/definitions/nonEmptyText' },
+        },
+        required: ['hint', 'paraRange', 'quote'],
+        additionalProperties: false,
+      },
+    },
+    infoGap: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: DECON_INFO_GAP_TYPES },
+          paraRange: { $ref: '#/definitions/paraRange' },
+          quote: { $ref: '#/definitions/nonEmptyText' },
+        },
+        required: ['type', 'paraRange', 'quote'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['synopsis', 'entities', 'events', 'relationshipEdges', 'foreshadowPlanted', 'infoGap'],
+  additionalProperties: false,
+} as const;
 
 /**
  * P1b 逐章 facts（child A design §P1b——LLM 输出契约 + facts_json 行结构）。
@@ -464,7 +571,9 @@ export const deconTimelineConsistencySchema = z.enum(DECON_TIMELINE_CONSISTENCY)
  * | `timeline` | `consistency: 'exact'\|'intentional_loose'\|'conflict'`（**必填**——R4 容错三档）、`events?: [{chapterIndex, storyTimeLabel?}]`（**C1** CanonLocationRegistry/CanonTimelinePicker 选点原料）、`conflictNote?` |
  * | `relationship` | `pair: {from, to, kind, evidence}`（**必填**——**C2** per-pair 独立配档到「角色对」粒度） |
  */
-export const deconCanonPayloadSchema = z.object({ evidence: deconCanonEvidenceSchema }).passthrough();
+export const deconCanonPayloadSchema = z
+  .object({ evidence: deconCanonEvidenceSchema })
+  .passthrough();
 
 /**
  * canon 条目 provenance。`source='decon'`（**C8**——原作正文出处；社区/批评源由 10.4 在线
@@ -528,19 +637,39 @@ export interface DeconDimension {
 }
 
 export const DECON_DIMENSIONS: ReadonlyArray<DeconDimension> = [
-  { id: 'huoke', label: '获客漏斗', granularity: '开篇章级（前 min(12, 章数) 章，unit=ch:N）——书级面住 P5 读法注入' },
+  {
+    id: 'huoke',
+    label: '获客漏斗',
+    granularity: '开篇章级（前 min(12, 章数) 章，unit=ch:N）——书级面住 P5 读法注入',
+  },
   { id: 'qidaigan', label: '期待感与铺垫', granularity: '章 + 弧' },
   { id: 'jiegou', label: '结构与多线', granularity: '弧——书级面住 P5 读法' },
   { id: 'renshe', label: '人设与成长', granularity: '弧（出场退场表 = 纯代码 facts 聚合预注）' },
-  { id: 'shijieguan', label: '世界观容纳度', granularity: '弧——书级面住读法；层级-字数证据 = style_stats + 设定段预注' },
+  {
+    id: 'shijieguan',
+    label: '世界观容纳度',
+    granularity: '弧——书级面住读法；层级-字数证据 = style_stats + 设定段预注',
+  },
   { id: 'qingxu', label: '情绪与爽点', granularity: '章 + 弧' },
   { id: 'wenbi', label: '文笔与画面感', granularity: '章级抽查（深度档主战场 = 名场面细批，P5）' },
   { id: 'zaogeng', label: '造梗与互动', granularity: '章 + 弧' },
-  { id: 'xinxicha', label: '信息控制', granularity: '章级（消费 P1b 标注 + P3b 统计预注，不重打）+ 弧级读者知识曲线' },
+  {
+    id: 'xinxicha',
+    label: '信息控制',
+    granularity: '章级（消费 P1b 标注 + P3b 统计预注，不重打）+ 弧级读者知识曲线',
+  },
   { id: 'shijian', label: '时间三轴', granularity: '章 + 弧（频率面）' },
-  { id: 'fubi', label: '伏笔形态学', granularity: '弧（埋-收配对 LLM 判，回收点锚点必带——P6 纯代码终验）' },
+  {
+    id: 'fubi',
+    label: '伏笔形态学',
+    granularity: '弧（埋-收配对 LLM 判，回收点锚点必带——P6 纯代码终验）',
+  },
   { id: 'duizhao', label: '对照与变奏', granularity: '弧（同类场景聚类纯代码预注 + LLM 析变奏）' },
-  { id: 'style', label: '风格维（风格卡通道）', granularity: '书级抽样（14 节 payload + style_report）' },
+  {
+    id: 'style',
+    label: '风格维（风格卡通道）',
+    granularity: '书级抽样（14 节 payload + style_report）',
+  },
 ];
 
 /** 维度 id 全集（成员校验面）。 */
@@ -564,9 +693,8 @@ export const deconDimensionIdSchema = z.enum(DECON_DIMENSION_IDS);
 
 /** 12 手艺维 id（style 之外——deep 必含集 / p6 落卡候选计数排除面）。 */
 export type DeconCraftDimensionId = Exclude<DeconDimensionId, 'style'>;
-export const DECON_CRAFT_DIMENSION_IDS: readonly DeconCraftDimensionId[] = DECON_DIMENSION_IDS.filter(
-  (id): id is DeconCraftDimensionId => id !== 'style',
-);
+export const DECON_CRAFT_DIMENSION_IDS: readonly DeconCraftDimensionId[] =
+  DECON_DIMENSION_IDS.filter((id): id is DeconCraftDimensionId => id !== 'style');
 
 // ── P3a 打标正典枚举（span 级轻枚举；归因型深判归 P4 问题单）──
 
@@ -872,9 +1000,8 @@ export const deconStyleSectionKeySchema = z.enum(DECON_STYLE_SECTION_KEYS);
  * =style_stats 渲染直落——LLM 不编数字；⑬ 节选=纯代码选 800-2000 字原文 fenced；⑭ 附录=
  * 材料来源注记非全文复制——版权姿势），不进 LLM 输出契约。
  */
-export const DECON_STYLE_LLM_SECTION_KEYS: readonly DeconStyleSectionKey[] = DECON_STYLE_SECTION_KEYS.filter(
-  (k) => k !== 'stats' && k !== 'excerpt' && k !== 'appendix',
-);
+export const DECON_STYLE_LLM_SECTION_KEYS: readonly DeconStyleSectionKey[] =
+  DECON_STYLE_SECTION_KEYS.filter((k) => k !== 'stats' && k !== 'excerpt' && k !== 'appendix');
 
 /**
  * p4:style 结构化 payload（product 表 pass='p4:style'、unit='all'——B design §3.3）。节内容
@@ -885,7 +1012,7 @@ export const DECON_STYLE_LLM_SECTION_KEYS: readonly DeconStyleSectionKey[] = DEC
 export const deconStylePayloadSchema = z
   .object({
     /** 14 节按语义键（存在的节——LLM 11 节 + 纯代码 3 节合并面）。 */
-    sections: z.record(deconStyleSectionKeySchema, z.string().min(1)),
+    sections: z.partialRecord(deconStyleSectionKeySchema, z.string().min(1)),
     /** ⑬ 节选的原文锚（导出定位/阅读面跳原文——至少一段）。 */
     excerptAnchors: z.array(deconSpanSchema).min(1),
     /** ⑭ 附录来源注记数据面（书名 = 材料登记行 name；本地私用节选级引用）。 */
@@ -893,7 +1020,10 @@ export const deconStylePayloadSchema = z
     materialId: z.string().regex(MATERIAL_ID_PATTERN),
   })
   .refine(
-    (p) => p.sections.stats !== undefined && p.sections.excerpt !== undefined && p.sections.appendix !== undefined,
+    (p) =>
+      p.sections.stats !== undefined &&
+      p.sections.excerpt !== undefined &&
+      p.sections.appendix !== undefined,
     { message: '纯代码三节（stats/excerpt/appendix）必出——确定性产物不缺省' },
   );
 
@@ -926,7 +1056,12 @@ export const deconProductRowSchema = z.object({
 export type DeconProductRow = z.infer<typeof deconProductRowSchema>;
 
 /** P5 三层输出 + 风格报告的 kind（p5:<kind> pass 词形同源——style_report 为风格维伴生报告）。 */
-export const DECON_REPORT_KINDS = ['book_reading', 'chapter_review', 'scene_annotation', 'style_report'] as const;
+export const DECON_REPORT_KINDS = [
+  'book_reading',
+  'chapter_review',
+  'scene_annotation',
+  'style_report',
+] as const;
 export type DeconReportKind = (typeof DECON_REPORT_KINDS)[number];
 export const deconReportKindSchema = z.enum(DECON_REPORT_KINDS);
 
@@ -990,3 +1125,122 @@ export const deconReviewRowSchema = z.object({
 });
 
 export type DeconReviewRow = z.infer<typeof deconReviewRowSchema>;
+
+// ── Wave 8A.2：Decon P3 计量 → 自适应节奏标尺 PlotRulerProfile 桥接契约 ──
+//
+// 消费关系：
+// - shell `decon/p3Metrics.ts`（derivePlotRulerFromDeconMetrics / recommendGenrePlotRulerPreset）
+// - shell `ipc/deconIpc.ts`（`decon:list-plot-ruler-sources` / `decon:export-plot-ruler`）
+// - shell `preload/index.ts`（`deconListPlotRulerSources` / `deconExportPlotRuler`）
+// - ui `OverviewPage`（Wave 8A.3「导入拆书标尺」弹窗直调，附流派预设对比预览）
+
+/** `decon:list-plot-ruler-sources` 入参（严格项目隔离：仅暴露当前项目车道 + 全局车道拆书源）。 */
+export const deconListPlotRulerSourcesInputSchema = z.object({
+  /** 可选项目路径：校验 assertSafePath 后解析所属 projectId；未传 projectPath/projectId 时仅返回全局车道。 */
+  projectPath: z.string().min(1).optional(),
+  /** 可选项目 ID：与 projectPath 并传时须指向同一项目。 */
+  projectId: z.string().min(1).optional(),
+  /** 仅返回 fresh 且已产出 P3b stats 的可用源（默认 false，返回全部可见源并标明就绪态）。 */
+  readyOnly: z.boolean().optional(),
+});
+export type DeconListPlotRulerSourcesInput = z.infer<typeof deconListPlotRulerSourcesInputSchema>;
+
+/** 单个可导入拆书标尺源摘要（供 OverviewPage 导入弹窗列表呈现）。 */
+export const deconPlotRulerSourceItemSchema = z.object({
+  jobId: z.string().regex(/^decon-[0-9a-f]{12}$/),
+  materialId: z.string().regex(MATERIAL_ID_PATTERN),
+  materialRef: deconMaterialRefSchema,
+  scope: z.enum(['global', 'project']),
+  projectId: z.string().nullable(),
+  title: z.string().min(1),
+  tier: deconTierSchema,
+  status: deconJobStatusSchema,
+  fresh: z.boolean(),
+  freshReason: z.enum(['stale', 'cancelled']).optional(),
+  hasP3Metrics: z.boolean(),
+  chapterCount: z.number().int().nonnegative(),
+  charCount: z.number().int().nonnegative(),
+  highlightCount: z.number().int().nonnegative(),
+  arcCount: z.number().int().nonnegative(),
+  updatedAt: z.string().min(1),
+});
+export type DeconPlotRulerSourceItem = z.infer<typeof deconPlotRulerSourceItemSchema>;
+
+/** `decon:list-plot-ruler-sources` 响应（模式 A 判别联合，失败也保 sources 空集不崩渲染层）。 */
+export const deconListPlotRulerSourcesResultSchema = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    sources: z.array(deconPlotRulerSourceItemSchema),
+  }),
+  z.object({
+    ok: z.literal(false),
+    error: z.enum(['invalid-input', 'project-not-found', 'operation-failed']),
+    message: z.string().min(1),
+    sources: z.array(deconPlotRulerSourceItemSchema),
+  }),
+]);
+export type DeconListPlotRulerSourcesResult = z.infer<typeof deconListPlotRulerSourcesResultSchema>;
+
+/** `decon:export-plot-ruler` 入参（从指定拆书会话的 P3 计量确定性推导 PlotRulerProfile）。 */
+export const deconExportPlotRulerInputSchema = z.object({
+  jobId: z.string().regex(/^decon-[0-9a-f]{12}$/),
+  /** 可选项目路径：校验安全路径与跨项目隔离（禁止读取其他私有项目的拆书源）。 */
+  projectPath: z.string().min(1).optional(),
+  /** 可选项目 ID：与 projectPath 并传时须指向同一项目。 */
+  projectId: z.string().min(1).optional(),
+  /** 可选题材/流派线索（当前项目 genre_tags 或内置 presetKey），用于返回关联流派预设对比。 */
+  genreHint: z.union([z.string().min(1), z.array(z.string().min(1))]).optional(),
+});
+export type DeconExportPlotRulerInput = z.infer<typeof deconExportPlotRulerInputSchema>;
+
+/** 关联推荐流派预设对比视图（实测标尺 vs 内置 18 流派预设）。 */
+export const deconPlotRulerPresetComparisonSchema = z.object({
+  presetKey: z.string().min(1),
+  label: z.string().min(1),
+  matchReason: z.enum(['genre_hint', 'metrics_similarity']),
+  /** 0–1 归一化节奏相似度（纯代码几何距离换算，1 = 完全重合）。 */
+  similarityScore: z.number().min(0).max(1),
+  preset: plotRulerProfileSchema,
+});
+export type DeconPlotRulerPresetComparison = z.infer<typeof deconPlotRulerPresetComparisonSchema>;
+
+/** P3 计量底座摘要（供 UI 导入确认弹窗展示数据依据，避免黑盒数字）。 */
+export const deconPlotRulerMetricsSummarySchema = z.object({
+  chapterCount: z.number().int().nonnegative(),
+  charCount: z.number().int().nonnegative(),
+  arcCount: z.number().int().nonnegative(),
+  highlightCount: z.number().int().nonnegative(),
+  hookCount: z.number().int().nonnegative(),
+  foreshadowPlantedCount: z.number().int().nonnegative(),
+  foreshadowDensityPer10k: z.number().nonnegative(),
+  highlightIntervalAvg: z.number().nonnegative(),
+  hookToKernelSpanAvg: z.number().nonnegative(),
+  usedChapterSamples: z.boolean(),
+});
+export type DeconPlotRulerMetricsSummary = z.infer<typeof deconPlotRulerMetricsSummarySchema>;
+
+/** `decon:export-plot-ruler` 响应（模式 A；缺 P3 指标时友好返回错误并可附带流派预设兜底）。 */
+export const deconExportPlotRulerResultSchema = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    jobId: z.string().regex(/^decon-[0-9a-f]{12}$/),
+    sourceDeconTitle: z.string().min(1),
+    profile: plotRulerProfileSchema,
+    metricsSummary: deconPlotRulerMetricsSummarySchema,
+    recommendedPreset: deconPlotRulerPresetComparisonSchema,
+  }),
+  z.object({
+    ok: z.literal(false),
+    error: z.enum([
+      'invalid-input',
+      'not-found',
+      'project-mismatch',
+      'stale-or-cancelled',
+      'p3-metrics-missing',
+      'operation-failed',
+    ]),
+    message: z.string().min(1),
+    recommendedPreset: deconPlotRulerPresetComparisonSchema.optional(),
+  }),
+]);
+export type DeconExportPlotRulerResult = z.infer<typeof deconExportPlotRulerResultSchema>;

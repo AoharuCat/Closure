@@ -1,47 +1,63 @@
-/**
- * Author-profile accept IPC (Story 8.6 R4, design D6 / §3.1) — the dedicated
- * persist path for the suggest-tier `author_profile_patch` envelope.
- *
- * `author-profile:apply` is called by the UI diff card when the user ACCEPTS a
- * proposed author-profile note. The defining semantic (mirror
- * `closure:accept-setting-md`): it **RE-APPENDS the note against the CURRENT
- * file** (`appendAuthorProfileNote` — append-only, never writes the stale
- * proposed `after` snapshot), so author edits made between proposal and accept
- * are always preserved. There is no anchor-drift failure mode (nothing locates
- * into existing text); a read/fs failure returns `{ok:false}` → the UI toasts
- * and the user can retry.
- *
- * Structured-error shape (模式 A, mirror settingMdIpc / closureChainIpc):
- * schema violations and fs failures return `{ok:false, reason}` instead of
- * throwing. No projectPath involved — the profile is a machine-level global
- * file (`~/.orison/author_profile.md`), so there is no assertSafePath face.
- */
-import { ipcMain } from 'electron';
-import { applyAuthorProfileNoteInputSchema, type ApplyAuthorProfileNoteResult } from '@orison/shared-contracts';
-import { getLogger } from '../logger';
-import { appendAuthorProfileNote } from './toolHandlers/authorProfileHandlers';
+import { type ApplyAuthorProfileNoteResult } from '@closure/shared-contracts';
+import { applyAuthorProfileNoteInputSchema } from '@closure/shared-contracts/server';
+import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
+import { registerGuardedIpc } from '../security/guardedIpc';
+import { authorizedNativeProject } from './nativeProjectAuthority';
+import {
+  isShowcaseSandboxTarget,
+  SHOWCASE_SANDBOX_READONLY_ERROR,
+} from './showcaseExecutionPolicy';
 
+/** Author actions consume the immutable native note; renderer text never selects an effect. */
 export function registerAuthorProfileIpc(): void {
-  ipcMain.handle(
-    'author-profile:apply',
-    async (_event, input: unknown): Promise<ApplyAuthorProfileNoteResult> => {
-      // Validate at the IPC boundary via the shared schema; failures return
-      // structured {ok:false}, not throws（模式 A）。
+  registerGuardedIpc<[unknown], ApplyAuthorProfileNoteResult>('author-profile:apply', {
+    frame: 'main',
+    idempotent: false,
+    onGuardRejected: (error) => ({ ok: false, reason: error.message }),
+    handler: async (event, input: unknown): Promise<ApplyAuthorProfileNoteResult> => {
       const parsed = applyAuthorProfileNoteInputSchema.safeParse(input);
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        return { ok: false, reason: `invalid input (${issue?.path.join('.') ?? '?'}: ${issue?.message ?? 'unknown'})` };
-      }
-
+      if (!parsed.success) return { ok: false, reason: 'author-profile-native-identity-required' };
       try {
-        return appendAuthorProfileNote(parsed.data.note);
-      } catch (err) {
-        // Never throw across the IPC boundary（模式 A）：appendAuthorProfileNote 本身
-        // never-throws，此 catch 是兜底 belt。
-        const reason = err instanceof Error ? err.message : String(err);
-        getLogger().warn({ err: reason }, '[author_profile] accept append failed');
-        return { ok: false, reason: `accept failed: ${reason}` };
+        const value = parsed.data;
+        const authorized = authorizedNativeProject(event, value.projectPath);
+        if (isShowcaseSandboxTarget({ projectDir: authorized, event })) {
+          return { ok: false, reason: SHOWCASE_SANDBOX_READONLY_ERROR };
+        }
+        const host = await ensureDialogueHost(authorized);
+        const lane = host.authorApplication;
+        if (!lane) return { ok: false, reason: 'author-application-unavailable' };
+        const detail = await lane.detail(value.projectPath, value.proposalId);
+        if (detail.status !== 'accepted') return { ok: false, reason: detail.reason };
+        const proposal = detail.view.versions.find(
+          (version) =>
+            version.version === value.proposalVersion &&
+            version.manifestHash === value.manifestHash,
+        );
+        const target = proposal?.targets.find(
+          (candidate) => candidate.targetKind === 'author-profile-note',
+        );
+        if (
+          !proposal ||
+          !target ||
+          target.targetKind !== 'author-profile-note' ||
+          proposal.targets.length !== 1 ||
+          !proposal.sourceRefs.some(
+            (source) => source.kind === 'native-tool' && source.projectPath === value.projectPath,
+          )
+        )
+          return { ok: false, reason: 'author-profile-native-publication-required' };
+        const receipt = await lane.apply(value);
+        if (receipt.status === 'applied')
+          return { ok: true, filePath: target.baseline.profilePath, receipt };
+        return {
+          ok: false,
+          reason:
+            receipt.status === 'rejected' ? receipt.reason : `author-profile-${receipt.status}`,
+          receipt,
+        };
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : String(error) };
       }
     },
-  );
+  });
 }

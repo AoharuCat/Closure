@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -77,42 +78,107 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
 
   // 两 episode project（ep1 index 0 / ep2 index 1）+ scene_graph（s1/s2 ∈ ep2）。写 ep2 → 上章 = ep1。
   function writeTwoEpisodeProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: {
-        nodes: [
-          { id: 's1', episodeId: 'ep2', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor', outcomeType: '反转' },
-          { id: 's2', episodeId: 'ep2', storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
         ],
-        edges: [],
-        lines: [],
-      },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [
-        { id: 'ep1', index: 0, title: '开篇' },
-        { id: 'ep2', index: 1, title: '第二章' },
-      ],
-    }), 'utf8');
+        scene_graph: {
+          nodes: [
+            {
+              id: 's1',
+              episodeId: 'ep2',
+              storyTime: 0,
+              presentationOrder: { chapter: 0, pos: 0 },
+              role: 'core-anchor',
+              outcomeType: '反转',
+            },
+            {
+              id: 's2',
+              episodeId: 'ep2',
+              storyTime: 1,
+              presentationOrder: { chapter: 0, pos: 1 },
+              role: 'normal',
+            },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [
+          { id: 'ep1', index: 0, title: '开篇' },
+          { id: 'ep2', index: 1, title: '第二章' },
+        ],
+      }),
+      'utf8',
+    );
   }
 
   // 单 episode project（ep1 index 0）+ scene_graph（s1 ∈ ep1）。写 ep1 = 第一章。
   function writeSingleEpisodeProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: {
-        nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor' }],
-        edges: [],
-        lines: [],
-      },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
+        ],
+        scene_graph: {
+          nodes: [
+            {
+              id: 's1',
+              episodeId: 'ep1',
+              storyTime: 0,
+              presentationOrder: { chapter: 0, pos: 0 },
+              role: 'core-anchor',
+            },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   const SUMMARY_OK: RunSnapshotSummary = {
@@ -136,7 +202,13 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
           {
             name: 'narrative-feature',
             findings: [
-              { severity: 'warn', quote: '中段太平无悬念', location: '段 3', explanation: '悬念不足', subClass: 'no-suspense' },
+              {
+                severity: 'warn',
+                quote: '中段太平无悬念',
+                location: '段 3',
+                explanation: '悬念不足',
+                subClass: 'no-suspense',
+              },
               { severity: 'info', quote: 'minor', location: '段 1', explanation: '小问题' }, // info 被 drop
             ],
           },
@@ -149,7 +221,17 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
       artifactKey: 'emotion_verify_result',
       payload: {
         flags: ['reader_topology_violation'],
-        adjustedSetpoints: [{ characterId: 'char-1', setpoint: { v: 0.1, a: 0.2, d: 0.3 }, adjusted: true, fulfilledCount: 1, unfulfilledCount: 0, catharsisHit: false, reason: '兑现 payoff' }],
+        adjustedSetpoints: [
+          {
+            characterId: 'char-1',
+            setpoint: { v: 0.1, a: 0.2, d: 0.3 },
+            adjusted: true,
+            fulfilledCount: 1,
+            unfulfilledCount: 0,
+            catharsisHit: false,
+            reason: '兑现 payoff',
+          },
+        ],
         degraded: false,
       },
       producedAt: '2026-08-12T00:00:00Z',
@@ -159,7 +241,16 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
       artifactKey: 'completeness_verify_result',
       payload: {
         findings: [
-          { category: 'arc', verdict: 'under-developed', entityId: 'char-1', entityLabel: '主角弧', quote: '还没转折', location: '全章', explanation: '主角弧未推进', suggestedFix: '安排转折点' },
+          {
+            category: 'arc',
+            verdict: 'under-developed',
+            entityId: 'char-1',
+            entityLabel: '主角弧',
+            quote: '还没转折',
+            location: '全章',
+            explanation: '主角弧未推进',
+            suggestedFix: '安排转折点',
+          },
         ],
         summary: '上章完整性问题',
         degraded: false,
@@ -184,9 +275,7 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
   }
 
   /** 动态注册 mock feedback_ledger_read tool（返 entries）。mirror fetchWorldPatchesViaTool 测试模式。 */
-  async function registerFeedbackReadTool(
-    entries: unknown[],
-  ): Promise<ReturnType<typeof vi.fn>> {
+  async function registerFeedbackReadTool(entries: unknown[]): Promise<ReturnType<typeof vi.fn>> {
     const { registry } = await import('../src/tool/registry');
     const execute = vi.fn().mockResolvedValue({
       title: 'feedback_ledger_read: mock',
@@ -208,39 +297,34 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
 
   it('上章 ep1 ledger 非空 → Director vars 三字段非空 + 格式正确（auditFindings drop info / emotion 含 flags / completeness 含 suggestedFix）', async () => {
     writeTwoEpisodeProject();
-    mockSubAgents(JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }));
+    mockSubAgents(
+      JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }),
+    );
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     await registerFeedbackReadTool(PREV_EP1_ENTRIES);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const vars = directorCall()[2] as Record<string, string>;
 
-    // auditFindings：含 warn finding（info 被 drop），非空 JSON 数组。
+    // auditFindings：含 warn finding（info 被 drop），非空扁平 KV 列表。
     expect(vars.auditFindings.length).toBeGreaterThan(0);
-    const auditFindings = JSON.parse(vars.auditFindings) as Array<{ severity: string; subClass?: string; quote: string }>;
-    expect(auditFindings).toHaveLength(1); // info 被 drop，只剩 warn
-    expect(auditFindings[0].severity).toBe('warn');
-    expect(auditFindings[0].subClass).toBe('no-suspense');
-    expect(auditFindings[0].quote).toBe('中段太平无悬念');
+    expect(vars.auditFindings).toContain('severity: warn');
+    expect(vars.auditFindings).not.toContain('severity: info');
+    expect(vars.auditFindings).toContain('subClass: no-suspense');
+    expect(vars.auditFindings).toContain('quote: 中段太平无悬念');
 
     // emotionVerifyFeedback：含 flag + adjustedSetpoints + degraded。
     expect(vars.emotionVerifyFeedback.length).toBeGreaterThan(0);
-    const emotionFb = JSON.parse(vars.emotionVerifyFeedback) as { flags: string[]; adjustedSetpoints: unknown[]; degraded: boolean };
-    expect(emotionFb.flags).toContain('reader_topology_violation');
-    expect(emotionFb.adjustedSetpoints).toHaveLength(1);
-    expect(emotionFb.degraded).toBe(false);
+    expect(vars.emotionVerifyFeedback).toContain('reader_topology_violation');
+    expect(vars.emotionVerifyFeedback).toContain('adjustedSetpoints:');
+    expect(vars.emotionVerifyFeedback).toContain('degraded: false');
 
     // completenessFeedback：含 finding（带 suggestedFix）。
     expect(vars.completenessFeedback.length).toBeGreaterThan(0);
-    const completenessFb = JSON.parse(vars.completenessFeedback) as Array<{ suggestedFix: string; category: string }>;
-    expect(completenessFb).toHaveLength(1);
-    expect(completenessFb[0].suggestedFix).toBe('安排转折点');
-    expect(completenessFb[0].category).toBe('arc');
+    expect(vars.completenessFeedback).toContain('suggestedFix: 安排转折点');
+    expect(vars.completenessFeedback).toContain('category: arc');
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -249,15 +333,14 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
 
   it('第一章 ep1（index=0）→ 无上章 → 三 var 空串 + ledger read 不调（index 守卫早返，零回归）', async () => {
     writeSingleEpisodeProject();
-    mockSubAgents(JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }));
+    mockSubAgents(
+      JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }),
+    );
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     const readSpy = await registerFeedbackReadTool([]);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '开篇' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '开篇' } }, ctx);
 
     const vars = directorCall()[2] as Record<string, string>;
     expect(vars.auditFindings).toBe('');
@@ -273,16 +356,15 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
 
   it('feedback_ledger_read 未注册 → 三 var 空串 + Director 照常被调（graceful，mirror fetchWorldPatchesViaTool）', async () => {
     writeTwoEpisodeProject();
-    mockSubAgents(JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }));
+    mockSubAgents(
+      JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }),
+    );
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     // 不注册 feedback_ledger_read（registry 空）——同 fetchWorldPatchesViaTool 测试环境。
     await import('../src/tool/registry');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const vars = directorCall()[2] as Record<string, string>;
     expect(vars.auditFindings).toBe('');
@@ -298,7 +380,9 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
 
   it('feedback_ledger_read 抛错 → 三 var 空串 + 链段照跑（graceful，不崩 chain）', async () => {
     writeTwoEpisodeProject();
-    mockSubAgents(JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }));
+    mockSubAgents(
+      JSON.stringify({ entries: [], emotionPoints: [], emotionTarget: { emotion: '期待' } }),
+    );
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     // 注册一个抛错的 read tool。
     const { registry } = await import('../src/tool/registry');
@@ -306,14 +390,13 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
       id: 'feedback_ledger_read',
       description: 'mock throwing',
       parameters: z.object({}),
-      execute: async () => { throw new Error('IPC read failed'); },
+      execute: async () => {
+        throw new Error('IPC read failed');
+      },
     });
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const vars = directorCall()[2] as Record<string, string>;
     expect(vars.auditFindings).toBe('');
@@ -335,13 +418,17 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
       emotionPoints: [],
       emotionTarget: { emotion: '期待' },
       atomicEditProposals: [
-        { op: { op: 'add_suspense', atSceneId: 's1', resolveTowardsSceneId: 's2' }, sourceIssueRef: 'no-suspense', rationale: '中段太平需悬念钩子' },
+        {
+          op: { op: 'add_suspense', atSceneId: 's1', resolveTowardsSceneId: 's2' },
+          sourceIssueRef: 'no-suspense',
+          rationale: '中段太平需悬念钩子',
+        },
       ],
     };
     mockSubAgents(JSON.stringify(directorWithAtomic));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     await registerFeedbackReadTool(PREV_EP1_ENTRIES);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } },
@@ -351,8 +438,7 @@ describe('write_chapter feedback ledger 读（Story 7.4 Step 2）', () => {
     // Director 收到非空 auditFindings（Step 2 ledger 接通 → 上章 review block+warn findings 到达 Director）。
     const vars = directorCall()[2] as Record<string, string>;
     expect(vars.auditFindings.length).toBeGreaterThan(0);
-    const auditFindings = JSON.parse(vars.auditFindings) as Array<{ subClass?: string }>;
-    expect(auditFindings.some((f) => f.subClass === 'no-suspense')).toBe(true);
+    expect(vars.auditFindings).toContain('subClass: no-suspense');
     // Director 产 atomicEditProposals → dispatch parse/expand/validate 管道走通（链段不崩）。
     expect(result.metadata).toBeDefined();
     expect(runChapterChain).toHaveBeenCalledTimes(1);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ImageGenerationResponse } from '@orison/shared-contracts';
+import type { ImageGenerationResponse } from '@closure/shared-contracts';
 import { normalizeImageResponse } from '../src/imageNormalize';
 import { ProtocolHttpError } from '../src/errors';
 
@@ -14,9 +14,7 @@ function buildResponse(images: Array<Record<string, string | undefined>>): Image
 
 describe('normalizeImageResponse', () => {
   it('passes through entries that already have b64Json', async () => {
-    const result = await normalizeImageResponse(
-      buildResponse([{ b64Json: 'AAA=' }]),
-    );
+    const result = await normalizeImageResponse(buildResponse([{ b64Json: 'AAA=' }]));
     expect(result.images[0].b64Json).toBe('AAA=');
   });
 

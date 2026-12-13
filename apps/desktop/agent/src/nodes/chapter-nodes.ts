@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { chapterReviewContext } from '@closure/shared-contracts';
+import { writingMemoryText, WRITING_MEMORY_INSTRUCTIONS } from './writing-memory';
 import { z } from 'zod';
 import {
   BREATH_THRESHOLD,
@@ -6,10 +8,14 @@ import {
   computePacingBreathHotspot,
   computeRevisionGuardL1,
   emptyRevisionGuardL1Report,
+  formatSceneExecutionContractMarkdown,
   parseRevisionGuard,
   selectScenesForEpisode,
+  selectWriterScenePlanForChapter,
   splicePassage,
   type ChapterBrief,
+  type ChapterSceneExecutionContract,
+  type ChapterSceneSpanBinding,
   type GuardFinding,
   type GuardVerdict,
   type L1SignalReport,
@@ -22,206 +28,810 @@ import {
   type ThinkingControl,
   collectRelevantDecisions,
   REVIEW_ATTRIBUTION_VALUES,
-} from '@orison/shared-contracts';
-import type { GenerateFallbackEntry, StoryDecision } from '@orison/shared-contracts';
-import { createLlmNode, isAbortError, MAX_ATTEMPTS, type GenerateFn, type LlmNodeDeps } from './llm-node';
+  AUTHENTICITY_FLAG_VALUES,
+  FINDING_BASIS_VALUES,
+  isAuthenticityFindingLocator,
+} from '@closure/shared-contracts';
+import type {
+  GenerateFallbackEntry,
+  RevisionScope,
+  StoryDecision,
+} from '@closure/shared-contracts';
+import {
+  createLlmNode,
+  isAbortError,
+  MAX_ATTEMPTS,
+  type GenerateFn,
+  type LlmNodeDeps,
+} from './llm-node';
 import { collectChapterSceneIds, filterPromiseRegistryForChapter } from './brief-compiler-node';
+import {
+  buildAntiCollapseAuditContext,
+  buildPostWriteSymmetryContext,
+  buildVisualCanonAuditContext,
+  clampSycophancySeverity,
+  filterPlaybookOutputForContentMode,
+  preparePlaybookQueryForContentMode,
+  resolveChapterAllowAdult,
+} from './multi-review-node';
+import {
+  buildVisualEvidenceInlineImages,
+  formatCanonicalVisualEvidenceTextBlock,
+  normalizeCanonicalVisualEvidence,
+  resolveModelSupportsVision,
+} from './visual-canon-evidence';
 import { extractJson } from './extract-json';
+import { artifactAsRecord, resolveEpisodeId, scalarOf } from './nodeArtifactHelpers';
 import { loadAgentPrompt } from '../prompt/agentPrompt';
 import { renderTemplate } from '../prompt/template';
+import { formatCompactPromptKv, serializePromptVar } from '../utils/compactPromptKv';
 import { isPosTaggerAvailable } from '../audit/pos-tagger';
 import { projectLintReportForL2 } from '../lint/lintL2Signal';
 import { logger } from '../logger';
+import { registry } from '../tool/registry';
+import { assessChapterImportance, type ChapterImportanceAssessment } from '../tool/batch-signals';
+import {
+  currentChainConsultationContext,
+  executeChainDeepResearch,
+  executeChainPlotCouncil,
+  readChapterConsultationMode,
+} from '../tool/chain-consultation-tools';
+import { currentNativeChapterOperation } from './native-chapter-operation';
+import {
+  extractChapterRuleOverrides,
+  loadProjectWritingRulesSync,
+  readProjectStyleMarkdownSync,
+  type CompiledWriterChapterRules,
+} from '../writing-rules';
+import { compileSovereignWriterChapterRules } from '../runtime/storyContextCompiler';
+import {
+  buildStyleYieldAuditNotice,
+  DRAFT_SIDE_NOTES_ARTIFACT_KEY,
+  isPureProsePhase2Active,
+  parsePureProsePhase2Output,
+  readTavernSovereigntyFromArtifacts,
+  resolveMutedClosureSlots,
+  resolveRelaxedAuditDimensionsFromArtifacts,
+  type TavernPureProseSideNote,
+} from '../runtime/tavernSovereignty';
 import type { SessionMessage } from '../types';
 import type { GenerationDelta } from '../provider/ipc-provider';
 import type { AgentNode, NodeResult, RunSnapshot } from '../contracts/run';
 
-// ── Story 4.0 写章战术链段：LLM 节点实例化（design §4.2/§4.4 / implement.md 3.2/3.5）──
-//
-// draft-writer / multi-review / route = createLlmNode 工厂实例化。
-// 每节点只提供 {role, contract, buildPrompt, parseOutput}，复用 createLlmNode 的「load yaml system +
-// renderTemplate user 段 + 单次 generate + parse 失败重试 + 兜底 error artifact」骨架（Step 2 已建）。
-// 链流程重排（09-13 W1d + CR 批清理）：targeted-revision-agent 已全量退役删除（「读 review.latest
-// 整段改稿」职能被环内 C1 revision-optimizer 编译 + 写手 directive 重跑覆盖——新节点工厂在
-// brief-reviewer-node.ts / revision-optimizer-node.ts；dormant 工厂 / CONTRACTS 条目 / yaml 已一并清零）。
-//
-// artifact key 约定（design §4 数据流 / STATE_KEY_MAP）：
-// - draft-writer 读 chapter_brief + scene_graph + settings_context → 产 'draft.initial' {title,text,wordCount,chapterId}
-// - multi-review 读 draft.initial + scene_graph + chapter_brief → 产 'review.latest' {verdict,summary,dimensions,reasons}
-//   （'story.sync' 已随链流程重排 W1d 移出 requiredArtifactKeys——story-sync 后移 E9，W0-3）
-// - route 读 review.latest + chapter_brief + draft.initial → 产 'route_decision' {decision,reason}
-//
-// STATE_KEY_MAP（engine/registry.ts）：'draft-writer-agent'→'draft.initial' / 'multi-review-agent'→'review.latest' /
-// 'route-agent'→'route_decision'（'targeted-revision-agent'→'revision.output' 条目已随 09-13 W1d 退役删除）。
-//
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）：四节点全 LLM 创造性/裁判节点
-// （生成 / 审核 / 改稿 / 路由判决）——非确定性工作。纯代码段（brief 编译 / storySync）在别处。
-//
-// buildPrompt 把 artifact 序列化为字符串注入 yaml `{{var}}`——JSON.stringify(structured) 让 LLM 读结构化
-// 上下文，String(scalar) 取标量。parseOutput = JSON.parse + Zod 校验（inline schema，因 draftOutputSchema /
-// reviewOutputSchema 等仅契约元数据名，非实际 Zod schema——核实 grep 无定义）。
-//
-// expected_downstream_consumers:
-// - Story 4.0 Step 5：createChapterChainNodes 用 createDraftWriterNode(deps) 等装配链段。
-// - Story 4.2：multi-review 升级 5→14 维（Reader-Audit）——替换 reviewOutputSchema + multi-review yaml。
-// - Story 4.6：route escalate_user 路径深化（灰区裁决器 agent）。
+/** LLM 节点共享 deps（Reader-Audit 额外消费 tagChinese/compress/withRetrievalQuerySession）。 */
+export interface AuditRerankIdentity {
+  projectId: string;
+  requestId: string;
+  logicalQueryId: string;
+  priority: 'foreground' | 'background';
+  signal?: AbortSignal;
+}
 
-/**
- * 四 LLM 节点共享的 deps 形态（透传给 createLlmNode + createReaderAuditNode）。
- *
- * Story 4.2：加 `tagChinese` + `compress` 两 DI seams——仅 Reader-Audit composite 节点消费（L1 stylometry
- * 注入，ADR-2）。draft-writer / route 经 createLlmNode
- * 只读 generate/modelRef/signal，忽略这两个字段（结构兼容）。chapter-chain 装配处从 agent native
- * 模块（pos-tagger）+ node:zlib 注入。
- */
+export type AuditRetrievalQuerySessionRunner = <T>(
+  fn: () => Promise<T>,
+  rerankIdentity?: AuditRerankIdentity,
+) => Promise<T>;
+
+let _auditRetrievalQuerySessionRunner: AuditRetrievalQuerySessionRunner | undefined;
+
+export function setAuditRetrievalQuerySessionRunner(
+  runner: AuditRetrievalQuerySessionRunner | undefined,
+): void {
+  _auditRetrievalQuerySessionRunner = runner;
+}
+
 export interface ChapterLlmNodeDeps extends LlmNodeDeps {
   generate: GenerateFn;
   /** Reader-Audit L1 中文 POS tagger（@node-rs/jieba，agent 注入）。缺 → POS-gram/CR:PoS skip（design §10 rollback）。 */
   tagChinese?: TagChineseFn;
   /** Reader-Audit L1 gzip 压缩函数（agent node:zlib 注入）。缺 → CR-words/CR:PoS skip。 */
   compress?: (input: string) => number;
-}
-
-// ── helper：安全取 artifact 字段（artifact 可能 undefined / error artifact 形态）──
-
-function artifactAsRecord(run: RunSnapshot, key: string): Record<string, unknown> | undefined {
-  const raw = run.artifacts[key];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  return raw as Record<string, unknown>;
-}
-
-function scalarOf(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  return String(value);
+  /** 可选检索查询会话包装（激活本地重排与单查询嵌入去重，通常绑定 shell withRetrievalQuerySession）。 */
+  withRetrievalQuerySession?: AuditRetrievalQuerySessionRunner;
 }
 
 // ── helper：draft-writer storyPlan 精选（4.1 §3.1）──
-//
-// 4.0 storyPlan = `JSON.stringify(scene_graph 全量)`（粗 dump）。4.1 改为 `selectScenesForEpisode` 精选本章
-// 涉及场的结构面（无正文/无全量 dump，承接 1.6 deferred：scene 召回消费点 = Writer compiled context，纯代码
-// 结构查询不进 closure_*）。episodeId 从 chapter_brief_input artifact 解析（mirror brief-compiler resolveBriefInput
-// 的 episodeId 抽取——`{episodeId, brief}` 形态）；buildPrompt 只拿到 run（无 requirement），故无 requirement fallback
-// （链段实际运行 assembleChapterChainArtifacts 总产 chapter_brief_input 含 episodeId）。缺省 → undefined →
-// selectScenesForEpisode graceful 返 []（同 brief-compiler plotPoints 缺 episodeId 行为）。
+export { resolveEpisodeId };
 
-/**
- * 从 chapter_brief_input artifact 解析 episodeId（mirror brief-compiler resolveBriefInput 的 episodeId 抽取）。
- * 仅从结构化 `{episodeId, brief}` 形态取 episodeId；缺省 / 非对象 / 无 episodeId → undefined。
- *
- * Story 8.4：export 供 writer-node.ts 复用（briefHash 章档案按 episodeId 索引）。
- */
-export function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return undefined;
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
-  }
-  return undefined;
-}
-
-// ════════════════════════════════════════════════════════════════════════════
 // draft-writer 节点
-// ════════════════════════════════════════════════════════════════════════════
 
-// Story 8.4：export 供 writer-node.ts（节点内两阶段 agent 循环封装）复用同一节点契约——链装配的
-// draft-writer-agent 位换 createWriterNode（chapter-chain.ts 装配行），本契约单源不复制。
 export const DRAFT_WRITER_CONTRACT: ReusableAgentNodeContract = {
   nodeId: 'draft-writer-agent',
   displayName: 'Draft Writer Node',
   inputSchemaName: 'chapterBriefSchema',
   outputSchemaName: 'draftOutputSchema',
   requiredArtifactKeys: ['chapter_brief', 'scene_graph', 'settings_context'],
-  // Story 8.4：draft.initial 每次（两阶段 agent 化 / 降级直写 / 段落级改稿路径全形态）都写；
-  // research_brief 是 may-produce——自查成功 / 复用存档时 mutate 写（NodeResult 单 stateKey，mirror
-  // revision_guard mutate 先例）；降级路径写 {degraded, reason} 形态（design §5 可观测标注）。
-  // Story 8.7：cast_declaration 同为 may-produce mutate 写——阶段 2.5 申报成功 {declaration, source} /
-  // 降级 {degraded, reason} / 降级直写与段落级路径不写（S8 汇账处理 undefined = 保守账）。
   producedArtifactKeys: ['draft.initial', 'research_brief', 'cast_declaration'],
   sideEffects: ['call_model'],
 };
 
-/**
- * draft-writer 输出 shape（prompts/draft-writer-agent.yaml 契约：title/text/wordCount/chapterId）。
- *
- * CR-8：wordCount `z.coerce.number().optional()`——LLM 常省略或返字符串（"2800"），coerce 容忍；
- * title/text 仍 required（正文核心，缺则真不合格→重试）。
- *
- * Story 7.1 Route 1（段落级 splice）：加 `passageText?` optional——revision_intent 触发段落级改稿时
- * draft-writer 只输出改后段落（passageText），节点 parseOutput splice 回完整 text（design §3.2）。
- * 无 revision_intent 时（首写 / 整章 redo）passageText 缺，text 是完整正文（既有行为零回归）。
- *
- * BMad CR F3a：refine text|passageText 非空——段落级 directive 让 LLM 留空 text 只填 passageText，
- * 若 LLM 误把 passageText 也留空（或返空串）→ refine 拒 → createLlmNode 重试（防 empty draft 静默入库）。
- */
+/** draft-writer 输出 schema（支持整章 text 或段落级 passageText 改稿）。 */
 const draftOutputSchema = z
   .object({
     title: z.string(),
     text: z.string(),
     wordCount: z.coerce.number().optional(),
     chapterId: z.string().optional(),
-    // Story 7.1 Route 1：段落级输出（revision_intent 触发时 draft-writer 只输出改后段落）。
     passageText: z.string().optional(),
   })
-  .refine(
-    (d) => (d.text ?? '').trim().length > 0 || (d.passageText ?? '').trim().length > 0,
-    { message: 'draft-writer 输出 text 与 passageText 均空——正文核心缺失（段落级改稿时 passageText 必填）' },
-  );
+  .refine((d) => (d.text ?? '').trim().length > 0 || (d.passageText ?? '').trim().length > 0, {
+    message:
+      'draft-writer 输出 text 与 passageText 均空——正文核心缺失（段落级改稿时 passageText 必填）',
+  });
 
 /** draft artifact shape（draft.initial；段落级改稿形态 text=改前整章 + passageText=改后段）。 */
-export type DraftArtifact = z.infer<typeof draftOutputSchema>;
+export type DraftArtifact = z.infer<typeof draftOutputSchema> & {
+  candidateTitles?: string[];
+  sideNotes?: TavernPureProseSideNote[];
+};
 
-/**
- * draft-writer user 模板 vars 抽取（原 createDraftWriterNode.buildPrompt 内联，Story 8.4 抽出供
- * writer-node.ts 两阶段路径复用——稳定前缀 = renderTemplate(userTemplate, 本函数结果)，两处单源防漂移）。
- */
-export function buildDraftWriterVars(run: RunSnapshot): Record<string, string> {
+export function resolveWriterChapterRulesFromRun(
+  run: RunSnapshot,
+): CompiledWriterChapterRules | null {
+  const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
+  const overrides = extractChapterRuleOverrides(run.artifacts, {
+    projectPath: run.projectPath,
+    episodeId,
+  });
+  const config = loadProjectWritingRulesSync(run.projectPath, run.artifacts);
+  if (!config) {
+    if (!overrides) return null;
+    const capsuleLines: string[] = ['【单章胶囊规则覆写】'];
+    if (overrides.povMode) capsuleLines.push(`- 本章视角模式：${overrides.povMode}`);
+    if (overrides.cameraDistance) capsuleLines.push(`- 镜头视距：${overrides.cameraDistance}`);
+    if (overrides.endingDiscipline)
+      capsuleLines.push(`- 章末收束纪律：${overrides.endingDiscipline}`);
+    if (overrides.distributionPolicy?.distributionMode) {
+      capsuleLines.push(`- 分发轨道：${overrides.distributionPolicy.distributionMode}`);
+    }
+    if (overrides.ratingCeilingOverride) {
+      capsuleLines.push(
+        `- 尺度上限覆写：${overrides.ratingCeilingOverride.sex}/${overrides.ratingCeilingOverride.violence}`,
+      );
+    }
+    if (overrides.customChapterNotes?.trim()) {
+      capsuleLines.push(`【本章作者特别叮嘱】\n${overrides.customChapterNotes.trim()}`);
+    }
+    if (capsuleLines.length <= 1) return null;
+    const block = capsuleLines.join('\n');
+    const allowAdult = overrides.distributionPolicy?.distributionMode === 'internal_unlocked';
+    return {
+      distributionPolicy: {
+        chapterKind: overrides.distributionPolicy?.chapterKind ?? 'mainline',
+        distributionMode: overrides.distributionPolicy?.distributionMode ?? 'public_platform',
+        canonMemoryPolicy: overrides.distributionPolicy?.canonMemoryPolicy ?? 'full_canon_merge',
+        ...(overrides.distributionPolicy?.displayNumber
+          ? { displayNumber: overrides.distributionPolicy.displayNumber }
+          : {}),
+        ...(overrides.distributionPolicy?.sourceMainlineChapterId
+          ? { sourceMainlineChapterId: overrides.distributionPolicy.sourceMainlineChapterId }
+          : {}),
+      },
+      allowAdult,
+      stablePrefixRulesBlock: block,
+      phase1SelfCheckBlock: '',
+      buildPhase2DynamicSupplement: () => '',
+      cameraResult: {
+        effectiveConfig: {} as CompiledWriterChapterRules['cameraResult']['effectiveConfig'],
+        stableRulesBlock: block,
+        phase1SelfCheckBlock: '',
+        arbitrations: [],
+        activeForbiddenTerms: [],
+      },
+      adultIntimacyResult: {
+        active: allowAdult,
+        effectiveArousalGate: 'flexible_romance',
+        engineRulesBlock: '',
+        phase1KinematicsBlock: '',
+      },
+    };
+  }
+
+  let phaseId: string | undefined;
+  let phaseTitle: string | undefined;
+  let chapterOrdinal: number | undefined;
+  let recentTitles: string[] = [];
+
+  const rawEpisodes = run.artifacts['episode_outlines'];
+  if (Array.isArray(rawEpisodes)) {
+    const idx = episodeId
+      ? rawEpisodes.findIndex(
+          (ep) => ep && typeof ep === 'object' && (ep as Record<string, unknown>).id === episodeId,
+        )
+      : -1;
+    if (idx >= 0) {
+      chapterOrdinal = idx + 1;
+      const matched = rawEpisodes[idx] as Record<string, unknown>;
+      if (typeof matched.phase_ref === 'string') {
+        phaseId = matched.phase_ref;
+      }
+      recentTitles = rawEpisodes
+        .slice(Math.max(0, idx - config.chapterTitlePolicy.recentTitlesAntiCloneWindow), idx)
+        .map((ep) =>
+          ep && typeof ep === 'object' && typeof (ep as Record<string, unknown>).title === 'string'
+            ? ((ep as Record<string, unknown>).title as string)
+            : '',
+        )
+        .filter((t) => t.length > 0);
+    }
+  }
+
+  if (recentTitles.length === 0 && Array.isArray(run.artifacts['recent_chapter_titles'])) {
+    recentTitles = (run.artifacts['recent_chapter_titles'] as unknown[]).filter(
+      (t): t is string => typeof t === 'string' && t.trim().length > 0,
+    );
+  }
+
+  const briefRecord =
+    run.artifacts['chapter_brief'] && typeof run.artifacts['chapter_brief'] === 'object'
+      ? (run.artifacts['chapter_brief'] as Record<string, unknown>)
+      : undefined;
+  if (chapterOrdinal === undefined && briefRecord) {
+    const rawNum = briefRecord.chapterNumber ?? briefRecord.index;
+    if (typeof rawNum === 'number' && Number.isFinite(rawNum) && rawNum >= 1) {
+      chapterOrdinal = Math.floor(rawNum);
+    }
+  }
+  if (!phaseId && briefRecord && typeof briefRecord.phase_ref === 'string') {
+    phaseId = briefRecord.phase_ref;
+  }
+
+  let genreTags: string[] = [];
+  const rawOutline = run.artifacts['outline_v2'] ?? run.artifacts['outline'];
+  if (rawOutline && typeof rawOutline === 'object') {
+    const outlineRec = rawOutline as Record<string, unknown>;
+    if (phaseId && Array.isArray(outlineRec.phases)) {
+      const matchedPhase = outlineRec.phases.find(
+        (p) => p && typeof p === 'object' && (p as Record<string, unknown>).id === phaseId,
+      ) as Record<string, unknown> | undefined;
+      if (matchedPhase && typeof matchedPhase.title === 'string') {
+        phaseTitle = matchedPhase.title;
+      }
+    }
+    if (Array.isArray(outlineRec.genre_tags)) {
+      genreTags = outlineRec.genre_tags.filter((g): g is string => typeof g === 'string');
+    }
+  }
+  if (genreTags.length === 0 && Array.isArray(run.artifacts['genre_tags'])) {
+    genreTags = (run.artifacts['genre_tags'] as unknown[]).filter(
+      (g): g is string => typeof g === 'string',
+    );
+  }
+
+  const briefSource = run.artifacts['chapter_brief'] ?? run.artifacts['chapter_brief_input'];
+  const chapterTaskSummaryText =
+    briefSource !== undefined ? JSON.stringify(briefSource) : undefined;
+  const manipulationModes = Array.isArray(briefRecord?.manipulationDirectives)
+    ? (briefRecord.manipulationDirectives as Array<{ mode?: unknown }>)
+        .map((d) => (typeof d?.mode === 'string' ? d.mode.trim() : ''))
+        .filter((m) => m.length > 0)
+    : undefined;
+
+  const tavernSovereignty = readTavernSovereigntyFromArtifacts(run.artifacts);
+  return compileSovereignWriterChapterRules(config, {
+    chapterOrdinal,
+    phaseId,
+    phaseTitle,
+    recentTitles,
+    genreTags,
+    chapterOverrides: overrides,
+    chapterTaskSummaryText,
+    ...(manipulationModes && manipulationModes.length > 0 ? { manipulationModes } : {}),
+    ...(tavernSovereignty ? { tavernSovereignty } : {}),
+  });
+}
+
+export function resolveWriterVisualEvidence(
+  run: RunSnapshot,
+  options?: { modelSupportsVision?: boolean },
+): import('@closure/shared-contracts').CanonicalVisualEvidence | null {
+  const raw = run.artifacts['canonical_visual_evidence'];
+  if (raw === undefined) return null;
+  const effectiveVision = resolveModelSupportsVision(run.artifacts, options?.modelSupportsVision);
+  return normalizeCanonicalVisualEvidence(raw, { modelSupportsVision: effectiveVision });
+}
+
+export function resolveWriterVisualEvidenceInlineImages(
+  run: RunSnapshot,
+  options?: { modelSupportsVision?: boolean },
+): import('../types').SessionInlineImage[] {
+  const effectiveVision = resolveModelSupportsVision(run.artifacts, options?.modelSupportsVision);
+  const evidence = resolveWriterVisualEvidence(run, { modelSupportsVision: effectiveVision });
+  return buildVisualEvidenceInlineImages(evidence, { modelSupportsVision: effectiveVision });
+}
+
+function stripSuffixOrExact(
+  value: unknown,
+  rule: string | undefined,
+  suffixBuilder: (r: string) => string,
+): { changed: boolean; value: string | undefined } {
+  if (typeof value !== 'string' || !rule) return { changed: false, value: undefined };
+  const trimmed = value.trim();
+  if (trimmed === rule) return { changed: true, value: undefined };
+  const suffix = suffixBuilder(rule);
+  if (trimmed.endsWith(suffix)) {
+    const rest = trimmed.slice(0, -suffix.length).trim();
+    return { changed: true, value: rest.length > 0 ? rest : undefined };
+  }
+  return { changed: false, value: trimmed };
+}
+
+function filterDoNotWriteForWriter(
+  raw: unknown,
+  effectiveCompiledRules: CompiledWriterChapterRules | null,
+  mutedSlots: ReadonlySet<string>,
+): { changed: boolean; value: string | undefined } {
+  if (typeof raw !== 'string' || !raw.includes('禁用套话与自定义禁用词：')) {
+    return { changed: false, value: typeof raw === 'string' ? raw : undefined };
+  }
+  const hasAuthStyle = effectiveCompiledRules !== null;
+  const muteD6 = mutedSlots.has('camera.D6') || mutedSlots.has('anti_ai_slop');
+  if (!muteD6 && !hasAuthStyle) return { changed: false, value: raw };
+  const styleBlock = effectiveCompiledRules?.stablePrefixRulesBlock ?? '';
+  const coveredTerms = new Set(effectiveCompiledRules?.cameraResult.activeForbiddenTerms ?? []);
+  const parts = raw
+    .split('；')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0)
+    .flatMap((part) => {
+      if (!part.startsWith('禁用套话与自定义禁用词：')) return [part];
+      if (muteD6) return [];
+      const remaining = part
+        .slice('禁用套话与自定义禁用词：'.length)
+        .split('、')
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0 && !coveredTerms.has(t) && !styleBlock.includes(t));
+      return remaining.length > 0 ? [`禁用套话与自定义禁用词：${remaining.join('、')}`] : [];
+    });
+  return { changed: true, value: parts.length > 0 ? parts.join('；') : undefined };
+}
+
+function dedupWritingMemoryForTask(args: {
+  writingMemory: unknown;
+  compiledBriefRules: Record<string, unknown> | undefined;
+  effectiveCompiledRules: CompiledWriterChapterRules | null;
+  mutedSlots: ReadonlySet<string>;
+}): unknown {
+  const { writingMemory, compiledBriefRules, effectiveCompiledRules, mutedSlots } = args;
+  if (!writingMemory || typeof writingMemory !== 'object' || Array.isArray(writingMemory)) {
+    return writingMemory;
+  }
+  const hasAuthStyle = effectiveCompiledRules !== null;
+  if (!hasAuthStyle && mutedSlots.size === 0) return writingMemory;
+  const wm = writingMemory as Record<string, unknown>;
+  if (!wm.authorPlan || typeof wm.authorPlan !== 'object' || Array.isArray(wm.authorPlan)) {
+    return writingMemory;
+  }
+  const ap = wm.authorPlan as Record<string, unknown>;
+  const endingRule =
+    typeof compiledBriefRules?.endingRule === 'string' ? compiledBriefRules.endingRule : undefined;
+  const endingRes =
+    hasAuthStyle || mutedSlots.has('camera.D3')
+      ? stripSuffixOrExact(ap.ending, endingRule, (r) => `（收束纪律：${r}）`)
+      : { changed: false, value: undefined };
+  const constraints =
+    ap.constraints && typeof ap.constraints === 'object' && !Array.isArray(ap.constraints)
+      ? (ap.constraints as Record<string, unknown>)
+      : undefined;
+  const doNotWriteRes = constraints
+    ? filterDoNotWriteForWriter(constraints.doNotWrite, effectiveCompiledRules, mutedSlots)
+    : { changed: false, value: undefined };
+  if (!endingRes.changed && !doNotWriteRes.changed) return writingMemory;
+  const nextAp: Record<string, unknown> = { ...ap };
+  if (endingRes.changed) {
+    if (endingRes.value) nextAp.ending = endingRes.value;
+    else delete nextAp.ending;
+  }
+  if (constraints && doNotWriteRes.changed) {
+    const nextConstraints = { ...constraints };
+    if (doNotWriteRes.value) nextConstraints.doNotWrite = doNotWriteRes.value;
+    else delete nextConstraints.doNotWrite;
+    nextAp.constraints = nextConstraints;
+  }
+  return { ...wm, authorPlan: nextAp };
+}
+
+function dedupWriterChapterBriefForTask(args: {
+  briefRecord: Record<string, unknown> | undefined;
+  compiledBriefRules: Record<string, unknown> | undefined;
+  effectiveCompiledRules: CompiledWriterChapterRules | null;
+  mutedSlots: ReadonlySet<string>;
+  hasTopLevelSceneContract: boolean;
+}): Record<string, unknown> | undefined {
+  const { briefRecord, compiledBriefRules, effectiveCompiledRules, mutedSlots } = args;
+  if (!briefRecord) return undefined;
+  const hasAuthStyle = effectiveCompiledRules !== null;
+  const next: Record<string, unknown> = { ...briefRecord };
+
+  if (
+    args.hasTopLevelSceneContract &&
+    next.preloadedSections &&
+    typeof next.preloadedSections === 'object'
+  ) {
+    const pre = { ...(next.preloadedSections as Record<string, unknown>) };
+    if (
+      typeof pre.episodeAnchors === 'string' &&
+      pre.episodeAnchors.includes('## 《导演场次执行单》')
+    ) {
+      const idx = pre.episodeAnchors.indexOf('## 《导演场次执行单》');
+      const tailMarkerIdx = pre.episodeAnchors.indexOf('【防剧透', idx);
+      const before = pre.episodeAnchors.slice(0, idx).trimEnd();
+      const after = tailMarkerIdx >= 0 ? pre.episodeAnchors.slice(tailMarkerIdx).trimStart() : '';
+      const cleaned = [before, after].filter(Boolean).join('\n\n');
+      if (cleaned) pre.episodeAnchors = cleaned;
+      else delete pre.episodeAnchors;
+      next.preloadedSections = pre;
+    }
+  }
+
+  if (hasAuthStyle || mutedSlots.size > 0) {
+    const povRule =
+      typeof compiledBriefRules?.povRule === 'string' ? compiledBriefRules.povRule : undefined;
+    const endingRule =
+      typeof compiledBriefRules?.endingRule === 'string'
+        ? compiledBriefRules.endingRule
+        : undefined;
+    const pacingRule =
+      typeof compiledBriefRules?.pacingRule === 'string'
+        ? compiledBriefRules.pacingRule
+        : undefined;
+    const toneRule =
+      typeof compiledBriefRules?.toneRule === 'string' ? compiledBriefRules.toneRule : undefined;
+
+    if (hasAuthStyle || mutedSlots.has('camera.D1')) {
+      const res = stripSuffixOrExact(next.pov, povRule, (r) => `（规则约束：${r}）`);
+      if (res.changed) {
+        if (res.value) next.pov = res.value;
+        else delete next.pov;
+      }
+    }
+    if (hasAuthStyle || mutedSlots.has('camera.D3')) {
+      const res = stripSuffixOrExact(next.ending, endingRule, (r) => `（收束纪律：${r}）`);
+      if (res.changed) {
+        if (res.value) next.ending = res.value;
+        else delete next.ending;
+      }
+    }
+    if (hasAuthStyle || (mutedSlots.has('camera.D3') && mutedSlots.has('camera.D4'))) {
+      const res = stripSuffixOrExact(next.pacing, pacingRule, (r) => `（${r}）`);
+      if (res.changed) {
+        if (res.value) next.pacing = res.value;
+        else delete next.pacing;
+      }
+    }
+    if (hasAuthStyle) {
+      const res = stripSuffixOrExact(next.tone, toneRule, (r) => `；${r}`);
+      if (res.changed) {
+        if (res.value) next.tone = res.value;
+        else delete next.tone;
+      }
+    }
+    const doNotWriteRes = filterDoNotWriteForWriter(
+      next.doNotWrite,
+      effectiveCompiledRules,
+      mutedSlots,
+    );
+    if (doNotWriteRes.changed) {
+      if (doNotWriteRes.value) next.doNotWrite = doNotWriteRes.value;
+      else delete next.doNotWrite;
+    }
+  }
+  return next;
+}
+
+/** draft-writer user 模板 vars 单源构造（供 writer-node 与降级直写节点共用）。 */
+export function buildDraftWriterVars(
+  run: RunSnapshot,
+  options?: {
+    skipCompiledRules?: boolean;
+    authoritativeCompiledRules?: CompiledWriterChapterRules | null;
+    includeDynamicSupplement?: boolean;
+    modelSupportsVision?: boolean;
+  },
+): Record<string, string> {
+  const inputs = chapterReviewContext(run.artifacts);
+  const previousChapterTail =
+    typeof run.artifacts['previous_chapter_tail'] === 'string' &&
+    run.artifacts['previous_chapter_tail'].trim().length > 0
+      ? run.artifacts['previous_chapter_tail']
+      : undefined;
+  const sanitizedBridgeFacts =
+    Array.isArray(run.artifacts['sanitized_bridge_facts']) &&
+    run.artifacts['sanitized_bridge_facts'].length > 0
+      ? run.artifacts['sanitized_bridge_facts']
+      : undefined;
+  const rawStyleArtifact = scalarOf(run.artifacts['style_context']);
+  const mutedSlots = resolveMutedClosureSlots(readTavernSovereigntyFromArtifacts(run.artifacts));
+  const muteProseOrder = mutedSlots.has('prose_order');
+  const diskStyleBody =
+    !muteProseOrder && !rawStyleArtifact && run.projectPath
+      ? readProjectStyleMarkdownSync(run.projectPath, 2000)
+      : '';
+  const baseStyleContext = muteProseOrder
+    ? ''
+    : rawStyleArtifact ||
+      (diskStyleBody ? `【项目文风卡（settings/style.md）】\n${diskStyleBody}` : '');
+  const compiledRules =
+    options?.skipCompiledRules === true ? null : resolveWriterChapterRulesFromRun(run);
+  const effectiveCompiledRules =
+    options?.skipCompiledRules === true
+      ? (options.authoritativeCompiledRules ?? null)
+      : compiledRules;
+  const hasAuthoritativeStyleRules = effectiveCompiledRules !== null;
+  const dynamicSupplement =
+    options?.includeDynamicSupplement === true && compiledRules
+      ? compiledRules.buildPhase2DynamicSupplement()
+      : '';
+  const mergedStyleContext = [
+    baseStyleContext,
+    compiledRules?.stablePrefixRulesBlock ?? '',
+    dynamicSupplement,
+  ]
+    .filter((part) => part.length > 0)
+    .join('\n\n');
+
+  const rawEpisodesArtifact = run.artifacts['episode_outlines'];
+  const episodeListForPlan = Array.isArray(rawEpisodesArtifact)
+    ? (rawEpisodesArtifact as import('@closure/shared-contracts').EpisodeOutline[])
+    : rawEpisodesArtifact &&
+        typeof rawEpisodesArtifact === 'object' &&
+        Array.isArray((rawEpisodesArtifact as { episodes?: unknown }).episodes)
+      ? (rawEpisodesArtifact as { episodes: import('@closure/shared-contracts').EpisodeOutline[] })
+          .episodes
+      : undefined;
+  const compiledBriefRules = run.artifacts['compiled_brief_rules'];
+  const compiledBriefRulesRecord = artifactAsRecord(run, 'compiled_brief_rules');
+  const chapterBriefRecord = artifactAsRecord(run, 'chapter_brief');
+  const prewriteDirectorResolution = scalarOf(run.artifacts['director_prewrite_resolution']);
+  const includePrewriteFallback =
+    chapterBriefRecord?.directorPrewriteResolution === undefined &&
+    prewriteDirectorResolution.trim().length > 0;
+  const standaloneWorldSim = run.artifacts['world_simulation_sheet'];
+  const includeWorldSimFallback =
+    chapterBriefRecord?.worldSimulationSheet === undefined && standaloneWorldSim !== undefined;
+  const authorPlanForTask =
+    chapterBriefRecord !== undefined &&
+    inputs.authorPlan.brief &&
+    typeof inputs.authorPlan.brief === 'object'
+      ? (() => {
+          // Omit duplicated chapter_brief body here; chapterTask already carries it at top level.
+          const { brief: _omitBrief, ...restAuthorPlan } = inputs.authorPlan;
+          void _omitBrief;
+          return restAuthorPlan;
+        })()
+      : inputs.authorPlan;
+
+  const briefInputRaw = artifactAsRecord(run, 'chapter_brief_input');
+  const planInputsRaw = artifactAsRecord(run, 'chapter_plan_inputs');
+  const primaryEpisodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
+  const explicitBriefEpisodeIds = Array.isArray(briefInputRaw?.episodeIds)
+    ? (briefInputRaw.episodeIds as unknown[]).filter(
+        (v): v is string => typeof v === 'string' && v.length > 0,
+      )
+    : [];
+  const compiledPlanEpisodeIds = Array.isArray(planInputsRaw?.episodeIds)
+    ? (planInputsRaw.episodeIds as unknown[]).filter(
+        (v): v is string => typeof v === 'string' && v.length > 0,
+      )
+    : [];
+  const mergedEpisodeIds = Array.from(
+    new Set([
+      ...explicitBriefEpisodeIds,
+      ...compiledPlanEpisodeIds,
+      ...(primaryEpisodeId ? [primaryEpisodeId] : []),
+    ]),
+  );
+  const rawBindings =
+    (Array.isArray(briefInputRaw?.sceneSpanBindings)
+      ? briefInputRaw?.sceneSpanBindings
+      : undefined) ??
+    (Array.isArray(planInputsRaw?.sceneSpanBindings)
+      ? planInputsRaw?.sceneSpanBindings
+      : undefined);
+  const sceneSpanBindings = rawBindings as ChapterSceneSpanBinding[] | undefined;
+  const rawExplicitSceneIds = Array.isArray(briefInputRaw?.sceneIds)
+    ? (briefInputRaw.sceneIds as unknown[]).filter(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0,
+      )
+    : [];
+  const rawSpanFilter = briefInputRaw?.spanFilter;
+  const spanFilterSceneIds = Array.isArray(rawSpanFilter)
+    ? rawSpanFilter.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    : rawSpanFilter &&
+        typeof rawSpanFilter === 'object' &&
+        Array.isArray((rawSpanFilter as { sceneIds?: unknown[] }).sceneIds)
+      ? (rawSpanFilter as { sceneIds: unknown[] }).sceneIds.filter(
+          (v): v is string => typeof v === 'string' && v.trim().length > 0,
+        )
+      : [];
+  const spanFilterRoles =
+    rawSpanFilter &&
+    typeof rawSpanFilter === 'object' &&
+    !Array.isArray(rawSpanFilter) &&
+    Array.isArray((rawSpanFilter as { spanRoles?: unknown[] }).spanRoles)
+      ? (rawSpanFilter as { spanRoles: unknown[] }).spanRoles.filter(
+          (v): v is 'start' | 'continue' | 'close' =>
+            v === 'start' || v === 'continue' || v === 'close',
+        )
+      : [];
+  const focusedSceneSet = new Set([...rawExplicitSceneIds, ...spanFilterSceneIds]);
+  const focusedRoleSet = new Set(spanFilterRoles);
+  const baseWriterScenePlan = selectWriterScenePlanForChapter(
+    run.artifacts['scene_graph'] as SceneGraph | undefined,
+    {
+      episodeIds: mergedEpisodeIds,
+      ...(episodeListForPlan ? { episodeContext: { episodes: episodeListForPlan } } : {}),
+      ...(sceneSpanBindings ? { sceneSpanBindings } : {}),
+    },
+  );
+  const writerScenePlan =
+    focusedSceneSet.size > 0 || focusedRoleSet.size > 0
+      ? baseWriterScenePlan.filter((digest) => {
+          if (focusedSceneSet.size > 0 && !focusedSceneSet.has(digest.id)) return false;
+          if (focusedRoleSet.size > 0 && (!digest.spanRole || !focusedRoleSet.has(digest.spanRole)))
+            return false;
+          return true;
+        })
+      : baseWriterScenePlan;
+
+  const visualEvidence = resolveWriterVisualEvidence(run, {
+    modelSupportsVision: options?.modelSupportsVision,
+  });
+  const visualReferenceBlock = formatCanonicalVisualEvidenceTextBlock(visualEvidence, 'writer');
+  const bookConstitutionObj = run.artifacts['book_screenwriting_constitution'] as
+    | { markdown?: unknown }
+    | undefined;
+  const bookScreenwritingConstitution =
+    typeof bookConstitutionObj?.markdown === 'string' &&
+    bookConstitutionObj.markdown.trim().length > 0
+      ? bookConstitutionObj.markdown.trim()
+      : undefined;
+  const rawContractMd =
+    typeof run.artifacts['scene_execution_contract_markdown'] === 'string' &&
+    run.artifacts['scene_execution_contract_markdown'].trim().length > 0
+      ? run.artifacts['scene_execution_contract_markdown'].trim()
+      : undefined;
+  const rawContractObj = artifactAsRecord(run, 'chapter_screenwriting_contract');
+  const sceneExecutionContract =
+    rawContractMd ??
+    (rawContractObj
+      ? formatSceneExecutionContractMarkdown(
+          rawContractObj as unknown as ChapterSceneExecutionContract,
+        ).trim() || undefined
+      : undefined);
+  const writerChapterBriefRecord = dedupWriterChapterBriefForTask({
+    briefRecord: chapterBriefRecord,
+    compiledBriefRules: compiledBriefRulesRecord,
+    effectiveCompiledRules,
+    mutedSlots,
+    hasTopLevelSceneContract: Boolean(sceneExecutionContract),
+  });
+  const directorAntiClicheBlacklist =
+    Array.isArray(run.artifacts['director_anti_cliche_blacklist']) &&
+    run.artifacts['director_anti_cliche_blacklist'].length > 0
+      ? run.artifacts['director_anti_cliche_blacklist']
+      : undefined;
+  const directorSceneVoiceSensoryLens =
+    run.artifacts['director_scene_voice_sensory_lens'] &&
+    typeof run.artifacts['director_scene_voice_sensory_lens'] === 'object'
+      ? run.artifacts['director_scene_voice_sensory_lens']
+      : undefined;
+
   return {
-    chapterTask: JSON.stringify(run.artifacts['chapter_brief'] ?? {}),
-    storyPlan: JSON.stringify(
-      selectScenesForEpisode(
-        run.artifacts['scene_graph'] as SceneGraph | undefined,
-        resolveEpisodeId(run.artifacts['chapter_brief_input']),
-      ),
-    ),
-    projectContext: scalarOf(run.artifacts['settings_context']),
-    // 风格卡片 MVP（B 路 R5）：style_context artifact（write_chapter post-assemble 注入，含自带开场
-    // 说明——非空时即完整指令块）→ yaml `{{styleContext}}` slot（无卡 = artifact 缺 → 空串塌空行，
-    // 零回归 mirror revisionFeedback）。writer-selfcheck（writer-node.ts 阶段一）复用同一稳定前缀
-    // （renderTemplate(userTemplate, 本函数)）——风格卡天然同供两阶段，无需另接线。
-    styleContext: scalarOf(run.artifacts['style_context']),
-    // Story 4.3 Step 3：redo feedback → revisionFeedback directive block（空串当无反馈，零回归）。
+    // Delivery history grows while the same writer conversation continues. Its
+    // diagnostic CompileReport belongs in review/route, never the stable prefix.
+    chapterTask: formatCompactPromptKv({
+      ...(writerChapterBriefRecord ?? {}),
+      ...(includePrewriteFallback
+        ? { directorPrewriteResolution: prewriteDirectorResolution }
+        : {}),
+      ...(includeWorldSimFallback ? { worldSimulationSheet: standaloneWorldSim } : {}),
+      ...(bookScreenwritingConstitution ? { bookScreenwritingConstitution } : {}),
+      ...(sceneExecutionContract ? { sceneExecutionContract } : {}),
+      ...(directorAntiClicheBlacklist ? { directorAntiClicheBlacklist } : {}),
+      ...(directorSceneVoiceSensoryLens
+        ? { sceneVoiceAndSensoryLens: directorSceneVoiceSensoryLens }
+        : {}),
+      writingMemory: dedupWritingMemoryForTask({
+        writingMemory: run.artifacts['writing_memory'],
+        compiledBriefRules: compiledBriefRulesRecord,
+        effectiveCompiledRules,
+        mutedSlots,
+      }),
+      ...(!hasAuthoritativeStyleRules && !chapterBriefRecord && compiledBriefRules !== undefined
+        ? { compiledBriefRules }
+        : {}),
+      ...(previousChapterTail !== undefined ? { previousChapterTail } : {}),
+      ...(sanitizedBridgeFacts !== undefined ? { sanitizedBridgeFacts } : {}),
+      inputContext: {
+        authorPlan: authorPlanForTask,
+        actualInputs: inputs.actualInputs,
+        gaps: inputs.gaps,
+      },
+    }),
+    storyPlan: formatCompactPromptKv(writerScenePlan),
+    projectContext:
+      scalarOf(run.artifacts['settings_context']) +
+      (run.artifacts['writing_memory'] ? `\n\n${WRITING_MEMORY_INSTRUCTIONS}` : '') +
+      (visualReferenceBlock ? `\n\n${visualReferenceBlock}` : ''),
+    styleContext: mergedStyleContext,
     revisionFeedback: formatRevisionFeedback(run.artifacts['revision_feedback']),
-    // Story 7.1 Route 1：RevisionIntent（段落级改稿指令）→ revisionIntent directive block。
-    // revision_intent artifact 由 runChapterChain redo path 注入（caller = resume-chapter-chain IPC
-    // redo action 携 revisionIntent）。非空 → 渲染段落级改稿 directive（只改选区段 + 锁定 lockedItems
-    // + 只输出 passageText）；空/缺 → ''（零回归，首写/无 intent 整章路径不变）。
     revisionIntent: formatRevisionIntent(run.artifacts['revision_intent']),
   };
 }
 
-/**
- * draft-writer 输出解析（原 createDraftWriterNode.parseOutput 内联，Story 8.4 抽出供 writer-node.ts
- * 阶段二复用——同一 draftOutputSchema + 7.2 段落级保改前逻辑单源）。抛错（parse/Zod 失败）→ caller
- * 重试（mirror createLlmNode 语义）。
- */
+/** draft-writer 输出解析（供单发与 writer-node 阶段二共用，失败抛错触发重试）。 */
+function resolveFallbackDraftTitle(run: RunSnapshot): string {
+  const brief = artifactAsRecord(run, 'chapter_brief');
+  const briefInput = artifactAsRecord(run, 'chapter_brief_input');
+  const direct =
+    scalarOf(brief?.title) ||
+    scalarOf(brief?.chapterTitle) ||
+    scalarOf(briefInput?.title) ||
+    scalarOf(briefInput?.chapterTitle);
+  if (direct) return direct;
+  const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
+  const episodes = run.artifacts['episode_outlines'];
+  if (episodeId && Array.isArray(episodes)) {
+    const matched = episodes.find(
+      (ep) => ep && typeof ep === 'object' && (ep as Record<string, unknown>).id === episodeId,
+    ) as Record<string, unknown> | undefined;
+    const epTitle = scalarOf(matched?.title);
+    if (epTitle) return epTitle;
+  }
+  return '';
+}
+
 export function parseDraftOutput(content: string, run: RunSnapshot): NodeResult {
-  const parsed = draftOutputSchema.parse(JSON.parse(extractJson(content)));
-  // Story 7.2：段落级 splice **从 draft-writer 移到 revision-guard 节点**（design §0.2/§1.4）。
-  // 7.1 splice 在此 parseOutput 内（同步），但 7.2 护栏需 pre-commit（splice 前 L2 判定 + soft 越界
-  // pause），L2 是异步 LLM 塞不进同步 parseOutput → splice 拆出，draft-writer 段落级时只产 passageText
-  // + 保改前整章 text，revision-guard 节点判定后 splice。
-  //
-  // 段落级（passageText + revision_intent.scope.anchor）：**不 splice**，落
-  // `{ ...parsed, text: previousText, passageText }`——text 显式保改前整章（防 parsed 覆盖丢改前），
-  // passageText 保改后段落留给 revision-guard splice。previousText 从 run.artifacts['draft.initial'].text
-  // 读（redo resume 时上一轮完整正文，chainRunner 在 parseOutput 返回后才 overwrite :177，7.1 既有不变）。
   const intent = readRevisionIntent(run.artifacts['revision_intent']);
+  if (
+    isPureProsePhase2Active(readTavernSovereigntyFromArtifacts(run.artifacts)) &&
+    !intent?.scope?.anchor
+  ) {
+    const pureParsed = parsePureProsePhase2Output(content);
+    if (pureParsed.cleanProse.trim().length === 0)
+      throw new Error('draft-writer 纯正文直出输出为空——未解析到有效章节正文');
+    const title = pureParsed.title ?? resolveFallbackDraftTitle(run);
+    const chapterId =
+      pureParsed.chapterId ??
+      (scalarOf(artifactAsRecord(run, 'chapter_brief_input')?.chapterId) ||
+        scalarOf(artifactAsRecord(run, 'chapter_brief')?.chapterId) ||
+        undefined);
+    const wordCount = pureParsed.wordCount ?? recountDraftWordCount(pureParsed.cleanProse);
+    if (pureParsed.sideNotes.length > 0)
+      run.artifacts[DRAFT_SIDE_NOTES_ARTIFACT_KEY] = pureParsed.sideNotes;
+    else delete run.artifacts[DRAFT_SIDE_NOTES_ARTIFACT_KEY];
+    if (pureParsed.candidateTitles?.length)
+      run.artifacts['draft.candidate_titles'] = pureParsed.candidateTitles;
+    delete run.artifacts['draft.revised'];
+    delete run.artifacts['revision_protected_quotes_plan'];
+    return {
+      stateKey: 'draft.initial',
+      artifact: {
+        title,
+        text: pureParsed.cleanProse,
+        wordCount,
+        ...(chapterId ? { chapterId } : {}),
+        ...(pureParsed.candidateTitles?.length
+          ? { candidateTitles: pureParsed.candidateTitles }
+          : {}),
+        ...(pureParsed.sideNotes.length > 0 ? { sideNotes: pureParsed.sideNotes } : {}),
+      },
+    };
+  }
+  const rawJsonObj = JSON.parse(extractJson(content)) as Record<string, unknown>;
+  const parsed = draftOutputSchema.parse(rawJsonObj);
+  const candidateTitles = Array.isArray(rawJsonObj.candidateTitles)
+    ? rawJsonObj.candidateTitles
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0)
+    : [];
+  if (candidateTitles.length > 0) run.artifacts['draft.candidate_titles'] = candidateTitles;
   if (parsed.passageText && intent?.scope?.anchor) {
     const previousDraft = artifactAsRecord(run, 'draft.initial');
     const previousText = scalarOf(previousDraft?.text);
     if (!previousText) {
-      // 异常：段落级 intent 但无 previousText（redo resume 无前稿？）→ error artifact（防空 text 入库，
-      // mirror 7.1 F1 永不静默数据丢失）。revision-guard 也会再守一层，但 draft-writer 是第一道。
       return {
         stateKey: 'draft.initial',
         artifact: {
@@ -231,16 +841,29 @@ export function parseDraftOutput(content: string, run: RunSnapshot): NodeResult 
         },
       };
     }
-    // 保改前整章 text + passageText（改后段）留给 revision-guard splice。title/wordCount 保 parsed。
+    const prevCandidates = Array.isArray(previousDraft?.candidateTitles)
+      ? (previousDraft.candidateTitles as string[])
+      : [];
+    const effectiveCandidates = candidateTitles.length > 0 ? candidateTitles : prevCandidates;
+    delete run.artifacts['draft.revised'];
+    delete run.artifacts['revision_protected_quotes_plan'];
     return {
       stateKey: 'draft.initial',
-      artifact: { ...parsed, text: previousText, passageText: parsed.passageText },
+      artifact: {
+        ...parsed,
+        text: previousText,
+        passageText: parsed.passageText,
+        ...(effectiveCandidates.length > 0 ? { candidateTitles: effectiveCandidates } : {}),
+      },
     };
   }
-  return { stateKey: 'draft.initial', artifact: parsed };
+  delete run.artifacts['draft.revised'];
+  delete run.artifacts['revision_protected_quotes_plan'];
+  return {
+    stateKey: 'draft.initial',
+    artifact: { ...parsed, ...(candidateTitles.length > 0 ? { candidateTitles } : {}) },
+  };
 }
-
-// ── 链流程重排 W2（R3 终稿手改通道 + R4c 落盘拆两步）：editedDraft 覆写单源 ──
 
 /**
  * W2（plan-review L2）：editedDraft 覆写后的 wordCount 机械重算——终稿卡编辑面只有正文全文，
@@ -250,20 +873,7 @@ export function recountDraftWordCount(text: string): number {
   return text.replace(/\s+/g, '').length;
 }
 
-/**
- * W2（R3）：终稿 checkpoint 人手改正文全文 → 覆写 artifacts 集（resume.editedDraft 消费单源——
- * workflow.ts resume 读回与 shell resume IPC F1a 候选组装共用）。
- *
- * 机械动作（mirror「stale 清理不变式」）：
- * 1. `draft.initial`：text = editedDraft + wordCount = recountDraftWordCount + 剥 passageText
- *    （段落级残留对终稿无意义——终稿是整稿形态）。draft.initial 缺（防御：终稿 pause 必有）→ 不覆写
- *    （caller 语义 = 无稿可改，resume 续跑原稿）。
- * 2. **申报类 stale 清理**：人改正文后写手上一轮的申报不再可信——清 `cast_declaration`（写手阶段
- *    2.5 的登场申报，mention-ledger 申报通道降级保守账 = 设计意图）+ 剥 `research_brief.suspended`
- *    （挂起载荷与终稿互斥，防御性清理）。title 保留（终稿卡编辑面只有正文，title 不 stale）。
- *
- * 范式判据（ADR-3）：整稿覆写 + 字段删除 = 纯机械（人改是最高权威，不走 optimizer 意图编译）。
- */
+/** 终稿 checkpoint 人手改正文后覆写 draft.initial 并清理过期的 cast_declaration 与挂起标记。 */
 export function applyEditedDraft(
   artifacts: Record<string, unknown>,
   editedText: string,
@@ -289,66 +899,48 @@ export function applyEditedDraft(
   return next;
 }
 
-/**
- * draft-writer 节点：读 chapter_brief + scene_graph + settings_context → 单次 generate → JSON parse 出初稿。
- * stateKey='draft.initial'（STATE_KEY_MAP）。buildPrompt 抽 chapterTask/storyPlan/projectContext 三 var
- * （对齐 prompts/draft-writer-agent.yaml 的 {{chapterTask}}/{{storyPlan}}/{{projectContext}}）。
- *
- * Story 4.1 §3.1：storyPlan 从 scene_graph 全量 dump 升级为 `selectScenesForEpisode` 精选（本章涉及场的结构面，
- * episodeId 从 chapter_brief_input 解析）——瘦身上下文 + 承接 1.6 deferred（scene 召回消费点）。
- *
- * Story 4.3 Step 3（design §3.4 redo directive）：读 run.artifacts['revision_feedback']（redo 时 runChapterChain
- * 注入）→ revisionFeedback var。非空 → 渲染「改稿反馈」directive block 注入 user prompt（prompt 用户审阅后重写
- * 本章的指令）；空/缺 → ''（renderTemplate 替换为空，yaml {{revisionFeedback}} 行塌成空行，零回归）。
- * revision_feedback 由 runChapterChain options.redo.feedback 注入（caller = resume-chapter-chain IPC redo action /
- * leader write_chapter redo 路径）。draft-writer 是当前唯一消费者（最小实现；其他节点忽略此 artifact）。
- *
- * Story 8.4（A2/A9）：链装配的 draft-writer 位换 writer-node.ts `createWriterNode`（节点内两阶段 agent 循环
- * ——阶段一自查产调查简报 / 阶段二写作）。本单发节点保留作其**降级直写引擎**（工具环境不可用 / 段落级改稿
- * 路径，design §1.1 边界 + §5 兼容）——零行为变化，既有 draft-writer 测试全绿。
- */
+/** draft-writer 单发降级直写节点（工具不可用时的直写引擎）。 */
 export function createDraftWriterNode(deps: ChapterLlmNodeDeps): AgentNode {
   return createLlmNode(
     {
       nodeId: 'draft-writer-agent',
       role: 'draft-writer-agent',
       contract: DRAFT_WRITER_CONTRACT,
-      buildPrompt: buildDraftWriterVars,
+      buildPrompt: (run: RunSnapshot) => {
+        const vars = buildDraftWriterVars(run, {
+          includeDynamicSupplement: true,
+          modelSupportsVision: deps.modelSupportsVision,
+        });
+        if (
+          isPureProsePhase2Active(readTavernSovereigntyFromArtifacts(run.artifacts)) &&
+          !readRevisionIntent(run.artifacts['revision_intent'])?.scope?.anchor
+        ) {
+          vars.styleContext = [
+            vars.styleContext,
+            '【输出格式覆盖 · 纯正文直出协议】忽略下方 JSON 格式要求：直接输出本章完整中文正文，禁止包裹 JSON 对象或 Markdown 代码围栏；可选首行写 `# 章节标题` 后空一行开始正文。',
+          ]
+            .filter((part) => part.length > 0)
+            .join('\n\n');
+        }
+        return vars;
+      },
+      buildUserImages: (run: RunSnapshot, nodeDeps) =>
+        resolveWriterVisualEvidenceInlineImages(run, {
+          modelSupportsVision: nodeDeps.modelSupportsVision,
+        }),
       parseOutput: parseDraftOutput,
     },
     deps,
   );
 }
 
-/**
- * Story 4.3 Step 3：把 redo feedback artifact 渲染为 draft-writer user prompt 的 directive block。
- *
- * 非空字符串 → 「改稿反馈」段落（明示用户审阅后要求重写 + 反馈正文），让 draft-writer 据反馈调整（其余
- * chapterTask/storyPlan/projectContext 指令不变）。空/缺 → ''（yaml {{revisionFeedback}} 塌成空行，零回归）。
- * 纯字符串格式化（非语义判断——反馈内容由用户给，本函数只包装成 prompt 段）。
- */
+/** 渲染 redo 改稿反馈指令块（空串时折叠）。 */
 function formatRevisionFeedback(feedback: unknown): string {
   if (typeof feedback !== 'string' || feedback.trim().length === 0) return '';
   return `\n---\n【改稿反馈】用户审阅初稿后要求重写本章，请按以下反馈调整（其余指令不变）：\n${feedback.trim()}\n`;
 }
 
-// ── Story 7.1 Route 1：RevisionIntent 段落级改稿 directive（design §3.2）──
-
-/**
- * 安全读 revision_intent artifact 为 typed RevisionIntent（shape 守卫，非语义裁判）。
- *
- * revision_intent 由 runChapterChain redo path 注入（caller IPC 携 RevisionIntent → initialArtifacts）。
- * 非 RevisionIntent shape（缺 change/lockedItems/provenance 等必填）→ undefined（graceful，当无 intent）。
- *
- * BMad CR F7：守卫对齐 formatRevisionIntent 读取的字段——rationale.note / provenance.compilerNote /
- * change.details（数组）一并校验，防坏 artifact 致 directive 渲染 TypeError 崩 buildPrompt → error artifact
- * 崩整链（IPC 路径已 revisionIntentSchema safeParse 过，此处是防御未来 in-process 构造路径如 7.4 A trigger）。
- *
- * Story 7.4 §1.6：新增 structuralEdit optional boolean 守卫。BMad CR-007：非布尔值（LLM 常 "true"
- * 字符串）→ strip flag（视为未设=保守正常护栏），保 intent 其余有效字段（旧 return undefined 丢整个 intent）。
- *
- * Story 8.4：export 供 writer-node.ts 复用（段落级改稿 intent → 修订轮跳过自查的边界判定，单源）。
- */
+/** 安全读取并校验 revision_intent artifact（畸形时降级返回 undefined，非布尔 structuralEdit 原地剥离）。 */
 export function readRevisionIntent(raw: unknown): RevisionIntent | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
@@ -368,35 +960,16 @@ export function readRevisionIntent(raw: unknown): RevisionIntent | undefined {
     const anchor = scope.anchor as Record<string, unknown> | undefined;
     if (!anchor || typeof anchor.quote !== 'string') return undefined;
   }
-  // Story 7.4 §1.6（BMad CR-007）：structuralEdit 非布尔（LLM 常 "true" 字符串）→ strip（视为未设=保守正常
-  // 护栏），保 intent 其余有效字段。旧 return undefined 丢整个 intent → redo 跑但无修订指令浪费迭代。
-  // 守保：非布尔 = 未设（undefined），intent 其余有效。in-place delete（obj 是 raw 的 cast 同引用，非 copy）。
   if (obj.structuralEdit !== undefined && typeof obj.structuralEdit !== 'boolean') {
     delete obj.structuralEdit;
   }
   return raw as RevisionIntent;
 }
 
-/**
- * Story 7.1 Route 1：把 RevisionIntent 渲染为 draft-writer user prompt 的段落级改稿 directive。
- *
- * 非空 RevisionIntent（带 scope.anchor = 选区触发）→ 「段落级改稿」段落：明示只改选区段（quote）+ 目标
- * （change）+ 锁定项（lockedItems 硬锁/软锁 + 来源标注）+ **只输出 passageText 不输出整章**。下发两层
- * 三层权威：rawUserInstruction（硬）+ compilerNote（软标 LLM 理解）+ lockedItems 权威分层（design §2.3）。
- *
- * 无 scope（整章 intent / A trigger 无选区）→ 仍渲染 directive 但要求整章 text（非 passageText）；当前 7.1
- * B1 trigger 必带 scope，A trigger 归 7.4，此处整章分支预留。
- *
- * undefined / shape 不符 → ''（yaml {{revisionIntent}} 塌空行，零回归，首写/无 intent 整章路径不变）。
- * 纯字符串格式化（非语义判断——意图内容由 revision-optimizer LLM 产，本函数只包装成 prompt 段）。
- */
+/** 将 RevisionIntent 渲染为段落级/整章改稿指令块（空或形态不符时返回空串）。 */
 function formatRevisionIntent(raw: unknown): string {
   const intent = readRevisionIntent(raw);
   if (!intent) return '';
-  // Story 7.4 §1.6：structuralEdit-only intent（无 scope）是 revision-guard 的结构编辑标记，非 draft-writer
-  // 改稿指令（环 B 整章重写由 draft-writer 消费新 scene_graph 重写，不应灌「段落级改稿指令」段）。返 '' 让
-  // draft-writer 走正常整章路径（revision_intent 仅 revision-guard 读 structuralEdit flag）。零回归（今天
-  // 无 structuralEdit intent；7.1 B-trigger 必带 scope 不进此分支）。
   if (intent.structuralEdit && !intent.scope?.anchor) return '';
   const hasScope = Boolean(intent.scope?.anchor);
   const lockLines = intent.lockedItems
@@ -427,102 +1000,17 @@ ${lockLines || '  （无锁定项）'}
 `;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Reader-Audit 节点（Story 4.2：替换单 createLlmNode 的 5 维 multi-review）
-// ════════════════════════════════════════════════════════════════════════════
-//
-// 双层引擎（design §2 / R3 §6.0 / ADR-7）：L1 纯代码 stylometry（computeL1SignalReport，soft signal
-// hotspot）→ L2 LLM Reader-Audit（一致性维 ConStory 19 子类 + 叙事特征维 anti-slop 语义判定）。
-// composite 节点（非 createLlmNode 单体）：因 L1→L2 是节点内部两步数据流（L1 先算一次 → 喂 L2 prompt）。
-//
-// 节点 id 保留 'multi-review-agent'（design §10「节点替换隔离」：stable artifact contract with route /
-// registry STATE_KEY_MAP / CHAPTER_CHAIN_NODE_IDS / checkpointStage / revision loop 切片——换实现不换 id，
-// ripple 最小）。工厂函数改名为 createReaderAuditNode（语义清晰）；yaml 文件 prompts/multi-review-agent.yaml
-// 内容 rework 为 Reader-Audit（role/loadAgentPrompt 仍 'multi-review-agent' 找到该文件）。
-//
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）：L2（本节点 generate）做语义判定
-// （矛盾/意象陈腐/agency），L1（computeL1SignalReport，已落地）只做确定性统计/结构查——L2 不偷做 L1 该
-// 做的机械活（如再算一遍 cliché 密度），只消费 L1 hotspot 做语义裁判。
-
 const READER_AUDIT_CONTRACT: ReusableAgentNodeContract = {
   nodeId: 'multi-review-agent',
   displayName: 'Reader-Audit Node',
   inputSchemaName: 'reviewInput',
   outputSchemaName: 'reviewOutputSchema',
-  // design §3：加 chapter_brief（喂 gap 白名单 intent——mustHide/hintOnly/doNotWrite + gap_whitelist）。
-  // 链流程重排 W1d（W0-3 断链级适配）：移除 'story.sync'——story-sync 后移提取段 E9（route 后），
-  // hard required 会让每章在 C5 审读位 blocked 断链。
-  // 链流程重排 W3（R5 提取段后移适配）：continuityMemory var 已删（buildPrompt 不再读 story.sync——
-  // 审读对照源 = 启动前快照 + 计划；本章自提物对照本章是循环论证，E9 在审读后也不存在本章提取物）。
   requiredArtifactKeys: ['draft.initial', 'scene_graph', 'chapter_brief'],
   producedArtifactKeys: ['review.latest'],
   sideEffects: ['call_model'],
 };
-// Story 6.6 Phase D：Reader-Audit 一致基底——`world_state_snapshot` artifact（caller 在 chain 启动前取
-// snapshot 注入 initialArtifacts）作可选消费：buildPrompt 读 `run.artifacts['world_state_snapshot']` →
-// worldStateContext var。**不在 requiredArtifactKeys**：snapshot 是增强基底（前章已建立状态供一致性对照），
-// 首章 / 测试环境 / fetch 失败 / 工具未注册时 artifact 缺——hard required 会让 chainRunner DAG check 阻塞链段
-// （status='blocked'），违 graceful。optional 消费 + buildPrompt graceful 缺失处理（?? '' → 空段，零回归），
-// 照「现有 artifact 缺失处理」惯例（同 briefIntent 缺失降级）。范式判据（ADR-3）：snapshot
-// 注入 = 数据流（reduce 已在前章纯代码算），「prose vs 已建立状态是否矛盾」归 L2 LLM 语义裁判（非纯代码 diff）。
-//
-// Story 6.5：Reader-Audit 加 promise-landing 维（落地公理）——`promise_registry` artifact（assembleChapterChainArtifacts
-// 已注入）作可选消费，buildPrompt 读 `run.artifacts['promise_registry']` → promiseLedger var（mirror world_state_snapshot
-// optional + graceful 哲学，buildPrompt 内 `?? ''`）。**不套 hasNarrativeFeatureBlock force-escalate guard**（:583-599）——
-// promise-landing 维名不含 narrative|discourse|imagery|agency 关键字（guard 不命中），且落地缺失是内容缺陷 writer 能补
-// （非 discourse 人导演域），severity=block/warn 走 route LLM 判常 auto_revise（design §8.3 / D8）。落地裁判归 L2 语义
-// （「登记的 plant 是否正文真写」= 语义，mirror 6.6 snapshot L2 模式），L1 纯代码不参与。严守 per-chapter scope（design §9）：
-// 只查本章登记节拍 plan↔prose 对齐，不查 4.4 cross-arc 兑现 / 6.2 认知状态机违背。
-//
-// Story 6.2：Reader-Audit 加 info-gap 维（认知状态机违背）——`cognition_snapshot` artifact（caller chain 启动前经
-// fetchCognitionSnapshotViaTool / fetchCognitionSnapshotForIpc 注入 initialArtifacts）作可选消费，buildPrompt 读
-// `run.artifacts['cognition_snapshot']` → cognitionContext var（mirror world_state_snapshot/promise_registry optional +
-// graceful 哲学，buildPrompt 内 `?? ''`）。snapshot = per-character BeliefStatus 投影视图（projectBeliefStatus 纯函数，
-// 认知轴自由 JSON → typed believes_true/unaware/suspects/believes_false + hasReaderPerceivedLayer 分层标记）。
-// **范式判据（ADR-3 / design §4）**：snapshot 构造 + BeliefStatus 投影 = 纯代码（查询/汇编/结构 key→status 映射）；
-// 违规「该段是否真在表现角色知情」（KNOWLEDGE_VIOLATION）/「后文是否真写成不知情」（FORGOTTEN_REVEAL）= 语义归 L2
-// （mirror 6.6 snapshot L2 模式）。**L2 路径不依赖在场场数据**（scene_graph 无在场字段，design §11）；transmit 场/在场
-// PlotLens 机械法 = DW-1 defer（前置=在场性建模，独立 story）。
-// **不套 hasNarrativeFeatureBlock force-escalate**（:583-599）——info-gap 维名不含 narrative|discourse|imagery|agency
-// 关键字（guard 不命中），认知违背是内容缺陷 writer 能补写（非 discourse 人导演域），severity=block/warn 走 route LLM
-// 判常 auto_revise（design D5/D6）。严守 per-chapter scope（design §8 三边界）：只查本章 draft vs chain 注入的前章认知状态，
-// **不查** cross-arc「该认知以后会不会反转」（4.4 范畴）/ **不改** promise-landing 维代码（6.5 done，机制独立）。
-//
-// Story 2.5：Reader-Audit 加 contract 维（承诺违背）——`genreContract` artifact（assembleChapterChainArtifacts
-// safeParse creative_brief.{commitments,genre_tags} + world_setting.world_constitution 注入，mirror promise_registry
-// 既有 creative-field 流）作可选消费，buildPrompt 读 `run.artifacts['genreContract']` → genreContract var
-// （mirror promise_registry optional + graceful 哲学，buildPrompt 内 `?? ''`）。范式判据（ADR-3 / design §4.1）：
-// artifact 组装 = 纯代码机械，「正文是否违背用户定的核心承诺 / 世界规则」= 语义归 L2（砍旧硬 BLOCK 纯代码引擎
-// 假信心门）。白名单（design §4.1「Subvert execution, not contract」）：颠覆执行 vs 违背契约归 LLM 语义判
-// （mirror briefIntent 故意惊喜白名单 :26-32）——颠覆 execution 不报，违背核心承诺才报。套路陈旧 WARN defer 9.4
-// （design §5 F=(b)）。**不套 hasNarrativeFeatureBlock force-escalate**（:583-599）——contract 维名不含
-// narrative|discourse|imagery|agency 关键字（guard 不命中），违背承诺 writer 能补写（非 discourse 人导演域），
-// severity=block/warn 走 route LLM 判常 auto_revise（mirror promise-landing :55-56 逻辑）。严守 per-chapter scope：
-// 只判本章正文 vs 用户定承诺，不查跨弧兑现（4.4 范畴）。
-//
-// Story 8.4 Step 6（A11 审核对照，design §1.9）：`research_brief` artifact（写手自查产，链内 writer mutate 写先于
-// 本节点）作可选消费 → researchBrief var（mirror cognitionContext optional + graceful 哲学，buildPrompt 内 `?? ''`——
-// 注入简报本体，degraded 形态无 brief 天然空）。有简报 → findings 可携 attribution 三态（execution_gap 执行漏 /
-// planning_blind 规划盲 / plan_level 计划层——归因是 L2 语义，schema optional + .catch 容忍）；无简报（旧章/直写/
-// 降级）降级零回归（attribution 不产出）。归因消费链：route/裁决器经 extractEscalateFindings 机械透传（chainRunner）。
 
-/**
- * Reader-Audit 输出 shape（design §6 / R3 §1.2 ConStory-Checker grounding）。
- *
- * verdict `z.string()` 开放（同 1.9 叙事枚举惯例 / ADR-3）——route LLM 读 verdict 字符串作创作判断
- * （ADR-17 反馈路由），无纯代码机械 switch on verdict。封闭 enum 易被 LLM 变体打破→假信心判死。
- *
- * dimensions[].name 开放 string（design §6：'consistency' | 'narrative-feature' + 未来 'completeness' /
- * 'info-gap' / 'ooc' / 'genre'——dimensions[] 可扩展，下游接口预留 design §11）。
- *
- * findings[]：每条带 grounding（quote 正文原句 + location 段/句+offset）——R3 §1.2 ConStory-Checker
- * evidence-grounded 强制；无 grounding 的发现 L2 prompt 视为无效。subClass = ConStory 19 子类（一致性维），
- * 如 'Characterization.memory' / 'Timeline.causality'。severity 封闭 enum（block/warn/info）= 机械控制信号
- * （route defense guard + 下游消费需规范化值），非语义。
- *
- * 向后兼容（design §6）：review.latest 是链段 artifact（非持久化创作字段）→ 无 DB migration。chain 测试
- * 随 shape 变更更新（Step 8）。
- */
+/** Reader-Audit 输出 schema（verdict/dimensions.name 开放字符串；findings 强制带非空 grounding）。 */
 const reviewOutputSchema = z.object({
   verdict: z.string(),
   summary: z.string(),
@@ -534,27 +1022,24 @@ const reviewOutputSchema = z.object({
           .array(
             z.object({
               subClass: z.string().optional(),
-              // E9（CR patch）：.catch('warn') 非 .default——容忍非法 enum 值（如 'critical'）降级 'warn'，
-              // 避免单坏值丢全 review（.default 只管 undefined 不忍非法值；.catch 两者皆容）。
+              // 非法 severity 值降级为 warn，避免单条坏值丢弃整份审稿报告。
               severity: z.enum(['block', 'warn', 'info']).catch('warn'),
-              // E3（CR patch）：.min(1) 拒空串——grounding 硬要求 defense-in-depth（R3 §1.2 evidence-grounded），
-              // 空串过 Zod = 无 grounding 发现，违 ConStory-Checker 硬要求。
               quote: z.string().min(1),
               location: z.string().min(1),
               explanation: z.string(),
-              // Story 8.4 Step 6（A11 审核对照归因，design §1.9）：三态枚举单源 shared REVIEW_ATTRIBUTION_VALUES
-              // （EscalateFinding.attribution 平行同步）。optional——无调查简报（旧章/直写/自查降级）或与计划
-              // 无关的 finding 不带；.catch(undefined) mirror severity E9 容忍——非法值降级「无归因」丢字段
-              // 不丢 finding（单坏值不掀翻整个 review）。
               attribution: z.enum(REVIEW_ATTRIBUTION_VALUES).optional().catch(undefined),
-              // 链流程重排 W3（R2 去味门禁 H2）：finding 来源标记。'lint' = 该条是 Reader-Audit 对
-              // lintReport 静态命中清单（lint-node 产）逐组判真后的确认条目——prompt 契约约束 L2 只对
-              // 清单来源的真阳携带（机械豁免判据：hasNarrativeFeatureBlock 与 summarize.lintUnresolved
-              // 按 source==='lint' 判源不判义——豁免依据是「来源=机械引擎命中」非内容判断，范式安全）。
-              // 非 lint 来源（L2 自判 / semantic 8 条判定任务）不携带——semantic 判定无机械确认，仍归
-              // 人导演域硬规则。optional + .catch(undefined) mirror attribution 容忍——非法值降级
-              // 「无来源」丢字段不丢 finding（单坏值不掀翻整个 review）。
+              // 'lint' 标记机械引擎命中的真阳条目，其余为 LLM 自判条目。
               source: z.enum(['lint', 'agent']).optional().catch(undefined),
+              flag: z.preprocess((raw) => {
+                if (raw === undefined) return undefined;
+                if (typeof raw === 'string') {
+                  const trimmed = raw.trim();
+                  if ((AUTHENTICITY_FLAG_VALUES as readonly string[]).includes(trimmed))
+                    return trimmed;
+                }
+                return 'needs-verification';
+              }, z.enum(AUTHENTICITY_FLAG_VALUES).optional()),
+              basis: z.enum(FINDING_BASIS_VALUES).optional().catch(undefined),
             }),
           )
           .default([]),
@@ -562,58 +1047,406 @@ const reviewOutputSchema = z.object({
     )
     .default([]),
   reasons: z.array(z.string()).default([]),
+  consultationRequests: z
+    .array(
+      z.object({
+        kind: z.enum(['deep_research', 'plot_council']),
+        question: z.string().min(1),
+        focus: z.string().optional(),
+      }),
+    )
+    .max(4)
+    .optional()
+    .catch(undefined),
 });
 
 /** review artifact shape（review.latest；route 节点读 verdict + dimensions + reasons 路由）。 */
 export type ReviewArtifact = z.infer<typeof reviewOutputSchema>;
 
+/** trope-staleness 的 severity 机械钳制为 warn（保留 finding，不触发 escalate）。 */
+function clampTropeStalenessSeverity(review: ReviewArtifact, nodeId: string): ReviewArtifact {
+  let downgraded = false;
+  for (const dim of review.dimensions) {
+    for (const finding of dim.findings) {
+      if (finding.subClass?.trim() !== 'trope-staleness') continue;
+      if (finding.severity === 'block') downgraded = true;
+      finding.severity = 'warn';
+    }
+  }
+  if (downgraded) {
+    logger.warn(
+      { nodeId },
+      'reader-audit: trope-staleness severity block → clamped to warn（yaml 恒 warn 契约机械钳，不触发 escalate）',
+    );
+  }
+  return review;
+}
+
+/** authenticity 维 needs-verification 标记的 severity 机械钳制为 info（保留 finding 供查证）。 */
+function clampAuthenticityFlagSeverity(review: ReviewArtifact, nodeId: string): ReviewArtifact {
+  let downgraded = false;
+  for (const dim of review.dimensions) {
+    for (const finding of dim.findings) {
+      if (finding.flag !== 'needs-verification') continue;
+      if (!isAuthenticityFindingLocator(dim.name, finding.subClass)) continue;
+      if (finding.severity !== 'info') downgraded = true;
+      finding.severity = 'info';
+    }
+  }
+  if (downgraded) {
+    logger.warn(
+      { nodeId },
+      'reader-audit: authenticity needs-verification severity block/warn → clamped to info（需查证不进修订环/裁决面，呈现走查证清单段）',
+    );
+  }
+  return review;
+}
+
 /**
- * Reader-Audit composite 节点：L1 纯代码 stylometry → L2 LLM 双层审核 → review.latest（design §3/§5）。
- *
- * run 流程（design §3）：
- *  1. draft = artifacts['draft.initial'].text
- *  2. l1 = computeL1SignalReport({draftText, sceneGraph, episodeId, deps:{tagChinese, compress}})
- *     ——纯代码（POS/CR/句长/词汇/cliché/crutch/filter/标点/storyTime fold），soft signal hotspot。
- *  3. userPrompt = renderTemplate(yaml.user, {draftText, l1Hotspots, storyPlan, briefIntent})
- *  4. generate(system, userPrompt, modelRef) ——复用 createLlmNode 的 generate+retry+abort 骨架（design §3）。
- *  5. parsed = reviewOutputSchema.parse(JSON.parse(extractJson(content)))
- *  6. parse 失败 ×MAX_ATTEMPTS → **fallback verdict='escalate'**（R6① 永不假 pass / 静默 fail）。
- *
- * DI（ADR-2）：tagChinese + compress 经 ChapterLlmNodeDeps 注入（agent native 模块，shared-contracts
- * native-free）。缺省 → L1 跳过 POS/CR 信号（design §10 rollback），L2 仍跑。
- *
- * contract requiredArtifactKeys 加 chapter_brief（喂 gap 白名单 intent）。episodeId 从 chapter_brief_input
- * 解析（optional——缺则 storyTimeContext 缺省，L1 一致性 hint 降级，L2 仍跑）。
- *
- * stateKey='review.latest'（STATE_KEY_MAP 不变）。
- *
- * expected_downstream_consumers:
- * - route 节点：读 review.latest.verdict + dimensions（R6② defense guard 查 narrative-feature block）。
- * - revision-optimizer（链流程重排 C1，revision-optimizer-node.ts）：读 review.latest block/warn
- *   findings 编译 RevisionIntent（targeted-revision 退役后的环内改稿继任）。
- * - 4.6 裁决器 / Epic 7 改稿护栏：消费 findings[]{quote,location,severity} 定位改稿（grounding 复用）。
+ * Story 9.4：从 genreContract artifact 抽 genre_tags（trim 非空过滤）。
+ * 数据源单源 = 既有 genreContract artifact（assembleChapterChainArtifacts safeParse 产——与
+ * `{{genreContract}}` var 同源，零新增磁盘读）。坏形态（缺 / 非对象 / 非数组 / 非串元素）→ 空数组。
  */
+function extractGenreTagsFromContract(genreContractArtifact: unknown): string[] {
+  if (
+    !genreContractArtifact ||
+    typeof genreContractArtifact !== 'object' ||
+    Array.isArray(genreContractArtifact)
+  ) {
+    return [];
+  }
+  const tags = (genreContractArtifact as { genre_tags?: unknown }).genre_tags;
+  if (!Array.isArray(tags)) return [];
+  const out: string[] = [];
+  for (const t of tags) {
+    if (typeof t !== 'string') continue;
+    const trimmed = t.trim();
+    if (trimmed.length > 0) out.push(trimmed);
+  }
+  return out;
+}
+
+const PLAYBOOK_FETCH_TAGS_CAP = 8;
+const PLAYBOOK_FETCH_TIMEOUT_MS = 10_000;
+const PLAYBOOK_REFS_MAX_CHARS = 12_000;
+
+const REALIA_CHUNK_MAX_CHARS = 1_200;
+const REALIA_CHUNK_STEP_CHARS = 1_000;
+const REALIA_MAX_WINDOWS = 6;
+const REALIA_FETCH_TIMEOUT_MS = 10_000;
+const REALIA_REFS_MAX_CHARS = 12_000;
+const REALIA_FETCH_K = 8;
+
+/** 节点代码侧直调 query_craft 拉取 playbook 对照材料（带 10s 超时、12k 截断与优雅降级）。 */
+export async function fetchPlaybookRefsForAudit(
+  projectPath: string,
+  genreTags: readonly string[],
+  nodeId: string,
+  options?: {
+    allowAdult?: boolean;
+    signal?: AbortSignal;
+    nativeTurnReference?: import('../types').NativeTurnReference;
+    sessionId?: string;
+  },
+): Promise<string> {
+  const allowAdult = options?.allowAdult === true;
+  const prepared = preparePlaybookQueryForContentMode(genreTags, {
+    allowAdult,
+    tagsCap: PLAYBOOK_FETCH_TAGS_CAP,
+  });
+  if (!prepared.shouldQuery) {
+    return '';
+  }
+  const tool = registry.get('query_craft');
+  if (!tool) {
+    logger.warn(
+      { nodeId },
+      'reader-audit: query_craft not registered → playbookRefs degrade to empty (trope-staleness 无对照材料)',
+    );
+    return '';
+  }
+  const tags = prepared.searchTags;
+  try {
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort(options?.signal?.reason);
+    if (options?.signal) {
+      if (options.signal.aborted) controller.abort(options.signal.reason);
+      else options.signal.addEventListener('abort', onParentAbort, { once: true });
+    }
+    const timedOut = Symbol('query-craft-timeout');
+    let resolveTimeout: ((v: typeof timedOut) => void) | undefined;
+    const timer = setTimeout(() => {
+      controller.abort();
+      resolveTimeout?.(timedOut);
+    }, PLAYBOOK_FETCH_TIMEOUT_MS);
+    const timeoutPromise = new Promise<typeof timedOut>((resolve) => {
+      resolveTimeout = resolve;
+    });
+    const raced = await Promise.race([
+      tool.execute(
+        { query: '', craft_type: 'playbook', tags, k: 2 },
+        {
+          projectPath,
+          // 节点无 sessionId（chain node 不持 session 引用），传空串 placeholder（mirror
+          // fetchExistingPromises；query_craft 是全局 KB 工具，handler 不读 session）。
+          sessionId: options?.sessionId ?? '',
+          abort: controller.signal,
+          ...(options?.nativeTurnReference
+            ? { nativeTurnReference: options.nativeTurnReference }
+            : {}),
+        },
+      ),
+      timeoutPromise,
+    ]).finally(() => {
+      clearTimeout(timer);
+      options?.signal?.removeEventListener('abort', onParentAbort);
+    });
+    if (raced === timedOut) {
+      logger.warn(
+        { nodeId, projectPath, timeoutMs: PLAYBOOK_FETCH_TIMEOUT_MS },
+        'reader-audit: query_craft 索引超时 → playbookRefs degrade to empty（悬挂 IPC 不卡死链节点）',
+      );
+      return '';
+    }
+    const result = raced as { output?: unknown; metadata?: unknown };
+    const meta = result.metadata as { count?: unknown; error?: unknown } | undefined;
+    if (meta && typeof meta.error === 'string') {
+      // handler never-throws 契约：检索失败以 metadata.error 回传（output「检索失败: …」），非 throw。
+      logger.warn(
+        { nodeId, projectPath, err: meta.error },
+        'reader-audit: query_craft handler failed → playbookRefs degrade to empty',
+      );
+      return '';
+    }
+    if (typeof meta?.count !== 'number' || meta.count <= 0) return ''; // 零命中 = 合法 miss，不 warn。
+    if (typeof result.output !== 'string' || result.output.trim().length === 0) {
+      logger.warn(
+        { nodeId, projectPath },
+        'reader-audit: query_craft output malformed (non-string/blank despite count>0) → playbookRefs degrade to empty',
+      );
+      return '';
+    }
+    // Wave 2D：输出侧 rating_scope: adult_only 物理门禁——全年龄普通章 100% 剥离成人向手册（全被剥离时返空串 = 0 条）。
+    const filteredOutput = filterPlaybookOutputForContentMode({
+      output: result.output,
+      metadata: result.metadata,
+      allowAdult,
+    });
+    if (!filteredOutput) return '';
+    if (filteredOutput.length > PLAYBOOK_REFS_MAX_CHARS) {
+      return `${filteredOutput.slice(0, PLAYBOOK_REFS_MAX_CHARS)}\n（对照材料超长已截断）`;
+    }
+    return filteredOutput;
+  } catch (err) {
+    logger.warn(
+      { nodeId, projectPath, err: err instanceof Error ? err.message : String(err) },
+      'reader-audit: query_craft threw → playbookRefs degrade to empty',
+    );
+    return '';
+  }
+}
+
+/** 将长正文切为有界滑窗供真实性对照检索（控制总窗口上限）。 */
+function buildRealiaSlidingWindows(draftText: string): string[] {
+  if (draftText.trim().length === 0) return [];
+  if (draftText.length <= REALIA_CHUNK_MAX_CHARS) return [draftText];
+  const allSlices: string[] = [];
+  for (let start = 0; start < draftText.length; start += REALIA_CHUNK_STEP_CHARS) {
+    const slice = draftText.slice(start, start + REALIA_CHUNK_MAX_CHARS);
+    if (slice.trim().length > 0) allSlices.push(slice);
+    if (start + REALIA_CHUNK_MAX_CHARS >= draftText.length) break;
+  }
+  if (allSlices.length <= REALIA_MAX_WINDOWS) return allSlices;
+  const sampled: string[] = [];
+  const usedIdx = new Set<number>();
+  for (let i = 0; i < REALIA_MAX_WINDOWS; i++) {
+    const idx = Math.round((i * (allSlices.length - 1)) / (REALIA_MAX_WINDOWS - 1));
+    if (!usedIdx.has(idx)) {
+      usedIdx.add(idx);
+      sampled.push(allSlices[idx]!);
+    }
+  }
+  return sampled;
+}
+
+interface RealiaMergedEntry {
+  key: string;
+  score: number;
+  text: string;
+}
+
+function mergeRealiaWindowResults(
+  windowResults: Array<{ output: string; metadata?: Record<string, unknown> }>,
+): string {
+  const entries = new Map<string, RealiaMergedEntry>();
+  for (const res of windowResults) {
+    const hits = Array.isArray(res.metadata?.hits)
+      ? (res.metadata!.hits as Array<Record<string, unknown>>)
+      : undefined;
+    if (hits && hits.length > 0) {
+      const sections = res.output
+        .split(/(?=^##\s)/m)
+        .map((s) => s.trim())
+        .filter((s) => s.startsWith('## '));
+      for (let i = 0; i < hits.length; i++) {
+        const hit = hits[i]!;
+        const rawKey = hit.docId ?? hit.craftId ?? hit.id ?? hit.title ?? sections[i] ?? `hit-${i}`;
+        const key = String(rawKey);
+        const score = typeof hit.score === 'number' && Number.isFinite(hit.score) ? hit.score : 0;
+        const text =
+          sections[i] ??
+          (typeof hit.snippet === 'string'
+            ? hit.snippet
+            : typeof hit.title === 'string'
+              ? `## ${hit.title}`
+              : res.output.trim());
+        if (!text) continue;
+        const prev = entries.get(key);
+        if (!prev || score > prev.score) {
+          entries.set(key, { key, score, text });
+        }
+      }
+    } else {
+      const sections = res.output
+        .split(/(?=^##\s)/m)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const blocks = sections.length > 0 ? sections : [res.output.trim()];
+      for (const block of blocks) {
+        if (!block) continue;
+        const firstLine = block.split('\n')[0]?.trim() || block.slice(0, 80);
+        if (!entries.has(firstLine)) {
+          entries.set(firstLine, { key: firstLine, score: 0, text: block });
+        }
+      }
+    }
+  }
+  if (entries.size === 0) return '';
+  const merged = [...entries.values()]
+    .sort((a, b) => b.score - a.score)
+    .map((e) => e.text)
+    .join('\n\n');
+  if (merged.length > REALIA_REFS_MAX_CHARS) {
+    return `${merged.slice(0, REALIA_REFS_MAX_CHARS)}\n（对照材料超长已截断）`;
+  }
+  return merged;
+}
+
+export async function fetchRealiaRefsForAudit(
+  projectPath: string,
+  draftText: string,
+  nodeId: string,
+  options?: {
+    signal?: AbortSignal;
+    nativeTurnReference?: import('../types').NativeTurnReference;
+    sessionId?: string;
+  },
+): Promise<string> {
+  const windows = buildRealiaSlidingWindows(draftText);
+  if (windows.length === 0) return ''; // 空/纯空白正文 → 时机门短路（不查不 warn）
+  const tool = registry.get('query_craft');
+  if (!tool) {
+    logger.warn(
+      { nodeId },
+      'reader-audit: query_craft not registered → realiaRefs degrade to empty（authenticity 无对照材料，按内知识判）',
+    );
+    return '';
+  }
+  try {
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort(options?.signal?.reason);
+    if (options?.signal) {
+      if (options.signal.aborted) controller.abort(options.signal.reason);
+      else options.signal.addEventListener('abort', onParentAbort, { once: true });
+    }
+    const timedOut = Symbol('query-craft-timeout');
+    let resolveTimeout: ((v: typeof timedOut) => void) | undefined;
+    const timer = setTimeout(() => {
+      controller.abort();
+      resolveTimeout?.(timedOut);
+    }, REALIA_FETCH_TIMEOUT_MS);
+    const timeoutPromise = new Promise<typeof timedOut>((resolve) => {
+      resolveTimeout = resolve;
+    });
+    const runQueries = Promise.allSettled(
+      windows.map((query) =>
+        tool.execute(
+          // 不传 craft_type = 四类行全召回（拍板 2-⑥：kaogu 考据 + canon material_chunk 都要能召回）。
+          { query, k: REALIA_FETCH_K },
+          {
+            projectPath,
+            // 节点无 sessionId（mirror fetchPlaybookRefsForAudit；query_craft 是全局 KB 工具）。
+            sessionId: options?.sessionId ?? '',
+            abort: controller.signal,
+            ...(options?.nativeTurnReference
+              ? { nativeTurnReference: options.nativeTurnReference }
+              : {}),
+          },
+        ),
+      ),
+    );
+    const raced = await Promise.race([runQueries, timeoutPromise]).finally(() => {
+      clearTimeout(timer);
+      options?.signal?.removeEventListener('abort', onParentAbort);
+    });
+    if (raced === timedOut) {
+      logger.warn(
+        { nodeId, projectPath, timeoutMs: REALIA_FETCH_TIMEOUT_MS },
+        'reader-audit: query_craft 索引超时 → realiaRefs degrade to empty（悬挂 IPC 不卡死链节点）',
+      );
+      return '';
+    }
+    const validResults: Array<{ output: string; metadata?: Record<string, unknown> }> = [];
+    for (const raw of raced.flatMap((entry) =>
+      entry.status === 'fulfilled' ? [entry.value] : [],
+    )) {
+      const result = raw as { output?: unknown; metadata?: unknown };
+      const meta = result.metadata as
+        | { count?: unknown; error?: unknown; hits?: unknown }
+        | undefined;
+      if (meta && typeof meta.error === 'string') {
+        logger.warn(
+          { nodeId, projectPath, err: meta.error },
+          'reader-audit: query_craft handler failed for window → skipping errored window',
+        );
+        continue;
+      }
+      if (typeof meta?.count !== 'number' || meta.count <= 0) continue; // 零命中 = 合法 miss，不 warn。
+      if (typeof result.output !== 'string' || result.output.trim().length === 0) {
+        logger.warn(
+          { nodeId, projectPath },
+          'reader-audit: query_craft output malformed (non-string/blank despite count>0) → realiaRefs degrade to empty',
+        );
+        continue;
+      }
+      validResults.push({ output: result.output, metadata: meta as Record<string, unknown> });
+    }
+    return mergeRealiaWindowResults(validResults);
+  } catch (err) {
+    logger.warn(
+      { nodeId, projectPath, err: err instanceof Error ? err.message : String(err) },
+      'reader-audit: query_craft threw → realiaRefs degrade to empty',
+    );
+    return '';
+  }
+}
+
+/** Reader-Audit 复合节点：L1 确定性文体计量 -> L2 LLM 审稿 -> review.latest（重试失败降级 escalate）。 */
 export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
   const { generate, modelRef, thinking, signal, compress, fallbacks, taskType, onDelta } = deps;
   const nodeId = 'multi-review-agent';
-  // B2（CR patch）：tagger 注入前查可用性——binding 不可用时 tagChinese=undefined → stylometry `!tagger` 分支
-  // 给诚实 'skipped: tagger 未注入' note（否则 tagger 返 [] 产伪 '文本过短' / lexical 'word-level' note，撒谎）。
-  // isPosTaggerAvailable() 在此消费（不再是死代码——生产路径 chapter-chain 注入 native tagChinese）。
   const tagChinese = isPosTaggerAvailable() ? deps.tagChinese : undefined;
+  const sessionRunner = deps.withRetrievalQuerySession ?? _auditRetrievalQuerySessionRunner;
 
   return {
     contract: READER_AUDIT_CONTRACT,
     async run(input): Promise<NodeResult> {
       const { run } = input;
 
-      // ── L1：纯代码 stylometry（design §3/§4）。DI 注入 tagger/compress（ADR-2 seam）──
       const draft = artifactAsRecord(run, 'draft.initial');
       const draftText = scalarOf(draft?.text);
       const sceneGraph = run.artifacts['scene_graph'] as SceneGraph | undefined;
       const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
-      // E1（CR patch）：L1 compute 包 try/catch——抛错降级空 report，继续 L2（不崩链）。L1 是软 hint，失败
-      // 降级空 report 即可；R6①「永不假 pass / 永不崩链」由 L2 escalate fallback 兜底（L1 失败不绕 escalate，
-      // L2 仍跑，仅缺 L1 hotspot 提示）。pos-tagger E1（tagger 内部 try/catch）+ 此处外层 = 双重防线。
       let l1: L1SignalReport;
       try {
         l1 = computeL1SignalReport({
@@ -632,65 +1465,74 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
 
       // ── L2：render prompt + generate + parse（复用 loadAgentPrompt + renderTemplate + extractJson）──
       const { system, userTemplate } = await loadAgentPrompt(nodeId);
-      // Story 5.4：复用 selectScenesForEpisode 结果——storyPlan（JSON 序列化喂 prompt）+ pacingBreath（纯代码
-      // 连续高强度计数消费同一结构面，避免二次算 selectScenesForEpisode）。chapterScenes 是 SceneStructureDigest[]，
-      // computePacingBreathHotspot 结构兼容消费（只需 {id, pacingRole?}）。
-      const chapterScenes = selectScenesForEpisode(sceneGraph, episodeId);
-      const storyPlan = JSON.stringify(chapterScenes);
-      // 链流程重排 W3（R5）：continuityMemory（story.sync 序列化）var 已删——story-sync 后移 E9（审读
-      // 后），C5 位无本章提取物；审读对照源 = 启动前快照（world_state/promise/cognition）+ 计划（brief）。
-      const briefIntent = JSON.stringify(run.artifacts['chapter_brief'] ?? ({} as ChapterBrief));
-      // Story 6.6 Phase D：world_state_snapshot 一致基底（chapter-level，前章已建立状态）—— caller 在 chain
-      // 启动前取 snapshot 注入 initialArtifacts（write_chapter tool / closureChainIpc）。graceful：artifact 缺
-      // （测试环境 / fetch 失败 / 首章无前章状态）→ 空串（renderTemplate 塌空行，零回归，Reader-Audit 不崩）。
-      // snapshot 非空 → 序列化主体状态供 L2 一致性维对照已建立状态找矛盾（prose vs 已 reduce 状态）。
-      const worldStateContext = JSON.stringify(run.artifacts['world_state_snapshot'] ?? '');
-      // Story 6.5：promise_registry（本章登记的读者债节拍）→ promise-landing 维数据源。**复用 assembleChapterChainArtifacts
-      // 已注入的 promise_registry artifact**（Option A，非新建 promise_ledger_snapshot fetch helper）——promise_registry
-      // 是 creative field 落 project.yaml（异于 closure_world_state 在 db 需单独 fetch），assemble 阶段已 safeParse 注入
-      // initialArtifacts，chainRunner 透传 run.artifacts（同 scene_graph / story_decisions 既有流）。emergence 节点经
-      // builtin 写盘**不改 run.artifacts**（disk path），故此 artifact 全程为 chain 启动前快照 = 本章应落地的计划节拍
-      // （brief-compiler #7 compilePromiseTasks 读同一源——compile 与 audit 数据源一致）。graceful：artifact 缺 / 空
-      // registry → 空串（renderTemplate 塌空行，promise-landing 维无数据，零回归；不在 requiredArtifactKeys，mirror
-      // world_state_snapshot optional 哲学 chapter-nodes.ts:208-214）。落地裁判归 L2 语义（非 L1 纯代码，design §8.2）。
-      //
-      // E6 fix（CR-E6）：promiseLedger var **filter 本章自洽子集**（mirror compilePromiseTasks filter 单源，复用
-      // filterPromiseRegistryForChapter + collectChapterSceneIds），非全 registry。理由：Reader-Audit 只判「本章登记的
-      // 节拍是否正文落地」（per-chapter scope，design §9），全 registry 会让 LLM 误报后章 Promise 为 missing-payoff /
-      // 跨章干扰（scope 泄漏，research reader-audit-landing-check §Q4）。filter 后两消费者（brief #7 + audit var）
-      // 数据源一致 + 语义更准（只看本章该落地的节拍）。
-      const chapterSceneIdsForAudit = collectChapterSceneIds(sceneGraph, episodeId);
+      const briefInputForAudit = artifactAsRecord(run, 'chapter_brief_input');
+      const planInputsForAudit = artifactAsRecord(run, 'chapter_plan_inputs');
+      const mountedEpIdsForAudit = Array.from(
+        new Set([
+          ...(Array.isArray(briefInputForAudit?.episodeIds)
+            ? (briefInputForAudit.episodeIds as unknown[]).filter(
+                (v): v is string => typeof v === 'string' && v.length > 0,
+              )
+            : []),
+          ...(Array.isArray(planInputsForAudit?.episodeIds)
+            ? (planInputsForAudit.episodeIds as unknown[]).filter(
+                (v): v is string => typeof v === 'string' && v.length > 0,
+              )
+            : []),
+          ...(episodeId ? [episodeId] : []),
+        ]),
+      );
+      const rawEpOutlinesForPlan = run.artifacts['episode_outlines'];
+      const epListForPlan = Array.isArray(rawEpOutlinesForPlan)
+        ? (rawEpOutlinesForPlan as import('@closure/shared-contracts').EpisodeOutline[])
+        : rawEpOutlinesForPlan &&
+            typeof rawEpOutlinesForPlan === 'object' &&
+            Array.isArray((rawEpOutlinesForPlan as { episodes?: unknown }).episodes)
+          ? (
+              rawEpOutlinesForPlan as {
+                episodes: import('@closure/shared-contracts').EpisodeOutline[];
+              }
+            ).episodes
+          : undefined;
+      const chapterScenes = selectWriterScenePlanForChapter(sceneGraph, {
+        episodeIds: mountedEpIdsForAudit,
+        ...(epListForPlan ? { episodeContext: { episodes: epListForPlan } } : {}),
+      });
+      const storyPlan = formatCompactPromptKv(chapterScenes);
+      const briefIntent = formatCompactPromptKv(
+        run.artifacts['chapter_brief'] ?? ({} as ChapterBrief),
+      );
+      const worldStateContext = serializePromptVar(run.artifacts['world_state_snapshot']);
+      const rawEpisodeOutlines = run.artifacts['episode_outlines'];
+      const auditEpisodeOutlines = Array.isArray(rawEpisodeOutlines)
+        ? (rawEpisodeOutlines as import('@closure/shared-contracts').EpisodeOutline[])
+        : rawEpisodeOutlines &&
+            typeof rawEpisodeOutlines === 'object' &&
+            Array.isArray((rawEpisodeOutlines as { episodes?: unknown }).episodes)
+          ? (
+              rawEpisodeOutlines as {
+                episodes: import('@closure/shared-contracts').EpisodeOutline[];
+              }
+            ).episodes
+          : undefined;
+      const chapterSceneIdsForAudit = collectChapterSceneIds(
+        sceneGraph,
+        episodeId,
+        auditEpisodeOutlines,
+      );
       const promiseLedgerSubset = filterPromiseRegistryForChapter(
         run.artifacts['promise_registry'],
         episodeId,
         chapterSceneIdsForAudit,
       );
-      const promiseLedger = JSON.stringify(promiseLedgerSubset);
-      // Story 6.2：cognition_snapshot（前章累积角色认知 BeliefStatus 投影视图）→ info-gap 维数据源。caller 在 chain
-      // 启动前取 snapshot 注入 initialArtifacts（write_chapter tool fetchCognitionSnapshotViaTool / closureChainIpc
-      // fetchCognitionSnapshotForIpc，mirror world_state_snapshot 模式）。snapshot = per-character CharacterBeliefView
-      // （projectBeliefStatus 投影：knows/believes→believes_true / suspects→suspects / misunderstands→believes_false /
-      // absent→unaware + hasReaderPerceivedLayer 分层标记）。graceful：artifact 缺（测试环境 / fetch 失败 / 首章无前章
-      // 认知）→ 空串（renderTemplate 塌空行，info-gap 维无数据，零回归；不在 requiredArtifactKeys，mirror
-      // world_state_snapshot/promise_registry optional 哲学 chapter-nodes.ts:208-214）。违规裁判归 L2 语义（非 L1 纯代码，
-      // design §4 范式切分：投影纯代码，「是否真表现知情」归 L2）。
-      const cognitionContext = JSON.stringify(run.artifacts['cognition_snapshot'] ?? '');
-      // Story 6.4 D1（6.2 DW-1）：presence_signal（在场性预筛信号）→ info-gap 维辅助。A 表现知情 fact 但不在
-      // fact 揭露场（cognitive evidenceSceneId ≠ physical presence_scene）的机械信号，KNOWLEDGE_VIOLATION 嫌疑增强。
-      // graceful：artifact 缺 → 空串（info-gap 维降级纯语义判，零回归；不在 requiredArtifactKeys，mirror cognition_snapshot）。
-      const presenceContext = JSON.stringify(run.artifacts['presence_signal'] ?? '');
-      // Story 5.4：emotion_curve（5.2 Director 前向产的目标轨 per-scene 情绪，chapter-chain 透传）→ 情绪维
-      // Emotion.unlanded 数据源。points[] per-scene（refId→SceneNode.id + sceneMood 读者层语义 + characters[]
-      // 角色层 emotion/emotionEnd + 可选 sceneVad）。graceful：artifact 缺（测试/首章无 Director 情绪产物）
-      // → 空串（情绪维降级跳过 unlanded，零回归，mirror presenceContext optional + graceful 哲学）。**不在
-      // requiredArtifactKeys**——emotion_curve 是增强信号（5.2 Director 产），缺则 L2 跳过 unlanded 不报。
-      // 范式判据（ADR-3）：目标情绪落地裁判 = L2 语义（「读者是否感受到目标情绪」= 语义），纯代码只做数据透传。
-      const emotionCurve = JSON.stringify(run.artifacts['emotion_curve'] ?? '');
-      // Story 5.4：pacingBreath（纯代码连续高强度 hotspot）→ 情绪维 Emotion.pacing-breath 数据源（机械 hint）。
-      // 复用 chapterScenes（selectScenesForEpisode 已算，避免二次算）。computePacingBreathHotspot 是纯函数
-      // （pacingRole vocab 精确匹配计数，不解意义），breached=true 是 hint（同 L1 hotspot 软信号），是否真致麻木
-      // 归 L2 语义裁判。graceful（mirror L1 compute 降级 :341-347，R6① 永不崩链）：compute 抛错 → try/catch
-      // 降级空 signal（breached=false + note='compute-failed'），情绪维跳过 pacing-breath 不报，零回归。
+      const promiseLedger = formatCompactPromptKv({
+        origin: 'author-plan-reference',
+        legacy: promiseLedgerSubset,
+        actual: chapterReviewContext(run.artifacts).actualInputs.promise,
+      });
+      const cognitionContext = serializePromptVar(run.artifacts['cognition_snapshot']);
+      const presenceContext = serializePromptVar(run.artifacts['presence_signal']);
+      const emotionCurve = serializePromptVar(run.artifacts['emotion_curve']);
       let pacingBreathSignal;
       try {
         pacingBreathSignal = computePacingBreathHotspot(chapterScenes);
@@ -707,24 +1549,65 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
           note: 'compute-failed',
         };
       }
-      const pacingBreath = JSON.stringify(pacingBreathSignal);
-      // Story 2.5：genreContract（用户定的题材承诺契约——commitments 核心承诺 / genre_tags 题材标签 /
-      // world_constitution 世界规则）→ contract 维数据源。**复用 assembleChapterChainArtifacts 已注入的
-      // genreContract artifact**（mirror promise_registry 既有流——creative_brief / world_setting 是 project.yaml
-      // creative field，assemble 阶段已 safeParse 注入 initialArtifacts，chainRunner 透传 run.artifacts）。
-      // graceful：artifact 缺（测试环境）/ 三字段全空（用户未定承诺）→ 空串（renderTemplate 塌空行，contract
-      // 维无数据零回归；不在 requiredArtifactKeys，mirror promise_registry optional 哲学 chapter-nodes.ts:208-214）。
-      // 范式判据（ADR-3 / design §4.1）：违背判断归 L2 LLM 语义（「正文是否违背用户定的核心承诺」= 语义），
-      // 纯代码只做 artifact 透传（砍旧硬 BLOCK 纯代码引擎假信心门）。严守 per-chapter scope：只判本章正文 vs
-      // 用户定承诺，非跨弧兑现（4.4 范畴）。route 边界（design §1 / ADR-17）：contract 维 dim name 不含
-      // narrative|discourse 等 hasNarrativeFeatureBlock 正则词 → block 走 route LLM 判常 auto_revise（不强制 escalate）。
-      const genreContract = JSON.stringify(run.artifacts['genreContract'] ?? '');
-      // Story 2.6：decidedDecisions（决策落地维数据源）——collectRelevantDecisions 单源 filter
-      // status:'decided'（superseded/dropped/open 天然排除）+ relatedEpisodeId 命中本章或全局 + newestFirst
-      // （cap 截断用：新决策优先，旧 decided 大概率已落地稳定）。cap 10 + 截断标注（mirror 3.3 top-N
-      // 「前 N/共 M」教训：防 L2 低估总数）。graceful：artifact 缺（测试环境 / 旧项目无决策）→ 空数组
-      // （renderTemplate 塌空行，决策落地维无数据零回归，mirror genreContract optional 哲学）。
-      // 范式判据（ADR-3）：filter/排序/截断 = 纯代码查询；「decided 决策是否落地到正文」= L2 LLM 语义。
+      const pacingBreath = formatCompactPromptKv(pacingBreathSignal);
+      const genreContract = serializePromptVar(run.artifacts['genreContract']);
+      const genreTagsForPlaybook = extractGenreTagsFromContract(run.artifacts['genreContract']);
+      const allowAdultForPlaybook = resolveChapterAllowAdult(
+        run.artifacts,
+        episodeId,
+        run.projectPath,
+      );
+      const chapterSceneIdSet = new Set(chapterScenes.map((s) => s.id));
+      const rawChapterSceneNodes = Array.isArray(sceneGraph?.nodes)
+        ? sceneGraph.nodes.filter(
+            (n) => n && typeof n.id === 'string' && chapterSceneIdSet.has(n.id),
+          )
+        : [];
+      const auditNativeOp = currentNativeChapterOperation();
+      const auditNativeRef = auditNativeOp?.operation;
+      const metaRecord = artifactAsRecord(run, 'project_meta');
+      const auditProjectId =
+        (typeof metaRecord?.projectId === 'string' && metaRecord.projectId.trim()) ||
+        (typeof run.projectPath === 'string' ? run.projectPath : '');
+      const auditRerankIdentity: AuditRerankIdentity | undefined = auditProjectId
+        ? {
+            projectId: auditProjectId,
+            requestId: auditNativeRef?.originalRequestId ?? `reader-audit:${run.runId}`,
+            logicalQueryId: `reader-audit:${run.runId}:${episodeId || 'chapter'}`,
+            priority: 'background',
+            ...(signal ? { signal } : {}),
+          }
+        : undefined;
+      const auditFetchOptions = {
+        ...(signal ? { signal } : {}),
+        ...(auditNativeRef
+          ? { nativeTurnReference: auditNativeRef, sessionId: auditNativeRef.sessionId }
+          : {}),
+      };
+      const runCraftRefsWithSession = () =>
+        Promise.all([
+          genreTagsForPlaybook.length > 0
+            ? fetchPlaybookRefsForAudit(run.projectPath, genreTagsForPlaybook, nodeId, {
+                allowAdult: allowAdultForPlaybook,
+                ...auditFetchOptions,
+              })
+            : Promise.resolve(''),
+          // 分段滑窗全篇考据：<=1200 字单次；>1200 字步长 1000 最多采样 6 段（头中尾）并行查 query_craft 后去重合并。
+          fetchRealiaRefsForAudit(run.projectPath, draftText, nodeId, auditFetchOptions),
+        ]);
+      const [[playbookRefs, realiaRefs], symmetryCtx] = await Promise.all([
+        sessionRunner
+          ? sessionRunner(runCraftRefsWithSession, auditRerankIdentity)
+          : runCraftRefsWithSession(),
+        buildPostWriteSymmetryContext({
+          projectPath: run.projectPath,
+          artifacts: run.artifacts,
+          episodeId,
+          episodeScenes: rawChapterSceneNodes,
+          draftText,
+          signal,
+        }),
+      ]);
       const allDecisions = run.artifacts['story_decisions'] as StoryDecision[] | undefined;
       const relevantDecided = collectRelevantDecisions(allDecisions, {
         status: 'decided',
@@ -733,67 +1616,71 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
       });
       const DECIDED_CAP = 10;
       const cappedDecided = relevantDecided.slice(0, DECIDED_CAP);
-      const decidedDecisions = JSON.stringify({
+      const decidedDecisions = formatCompactPromptKv({
         decisions: cappedDecided,
         truncated: relevantDecided.length > DECIDED_CAP,
         total: relevantDecided.length,
       });
-      // Story 8.4 Step 6（A11 审核对照，design §1.9）：research_brief artifact（写手自查两阶段节点 mutate 写，
-      // mirror 7.2 revision_guard 第二 artifact 先例——chainRunner 单 key 赋值不 snapshot/restore，链内
-      // draft-writer 先于本节点跑故 run.artifacts 直读，**零装配透传**——write_chapter tool 与 shell IPC 两
-      // 入口都经同一链内 writer，装配点无需另注入 initialArtifacts）。注入**简报本体**（含 execution_plan
-      // 写作执行案 + deviations 亮牌——归因对照的意图档案，三层审计链「计划→意图→事实」的意图层）。
-      // graceful（mirror cognitionContext optional 哲学）：artifact 缺（测试环境/旧链）/ degraded 形态
-      // （{degraded:true, reason} 无 brief——工具环境降级/直写路径）/ brief 字段缺 → 空串
-      // （renderTemplate 塌空，审核降级零回归，attribution 不产出；不在 requiredArtifactKeys）。
-      const researchBrief = JSON.stringify(
-        (artifactAsRecord(run, 'research_brief')?.brief as object | undefined) ?? '',
+      const researchBrief = serializePromptVar(
+        artifactAsRecord(run, 'research_brief')?.brief as object | undefined,
       );
-      // C1.2 R6（design §3.2）：lint_report artifact（lint-node 产，revision-guard 紧后链位——本节点前
-      // 恒在场）→ **机会主义消费**：projectLintReportForL2 按规则聚合封顶（mirror 上游
-      // collectRepairFindings 25 规则/3 引文/40 字）注入 L2 prompt 作 L1 同族软信号（静态命中≠定罪，
-      // 真阳/误报/修复方向归 L2 结合语境判）。**不在 requiredArtifactKeys**——lint_report 是链段
-      // artifact 非 creative field，老链/旧 snapshot/bypass 直测路径无此 key，required 门会让
-      // chainRunner blocked 断链（mirror world_state_snapshot optional + graceful 哲学 chapter-nodes.ts:396-402）；
-      // 缺/坏形态 → 空串（renderTemplate 塌空行，现状 stylometry-only 零回归）。
-      const lintReport = JSON.stringify(projectLintReportForL2(run.artifacts['lint_report']) ?? '');
-      const l1Hotspots = JSON.stringify({
+      const lintReport = serializePromptVar(projectLintReportForL2(run.artifacts['lint_report']));
+      const l1Hotspots = formatCompactPromptKv({
         signals: l1.signals,
         hotspots: l1.hotspots,
         storyTimeContext: l1.storyTimeContext,
       });
-      const userPrompt = renderTemplate(userTemplate, {
-        draftText,
-        l1Hotspots,
-        storyPlan,
-        briefIntent,
-        worldStateContext,
-        promiseLedger,
-        cognitionContext,
-        presenceContext,
-        emotionCurve,
-        pacingBreath,
-        genreContract,
-        decidedDecisions,
-        researchBrief,
-        lintReport,
+      const visualAudit = buildVisualCanonAuditContext(run.artifacts, {
+        modelSupportsVision: deps.modelSupportsVision,
       });
+      const styleYieldNotice = buildStyleYieldAuditNotice(
+        resolveRelaxedAuditDimensionsFromArtifacts(run.artifacts),
+      );
+      const userPrompt =
+        renderTemplate(userTemplate, {
+          draftText,
+          l1Hotspots,
+          storyPlan,
+          briefIntent,
+          worldStateContext,
+          promiseLedger,
+          cognitionContext,
+          presenceContext,
+          emotionCurve,
+          pacingBreath,
+          pacingTarget: symmetryCtx.pacingTarget,
+          atlasContext: symmetryCtx.atlasContext,
+          genreContract,
+          playbookRefs,
+          realiaRefs,
+          decidedDecisions,
+          researchBrief,
+          lintReport,
+        }) +
+        `\n\n【本次计划、实际输入及来源缺口】\n${formatCompactPromptKv(chapterReviewContext(run.artifacts))}` +
+        writingMemoryText(run.artifacts['writing_memory']) +
+        buildAntiCollapseAuditContext(run.artifacts, episodeId, run.projectPath) +
+        (styleYieldNotice ? `\n\n${styleYieldNotice}` : '') +
+        (visualAudit.textBlock ? `\n\n${visualAudit.textBlock}` : '');
       const messages: SessionMessage[] = [
-        { id: randomUUID(), role: 'user', content: userPrompt, createdAt: Date.now() },
+        {
+          id: randomUUID(),
+          role: 'user',
+          content: userPrompt,
+          ...(visualAudit.inlineImages.length > 0
+            ? { inlineImages: visualAudit.inlineImages }
+            : {}),
+          createdAt: Date.now(),
+        },
       ];
       const abortSignal = signal ?? new AbortController().signal;
 
-      // generate + retry（mirror createLlmNode MAX_ATTEMPTS + error-feedback 重试语义，design §3）。
       let lastErr: unknown = null;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
         try {
-          // 09-12 子2（H2）：fallbacks 透传（空链不占位）。
-          // 09-12 usage-panel：taskType 透传（未标注不占位）。
-          // 09-13 子2 W2b（思考流，design §1）：onDelta 随 opts 透传——每次尝试预分配轮 messageId
-          //（mirror llm-node attemptMessageId：重试轮换 id，UI 侧按轮分段防重试混流）；tool 通道
-          // 滤除（R2 #30 同款——链卡正文只有文本）。缺省不占位（非流式路径零回归）。
           const attemptMessageId = randomUUID();
           const result = await generate(messages, system, [], abortSignal, {
+            nativeJsonCompletion: { version: 1, source: 'reader-audit-json-repair' },
             modelRef,
             thinking,
             taskType,
@@ -808,7 +1695,232 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
               : {}),
           });
           const parsed = reviewOutputSchema.parse(JSON.parse(extractJson(result.content)));
-          return { stateKey: 'review.latest', artifact: parsed };
+          const clampReview = (review: ReviewArtifact): ReviewArtifact =>
+            clampAuthenticityFlagSeverity(
+              clampSycophancySeverity(clampTropeStalenessSeverity(review, nodeId), nodeId),
+              nodeId,
+            );
+          const initialArtifact = clampReview(parsed);
+
+          // Wave 6 Block 6B Part 2（方案 C · 激活点 3 & 4）：外层组合节点写后自动触发 + 审稿主动会诊 + 修订争议环仲裁
+          // （严禁给内层 multi-review-agent oneShot 挂工具循环——保持 tools=[] 契约完整。）
+          const activeConsultCtx = currentChainConsultationContext();
+          if (activeConsultCtx && activeConsultCtx.consultDepth === 0) {
+            const rawImportance = run.artifacts['chapter_importance'] as
+              | ChapterImportanceAssessment
+              | undefined;
+            const importance: ChapterImportanceAssessment =
+              rawImportance && typeof rawImportance.autoTriggered === 'boolean'
+                ? rawImportance
+                : assessChapterImportance({
+                    episodeId: episodeId ?? '',
+                    episodeOutlines: auditEpisodeOutlines,
+                    sceneGraph,
+                    promiseRegistry: run.artifacts['promise_registry'] as
+                      | import('@closure/shared-contracts').PromiseRegistry
+                      | undefined,
+                    infoReleaseMap: run.artifacts['info_release_map'] as
+                      | import('@closure/shared-contracts').InfoReleaseMap
+                      | undefined,
+                    consultationMode: run.projectPath
+                      ? await readChapterConsultationMode(run.projectPath, undefined, episodeId)
+                      : 'auto',
+                  });
+            const requested = parsed.consultationRequests ?? [];
+            const hasDisputedBlock =
+              (run.revisionCount ?? 0) >= 1 &&
+              parsed.dimensions.some((d) => d.findings.some((f) => f.severity === 'block'));
+            const shouldAutoPostWriteConsult = importance.autoTriggered || hasDisputedBlock;
+
+            if (shouldAutoPostWriteConsult || requested.length > 0) {
+              const consultationDossiers: string[] = [];
+              const draftExcerpt = draftText.slice(0, 5000);
+              const preliminaryFindingsSummary = parsed.dimensions
+                .flatMap((d) =>
+                  d.findings.map(
+                    (f) => `[${d.name}/${f.severity}] ${f.quote.slice(0, 80)} → ${f.explanation}`,
+                  ),
+                )
+                .slice(0, 12)
+                .join('\n');
+
+              let ranResearch = false;
+              let ranCouncil = false;
+
+              for (const req of requested) {
+                if (req.kind === 'deep_research') {
+                  ranResearch = true;
+                  const r = await executeChainDeepResearch(
+                    {
+                      question: req.question,
+                      context: `写后审稿复核（episode=${episodeId}，焦点=${req.focus ?? 'general'}）`,
+                      knownFacts: preliminaryFindingsSummary || undefined,
+                    },
+                    activeConsultCtx,
+                    abortSignal,
+                  );
+                  if (r.ok && r.memo) {
+                    consultationDossiers.push(
+                      `### 链内研究员复核（针对：${req.question}）\n${r.memo}`,
+                    );
+                  } else if (r.budgetExhausted) {
+                    consultationDossiers.push(`### 链内研究配额已尽（降级跳过：${req.question}）`);
+                  }
+                } else if (req.kind === 'plot_council') {
+                  ranCouncil = true;
+                  const c = await executeChainPlotCouncil(
+                    {
+                      topic: req.question,
+                      draftExcerpt: `${draftExcerpt}\n\n【初审发现摘要】\n${preliminaryFindingsSummary}`,
+                      instruction: `审稿方对「${req.question}」拿不准，请三视角评估是刻意伏笔/张力留白还是真穿帮/OOC/不公平线索。`,
+                    },
+                    activeConsultCtx,
+                    abortSignal,
+                  );
+                  if (c.ok && c.resolution) {
+                    consultationDossiers.push(
+                      `### 剧情议会联合会诊（针对：${req.question}）\n${c.resolution}`,
+                    );
+                  } else if (c.budgetExhausted) {
+                    consultationDossiers.push(`### 剧情议会配额已尽（降级跳过：${req.question}）`);
+                  }
+                }
+              }
+
+              if (shouldAutoPostWriteConsult && !ranResearch) {
+                const triggerLabel = hasDisputedBlock
+                  ? `第 ${run.revisionCount ?? 0} 轮修订争议 block 环`
+                  : `高难/重要章（${importance.level}：${importance.reasons.join('、')}）`;
+                const r = await executeChainDeepResearch(
+                  {
+                    question: `写后终审证据核查（${triggerLabel}）：对照前文与既有设定核验初审怀疑的连续性/伏笔/角色动机争议，区分「刻意伏笔/视角差」与「真正吃书穿帮」。`,
+                    knownFacts: preliminaryFindingsSummary || undefined,
+                    focus: 'continuity',
+                  },
+                  activeConsultCtx,
+                  abortSignal,
+                );
+                if (r.ok && r.memo) {
+                  consultationDossiers.push(
+                    `### 写后自动深度取证备忘（${triggerLabel}）\n${r.memo}`,
+                  );
+                }
+              }
+
+              if (shouldAutoPostWriteConsult && !ranCouncil) {
+                const triggerLabel = hasDisputedBlock
+                  ? `第 ${run.revisionCount ?? 0} 轮修订争议 block 环`
+                  : `高难/重要章（${importance.level}）`;
+                const c = await executeChainPlotCouncil(
+                  {
+                    topic: `写后终审联合仲裁会诊（${triggerLabel}）：本章初审结论=${parsed.verdict}`,
+                    draftExcerpt: `${draftExcerpt}\n\n【初审总结与关键争议】\n${parsed.summary}\n${preliminaryFindingsSummary}`,
+                    instruction:
+                      '重点仲裁：① 初审标记的疑问是刻意伏笔/合理压迫感还是真破坏读者契约；② 人物心理与潜台词是否真正立住；③ 如需修订该优先保什么、改什么。',
+                  },
+                  activeConsultCtx,
+                  abortSignal,
+                );
+                if (c.ok && c.resolution) {
+                  consultationDossiers.push(
+                    `### 写后自动剧情议会仲裁决议（${triggerLabel}）\n${c.resolution}`,
+                  );
+                }
+              }
+
+              const hasSubstantiveEvidence = consultationDossiers.some(
+                (entry) => !entry.includes('配额已尽（降级跳过'),
+              );
+              if (hasSubstantiveEvidence) {
+                const arbitrationMessages: SessionMessage[] = [
+                  ...messages,
+                  {
+                    id: randomUUID(),
+                    role: 'assistant',
+                    content: result.content,
+                    createdAt: Date.now(),
+                  },
+                  {
+                    id: randomUUID(),
+                    role: 'user',
+                    content: [
+                      '【外层链内联合会诊与取证已返回 — 请完成终审二次综合仲裁】',
+                      ...consultationDossiers,
+                      '',
+                      '请结合以上链内取证与三视角议会仲裁意见重新裁决：保留真实硬错误与实质违约，撤回误报为「刻意伏笔/合理戏剧张力/有效人物潜台词」的伪 block，并在 summary/reasons 中说明仲裁依据。',
+                      '请只输出符合审核契约的最终纯 JSON 对象（无需再填 consultationRequests），不要带 markdown 围栏或额外解释。',
+                    ].join('\n\n'),
+                    createdAt: Date.now(),
+                  },
+                ];
+
+                let arbitratedArtifact: ReviewArtifact | undefined;
+                for (let arbAttempt = 1; arbAttempt <= MAX_ATTEMPTS; arbAttempt += 1) {
+                  try {
+                    const arbMessageId = randomUUID();
+                    const arbResult = await generate(arbitrationMessages, system, [], abortSignal, {
+                      nativeJsonCompletion: { version: 1, source: 'reader-audit-json-repair' },
+                      modelRef,
+                      thinking,
+                      taskType,
+                      ...(auditNativeOp
+                        ? {
+                            invocation: {
+                              key: `node:${nodeId}:${nodeId}:revision:${run.revisionCount ?? 0}:arbitration`,
+                              attempt: arbAttempt,
+                            },
+                          }
+                        : {}),
+                      ...(fallbacks?.length ? { fallbacks } : {}),
+                      ...(onDelta
+                        ? {
+                            onDelta: (d: GenerationDelta) => {
+                              if (d.type === 'tool') return;
+                              onDelta({ messageId: arbMessageId, channel: d.type, delta: d.delta });
+                            },
+                          }
+                        : {}),
+                    });
+                    const arbParsed = reviewOutputSchema.parse(
+                      JSON.parse(extractJson(arbResult.content)),
+                    );
+                    arbitratedArtifact = clampReview(arbParsed);
+                    break;
+                  } catch (arbErr) {
+                    if (isAbortError(arbErr)) throw arbErr;
+                    logger.warn(
+                      {
+                        nodeId,
+                        arbAttempt,
+                        err: arbErr instanceof Error ? arbErr.message : String(arbErr),
+                      },
+                      'createReaderAuditNode.run: secondary arbitration attempt failed',
+                    );
+                    if (arbAttempt < MAX_ATTEMPTS) {
+                      const errMsg = arbErr instanceof Error ? arbErr.message : String(arbErr);
+                      arbitrationMessages.push({
+                        id: randomUUID(),
+                        role: 'user',
+                        content: `你上次的终审二次仲裁输出无法解析为有效 JSON（错误：${errMsg}）。请只输出符合契约的纯 JSON 对象。`,
+                        createdAt: Date.now(),
+                      });
+                    }
+                  }
+                }
+                if (arbitratedArtifact) {
+                  return {
+                    stateKey: 'review.latest',
+                    artifact: arbitratedArtifact,
+                  };
+                }
+              }
+            }
+          }
+
+          return {
+            stateKey: 'review.latest',
+            artifact: initialArtifact,
+          };
         } catch (err) {
           if (isAbortError(err)) throw err; // 取消语义：传播，不吞成 fallback artifact
           lastErr = err;
@@ -829,9 +1941,8 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
         }
       }
 
-      // R6① fallback（design §7① / §3）：parse 失败 → verdict='escalate'（**永不假 pass / 静默 fail**）。
-      // 链段不崩；route LLM 读 verdict='escalate' → 走 escalate_user 路径上发用户。
-      const message = lastErr instanceof Error ? lastErr.message : String(lastErr ?? 'unknown error');
+      const message =
+        lastErr instanceof Error ? lastErr.message : String(lastErr ?? 'unknown error');
       logger.error(
         { nodeId, message },
         'createReaderAuditNode.run: all attempts failed → escalate fallback (R6①)',
@@ -849,71 +1960,18 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
   };
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// targeted-revision 节点——已随链流程重排（09-13 W1d）+ CR 批清理全量退役删除：
-// dormant 工厂 createTargetedRevisionNode / TARGETED_REVISION_CONTRACT / revisionOutputSchema
-// 连同 agentContracts.ts CONTRACTS 条目一并清零（职能 = 环内 C1 revision-optimizer 编译 +
-// 写手 directive 重跑，见 revision-optimizer-node.ts / chapter-chain.ts 头注）。
-// ═════════════════════════════════════════════════════════════════════════════
-
-// ════════════════════════════════════════════════════════════════════════════
-// revision-guard 节点（Story 7.2 meaning-preservation 护栏，design §1.3）
-// ════════════════════════════════════════════════════════════════════════════
-
-//
-// revision-guard = 段落级改稿（B-trigger splice）的 pre-commit 保义门。draft-writer 段落级时只产 passageText
-// + 保改前整章 text（§1.4 拆 splice），本节点判定后 splice：
-//  1. 读 revision_intent；缺 OR 无 scope → pass-through（整章路径零回归，draft.initial 原样）。
-//  2. L1（computeRevisionGuardL1，纯代码零依赖）：选区范围幅度核对（lengthRatio + n-gram Jaccard），hint。
-//  3. L2（revision-guard-agent，mirror createReaderAuditNode generate+retry+escalate）：6 类漂移检查 + 逐词对照。
-//  4. 三层处置（design §0.2）：
-//     - clean → splice 落 draft.initial（splice 从 draft-writer 搬到此）+ guard 报告 mutate revision_guard。
-//     - soft-violation → 不 splice（draft.initial 保改前），guard artifact，触发 checkpoint pause（art-mode gate）。
-//     - hard-violation → error artifact（强制拦，mirror 7.1 F1）。
-//
-// 🔑 NodeResult 单 stateKey（contracts/run.ts:47，chainRunner:177 只写 result.stateKey）。clean 需写两 artifact
-// （splice 后 draft.initial + guard 报告 revision_guard）→ guard 报告经直接 mutate run.artifacts['revision_guard']
-// （不同 key，chainRunner :177 不覆盖），return draft.initial（下游主读）。soft/hard-violation return revision_guard
-// （draft.initial 不动保改前）。
-//
-// 不进 CONTRACTS[]（chain 内节点非 spawn 子 agent，mirror createReaderAuditNode / emotion-verify-node 等链段节点）。
-// 产 revision_guard 链段 artifact（非持久化，mirror review.latest）。force-accept（art-mode）经 guardOverride
-// 透传——resume 重跑本节点时读 revision_guard.verdict==='soft-violation' + guardOverride==='force-accept' → splice
-// （design §1.5）。
-//
-// expected_downstream_consumers:
-// - Story 7.2 onCheckpoint 闭包（workflow.ts）：读 revision_guard.verdict 驱动动态 pause（仅 soft-violation）。
-// - Story 7.2 UI（ChapterReviewPanel）：soft-violation pause 时读 findings + before/after 展 art-mode 卡。
-// - Story 7.4 A-trigger：复用本节点核心（换 trigger 零改，design §1.6）。
-// - Story 7.5 词级 diff UI：消费 revision_guard.beforeText/afterText。
-
+/** Pre-commit meaning-preservation gate for anchored revisions and guarded whole-chapter reshapes. */
 const REVISION_GUARD_CONTRACT: ReusableAgentNodeContract = {
   nodeId: 'revision-guard-agent',
   displayName: 'Revision Guard Node',
   inputSchemaName: 'revisionGuardInput',
   outputSchemaName: 'revisionGuardArtifact',
   requiredArtifactKeys: ['draft.initial'],
-  // BMad CR CR-BLIND-004：producedArtifactKeys 是「节点可能写」的可观测性声明（may-produce），非「每次都写」：
-  // - clean → 写 draft.initial（splice 后）+ mutate revision_guard。
-  // - soft/hard-violation → 写 revision_guard（stateKey return）+ draft.initial 不动（保改前）。
-  // 即 draft.initial 仅 clean 写；revision_guard 全形态写。下游消费者读 draft.initial 不依赖此声明（clean 才变）。
-  // 🔑 NodeResult 单 stateKey（contracts/run.ts:47）——clean 需写两 key 时，revision_guard 经**直接 mutate
-  // run.artifacts['revision_guard']**（chainRunner :177 只写 result.stateKey，不同 key 不覆盖），return draft.initial。
-  // 此 mutate 依赖 chainRunner 三不变式（单 key 赋值 / 不 snapshot-restore artifacts / mutate 在 persistChainSnapshot
-  // 前）——未来 chainRunner 加 transactional rollback / deep-clone 须同步更新此模式（load-bearing invariant）。
   producedArtifactKeys: ['draft.initial', 'revision_guard'],
   sideEffects: ['call_model'],
 };
 
-/**
- * revision-guard 节点工厂（design §1.3）。
- *
- * composite 节点（L1 纯代码 + L2 LLM + splice + 三层处置），手写 mirror createReaderAuditNode
- * （非 createLlmNode——后者只支持单 generate+parse，本节点有 L1+splice+三层处置复合逻辑）。
- *
- * @param deps generate/modelRef/signal（+ tagChinese/compress 经 ChapterLlmNodeDeps 注入但本节点不用——
- *             L1 零依赖；结构兼容 mirror createReaderAuditNode 装配处统一传 llmDeps）。
- */
+/** Composite revision-guard node (L1 range check + L2 drift judge + splice). */
 export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
   const { generate, modelRef, thinking, signal, fallbacks, taskType, onDelta } = deps;
   const nodeId = 'revision-guard-agent';
@@ -930,7 +1988,12 @@ export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
 
       // 既有 soft-violation pause 的 guard artifact 在（resume 重跑场景）+ forceAccept → 直接走 splice（art-mode 兑现）。
       const existingGuard = run.artifacts['revision_guard'] as
-        | { verdict?: GuardVerdict; findings?: GuardFinding[]; beforeText?: string; afterText?: string }
+        | {
+            verdict?: GuardVerdict;
+            findings?: GuardFinding[];
+            beforeText?: string;
+            afterText?: string;
+          }
         | undefined;
       if (forceAccept && existingGuard?.verdict === 'soft-violation' && intent?.scope?.anchor) {
         return forceAcceptSplice(run, intent.scope.anchor, existingGuard);
@@ -965,15 +2028,29 @@ export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
           artifact: {
             error: true,
             nodeId,
-            message: '段落级改稿但 draft 缺 passageText 或 previousFullText（draft-writer 未产段落输出？）',
+            message:
+              '段落级改稿但 draft 缺 passageText 或 previousFullText（draft-writer 未产段落输出？）',
           },
         };
       }
 
-      // 3. L1（纯代码，零 native 依赖，失败降级空 report 继续 L2）。
+      const isWholeChapterReshape = intent.revisionScope === 'whole_chapter_reshape';
       let l1: RevisionGuardL1Report;
       try {
         l1 = computeRevisionGuardL1({ beforeText, afterText });
+        if (isWholeChapterReshape && l1.rangeCheck.flagged) {
+          const { lengthRatio, ngramSimilarity } = l1.rangeCheck;
+          const withinReshape = lengthRatio >= 0.3 && lengthRatio <= 3.0;
+          l1 = {
+            rangeCheck: {
+              ...l1.rangeCheck,
+              flagged: !withinReshape,
+              note: withinReshape
+                ? `整章重塑档位放宽局部比例阈（lengthRatio=${lengthRatio.toFixed(3)}, ngramSim=${ngramSimilarity.toFixed(3)}，不因局部字数/段落重组误报）`
+                : `整章重塑档位超大幅度提示：lengthRatio=${lengthRatio.toFixed(3)}, ngramSim=${ngramSimilarity.toFixed(3)}（聚焦 L2，核查事实与认知守恒）`,
+            },
+          };
+        }
       } catch (err) {
         logger.warn(
           { nodeId, err: err instanceof Error ? err.message : String(err) },
@@ -982,9 +2059,6 @@ export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
         l1 = emptyRevisionGuardL1Report();
       }
 
-      // 4. L2（mirror createReaderAuditNode generate+retry+escalate fallback）。
-      // Story 7.4 §1.6：structuralEdit=true → L2 收「结构操作允许范围」放行码（故意结构改动不报，只查顺手越界
-      // 改锁定项 voice/结论/角色性格）。flag 缺/false → L2 正常 6 类全查 + 作者声音默认 soft 维度全保（零回归）。
       const l2 = await runGuardL2({
         beforeText,
         afterText,
@@ -994,28 +2068,34 @@ export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
         userInstruction: intent.provenance.rawUserInstruction,
         compilerNote: intent.provenance.compilerNote,
         structuralEdit: intent.structuralEdit === true,
+        revisionScope: intent.revisionScope,
         generate,
         modelRef,
         thinking,
         taskType,
         signal,
-        // 09-12 子2（H2）：fallbacks 透传进 L2 调用。
         ...(fallbacks?.length ? { fallbacks } : {}),
-        // 09-13 子2 W2b（思考流）：onDelta 透传进 L2 调用（每次尝试预分配轮 messageId + tool
-        // 通道滤除，mirror llm-node；条件执行位——整章路径 skip L2 零事件是 no-op 语义非接线缺失）。
         ...(onDelta ? { onDelta } : {}),
         nodeId,
       });
 
-      // L2 parse 失败 escalate fallback → hard-violation（永不假 clean，design §1.2）。
+      // L2 JSON parse failure degrades to soft-warn fallback so a valid generated chapter draft is never thrown away.
       if (l2 === null) {
-        logger.error({ nodeId }, 'revision-guard: L2 all attempts failed → hard-violation fallback (永不假 clean)');
+        logger.warn(
+          { nodeId, attempts: MAX_ATTEMPTS },
+          'revision-guard: L2 JSON parse failed after all attempts → soft-warn fallback (preserving draft)',
+        );
         return {
           stateKey: 'revision_guard',
           artifact: {
-            error: true,
-            nodeId,
-            message: `保义裁判失败（L2 ${MAX_ATTEMPTS} 次尝试均失败）——按硬锁越界处置（永不假通过），请人工核验或改指令重试`,
+            verdict: 'soft-violation',
+            softWarnFallback: true,
+            fallbackReason: 'l2-json-parse-failed',
+            findings: [],
+            l1Report: l1,
+            beforeText,
+            afterText,
+            summary: `保义裁判 JSON 解析失败（L2 ${MAX_ATTEMPTS} 次尝试均未返回合法 JSON）——已降级为软告警并保留草稿，请人工核验改前/改后后决定放行或重试`,
           },
         };
       }
@@ -1043,7 +2123,10 @@ export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
           };
         }
         // clean 但 splice 失败（anchor 定位失败——draft 改了致选区漂移）→ error artifact（mirror 7.1 F1）。
-        logger.warn({ nodeId, reason: spliced.reason }, 'revision-guard: clean 但 splice 定位失败 → error artifact');
+        logger.warn(
+          { nodeId, reason: spliced.reason },
+          'revision-guard: clean 但 splice 定位失败 → error artifact',
+        );
         return {
           stateKey: 'revision_guard',
           artifact: {
@@ -1077,9 +2160,10 @@ export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
       // workflow.ts onCheckpoint 闭包返 pause）。
       // BMad CR CR-BLIND-005：soft-violation 但 findings 空（L2 判 soft 却没给 finding）→ summary 补注「无具体越界
       // 明细」，UI art-mode 卡显「无 findings」占位（不空卡）。
-      const softSummary = findings.length === 0
-        ? (summary || '软锁越界但无具体明细（L2 未给 finding），请人工核验改前/改后')
-        : (summary || '软锁越界，等作者 art-mode 决定');
+      const softSummary =
+        findings.length === 0
+          ? summary || '软锁越界但无具体明细（L2 未给 finding），请人工核验改前/改后'
+          : summary || '软锁越界，等作者 art-mode 决定';
       return {
         stateKey: 'revision_guard',
         artifact: {
@@ -1104,7 +2188,8 @@ export function createRevisionGuardNode(deps: ChapterLlmNodeDeps): AgentNode {
 function formatFindingDetail(findings: GuardFinding[]): string {
   if (findings.length === 0) return '';
   const lines = findings.slice(0, 3).map((f) => {
-    const arrow = f.evidence.before && f.evidence.after ? `${f.evidence.before} → ${f.evidence.after}` : '';
+    const arrow =
+      f.evidence.before && f.evidence.after ? `${f.evidence.before} → ${f.evidence.after}` : '';
     return `  • [${f.authority}] ${f.violatedScope}（${f.pattern}）${arrow ? `：${arrow}` : ''}`;
   });
   const more = findings.length > 3 ? `\n  （另有 ${findings.length - 3} 条，详见审核）` : '';
@@ -1120,7 +2205,13 @@ function formatFindingDetail(findings: GuardFinding[]): string {
 function forceAcceptSplice(
   run: RunSnapshot,
   anchor: SelectionAnchor,
-  existingGuard: { verdict?: GuardVerdict; findings?: GuardFinding[]; beforeText?: string; afterText?: string; summary?: string },
+  existingGuard: {
+    verdict?: GuardVerdict;
+    findings?: GuardFinding[];
+    beforeText?: string;
+    afterText?: string;
+    summary?: string;
+  },
 ): NodeResult {
   const nodeId = 'revision-guard-agent';
   const draft = artifactAsRecord(run, 'draft.initial');
@@ -1129,7 +2220,11 @@ function forceAcceptSplice(
   if (!previousFullText || !afterText) {
     return {
       stateKey: 'revision_guard',
-      artifact: { error: true, nodeId, message: 'force-accept 但 draft 缺 previousFullText/passageText' },
+      artifact: {
+        error: true,
+        nodeId,
+        message: 'force-accept 但 draft 缺 previousFullText/passageText',
+      },
     };
   }
   const spliced = splicePassage(previousFullText, anchor, afterText);
@@ -1167,13 +2262,11 @@ function forceAcceptSplice(
 function buildGuardChapterContext(run: RunSnapshot): string {
   const brief = run.artifacts['chapter_brief'];
   const briefStr =
-    brief && typeof brief === 'object' ? JSON.stringify(brief).slice(0, 1200) : '';
+    brief && typeof brief === 'object' ? formatCompactPromptKv(brief, { maxChars: 1200 }) : '';
   // 选区前后文：draft.initial.text 的前/后 200 字切片（机械，非语义）。
   const draft = artifactAsRecord(run, 'draft.initial');
   const fullText = scalarOf(draft?.text);
   const intent = readRevisionIntent(run.artifacts['revision_intent']);
-  // BMad CR CR-002：rangeHint.from bounds clamp——anchor 可能针对旧 draft（前次 redo 改了长度），from 超
-  // fullText.length 时 slice 会返空/错位「选区前文」误导 L2（CR-BLIND-006/CR-EDGE-004）。clamp 到 [0, len]。
   const rawFrom = intent?.scope?.anchor.rangeHint.from ?? 0;
   const anchorFrom = Math.max(0, Math.min(rawFrom, fullText.length));
   const contextStart = Math.max(0, anchorFrom - 200);
@@ -1203,8 +2296,8 @@ async function runGuardL2(args: {
   l1Hint: RevisionGuardL1Report;
   userInstruction: string;
   compilerNote: string;
-  /** Story 7.4 §1.6：结构编辑触发的 prose 重生成 → L2 放行故意结构改动（只查顺手越界锁定项）。 */
   structuralEdit: boolean;
+  revisionScope?: RevisionScope;
   generate: GenerateFn;
   modelRef: { keyId: string; modelId: string } | undefined;
   /** S4b：档位思考策略（ChapterLlmNodeDeps.thinking 透传）。 */
@@ -1226,16 +2319,22 @@ async function runGuardL2(args: {
   const l1HintStr = args.l1Hint.rangeCheck.flagged
     ? `${args.l1Hint.rangeCheck.note}（聚焦参考，不下结论）`
     : '改动幅度正常（无聚焦 hint）';
-  // Story 7.4 §1.6：structuralEdit=true → 注入放行码（L2 对故意结构改动放宽 6 类检查，只查顺手越界改
-  // 锁定项 voice/结论/角色性格）。放行规则归 LLM prompt（revision-guard-agent.yaml 结构性改稿判定段），
-  // 非纯代码规则匹配（ADR-3）。flag=false → 空（正常护栏行为，零回归）。
-  const structuralEditContext = args.structuralEdit
-    ? '【结构编辑标记】本次改稿是结构编辑（scene_graph 原子编辑后正文追平）——6 类检查对**故意的结构改动**放行（语义倒退/视角丢失/主体性消除/语气节奏删除/意象降级，凡因结构编辑本身需要的改动不报），**只查顺手越界改锁定项**（voice/结论/角色性格等作者显式锁定项）。即：结构编辑带来的正文重组是目标中的，不是漂移。'
-    : '';
+  const guardContextParts: string[] = [];
+  if (args.structuralEdit) {
+    guardContextParts.push(
+      '【结构编辑标记】本次改稿是结构编辑（scene_graph 原子编辑后正文追平）——6 类检查对**故意的结构改动**放行（语义倒退/视角丢失/主体性消除/语气节奏删除/意象降级，凡因结构编辑本身需要的改动不报），**只查顺手越界改锁定项**（voice/结论/角色性格等作者显式锁定项）。即：结构编辑带来的正文重组是目标中的，不是漂移。',
+    );
+  }
+  if (args.revisionScope === 'whole_chapter_reshape') {
+    guardContextParts.push(
+      '【受护栏整章重塑档位（whole_chapter_reshape）】允许整章节奏、段落切分、叙事张力重构与较大幅度局部措辞/字数调整（不因局部重写比例误判漂移）；但已确立事实、时间线顺序、P0 角色认知隔离边界、全龄/成人分级双轨守恒与作者显式 hard 锁定项零放宽，命中任一事实/认知/硬锁越界仍须严判 hard-violation。',
+    );
+  }
+  const structuralEditContext = guardContextParts.join('\n');
   const userPrompt = renderTemplate(userTemplate, {
     beforeText: args.beforeText,
     afterText: args.afterText,
-    lockedItems: JSON.stringify(args.lockedItems ?? []),
+    lockedItems: formatCompactPromptKv(args.lockedItems ?? []),
     chapterContext: args.chapterContext,
     l1Hint: l1HintStr,
     userInstruction: args.userInstruction,
@@ -1250,9 +2349,6 @@ async function runGuardL2(args: {
   let lastErr: unknown = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
-      // 09-12 子2（H2）：fallbacks 透传（空链不占位）+ 09-12 usage-panel：taskType 透传。
-      // 09-13 子2 W2b（思考流）：onDelta 透传——每次尝试预分配轮 messageId（mirror llm-node
-      // attemptMessageId：重试轮换 id，UI 侧按轮分段）；tool 通道滤除。缺省不占位（零回归）。
       const attemptMessageId = randomUUID();
       const result = await args.generate(messages, system, [], abortSignal, {
         modelRef: args.modelRef,
@@ -1270,10 +2366,9 @@ async function runGuardL2(args: {
       });
       const parsed = parseRevisionGuard(result.content);
       if (parsed) return parsed;
-      // parse 返 null（无合法 JSON / shape 不符）→ 视为 parse 失败重试（mirror createReaderAuditNode）。
-      throw new Error('parseRevisionGuard 返 null（无合法 guard JSON 或 shape 不符）');
+      throw new Error('parseRevisionGuard returned null (no valid guard JSON or shape mismatch)');
     } catch (err) {
-      if (isAbortError(err)) throw err; // 取消语义：传播，不吞成 hard-violation fallback
+      if (isAbortError(err)) throw err;
       lastErr = err;
       logger.warn(
         { nodeId: args.nodeId, attempt, err: err instanceof Error ? err.message : String(err) },
@@ -1290,13 +2385,9 @@ async function runGuardL2(args: {
       }
     }
   }
-  void lastErr; // escalate fallback（caller 据返 null → hard-violation，记 lastErr 已在上文 logger.warn）
+  void lastErr; // caller degrades null to soft-warn fallback preserving draft
   return null;
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// route 节点（design §4.4 / ADR-17 反馈路由）
-// ════════════════════════════════════════════════════════════════════════════
 
 const ROUTE_CONTRACT: ReusableAgentNodeContract = {
   nodeId: 'route-agent',
@@ -1338,38 +2429,43 @@ const routeDecisionSchema = z.object({
  * lowercase + trim 后查别名表；未命中则按子串判（含 accept/revise/auto/escalate 关键字）。
  * 全不命中 → undefined（parseOutput 抛 → 重试，machinery 不能驱动未知 decision）。
  */
-const ROUTE_DECISION_ALIASES: Record<string, 'auto_revise' | 'accept_as_truth' | 'escalate_user'> = {
-  // auto_revise
-  auto_revise: 'auto_revise',
-  'auto-revise': 'auto_revise',
-  autorevise: 'auto_revise',
-  revise: 'auto_revise',
-  自动修订: 'auto_revise',
-  修订: 'auto_revise',
-  // accept_as_truth
-  accept_as_truth: 'accept_as_truth',
-  'accept-as-truth': 'accept_as_truth',
-  accept: 'accept_as_truth',
-  accept_astruth: 'accept_as_truth',
-  通过: 'accept_as_truth',
-  接受: 'accept_as_truth',
-  采纳: 'accept_as_truth',
-  // escalate_user
-  escalate_user: 'escalate_user',
-  'escalate-user': 'escalate_user',
-  escalate: 'escalate_user',
-  升级: 'escalate_user',
-  上报: 'escalate_user',
-};
+const ROUTE_DECISION_ALIASES: Record<string, 'auto_revise' | 'accept_as_truth' | 'escalate_user'> =
+  {
+    // auto_revise
+    auto_revise: 'auto_revise',
+    'auto-revise': 'auto_revise',
+    autorevise: 'auto_revise',
+    revise: 'auto_revise',
+    自动修订: 'auto_revise',
+    修订: 'auto_revise',
+    // accept_as_truth
+    accept_as_truth: 'accept_as_truth',
+    'accept-as-truth': 'accept_as_truth',
+    accept: 'accept_as_truth',
+    accept_astruth: 'accept_as_truth',
+    通过: 'accept_as_truth',
+    接受: 'accept_as_truth',
+    采纳: 'accept_as_truth',
+    // escalate_user
+    escalate_user: 'escalate_user',
+    'escalate-user': 'escalate_user',
+    escalate: 'escalate_user',
+    升级: 'escalate_user',
+    上报: 'escalate_user',
+  };
 
-export function normalizeRouteDecision(raw: unknown): 'auto_revise' | 'accept_as_truth' | 'escalate_user' | undefined {
+export function normalizeRouteDecision(
+  raw: unknown,
+): 'auto_revise' | 'accept_as_truth' | 'escalate_user' | undefined {
   if (typeof raw !== 'string') return undefined;
   const key = raw.trim().toLowerCase();
   if (!key) return undefined;
   if (ROUTE_DECISION_ALIASES[key]) return ROUTE_DECISION_ALIASES[key];
   // 子串判（兜底常见关键字）
-  if (key.includes('accept') || key.includes('通过') || key.includes('采纳')) return 'accept_as_truth';
-  if (key.includes('escalate') || key.includes('上报') || key.includes('升级')) return 'escalate_user';
+  if (key.includes('accept') || key.includes('通过') || key.includes('采纳'))
+    return 'accept_as_truth';
+  if (key.includes('escalate') || key.includes('上报') || key.includes('升级'))
+    return 'escalate_user';
   if (key.includes('revise') || key.includes('auto') || key.includes('修订')) return 'auto_revise';
   return undefined;
 }
@@ -1403,7 +2499,11 @@ export function isLintSourceMechanicallyConfirmed(
   const quote = typeof finding.quote === 'string' ? finding.quote.replace(/\s+/g, '') : '';
   const subClass = typeof finding.subClass === 'string' ? finding.subClass.trim() : '';
   if (!quote && !subClass) return false;
-  if (!lintReportArtifact || typeof lintReportArtifact !== 'object' || Array.isArray(lintReportArtifact)) {
+  if (
+    !lintReportArtifact ||
+    typeof lintReportArtifact !== 'object' ||
+    Array.isArray(lintReportArtifact)
+  ) {
     return false;
   }
   const report = lintReportArtifact as { issues?: unknown; densityIssues?: unknown };
@@ -1428,7 +2528,8 @@ export function isLintSourceMechanicallyConfirmed(
     for (const raw of report.densityIssues) {
       if (!raw || typeof raw !== 'object') continue;
       const density = raw as { ruleId?: unknown; samples?: unknown };
-      if (subClass && typeof density.ruleId === 'string' && subClass === density.ruleId) return true;
+      if (subClass && typeof density.ruleId === 'string' && subClass === density.ruleId)
+        return true;
       if (Array.isArray(density.samples)) {
         for (const sample of density.samples) {
           if (matchText(sample)) return true;
@@ -1438,6 +2539,22 @@ export function isLintSourceMechanicallyConfirmed(
   }
   return false;
 }
+
+/**
+ * CR-6（9.4 CR 批）+ Wave 2D：Contract.* 例外归维的 subClass 白名单（trim 后整串精确匹配）。
+ * 前缀判据（startsWith('Contract.')）过宽：LLM 可自造 "Contract.style" 等非契约 subClass 逃逸
+ * escalate（narrative-feature 软文学评价 block 仍强制 escalate）。白名单精确放行四项硬规则违例：
+ * - `Contract.commitment-violation`（题材核心承诺违背）
+ * - `Contract.world-rule-break`（世界硬规则/防崩铁律违背）
+ * - `Contract.writing-rule-violation`（镜头/视角/标题/动作连续性等硬写作规则违例 → 允许 auto_revise）
+ * - `Contract.rating-ceiling-exceeded`（突破本章生效尺度上限 → 允许 auto_revise）
+ */
+export const CONTRACT_SUBCLASS_EXEMPT_WHITELIST = new Set([
+  'Contract.commitment-violation',
+  'Contract.world-rule-break',
+  'Contract.writing-rule-violation',
+  'Contract.rating-ceiling-exceeded',
+]);
 
 /**
  * R6② defense-in-depth guard：review.latest 是否含「叙事特征维」block 级 finding（design §7②）。
@@ -1463,8 +2580,19 @@ export function isLintSourceMechanicallyConfirmed(
  * dim name 开放匹配（reviewOutputSchema dimensions[].name 为 z.string() 开放值，LLM 可能写中文/变体）：
  * E7（CR patch）：含 narrative / 叙事 / discourse / 话语 / anti-slop / 风格 / 文风 / imagery / agency / 骨架
  * 即视为叙事特征维（防 LLM 用同义词作 dim 名时 guard 漏触发）。severity='block' 为封闭 enum（机械控制信号）。
+ *
+ * CR-008（9.4 收紧）：正则测的是 **dimension name** 非 subClass——「风格/文风」等宽词会把被误命名的
+ * 契约维（如 LLM 把承诺违背维命名为「风格承诺」）也拉进 narrative-feature 面，其 Contract.* findings
+ * （承诺违背 block）被误强制 escalate。收紧 = subClass 命中白名单（CR-6：精确两 subClass，trim 后
+ * 整串匹配——见 CONTRACT_SUBCLASS_EXEMPT_WHITELIST；前缀判据会让 LLM 自造 Contract.style 逃逸
+ * escalate）的 finding 按子类例外归承诺违背维（block 走 route LLM 判常 auto_revise，mirror contract
+ * 维既有边界）；例外只豁免白名单条目不放行整个维度——同维混有真 narrative-feature block 仍触发
+ * （同 lint 豁免「只放行条目」哲学）。
  */
-function hasNarrativeFeatureBlock(reviewArtifact: unknown, lintReportArtifact: unknown): boolean {
+export function hasNarrativeFeatureBlock(
+  reviewArtifact: unknown,
+  lintReportArtifact: unknown,
+): boolean {
   if (!reviewArtifact || typeof reviewArtifact !== 'object') return false;
   const review = reviewArtifact as { dimensions?: unknown };
   if (!Array.isArray(review.dimensions)) return false;
@@ -1472,14 +2600,27 @@ function hasNarrativeFeatureBlock(reviewArtifact: unknown, lintReportArtifact: u
     if (!dim || typeof dim !== 'object') continue;
     const d = dim as { name?: unknown; findings?: unknown };
     const name = typeof d.name === 'string' ? d.name : '';
-    if (!/narrative|叙事|discourse|话语|anti-slop|风格|文风|imagery|agency|骨架/.test(name)) continue;
+    if (!/narrative|叙事|discourse|话语|anti-slop|风格|文风|imagery|agency|骨架/.test(name))
+      continue;
     if (!Array.isArray(d.findings)) continue;
     for (const f of d.findings) {
       if (!f || typeof f !== 'object') continue;
-      // W3 H2 + CR-5：lint 来源条目豁免（机械核对确认后才豁免——判源不判义，去味门禁）。
+      // CR-008（9.4）：Contract 白名单 subClass 例外归维——dim name 误命中「风格」类正则词时（如 LLM
+      // 把契约维命名为「风格承诺」），承诺违背 findings 仍按 subClass 归 contract 维语义（block 走
+      // route LLM 判常 auto_revise），不误进 narrative-feature block 强制 escalate 面。CR-6：白名单精确
+      // 两 subClass（trim 后整串）——LLM 自造 "Contract.style" 等前缀变体不豁免（防逃逸 escalate）。
+      const rawSubClass = (f as { subClass?: unknown }).subClass;
+      if (
+        typeof rawSubClass === 'string' &&
+        CONTRACT_SUBCLASS_EXEMPT_WHITELIST.has(rawSubClass.trim())
+      )
+        continue;
       if (
         (f as { source?: unknown }).source === 'lint' &&
-        isLintSourceMechanicallyConfirmed(f as { quote?: unknown; subClass?: unknown }, lintReportArtifact)
+        isLintSourceMechanicallyConfirmed(
+          f as { quote?: unknown; subClass?: unknown },
+          lintReportArtifact,
+        )
       ) {
         continue;
       }
@@ -1487,6 +2628,58 @@ function hasNarrativeFeatureBlock(reviewArtifact: unknown, lintReportArtifact: u
     }
   }
   return false;
+}
+
+const ROUTE_COMPLIANCE_REDLINE_RE =
+  /(platform[-_\s]?audit[-_\s]?redline|平台合规|过审红线|合规红线|审核红线|尺度违规|机审敏感|高危敏感词|audit[_-]?rescue|敏感词红线)/iu;
+
+function detectRouteComplianceRedlineReason(
+  reviewArtifact: unknown,
+  lintArtifact: unknown,
+  routeReason: string,
+): string | undefined {
+  if (ROUTE_COMPLIANCE_REDLINE_RE.test(routeReason)) {
+    return routeReason.trim();
+  }
+  const reviewRec =
+    reviewArtifact && typeof reviewArtifact === 'object' && !Array.isArray(reviewArtifact)
+      ? (reviewArtifact as Record<string, unknown>)
+      : undefined;
+  const dims = Array.isArray(reviewRec?.dimensions) ? reviewRec.dimensions : [];
+  for (const dim of dims) {
+    if (!dim || typeof dim !== 'object') continue;
+    const dRec = dim as Record<string, unknown>;
+    const findings = Array.isArray(dRec.findings) ? dRec.findings : [];
+    for (const f of findings) {
+      if (!f || typeof f !== 'object') continue;
+      const fRec = f as Record<string, unknown>;
+      const text = [dRec.name, fRec.subClass, fRec.explanation, fRec.quote]
+        .filter((v): v is string => typeof v === 'string')
+        .join(' ');
+      if (ROUTE_COMPLIANCE_REDLINE_RE.test(text)) {
+        return (
+          (typeof fRec.explanation === 'string' && fRec.explanation.trim()) ||
+          '检测到平台合规红线风险'
+        );
+      }
+    }
+  }
+  const lintRec =
+    lintArtifact && typeof lintArtifact === 'object' && !Array.isArray(lintArtifact)
+      ? (lintArtifact as Record<string, unknown>)
+      : undefined;
+  const issues = Array.isArray(lintRec?.issues) ? lintRec.issues : [];
+  for (const issue of issues) {
+    if (!issue || typeof issue !== 'object') continue;
+    const iRec = issue as Record<string, unknown>;
+    const text = [iRec.ruleId, iRec.packId, iRec.title, iRec.message]
+      .filter((v): v is string => typeof v === 'string')
+      .join(' ');
+    if (ROUTE_COMPLIANCE_REDLINE_RE.test(text)) {
+      return (typeof iRec.title === 'string' && iRec.title.trim()) || 'Lint 检出平台合规红线';
+    }
+  }
+  return undefined;
 }
 
 /** route artifact shape（route_decision；runChain 驱动 revision 闭环 + escalate 上发）。 */
@@ -1514,27 +2707,28 @@ export function createRouteNode(deps: ChapterLlmNodeDeps): AgentNode {
         const draft = artifactAsRecord(run, 'draft.initial');
         return {
           verdict: scalarOf(review?.verdict),
-          reasons: JSON.stringify(review?.reasons ?? []),
-          chapterBrief: JSON.stringify(run.artifacts['chapter_brief'] ?? {}),
+          reasons: formatCompactPromptKv({
+            readerAudit: review?.reasons ?? [],
+            completeness: run.artifacts.completeness_verify_result ?? {
+              degraded: true,
+              reason: 'completeness-input-unavailable',
+            },
+            inputs: chapterReviewContext(run.artifacts),
+          }),
+          chapterBrief: formatCompactPromptKv(run.artifacts['chapter_brief'] ?? {}),
           draft: scalarOf(draft?.text),
         };
       },
       parseOutput: (content: string, run: RunSnapshot) => {
         const raw = routeDecisionSchema.parse(JSON.parse(extractJson(content)));
-        // CR-8：归一 LLM 变体为 canonical 三档（chainRunner 机械 switch 需规范化值）。
-        // 无法识别 → 抛 → createLlmNode 重试/兜底（machinery 不能驱动未知 decision）。
         let decision = normalizeRouteDecision(raw.decision);
         if (!decision) {
-          throw new Error(`unrecognized route decision "${raw.decision}" (expected auto_revise/accept_as_truth/escalate_user or alias)`);
+          throw new Error(
+            `unrecognized route decision "${raw.decision}" (expected auto_revise/accept_as_truth/escalate_user or alias)`,
+          );
         }
-        // R6② defense-in-depth（design §7②）：narrative-feature 维 block finding → 强制 escalate_user。
-        // 产品硬规则（discourse 人导演域永不 auto_revise 给 writer），非 verdict→action 启发式（ADR-17 边界，
-        // 详 hasNarrativeFeatureBlock 注释）。route LLM 通常已据 prompt 约束判对，本 guard 是兜底防 LLM 误判。
-        // E2（CR patch）：guard 覆盖任何**非 escalate_user** decision（auto_revise **或** accept_as_truth）——
-        // narrative-feature block 时 accept_as_truth 也不该静默接受（discourse 问题需用户结构重写），强制 escalate。
-        // 链流程重排 W3（R2 去味门禁 H2）+ CR-5：source='lint' 条目经 isLintSourceMechanicallyConfirmed
-        // 机械核对后在 helper 内豁免（LLM 自报须对 lint_report 命中清单匹配——机械确认 AI 味可环内
-        // auto_revise 去味；自报不匹配按 agent 来源强制 escalate）。
+        const completeness = artifactAsRecord(run, 'completeness_verify_result');
+        const inputGaps = chapterReviewContext(run.artifacts).gaps;
         if (
           decision !== 'escalate_user' &&
           hasNarrativeFeatureBlock(run.artifacts['review.latest'], run.artifacts['lint_report'])
@@ -1542,7 +2736,35 @@ export function createRouteNode(deps: ChapterLlmNodeDeps): AgentNode {
           decision = 'escalate_user';
         }
         // 4.1 Step 4：deviation 透传（LLM 判正文偏离计划；accept 分支 buildChapterAccept 读此登记 StoryDecision）。
-        const artifact: { decision: string; reason: string; deviation?: boolean } = { decision, reason: raw.reason };
+        const complianceReason =
+          decision === 'escalate_user'
+            ? detectRouteComplianceRedlineReason(
+                run.artifacts['review.latest'],
+                run.artifacts['lint_report'],
+                raw.reason,
+              )
+            : undefined;
+        const artifact: {
+          decision: string;
+          reason: string;
+          deviation?: boolean;
+          inputGaps?: string[];
+          completenessDegraded?: true;
+          auditRescueSuggestion?: { tool: 'run_audit_rescue'; reason: string };
+        } = {
+          decision,
+          reason: raw.reason,
+          ...(inputGaps.length ? { inputGaps } : {}),
+          ...(completeness?.degraded === true ? { completenessDegraded: true as const } : {}),
+          ...(complianceReason
+            ? {
+                auditRescueSuggestion: {
+                  tool: 'run_audit_rescue' as const,
+                  reason: complianceReason,
+                },
+              }
+            : {}),
+        };
         if (raw.deviation !== undefined) artifact.deviation = raw.deviation;
         return { stateKey: 'route_decision', artifact };
       },

@@ -1,5 +1,5 @@
 {
-  "name": "@orison/desktop-agent",
+  "name": "@closure/desktop-agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -9,25 +9,24 @@
   "scripts": {
     "dev": "tsx watch src/index.ts --env-file=.env.agent",
     "test": "vitest --run",
-    "lint": "echo agent lint placeholder",
+    "test:fast": "vitest run --project unit --maxWorkers=8",
+    "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.fixtures.json --noEmit"
   },
   "dependencies": {
-    "@node-rs/jieba": "2.0.1",
-    "@orison/shared-contracts": "workspace:*",
-    "@orison/story-sync": "workspace:*",
-    "js-yaml": "^4.1.1",
-    "pino": "^9.7.0",
-    "zod": "^3.24.3",
-    "zod-to-json-schema": "^3.25.2"
+    "@node-rs/jieba": "2.0.4",
+    "@closure/shared-contracts": "workspace:*",
+    "@closure/story-sync": "workspace:*",
+    "pino": "^10.4.0",
+    "yaml": "^2.9.1",
+    "zod": "4.6.7"
   },
   "optionalDependencies": {
-    "better-sqlite3": "12.9.0"
+    "better-sqlite3": "13.2.0"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.13",
-    "@types/js-yaml": "^4.0.9",
-    "tsx": "^4.19.3",
-    "vitest": "^4.1.11"
+    "@types/better-sqlite3": "^9.6.0",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
   }
 }

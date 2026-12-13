@@ -2,7 +2,13 @@ import path from 'node:path';
 import { existsSync, readFileSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseFlatYaml, stringifyFlatYaml, type ModelConfig } from '@orison/shared-contracts';
+import {
+  enhancedGenerationConfigSchema,
+  parseFlatYaml,
+  stringifyFlatYaml,
+  resolveModelInfo,
+  type ModelConfig,
+} from '@closure/shared-contracts';
 
 // CR-005 test seam: node:fs's ESM namespace is frozen (vi.spyOn refuses), so a
 // selective pass-through module mock stands in for the spy — it throws ONCE on
@@ -21,17 +27,38 @@ vi.mock('node:fs', async (importOriginal) => {
         rmFailArmed.armed = false;
         throw new Error('EPERM: locked');
       }
-      return actual.rmSync(target as Parameters<typeof actual.rmSync>[0], options as Parameters<typeof actual.rmSync>[1]);
+      return actual.rmSync(
+        target as Parameters<typeof actual.rmSync>[0],
+        options as Parameters<typeof actual.rmSync>[1],
+      );
     }) as typeof actual.rmSync,
   };
 });
 
-const { handle, safeStorage, reindexAll, reindexAllCraft, reindexAssetCards, reindexAllSettingMd, rebuildChapterChunks, listChapterSummaries, reindexChapterSummaryEntry, getProjectById, getProject, getDb, warn, info } = vi.hoisted(() => ({
+const {
+  handle,
+  showOpenDialog,
+  safeStorage,
+  reindexAll,
+  reindexAllCraft,
+  reindexAssetCards,
+  reindexAllSettingMd,
+  rebuildChapterChunks,
+  listChapterSummaries,
+  reindexChapterSummaryEntry,
+  getProjectById,
+  getProject,
+  getDb,
+  rebuildRegisteredVectorSources,
+  warn,
+  info,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
+  showOpenDialog: vi.fn(),
   safeStorage: {
-    isEncryptionAvailable: vi.fn(() => false),
-    encryptString: vi.fn(),
-    decryptString: vi.fn(),
+    isEncryptionAvailable: vi.fn(() => true),
+    encryptString: vi.fn((value: string) => Buffer.from(`v10${value}`, 'utf-8')),
+    decryptString: vi.fn((buf: Buffer) => buf.toString('utf-8').slice(3)),
   },
   reindexAll: vi.fn(),
   reindexAllCraft: vi.fn(),
@@ -53,16 +80,34 @@ const { handle, safeStorage, reindexAll, reindexAllCraft, reindexAssetCards, rei
   // runReindexAllSettingMd 早返回 graceful（mirror getProjectById default undefined 模式，Story 2.7 GAP2）。
   getProject: vi.fn(),
   getDb: vi.fn(),
+  rebuildRegisteredVectorSources: vi.fn(),
   warn: vi.fn(),
   info: vi.fn(),
 }));
 
-vi.mock('electron', () => ({
-  ipcMain: { handle },
-  safeStorage,
-  // 08-25 背景：registerConfigIpc 注册期 allowPath(userData/wallpaper) → mock getPath。
-  app: { getPath: () => `${process.cwd()}/test-tmp-user-data` },
-}));
+vi.mock('electron', () => {
+  const testMainFrame = { id: 1, url: 'app://renderer/index.html' };
+  const testMainFrameEvent = {
+    sender: { id: 1, mainFrame: testMainFrame, isDestroyed: () => false },
+    senderFrame: testMainFrame,
+  };
+  const normalizeMainFrameEvent = (event: unknown): unknown =>
+    event && typeof event === 'object' && ('sender' in event || 'senderFrame' in event)
+      ? event
+      : testMainFrameEvent;
+  return {
+    ipcMain: {
+      handle: (channel: string, listener: (event: unknown, ...args: unknown[]) => unknown) =>
+        handle(channel, (event?: unknown, ...args: unknown[]) =>
+          listener(normalizeMainFrameEvent(event), ...args),
+        ),
+    },
+    dialog: { showOpenDialog },
+    safeStorage,
+    // 08-25 背景：registerConfigIpc 注册期 allowPath(userData/wallpaper) → mock getPath。
+    app: { getPath: () => `${process.cwd()}/test-tmp-user-data` },
+  };
+});
 
 // CR-01: configIpc now imports reindexAll (closureIndexer) + reindexAllCraft
 // (closureCraftIndexer, Story 2.1) + getDb (db/index) to trigger a reindex on an
@@ -78,14 +123,493 @@ vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
 vi.mock('../main/db/chapterChunkIndexer', () => ({ rebuildChapterChunks }));
 vi.mock('../main/db/chapterSummaryIndexer', () => ({ reindexChapterSummaryEntry }));
 vi.mock('../main/db/worldStateRepository', () => ({ listChapterSummaries }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
+vi.mock('../main/db/projectRepository', () => ({
+  getProjectById,
+  getProject,
+  listProjects: vi.fn(() => []),
+}));
 vi.mock('../main/db/index', () => ({ getDb }));
+vi.mock('../main/db/vectorRebuild', () => ({ rebuildRegisteredVectorSources }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import { _setModelConfigDirForTest, registerConfigIpc, embeddingModelChanged, reindexAllForChangedModel, readTaskModelSlots, readModelConfigFromDisk } from '../main/ipc/configIpc';
+import {
+  _setModelConfigDirForTest,
+  registerConfigIpc,
+  embeddingModelChanged,
+  reindexAllForChangedModel,
+  readTaskModelSlots,
+  readTaskModelPools,
+  readModelConfigFromDisk,
+} from '../main/ipc/configIpc';
 import { isEmbeddingSweepInflight, runWithEmbeddingSweepGate } from '../main/db/embeddingSweepGate';
+import {
+  importSelectedGoogleCredential,
+  resolveSelectedGoogleAuth,
+} from '../main/runtime/piDurable/googleCredentials';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-config');
+
+describe('Google selected native configuration persistence', () => {
+  beforeEach(() => {
+    handle.mockReset();
+    showOpenDialog.mockReset();
+    _setModelConfigDirForTest(TEST_MODEL_DIR);
+    rmBestEffort(TEST_MODEL_DIR);
+    safeStorage.isEncryptionAvailable.mockReturnValue(true);
+    safeStorage.encryptString.mockImplementation((value) => Buffer.from(`v10${value}`));
+    safeStorage.decryptString.mockImplementation((value) => value.toString().slice(3));
+    registerConfigIpc();
+  });
+  afterEach(() => {
+    _setModelConfigDirForTest(null);
+    rmBestEffort(TEST_MODEL_DIR);
+    safeStorage.isEncryptionAvailable.mockReturnValue(true);
+  });
+  it('requires explicit target selection before Main opens the official ADC file picker', async () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    const source = path.join(TEST_MODEL_DIR, 'official ADC 中文.json');
+    const adc = {
+      type: 'authorized_user',
+      client_id: 'synthetic-selected-client',
+      client_secret: 'synthetic-client-secret',
+      refresh_token: 'synthetic-refresh',
+    };
+    writeFileSync(source, JSON.stringify(adc));
+    showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [source] });
+    const pick = handle.mock.calls.find(
+      ([channel]) => channel === 'config:select-google-credential',
+    )![1];
+    await expect(
+      pick({}, { identity: 'label', project: '', location: 'global' }),
+    ).rejects.toThrow();
+    expect(showOpenDialog).not.toHaveBeenCalled();
+    const selection = {
+      identity: 'unverified account label',
+      project: 'selected-project',
+      location: 'global',
+    };
+    const view = await pick({}, selection);
+    expect(view).toMatchObject({
+      ...selection,
+      sourceType: 'authorized_user',
+      principal: 'unknown',
+      quotaProject: 'unknown',
+      billingProject: 'unknown',
+    });
+    expect(showOpenDialog).toHaveBeenCalledOnce();
+    for (const value of [source, adc.client_id, adc.client_secret, adc.refresh_token])
+      expect(JSON.stringify(view)).not.toContain(value);
+    expect(view).not.toHaveProperty('expiresAt');
+    expect(view).not.toHaveProperty('accessToken');
+  });
+  it('roundtrips all native channel selections while renderer readback excludes endpoint keys and OAuth tokens', async () => {
+    const config: ModelConfig = {
+      keys: [
+        {
+          id: 'google_dev',
+          name: 'Developer',
+          protocol: 'google-generative-ai',
+          apiKey: 'synthetic-google-api-key',
+          google: { channel: 'gemini-developer', identity: 'developer@example.invalid' },
+          models: [{ id: 'gemini-2.5-flash', alias: 'Gemini', capability: 'text', enabled: true }],
+        },
+        {
+          id: 'google_vertex',
+          name: 'Vertex',
+          protocol: 'google-vertex',
+          google: {
+            channel: 'vertex',
+            identity: 'vertex@example.invalid',
+            project: 'selected-project',
+            location: 'global',
+            credentialRef: 'google-selected:00000000-0000-0000-0000-000000000001',
+          },
+          models: [{ id: 'gemini-2.5-pro', alias: 'Gemini', capability: 'text', enabled: true }],
+        },
+        {
+          id: 'google_web',
+          name: 'Studio',
+          protocol: 'google-studio',
+          baseUrl: 'http://127.0.0.1:9187/v1beta',
+          apiKey: 'synthetic-proxy-key',
+          google: { channel: 'studio-web', identity: 'web@example.invalid' },
+          models: [
+            { id: 'gemini-3.1-pro-preview', alias: 'Gemini', capability: 'text', enabled: true },
+          ],
+        },
+      ],
+    };
+    const save = handle.mock.calls.find(([channel]) => channel === 'config:save-model')![1];
+    await save({}, config);
+    const disk = readModelConfigFromDisk();
+    for (let i = 0; i < 3; i++) {
+      expect(disk.keys[i].google).toEqual(config.keys[i].google);
+      expect(disk.keys[i].protocol).toBe(config.keys[i].protocol);
+    }
+    const view = handle.mock.calls.find(([channel]) => channel === 'config:load-model')![1]();
+    expect(JSON.stringify(view)).not.toContain('synthetic-google-api-key');
+    expect(JSON.stringify(view)).not.toContain('synthetic-proxy-key');
+    expect(
+      readFileSync(path.join(TEST_MODEL_DIR, 'keys/google_vertex.yaml'), 'utf8'),
+    ).not.toContain('apiKey:');
+    expect(readFileSync(path.join(TEST_MODEL_DIR, 'keys/google_dev.yaml'), 'utf8')).not.toContain(
+      'synthetic-google-api-key',
+    );
+    await save({}, view);
+    expect(readModelConfigFromDisk().keys[0].apiKey).toBe('synthetic-google-api-key');
+  });
+  it('imports an official ADC source encrypted and enforces explicit identity/project/location on every use', async () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    const source = path.join(TEST_MODEL_DIR, 'synthetic-selected.json');
+    const credential = {
+      type: 'authorized_user',
+      client_id: 'synthetic-client',
+      client_secret: 'synthetic-client-secret',
+      refresh_token: 'synthetic-refresh-token',
+    };
+    writeFileSync(source, JSON.stringify(credential));
+    const view = importSelectedGoogleCredential(source, {
+      identity: 'unverified user label',
+      project: 'selected-project',
+      location: 'us-central1',
+    });
+    expect(view).not.toHaveProperty('accessToken');
+    const selected = {
+      channel: 'vertex' as const,
+      identity: view.identity,
+      project: view.project,
+      location: view.location,
+      credentialRef: view.credentialRef,
+    };
+    const auth = (await resolveSelectedGoogleAuth(selected, {
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            access_token: 'synthetic-selected-access-token',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        ),
+    }))!;
+    expect(auth.accessToken).toBe('synthetic-selected-access-token');
+    auth.assertCurrent();
+    const stored = readFileSync(
+      path.join(
+        TEST_MODEL_DIR,
+        'google-credentials',
+        `${view.credentialRef.slice('google-selected:'.length)}.json`,
+      ),
+      'utf8',
+    );
+    expect(stored).not.toContain(credential.refresh_token);
+    expect(stored).not.toContain(credential.client_secret);
+    await expect(
+      resolveSelectedGoogleAuth({ ...selected, project: 'other-project' }),
+    ).rejects.toThrow('identity-mismatch');
+    await expect(
+      resolveSelectedGoogleAuth({ ...selected, identity: 'other@example.invalid' }),
+    ).rejects.toThrow('identity-mismatch');
+    await expect(resolveSelectedGoogleAuth({ ...selected, location: 'global' })).rejects.toThrow(
+      'identity-mismatch',
+    );
+    writeFileSync(
+      path.join(
+        TEST_MODEL_DIR,
+        'google-credentials',
+        `${view.credentialRef.slice('google-selected:'.length)}.json`,
+      ),
+      '{}',
+    );
+    expect(() => auth.assertCurrent()).toThrow('credential-changed');
+  });
+  it('refuses unavailable encryption without any plaintext fallback', () => {
+    safeStorage.isEncryptionAvailable.mockReturnValue(false);
+    expect(() =>
+      importSelectedGoogleCredential(path.join(TEST_MODEL_DIR, 'unused.json'), {
+        identity: 'unverified label',
+        project: 'selected-project',
+        location: 'global',
+      }),
+    ).toThrow('encryption-unavailable');
+    expect(existsSync(path.join(TEST_MODEL_DIR, 'google-credentials'))).toBe(false);
+  });
+  it('does not reuse another channel or identity credential through the redaction sentinel', async () => {
+    const save = handle.mock.calls.find(([channel]) => channel === 'config:save-model')![1];
+    const config: ModelConfig = {
+      keys: [
+        {
+          id: 'google_dev',
+          name: 'Developer',
+          protocol: 'google-generative-ai',
+          apiKey: 'synthetic-api-key',
+          google: { channel: 'gemini-developer', identity: 'selected@example.invalid' },
+          models: [{ id: 'gemini-2.5-pro', alias: 'Gemini', capability: 'text', enabled: true }],
+        },
+      ],
+    };
+    await save({}, config);
+    const before = readFileSync(path.join(TEST_MODEL_DIR, 'keys/google_dev.yaml'), 'utf8');
+    await expect(
+      save(
+        {},
+        {
+          keys: [
+            {
+              ...config.keys[0],
+              apiKey: '',
+              google: { channel: 'gemini-developer', identity: 'other@example.invalid' },
+            },
+          ],
+        },
+      ),
+    ).rejects.toThrow('key-required-for-selected-identity');
+    await expect(
+      save({}, { keys: [{ ...config.keys[0], apiKey: 'Bearer synthetic-oauth' }] }),
+    ).rejects.toThrow('oauth-token-is-not-an-api-key');
+    expect(readFileSync(path.join(TEST_MODEL_DIR, 'keys/google_dev.yaml'), 'utf8')).toBe(before);
+  });
+  it('refuses a malformed saved Google selection instead of silently picking another paid key', async () => {
+    mkdirSync(path.join(TEST_MODEL_DIR, 'keys'), { recursive: true });
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'keys/google_bad.yaml'),
+      stringifyFlatYaml({
+        id: 'google_bad',
+        name: 'Bad',
+        protocol: 'google-vertex',
+        google: '{"channel":"vertex"}',
+        'models.0.id': 'gemini-2.5-pro',
+      }),
+    );
+    expect(() => readModelConfigFromDisk()).toThrow('google-config-invalid');
+  });
+  describe('D4 Settings repair and plan persistence', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const normal = {
+      id: 'other',
+      name: 'Other',
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'https://api.example.invalid/v1',
+      apiKey: 'synthetic-retained-key',
+      models: [
+        {
+          id: 'normal-model',
+          alias: resolveModelInfo('normal-model').alias,
+          capability: 'text' as const,
+          enabled: true,
+        },
+      ],
+    };
+    const vertex = {
+      id: 'broken',
+      name: 'Repair Vertex',
+      protocol: 'google-vertex' as const,
+      google: {
+        channel: 'vertex' as const,
+        identity: 'selected label',
+        project: 'selected-project',
+        location: 'global',
+        credentialRef: 'google-selected:00000000-0000-0000-0000-000000000001',
+      },
+      models: [
+        { id: 'gemini-2.5-pro', alias: 'Gemini', capability: 'text' as const, enabled: true },
+      ],
+    };
+    const handlers = () => ({
+      save: handle.mock.calls.find(([channel]) => channel === 'config:save-model')![1],
+      load: handle.mock.calls.find(([channel]) => channel === 'config:load-model')![1],
+    });
+    it.each(['repair', 'remove'] as const)(
+      'loads a malformed Google entry for %s while real generation stays closed and other keys/refs survive',
+      async (action) => {
+        const { save, load } = handlers();
+        const ref = { keyId: normal.id, modelId: normal.models[0].id };
+        await save({}, { keys: [vertex, normal], rerankBackend: 'local', rerankModel: ref });
+        const brokenPath = path.join(TEST_MODEL_DIR, 'keys/broken.yaml');
+        const raw = parseFlatYaml(readFileSync(brokenPath, 'utf8'));
+        raw.google = '{"channel":"vertex","accessToken":"synthetic-never-echo-invalid-json"}';
+        writeFileSync(brokenPath, stringifyFlatYaml(raw));
+        const brokenBytes = readFileSync(brokenPath, 'utf8');
+        const otherBytes = readFileSync(path.join(TEST_MODEL_DIR, 'keys/other.yaml'), 'utf8');
+        const view = load() as ModelConfig;
+        expect(view.keys).toHaveLength(2);
+        expect(view.keys.find((key) => key.id === vertex.id)).toMatchObject({
+          protocol: 'google-vertex',
+          models: [expect.objectContaining({ id: vertex.models[0].id, enabled: true })],
+        });
+        expect(view.keys.find((key) => key.id === vertex.id)?.google).toBeUndefined();
+        expect(JSON.stringify(view)).not.toContain(normal.apiKey);
+        expect(JSON.stringify(warn.mock.calls)).not.toContain('synthetic-never-echo-invalid-json');
+        expect(warn).toHaveBeenCalledWith(
+          expect.objectContaining({ keyId: vertex.id }),
+          expect.stringContaining('google-config-invalid'),
+        );
+        const fetch = vi.fn(async () => {
+          throw new Error('unqualified model I/O');
+        });
+        vi.stubGlobal('fetch', fetch);
+        const { handleGenerateText } = await import('../main/ipc/modelGatewayIpc');
+        await expect(
+          handleGenerateText({
+            ref: { keyId: vertex.id, modelId: vertex.models[0].id },
+            request: {
+              model: vertex.models[0].id,
+              messages: [{ role: 'user', content: 'must refuse' }],
+            },
+          }),
+        ).rejects.toThrow('google-config-invalid');
+        expect(fetch).not.toHaveBeenCalled();
+        await expect(save({}, view)).rejects.toThrow();
+        expect(readFileSync(brokenPath, 'utf8')).toBe(brokenBytes);
+        const keys =
+          action === 'remove'
+            ? view.keys.filter((key) => key.id !== vertex.id)
+            : view.keys.map((key) =>
+                key.id === vertex.id ? { ...key, google: vertex.google } : key,
+              );
+        await save({}, { ...view, keys });
+        expect(readModelConfigFromDisk()).toMatchObject({
+          rerankBackend: 'local',
+          rerankModel: ref,
+        });
+        expect(readModelConfigFromDisk().keys.find((key) => key.id === normal.id)?.apiKey).toBe(
+          normal.apiKey,
+        );
+        expect(readFileSync(path.join(TEST_MODEL_DIR, 'keys/other.yaml'), 'utf8')).toBe(otherBytes);
+        if (action === 'remove') expect(existsSync(brokenPath)).toBe(false);
+        else
+          expect(
+            readModelConfigFromDisk().keys.find((key) => key.id === vertex.id)?.google,
+          ).toEqual(vertex.google);
+      },
+    );
+    it('keeps malformed rerankBackend choice strict on both Settings and Main reads', () => {
+      mkdirSync(TEST_MODEL_DIR, { recursive: true });
+      writeFileSync(
+        path.join(TEST_MODEL_DIR, 'rerank-model.yaml'),
+        'backend: unsupported\nkeyId: retained\nmodelId: remote-model\n',
+      );
+      expect(() => handlers().load()).toThrow('rerank-assignment-invalid');
+      expect(() => readModelConfigFromDisk()).toThrow('rerank-assignment-invalid');
+    });
+    it.each([false, true])(
+      'preserves a credential-free selected plan through save/load and ordinary fast/fallback dispatch (fallback=%s)',
+      async (fallback) => {
+        const { save, load } = handlers();
+        const plan = {
+          id: 'selected-plan',
+          name: 'Selected plan',
+          protocol: 'openai-chatgpt',
+          models: [{ id: 'gpt-6.1-sol', alias: 'Plan model', capability: 'text', enabled: true }],
+        };
+        await save({}, { keys: [plan, normal] });
+        const view = load() as ModelConfig;
+        await save({}, view);
+        const disk = readModelConfigFromDisk();
+        const selected = disk.keys.find((key) => key.id === plan.id)!;
+        expect(selected.protocol).toBe('openai-chatgpt');
+        expect(selected.apiKey).toBeUndefined();
+        expect(selected.baseUrl).toBeUndefined();
+        const yaml = readFileSync(path.join(TEST_MODEL_DIR, 'keys/selected-plan.yaml'), 'utf8');
+        expect(yaml).not.toContain('apiKey:');
+        expect(yaml).not.toContain('baseUrl:');
+        const { resolveModel, handleGenerateText, handleGenerateTextStream } = await import(
+          '../main/ipc/modelGatewayIpc'
+        );
+        const ref = { keyId: plan.id, modelId: plan.models[0].id };
+        expect(resolveModel(ref).protocol).toBe('openai-chatgpt');
+        const fetch = vi.fn(async () => {
+          throw new Error('plan reached API billing');
+        });
+        vi.stubGlobal('fetch', fetch);
+        const onFallback = vi.fn();
+        const payload = {
+          ref,
+          request: {
+            model: ref.modelId,
+            messages: [
+              { role: 'user' as const, content: 'must refuse without native registration' },
+            ],
+          },
+          ...(fallback
+            ? { fallbacks: [{ ref: { keyId: normal.id, modelId: normal.models[0].id } }] }
+            : {}),
+        };
+        await expect(handleGenerateText(payload, undefined, onFallback)).rejects.toThrow(
+          'chatgpt-plan-native-admission-required',
+        );
+        await expect(
+          handleGenerateTextStream(payload, undefined, () => {}, onFallback),
+        ).rejects.toThrow('chatgpt-plan-native-admission-required');
+        expect(fetch).not.toHaveBeenCalled();
+        expect(onFallback).not.toHaveBeenCalled();
+      },
+    );
+    it('rejects plan API credentials/endpoints before changing any persisted key', async () => {
+      const { save } = handlers();
+      await save({}, { keys: [normal] });
+      const file = path.join(TEST_MODEL_DIR, 'keys/other.yaml');
+      const before = readFileSync(file, 'utf8');
+      for (const fields of [
+        { baseUrl: normal.baseUrl },
+        { apiKey: normal.apiKey },
+        { customHeaders: { Authorization: 'Bearer synthetic-never-save' } },
+        { cliConfigRef: 'not-a-plan-registration' },
+      ]) {
+        await expect(
+          save(
+            {},
+            {
+              keys: [
+                {
+                  id: normal.id,
+                  name: normal.name,
+                  protocol: 'openai-chatgpt',
+                  models: normal.models,
+                  ...fields,
+                },
+              ],
+            },
+          ),
+        ).rejects.toThrow();
+        expect(readFileSync(file, 'utf8')).toBe(before);
+      }
+    });
+    it('keeps hand-edited API-shaped plan identity without exposing or consuming its secret fields', async () => {
+      mkdirSync(path.join(TEST_MODEL_DIR, 'keys'), { recursive: true });
+      writeFileSync(
+        path.join(TEST_MODEL_DIR, 'keys/plan-bad.yaml'),
+        stringifyFlatYaml({
+          id: 'plan-bad',
+          name: 'Plan',
+          protocol: 'openai-chatgpt',
+          baseUrl: normal.baseUrl,
+          apiKey: 'never-decrypt-this-plan-field',
+          'headers.Authorization': 'Bearer synthetic-never-expose',
+          'models.0.id': 'gpt-6.1-sol',
+          'models.0.enabled': true,
+        }),
+      );
+      const view = handlers().load() as ModelConfig;
+      expect(view.keys[0].protocol).toBe('openai-chatgpt');
+      expect(view.keys[0].customHeaders).toBeUndefined();
+      expect(JSON.stringify(view)).not.toContain('synthetic-never-expose');
+      expect(JSON.stringify(view)).not.toContain('never-decrypt');
+      const fetch = vi.fn(async () => {
+        throw new Error('API-shaped plan reached I/O');
+      });
+      vi.stubGlobal('fetch', fetch);
+      const { handleGenerateText } = await import('../main/ipc/modelGatewayIpc');
+      await expect(
+        handleGenerateText({
+          ref: { keyId: 'plan-bad', modelId: 'gpt-6.1-sol' },
+          request: { model: 'gpt-6.1-sol', messages: [{ role: 'user', content: 'must refuse' }] },
+        }),
+      ).rejects.toThrow('chatgpt-plan-native-admission-required');
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+});
 
 const SAMPLE_CONFIG: ModelConfig = {
   keys: [
@@ -95,9 +619,7 @@ const SAMPLE_CONFIG: ModelConfig = {
       protocol: 'openai-compatible',
       apiKey: 'sk-test',
       baseUrl: 'https://relay.example.com/v1',
-      models: [
-        { id: 'gpt-4o-mini', alias: 'GPT 4o mini', capability: 'text', enabled: true },
-      ],
+      models: [{ id: 'gpt-4o-mini', alias: 'GPT 4o mini', capability: 'text', enabled: true }],
     },
     {
       id: 'key_002',
@@ -105,9 +627,7 @@ const SAMPLE_CONFIG: ModelConfig = {
       protocol: 'openai-compatible',
       apiKey: 'sk-image',
       baseUrl: 'https://relay.example.com/v1',
-      models: [
-        { id: 'gpt-image-1', alias: 'GPT Image 1', capability: 'image', enabled: true },
-      ],
+      models: [{ id: 'gpt-image-1', alias: 'GPT Image 1', capability: 'image', enabled: true }],
     },
   ],
 };
@@ -139,6 +659,14 @@ beforeEach(() => {
   listChapterSummaries.mockReturnValue([]);
   reindexChapterSummaryEntry.mockReset();
   reindexChapterSummaryEntry.mockResolvedValue(undefined);
+  rebuildRegisteredVectorSources.mockReset();
+  rebuildRegisteredVectorSources.mockResolvedValue({
+    registeredWorks: [],
+    originalUnits: 0,
+    attempted: [],
+    gaps: [],
+    payloads: { current: 0, unpublished: 0, retired: 0, errors: 0 },
+  });
 });
 
 describe('model config IPC', () => {
@@ -178,12 +706,14 @@ describe('model config IPC', () => {
     const [, saveHandler] = saveCall!;
     await saveHandler({}, SAMPLE_CONFIG);
 
-    const keyFile = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_001.yaml'), 'utf-8'));
+    const keyFile = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_001.yaml'), 'utf-8'),
+    );
     expect(keyFile).toMatchObject({
       id: 'key_001',
       name: 'Main relay',
       protocol: 'openai-compatible',
-      apiKey: 'sk-test',
+      apiKey: `csv1:${Buffer.from('v10sk-test', 'utf-8').toString('base64')}`,
       baseUrl: 'https://relay.example.com/v1',
       'models.0.id': 'gpt-4o-mini',
       'models.0.capability': 'text',
@@ -205,8 +735,18 @@ describe('model config IPC', () => {
           ...SAMPLE_CONFIG.keys[0],
           models: [
             // 盘上实录形态：截断 alias + 误标 text 的 embedding/reranker。
-            { id: 'Qwen/Qwen3-Embedding-8B', alias: 'Embedding Qwen/Qwen3-Embedd', capability: 'text', enabled: true },
-            { id: 'Qwen/Qwen3-Reranker-8B', alias: 'Qwen/Qwen3-Reranker-8B', capability: 'text', enabled: false },
+            {
+              id: 'Qwen/Qwen3-Embedding-8B',
+              alias: 'Embedding Qwen/Qwen3-Embedd',
+              capability: 'text',
+              enabled: true,
+            },
+            {
+              id: 'Qwen/Qwen3-Reranker-8B',
+              alias: 'Qwen/Qwen3-Reranker-8B',
+              capability: 'text',
+              enabled: false,
+            },
           ],
         },
       ],
@@ -260,14 +800,21 @@ describe('model config IPC', () => {
           apiKey: '',
           cliExecutable: 'C:\\Users\\me\\AppData\\Local\\agy\\bin\\agy.exe',
           models: [
-            { id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro (high)', capability: 'text', enabled: true },
+            {
+              id: 'gemini-3.8-pro-high',
+              alias: 'Gemini 3.8 Pro (high)',
+              capability: 'text',
+              enabled: true,
+            },
           ],
         },
       ],
     };
     await saveCall![1]({}, config);
 
-    const agyFile = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_agy.yaml'), 'utf-8'));
+    const agyFile = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_agy.yaml'), 'utf-8'),
+    );
     expect(agyFile).toMatchObject({
       id: 'key_agy',
       protocol: 'antigravity-cli',
@@ -279,8 +826,13 @@ describe('model config IPC', () => {
     expect(Object.keys(agyFile)).not.toContain('apiKey');
 
     // HTTP 键文件键集不变（既有写入序零回归）。
-    const httpFile = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_001.yaml'), 'utf-8'));
-    expect(httpFile).toMatchObject({ protocol: 'openai-compatible', baseUrl: 'https://relay.example.com/v1' });
+    const httpFile = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_001.yaml'), 'utf-8'),
+    );
+    expect(httpFile).toMatchObject({
+      protocol: 'openai-compatible',
+      baseUrl: 'https://relay.example.com/v1',
+    });
     expect(Object.keys(httpFile)).toContain('apiKey');
 
     // 读回：CLI 键 cliExecutable 在场；baseUrl undefined（盘上本就缺席）。apiKey ''
@@ -293,6 +845,48 @@ describe('model config IPC', () => {
     expect(agyKey?.baseUrl).toBeUndefined();
     expect(agyKey?.apiKey).toBe('');
   });
+
+  it.each(['openai-compatible', 'claude-code-cli'] as const)(
+    'saves and reloads true/false/automatic vision for %s without changing the declaration',
+    async (protocol) => {
+      registerConfigIpc();
+      const save = handle.mock.calls.find(([channel]) => channel === 'config:save-model')![1];
+      const load = handle.mock.calls.find(([channel]) => channel === 'config:load-model')![1];
+      for (const vision of [true, false, undefined]) {
+        const config: ModelConfig = {
+          keys: [
+            {
+              id: 'vision-declaration',
+              name: 'Owned declaration',
+              protocol,
+              ...(protocol === 'openai-compatible'
+                ? { baseUrl: 'http://127.0.0.1:1', apiKey: 'not-sent' }
+                : { cliExecutable: 'owned-fixture', apiKey: '' }),
+              models: [
+                {
+                  id: 'unknown-owned-model',
+                  alias: 'Custom',
+                  capability: 'text',
+                  enabled: true,
+                  ...(vision === undefined ? {} : { defaults: { vision } }),
+                },
+              ],
+            },
+          ],
+        };
+        await save({}, config);
+        const flat = parseFlatYaml(
+          readFileSync(path.join(TEST_MODEL_DIR, 'keys/vision-declaration.yaml'), 'utf8'),
+        );
+        const reloaded = (await load({})) as ModelConfig;
+        expect(reloaded.keys[0].models[0].defaults).toEqual(
+          vision === undefined ? undefined : { vision },
+        );
+        if (vision === undefined) expect(flat).not.toHaveProperty('models.0.defaults.vision');
+        else expect(flat['models.0.defaults.vision']).toBe(vision);
+      }
+    },
+  );
 
   // ── 09-12 子3 W3（design §7）：provider 参数面盘格式往返 + 旧格式字节不变 + lenient 读 ──
   it('round-trips the 子3 params face: headers 平铺 / timeout / 流式禁用 / 证书 / defaults / extraBody JSON-string / pricing', async () => {
@@ -308,7 +902,12 @@ describe('model config IPC', () => {
           protocol: 'openai-compatible',
           apiKey: 'sk-rt',
           baseUrl: 'https://relay.example.com/v1',
-          customHeaders: { 'X-Route-Tag': 'closure', 'X-Num': '12345', 'X-Drift-Null': 'null', 'X-Drift-Yes': 'yes' },
+          customHeaders: {
+            'X-Route-Tag': 'closure',
+            'X-Num': '12345',
+            'X-Drift-Null': 'null',
+            'X-Drift-Yes': 'yes',
+          },
           timeoutSeconds: 90,
           streamingDisabled: true,
           verifySsl: true,
@@ -335,7 +934,9 @@ describe('model config IPC', () => {
     };
     await saveCall![1]({}, config);
 
-    const flat = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_p3rt.yaml'), 'utf-8'));
+    const flat = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_p3rt.yaml'), 'utf-8'),
+    );
     expect(flat).toMatchObject({
       'headers.X-Route-Tag': 'closure',
       // CR-6：header 字符串值写侧一律 flatQuoted（双引号 JSON 串）——裸写时精确数值/布尔
@@ -383,7 +984,11 @@ describe('model config IPC', () => {
       maxOutputTokens: 16_384,
     });
     expect(key?.models[0]?.extraBody).toEqual({ safe_prompt: true, vendor: { min_p: 0.05 } });
-    expect(key?.models[0]?.pricing).toEqual({ inputPerMillion: 1.5, outputPerMillion: 7.5, cachedInputPerMillion: 0.2 });
+    expect(key?.models[0]?.pricing).toEqual({
+      inputPerMillion: 1.5,
+      outputPerMillion: 7.5,
+      cachedInputPerMillion: 0.2,
+    });
   });
 
   it('旧格式文件字节不变：无子3 字段的键写盘与既有序列化逐字节一致（零迁移硬门）', async () => {
@@ -394,13 +999,16 @@ describe('model config IPC', () => {
     } satisfies ModelConfig);
 
     const text = readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_001.yaml'), 'utf-8');
+    const expectedApiKeyLine = stringifyFlatYaml({
+      apiKey: `csv1:${Buffer.from('v10sk-test', 'utf-8').toString('base64')}`,
+    }).trim();
     expect(text).toBe(
       [
         'id: key_001',
         'name: "Main relay"',
         'protocol: openai-compatible',
         'baseUrl: https://relay.example.com/v1',
-        'apiKey: sk-test',
+        expectedApiKeyLine,
         'models.0.id: gpt-4o-mini',
         'models.0.capability: text',
         'models.0.alias: "GPT 4o mini"',
@@ -468,40 +1076,46 @@ describe('model config IPC', () => {
 
     // populate：headers/timeout/流式/证书/defaults/extraBody/pricing 全配。
     await saveCall![1]({}, {
-      keys: [{
-        id: 'key_clr',
-        name: 'Clear RT',
-        protocol: 'openai-compatible',
-        apiKey: 'sk-clr',
-        baseUrl: 'https://relay.example.com/v1',
-        customHeaders: { 'X-Route-Tag': 'closure' },
-        timeoutSeconds: 90,
-        streamingDisabled: true,
-        verifySsl: true,
-        models: [{
-          id: 'm-clr',
-          alias: 'M',
-          capability: 'text',
-          enabled: true,
-          defaults: { temperature: 0.7, contextWindow: 131_072 },
-          extraBody: { safe_prompt: true },
-          pricing: { inputPerMillion: 1.5 },
-        }],
-      }],
+      keys: [
+        {
+          id: 'key_clr',
+          name: 'Clear RT',
+          protocol: 'openai-compatible',
+          apiKey: 'sk-clr',
+          baseUrl: 'https://relay.example.com/v1',
+          customHeaders: { 'X-Route-Tag': 'closure' },
+          timeoutSeconds: 90,
+          streamingDisabled: true,
+          verifySsl: true,
+          models: [
+            {
+              id: 'm-clr',
+              alias: 'M',
+              capability: 'text',
+              enabled: true,
+              defaults: { temperature: 0.7, contextWindow: 131_072 },
+              extraBody: { safe_prompt: true },
+              pricing: { inputPerMillion: 1.5 },
+            },
+          ],
+        },
+      ],
     } satisfies ModelConfig);
     const seeded = (await loadCall![1]({})) as ModelConfig;
     expect(seeded.keys[0]?.customHeaders).toEqual({ 'X-Route-Tag': 'closure' });
 
     // clear：同键保存但子3 字段全部缺席（UI 清空后投影的二态空侧）。
     await saveCall![1]({}, {
-      keys: [{
-        id: 'key_clr',
-        name: 'Clear RT',
-        protocol: 'openai-compatible',
-        apiKey: 'sk-clr',
-        baseUrl: 'https://relay.example.com/v1',
-        models: [{ id: 'm-clr', alias: 'M', capability: 'text', enabled: true }],
-      }],
+      keys: [
+        {
+          id: 'key_clr',
+          name: 'Clear RT',
+          protocol: 'openai-compatible',
+          apiKey: 'sk-clr',
+          baseUrl: 'https://relay.example.com/v1',
+          models: [{ id: 'm-clr', alias: 'M', capability: 'text', enabled: true }],
+        },
+      ],
     } satisfies ModelConfig);
 
     const cleared = (await loadCall![1]({})) as ModelConfig;
@@ -515,7 +1129,9 @@ describe('model config IPC', () => {
     expect(key?.models[0]?.extraBody).toBeUndefined();
     expect(key?.models[0]?.pricing).toBeUndefined();
     // 盘面断言：flat 键不残留（不是「读侧忽略」而是「写侧删键」）。
-    const flat = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_clr.yaml'), 'utf-8'));
+    const flat = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_clr.yaml'), 'utf-8'),
+    );
     expect(Object.keys(flat).some((k) => k.startsWith('headers.'))).toBe(false);
     expect('timeoutSeconds' in flat).toBe(false);
     expect('streamingDisabled' in flat).toBe(false);
@@ -607,8 +1223,18 @@ describe('model config IPC', () => {
           apiKey: '',
           cliExecutable: 'C:/agy/bin/agy.exe',
           models: [
-            { id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro (High)', capability: 'text', enabled: true },
-            { id: 'claude-sonnet-4-6', alias: 'Claude Sonnet 4.6', capability: 'text', enabled: true },
+            {
+              id: 'gemini-3.8-pro-high',
+              alias: 'Gemini 3.8 Pro (High)',
+              capability: 'text',
+              enabled: true,
+            },
+            {
+              id: 'claude-sonnet-4-6',
+              alias: 'Claude Sonnet 4.6',
+              capability: 'text',
+              enabled: true,
+            },
           ],
         },
       ],
@@ -643,7 +1269,12 @@ describe('model config IPC', () => {
         {
           ...SAMPLE_CONFIG.keys[0],
           models: [
-            { id: 'bge-reranker-v2-m3', alias: 'BGE reranker v2 m3', capability: 'rerank', enabled: true },
+            {
+              id: 'bge-reranker-v2-m3',
+              alias: 'BGE reranker v2 m3',
+              capability: 'rerank',
+              enabled: true,
+            },
           ],
         },
       ],
@@ -659,13 +1290,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      {
-        ...SAMPLE_CONFIG,
-        embeddingModel: { keyId: 'key_001', modelId: 'gpt-4o-mini' },
-      } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      embeddingModel: { keyId: 'key_001', modelId: 'gpt-4o-mini' },
+    } satisfies ModelConfig);
     const result = (await loadCall![1]({})) as ModelConfig;
 
     expect(result.embeddingModel).toEqual({ keyId: 'key_001', modelId: 'gpt-4o-mini' });
@@ -676,10 +1304,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, embeddingModel: { keyId: 'key_001', modelId: 'gpt-4o-mini' } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      embeddingModel: { keyId: 'key_001', modelId: 'gpt-4o-mini' },
+    } satisfies ModelConfig);
     await saveCall![1]({}, SAMPLE_CONFIG); // no embeddingModel → sidecar removed
     const result = (await loadCall![1]({})) as ModelConfig;
 
@@ -691,13 +1319,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      {
-        ...SAMPLE_CONFIG,
-        rerankModel: { keyId: 'key_001', modelId: 'bge-reranker-v2-m3' },
-      } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      rerankModel: { keyId: 'key_001', modelId: 'bge-reranker-v2-m3' },
+    } satisfies ModelConfig);
     const result = (await loadCall![1]({})) as ModelConfig;
 
     expect(result.rerankModel).toEqual({ keyId: 'key_001', modelId: 'bge-reranker-v2-m3' });
@@ -708,10 +1333,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, rerankModel: { keyId: 'key_001', modelId: 'bge-reranker-v2-m3' } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      rerankModel: { keyId: 'key_001', modelId: 'bge-reranker-v2-m3' },
+    } satisfies ModelConfig);
     await saveCall![1]({}, SAMPLE_CONFIG); // no rerankModel → sidecar removed
     const result = (await loadCall![1]({})) as ModelConfig;
 
@@ -724,13 +1349,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      {
-        ...SAMPLE_CONFIG,
-        visionModel: { keyId: 'key_001', modelId: 'qwen-vl-max' },
-      } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      visionModel: { keyId: 'key_001', modelId: 'qwen-vl-max' },
+    } satisfies ModelConfig);
     const result = (await loadCall![1]({})) as ModelConfig;
 
     expect(result.visionModel).toEqual({ keyId: 'key_001', modelId: 'qwen-vl-max' });
@@ -741,10 +1363,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, visionModel: { keyId: 'key_001', modelId: 'qwen-vl-max' } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      visionModel: { keyId: 'key_001', modelId: 'qwen-vl-max' },
+    } satisfies ModelConfig);
     await saveCall![1]({}, SAMPLE_CONFIG); // no visionModel → sidecar removed
     const result = (await loadCall![1]({})) as ModelConfig;
 
@@ -771,7 +1393,9 @@ describe('model config IPC', () => {
     expect(result.taskModels).toEqual(taskModels);
     // Sidecar encoding: flat dotted keys per slot (same shape family as
     // `models.N.id` in the key files).
-    const sidecar = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'));
+    const sidecar = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'),
+    );
     expect(sidecar).toMatchObject({
       'writer-selfcheck.keyId': 'key_001',
       'writer-selfcheck.modelId': 'qwen-flash',
@@ -785,10 +1409,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+    } satisfies ModelConfig);
     await saveCall![1]({}, SAMPLE_CONFIG); // no taskModels → sidecar removed
     const result = (await loadCall![1]({})) as ModelConfig;
 
@@ -800,10 +1424,10 @@ describe('model config IPC', () => {
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+    } satisfies ModelConfig);
     await saveCall![1]({}, { ...SAMPLE_CONFIG, taskModels: {} } satisfies ModelConfig);
     const result = (await loadCall![1]({})) as ModelConfig;
 
@@ -830,7 +1454,9 @@ describe('model config IPC', () => {
     // Load path = redactModelConfig(readModelConfig()) — passing means the
     // aggregation AND the sidecar read both carry the policy fields.
     expect(result.taskModels).toEqual(taskModels);
-    const sidecar = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'));
+    const sidecar = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'),
+    );
     expect(sidecar).toMatchObject({
       'dialogue.keyId': 'key_001',
       'dialogue.thinking': 'high',
@@ -871,7 +1497,9 @@ describe('model config IPC', () => {
     const result = (await loadCall![1]({})) as ModelConfig;
     expect(result.taskModels).toEqual(taskModels);
 
-    const sidecar = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'));
+    const sidecar = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'),
+    );
     expect(sidecar).toMatchObject({
       'writer-draft.keyId': 'key_001',
       'writer-draft.fallbacks.0.keyId': 'key_002',
@@ -886,6 +1514,115 @@ describe('model config IPC', () => {
     expect(Object.keys(sidecar)).not.toContain('dialogue.fallbacks.0.keyId');
   });
 
+  // ── 9.8 创作模式 W1：模型池 sidecar 往返（`pools.<名>.N.*` flat 键，同文件双面）──
+
+  it('round-trips pools via the task-models sidecar and readModelConfig aggregation (9.8 W1)', async () => {
+    registerConfigIpc();
+    const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
+    const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
+
+    const pools = {
+      council: [
+        { keyId: 'key_001', modelId: 'gpt-4o-mini' },
+        { keyId: 'key_002', modelId: 'gpt-image-1' },
+      ],
+      灵感: [{ keyId: 'key_001', modelId: 'gpt-4o-mini' }],
+    };
+    await saveCall![1]({}, { ...SAMPLE_CONFIG, pools } satisfies ModelConfig);
+    // Load path = redactModelConfig(readModelConfig()) — aggregation + sidecar
+    // read + no-secret pass-through all carry the pools (CJK pool name included).
+    const result = (await loadCall![1]({})) as ModelConfig;
+    expect(result.pools).toEqual(pools);
+    // Sidecar encoding: flat `pools.<name>.N.*` keys beside the slot keys.
+    const sidecar = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'),
+    );
+    expect(sidecar).toMatchObject({
+      'pools.council.0.keyId': 'key_001',
+      'pools.council.0.modelId': 'gpt-4o-mini',
+      'pools.council.1.keyId': 'key_002',
+      'pools.council.1.modelId': 'gpt-image-1',
+      'pools.灵感.0.keyId': 'key_001',
+    });
+  });
+
+  it('clearing every slot while pools remain keeps the sidecar (file survives on EITHER face); clearing both removes it (9.8 W1)', async () => {
+    registerConfigIpc();
+    const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
+    const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
+    const sidecarPath = path.join(TEST_MODEL_DIR, 'task-models.yaml');
+
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+      pools: { council: [{ keyId: 'key_001', modelId: 'gpt-4o-mini' }] },
+    } satisfies ModelConfig);
+    // Slots cleared back to Auto — pools alone keep the file alive (a slots-only
+    // projection would have deleted the user's pools).
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: {},
+      pools: { council: [{ keyId: 'key_001', modelId: 'gpt-4o-mini' }] },
+    } satisfies ModelConfig);
+    let result = (await loadCall![1]({})) as ModelConfig;
+    expect(result.taskModels).toBeUndefined();
+    expect(result.pools).toEqual({ council: [{ keyId: 'key_001', modelId: 'gpt-4o-mini' }] });
+    expect(existsSync(sidecarPath)).toBe(true);
+
+    // Both faces empty → file removed (mirror of the taskModels clear semantics).
+    await saveCall![1]({}, { ...SAMPLE_CONFIG, taskModels: {}, pools: {} } satisfies ModelConfig);
+    result = (await loadCall![1]({})) as ModelConfig;
+    expect(result.pools).toBeUndefined();
+    expect(existsSync(sidecarPath)).toBe(false);
+  });
+
+  it('save path loudly rejects an empty pool `[]` and an illegal pool name (zod .min(1)/name charset) — leniency is disk-read only (9.8 W1)', async () => {
+    registerConfigIpc();
+    const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
+
+    await expect(
+      saveCall![1]({}, { ...SAMPLE_CONFIG, pools: { council: [] } } satisfies ModelConfig),
+    ).rejects.toThrow();
+    // A dotted pool name would corrupt the flat-key projection — schema rejects.
+    await expect(
+      saveCall![1]({}, {
+        ...SAMPLE_CONFIG,
+        pools: { 'bad.name': [{ keyId: 'key_001', modelId: 'm' }] },
+      } as unknown as ModelConfig),
+    ).rejects.toThrow();
+  });
+
+  it('CR-09-23-e9-8-6: save payload WITHOUT the pools field preserves on-disk pools; explicit `{}` still clears', async () => {
+    registerConfigIpc();
+    const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
+    const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
+
+    const pools = { council: [{ keyId: 'key_001', modelId: 'gpt-4o-mini' }] };
+    await saveCall![1]({}, { ...SAMPLE_CONFIG, pools } satisfies ModelConfig);
+
+    // A pools-less save (a surface that doesn't manage pools) rewrites the whole
+    // sidecar — the absent `pools` key parses to undefined = preserve (mirror the
+    // preset apply path), NOT "the user cleared every pool".
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+    } satisfies ModelConfig);
+    let result = (await loadCall![1]({})) as ModelConfig;
+    expect(result.taskModels).toEqual({ dialogue: { keyId: 'key_001', modelId: 'qwen-max' } });
+    expect(result.pools).toEqual(pools);
+
+    // The schema preserves the distinction through parse: an explicitly sent `{}`
+    // (empty record is schema-legal) is the intentional clear — the save schema is
+    // the one face that can distinguish 「没传」 from 「传了空」.
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+      pools: {},
+    } satisfies ModelConfig);
+    result = (await loadCall![1]({})) as ModelConfig;
+    expect(result.pools).toBeUndefined();
+  });
+
   // ── 09-12 子2 CR 批（CR-18）：空 `fallbacks: []` 载荷的 lenient 归一 ──
 
   it('CR-18: slot 携 `fallbacks: []` 的 save 载荷 → lenient 归一为缺席再 parse（不砖死整次 save），sidecar 落链-free 形态', async () => {
@@ -895,16 +1632,13 @@ describe('model config IPC', () => {
 
     // 一个 slot 携空数组链（手编/装配边缘形态）+ 一个正常 slot 同载荷——空数组曾使
     // modelConfigSaveSchema.parse（.min(1) 拒收）砖死整次 save（用户连无关设置都存不了）。
-    await saveCall![1](
-      {},
-      {
-        ...SAMPLE_CONFIG,
-        taskModels: {
-          dialogue: { keyId: 'key_001', modelId: 'qwen-max', fallbacks: [] },
-          extraction: { keyId: 'key_001', modelId: 'gpt-4o-mini' },
-        },
-      } as unknown as ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: {
+        dialogue: { keyId: 'key_001', modelId: 'qwen-max', fallbacks: [] },
+        extraction: { keyId: 'key_001', modelId: 'gpt-4o-mini' },
+      },
+    } as unknown as ModelConfig);
     const result = (await loadCall![1]({})) as ModelConfig;
 
     // 归一语义 = 空链 ≡ 无链：slot 的 ref 保留、fallbacks 键缺席（二态契约空侧）。
@@ -912,7 +1646,9 @@ describe('model config IPC', () => {
       dialogue: { keyId: 'key_001', modelId: 'qwen-max' },
       extraction: { keyId: 'key_001', modelId: 'gpt-4o-mini' },
     });
-    const sidecar = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'));
+    const sidecar = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'task-models.yaml'), 'utf-8'),
+    );
     expect(sidecar['dialogue.keyId']).toBe('key_001');
     expect(Object.keys(sidecar).some((k) => k.startsWith('dialogue.fallbacks'))).toBe(false);
   });
@@ -923,14 +1659,26 @@ describe('model config IPC', () => {
 
     // 'bogus' is not a unified tier at all.
     await expect(
-      saveCall![1]({}, { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'm', thinking: 'bogus' } } }),
+      saveCall![1](
+        {},
+        {
+          ...SAMPLE_CONFIG,
+          taskModels: { dialogue: { keyId: 'key_001', modelId: 'm', thinking: 'bogus' } },
+        },
+      ),
     ).rejects.toThrow();
     // 'custom' IS in the request-side vocabulary (thinkingControlSchema) but is
     // deliberately NOT legal on the slot assignment (a non-empty thinkingCustom
     // means level=custom) — the most likely payload mistake; the save schema
     // must reject it loudly rather than silently storing a dead value.
     await expect(
-      saveCall![1]({}, { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'm', thinking: 'custom' } } }),
+      saveCall![1](
+        {},
+        {
+          ...SAMPLE_CONFIG,
+          taskModels: { dialogue: { keyId: 'key_001', modelId: 'm', thinking: 'custom' } },
+        },
+      ),
     ).rejects.toThrow();
   });
 
@@ -940,10 +1688,10 @@ describe('model config IPC', () => {
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
 
     // Seed a valid designation first so "untouched" is observable.
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+    } satisfies ModelConfig);
     // Unknown slot key ('multi-reader' is a retired GAP slot) →
     // modelConfigSaveSchema.parse throws → the handler rejects as an IPC
     // rejection. The disk read path is the lenient counterpart (see the
@@ -988,11 +1736,13 @@ describe('model config IPC', () => {
       ],
     } satisfies ModelConfig);
 
-    const keyFile = parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_001.yaml'), 'utf-8'));
+    const keyFile = parseFlatYaml(
+      readFileSync(path.join(TEST_MODEL_DIR, 'keys', 'key_001.yaml'), 'utf-8'),
+    );
     expect(keyFile).toMatchObject({
       id: 'key_001',
       name: 'Renamed relay',
-      apiKey: 'sk-test',
+      apiKey: `csv1:${Buffer.from('v10sk-test', 'utf-8').toString('base64')}`,
     });
   });
 
@@ -1146,7 +1896,12 @@ describe('readTaskModelSlots defensive parsing (C3.2)', () => {
     expect(readTaskModelSlots()).toEqual({
       dialogue: { keyId: 'key_001', modelId: 'qwen-max', thinkingCustom: '8192' },
       'writer-draft': { keyId: 'key_001', modelId: 'glm-5.2' },
-      'review-judge': { keyId: 'key_001', modelId: 'judge-m', thinking: 'high', thinkingCustom: '16384' },
+      'review-judge': {
+        keyId: 'key_001',
+        modelId: 'judge-m',
+        thinking: 'high',
+        thinkingCustom: '16384',
+      },
       extraction: { keyId: 'key_001', modelId: 'm', thinking: 'high' },
       dispatch: { keyId: 'key_001', modelId: 'm', thinking: 'low' },
     });
@@ -1203,12 +1958,12 @@ describe('readTaskModelSlots defensive parsing (C3.2)', () => {
 
   // ── CR-016（2026-08-25）：per-model 合法性第二层（registry kind → THINKING_PROFILES）──
 
-  it('CR-016: per-model illegal policy values drop the field (warn); kindless models keep theirs', () => {
+  it('CR-016: per-model illegal policy values drop the field (warn); unlocked gemini and non-thinking/kindless models keep theirs', () => {
     mkdirSync(TEST_MODEL_DIR, { recursive: true });
     // glm-5.3（强制思考 offLegal=false）：'off' 丢、'low' 与 enum custom 存活；
-    // gemini-3-pro（levels 恒空）：任何档位丢；glm-4.7（customHint=none）：
-    // thinkingCustom 丢、档位存活；qwen-max（registry 无档案）：策略原样保留
-    // ——registry 沉默不是合法性判定（协议层对未知 kind 不注入兜底）。
+    // gemini-3-pro（已解锁全档位 + numeric budget）：'high' 与 "4096" 存活不告警；
+    // glm-4.7（customHint=none）：thinkingCustom 丢、档位存活；
+    // gpt-4o（注册表无思考档的纯非思考模型）与 qwen-max（无档案）：读侧宽松保留，由协议层安全回退不注入。
     writeFileSync(
       path.join(TEST_MODEL_DIR, 'task-models.yaml'),
       [
@@ -1222,6 +1977,7 @@ describe('readTaskModelSlots defensive parsing (C3.2)', () => {
         'writer-draft.keyId: key_001',
         'writer-draft.modelId: gemini-3-pro',
         'writer-draft.thinking: high',
+        'writer-draft.thinkingCustom: "4096"',
         'extraction.keyId: key_001',
         'extraction.modelId: glm-4.7',
         'extraction.thinking: high',
@@ -1229,6 +1985,9 @@ describe('readTaskModelSlots defensive parsing (C3.2)', () => {
         'review-judge.keyId: key_001',
         'review-judge.modelId: qwen-max',
         'review-judge.thinkingCustom: "8192"',
+        'writer-selfcheck.keyId: key_001',
+        'writer-selfcheck.modelId: gpt-4o',
+        'writer-selfcheck.thinking: high',
       ].join('\n') + '\n',
       'utf-8',
     );
@@ -1236,17 +1995,27 @@ describe('readTaskModelSlots defensive parsing (C3.2)', () => {
     expect(readTaskModelSlots()).toEqual({
       dialogue: { keyId: 'key_001', modelId: 'glm-5.3' },
       dispatch: { keyId: 'key_001', modelId: 'glm-5.3', thinking: 'low', thinkingCustom: 'max' },
-      'writer-draft': { keyId: 'key_001', modelId: 'gemini-3-pro' },
+      'writer-draft': {
+        keyId: 'key_001',
+        modelId: 'gemini-3-pro',
+        thinking: 'high',
+        thinkingCustom: '4096',
+      },
       extraction: { keyId: 'key_001', modelId: 'glm-4.7', thinking: 'high' },
       'review-judge': { keyId: 'key_001', modelId: 'qwen-max', thinkingCustom: '8192' },
+      'writer-selfcheck': { keyId: 'key_001', modelId: 'gpt-4o', thinking: 'high' },
     });
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ slot: 'dialogue', modelId: 'glm-5.3', value: 'off' }),
       expect.stringContaining('slot.thinking value not legal for this model'),
     );
-    expect(warn).toHaveBeenCalledWith(
+    expect(warn).not.toHaveBeenCalledWith(
       expect.objectContaining({ slot: 'writer-draft', modelId: 'gemini-3-pro' }),
-      expect.stringContaining('slot.thinking value not legal for this model'),
+      expect.anything(),
+    );
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.objectContaining({ slot: 'writer-selfcheck', modelId: 'gpt-4o' }),
+      expect.anything(),
     );
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ slot: 'extraction', modelId: 'glm-4.7' }),
@@ -1404,7 +2173,165 @@ describe('readTaskModelSlots defensive parsing (C3.2)', () => {
   });
 });
 
-// ── C3.2 CR-004/CR-005/CR-008: sidecar mtime cache + failure logging + comment tolerance ──
+// ── 9.8 创作模式 W1：模型池读侧 defensive parsing（hand-edit tolerance）──
+//
+// Mirror of the slot family above: the disk file is the ONE lenient face — bad
+// entries are skipped, not fatal. These tests seed hand-edited `pools.*` yaml
+// directly and call the exported reader (the same function agentIpc injects as
+// the pool resolver).
+describe('readTaskModelPools defensive parsing (9.8 W1)', () => {
+  beforeEach(() => {
+    _setModelConfigDirForTest(TEST_MODEL_DIR);
+    rmBestEffort(TEST_MODEL_DIR);
+  });
+
+  afterEach(() => {
+    _setModelConfigDirForTest(null);
+    rmBestEffort(TEST_MODEL_DIR);
+  });
+
+  it('missing file → undefined; a pools-free sidecar → undefined (no empty record)', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    expect(readTaskModelPools()).toBeUndefined();
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'task-models.yaml'),
+      'dialogue.keyId: key_001\ndialogue.modelId: qwen-max\n',
+      'utf-8',
+    );
+    expect(readTaskModelPools()).toBeUndefined();
+  });
+
+  it('parses flat pool keys alongside slots; slot reading is unaffected by pool keys', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'task-models.yaml'),
+      [
+        'dialogue.keyId: key_001',
+        'dialogue.modelId: qwen-max',
+        'pools.council.0.keyId: key_001',
+        'pools.council.0.modelId: glm-5.3',
+        'pools.council.1.keyId: key_002',
+        'pools.council.1.modelId: deepseek-chat',
+        'pools.灵感.0.keyId: key_001',
+        'pools.灵感.0.modelId: kimi-k3',
+      ].join('\n') + '\n',
+      'utf-8',
+    );
+
+    expect(readTaskModelPools()).toEqual({
+      council: [
+        { keyId: 'key_001', modelId: 'glm-5.3' },
+        { keyId: 'key_002', modelId: 'deepseek-chat' },
+      ],
+      灵感: [{ keyId: 'key_001', modelId: 'kimi-k3' }],
+    });
+    // Slot face unaffected (the reader iterates the slot enum only).
+    expect(readTaskModelSlots()).toEqual({ dialogue: { keyId: 'key_001', modelId: 'qwen-max' } });
+  });
+
+  it('duplicate member refs drop (warn); a comment-tail value stops the member chain (CR-008 family)', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'task-models.yaml'),
+      [
+        'pools.council.0.keyId: key_001',
+        'pools.council.0.modelId: glm-5.3',
+        'pools.council.1.keyId: key_001', // exact dup of member 0 → dropped
+        'pools.council.1.modelId: glm-5.3',
+        'pools.council.2.keyId: key_002 # relay',
+        'pools.council.2.modelId: deepseek-chat',
+        'pools.council.3.keyId: key_003', // after the chain stop → never read
+        'pools.council.3.modelId: kimi-k3',
+      ].join('\n') + '\n',
+      'utf-8',
+    );
+
+    expect(readTaskModelPools()).toEqual({
+      council: [{ keyId: 'key_001', modelId: 'glm-5.3' }],
+    });
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('CR-09-23-e9-8-17: a hand-deleted middle row (index gap with later entries) warns the early stop; a contiguous end stays silent', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'task-models.yaml'),
+      [
+        'pools.council.0.keyId: key_001',
+        'pools.council.0.modelId: glm-5.3',
+        // Index 1 deleted by hand — the scan stops there; entry 2 still exists.
+        'pools.council.2.keyId: key_002',
+        'pools.council.2.modelId: deepseek-chat',
+      ].join('\n') + '\n',
+      'utf-8',
+    );
+    // Stop-at-first-gap semantics unchanged: only the pre-gap member survives —
+    // but the gap itself is no longer silent.
+    expect(readTaskModelPools()).toEqual({
+      council: [{ keyId: 'key_001', modelId: 'glm-5.3' }],
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ pool: 'council', stoppedAtEntry: 1 }),
+      expect.stringContaining('stopped early'),
+    );
+
+    // Negative form: a contiguous 0..N chain (plain end of list) fires no gap warn.
+    warn.mockReset();
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'task-models.yaml'),
+      [
+        'pools.council.0.keyId: key_001',
+        'pools.council.0.modelId: glm-5.3',
+        'pools.council.1.keyId: key_002',
+        'pools.council.1.modelId: deepseek-chat',
+      ].join('\n') + '\n',
+      'utf-8',
+    );
+    expect(readTaskModelPools()).toEqual({
+      council: [
+        { keyId: 'key_001', modelId: 'glm-5.3' },
+        { keyId: 'key_002', modelId: 'deepseek-chat' },
+      ],
+    });
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.objectContaining({ pool: 'council' }),
+      expect.stringContaining('stopped early'),
+    );
+  });
+
+  it('an illegal pool name drops the whole pool (schema-legal names only); all-bad pools → undefined', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'task-models.yaml'),
+      [
+        // Name with a space — parseable as a flat key but not schema-legal.
+        'pools.bad name.0.keyId: key_001',
+        'pools.bad name.0.modelId: glm-5.3',
+      ].join('\n') + '\n',
+      'utf-8',
+    );
+    expect(readTaskModelPools()).toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('a pool whose every entry is bad normalizes away (empty pool ≡ no pool, .min(1) two-state)', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'task-models.yaml'),
+      [
+        'pools.council.0.keyId: key_001',
+        'pools.council.0.modelId: glm-5.3',
+        'pools.broken.0.keyId: "  "',
+        'pools.broken.0.modelId: m',
+      ].join('\n') + '\n',
+      'utf-8',
+    );
+    expect(readTaskModelPools()).toEqual({
+      council: [{ keyId: 'key_001', modelId: 'glm-5.3' }],
+    });
+  });
+});
+
 //
 // The reader backs the agentIpc slot resolver (hot path: 12+ resolves per chain
 // assembly, up to ~50 per dialogue turn), so it stat()-gates the read. These
@@ -1461,17 +2388,17 @@ describe('readTaskModelSlots mtime cache + logging (CR-004/CR-005/CR-008)', () =
     const t1 = new Date(1_700_000_001_000);
     // Consecutive same-length saves can collide on mtimeMs granularity — pin
     // distinct stat keys so the cache-invalidation correctness is deterministic.
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+    } satisfies ModelConfig);
     utimesSync(SIDECAR(), t0, t0);
     expect(readTaskModelSlots()).toEqual({ dialogue: { keyId: 'key_001', modelId: 'qwen-max' } });
 
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-min' } } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-min' } },
+    } satisfies ModelConfig);
     utimesSync(SIDECAR(), t1, t1);
     expect(readTaskModelSlots()).toEqual({ dialogue: { keyId: 'key_001', modelId: 'qwen-min' } });
   });
@@ -1483,7 +2410,10 @@ describe('readTaskModelSlots mtime cache + logging (CR-004/CR-005/CR-008)', () =
     expect(readTaskModelSlots()).toBeUndefined();
     // First call refreshed (warned); the cached miss serves the second silently.
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('task-models sidecar read failed'));
+    expect(warn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('task-models sidecar read failed'),
+    );
   });
 
   it('a comment-contaminated entry is skipped with a warn; valid siblings survive (CR-008)', () => {
@@ -1498,7 +2428,9 @@ describe('readTaskModelSlots mtime cache + logging (CR-004/CR-005/CR-008)', () =
       'utf8',
     );
 
-    expect(readTaskModelSlots()).toEqual({ extraction: { keyId: 'key_001', modelId: 'glm-4-flash' } });
+    expect(readTaskModelSlots()).toEqual({
+      extraction: { keyId: 'key_001', modelId: 'glm-4-flash' },
+    });
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ slot: 'dialogue' }),
       expect.stringContaining('trailing comment'),
@@ -1509,10 +2441,10 @@ describe('readTaskModelSlots mtime cache + logging (CR-004/CR-005/CR-008)', () =
     registerConfigIpc();
     const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
     // Seed the sidecar so the clearing save takes the rmSync branch.
-    await saveCall![1](
-      {},
-      { ...SAMPLE_CONFIG, taskModels: { dialogue: { keyId: 'key_001', modelId: 'm' } } } satisfies ModelConfig,
-    );
+    await saveCall![1]({}, {
+      ...SAMPLE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'm' } },
+    } satisfies ModelConfig);
     rmFailArmed.armed = true; // next task-models.yaml removal throws exactly once
 
     // Clearing save (no taskModels) must resolve despite the failed removal.
@@ -1526,6 +2458,185 @@ describe('readTaskModelSlots mtime cache + logging (CR-004/CR-005/CR-008)', () =
 });
 
 // ── CR-01 (AC7): embedding-model change → reindexAll wiring ──
+describe('enhanced generation configuration persistence', () => {
+  const ref = { keyId: 'judge-key', modelId: 'judge' };
+  const classifier = { keyId: 'judge-key', modelId: 'classifier' };
+  function configuration(): ModelConfig {
+    return {
+      keys: [
+        {
+          ...SAMPLE_CONFIG.keys[0]!,
+          providerTag: 'unmoderated',
+          models: [
+            SAMPLE_CONFIG.keys[0]!.models[0]!,
+            { id: 'other-exact', alias: 'other', capability: 'text', enabled: true },
+          ],
+        },
+        {
+          id: 'judge-key',
+          name: 'Local decision models',
+          protocol: 'openai-compatible',
+          decision: { backend: 'llama-systemone', endpoint: 'http://127.0.0.1:8099/v1/systemone' },
+          models: [
+            { id: 'judge', alias: 'exact judge', capability: 'decision', enabled: true },
+            { id: 'classifier', alias: 'exact classifier', capability: 'decision', enabled: true },
+          ],
+        },
+      ],
+      enhancedGeneration: enhancedGenerationConfigSchema.parse({
+        manualEnabled: true,
+        sexAuto: { enabled: true, threshold: 'S4' },
+        violenceAuto: { enabled: false, threshold: 'V3' },
+        classifier,
+        evaluator: ref,
+        taggedRetry: {
+          enabled: true,
+          models: [
+            { keyId: 'key_001', modelId: 'other-exact', thinking: 'high' },
+            { keyId: 'key_001', modelId: 'gpt-4o-mini' },
+          ],
+        },
+        tvdModel: { mode: 'original' },
+      }),
+    };
+  }
+  function handler(channel: string) {
+    return handle.mock.calls.find(([name]) => name === channel)![1];
+  }
+  function judgeKey(config: ModelConfig) {
+    return config.keys.find((key) => key.id === 'judge-key')!;
+  }
+  beforeEach(() => {
+    handle.mockReset();
+    _setModelConfigDirForTest(TEST_MODEL_DIR);
+    rmBestEffort(TEST_MODEL_DIR);
+    registerConfigIpc();
+  });
+  afterEach(() => {
+    _setModelConfigDirForTest(null);
+    rmBestEffort(TEST_MODEL_DIR);
+  });
+
+  it('loads legacy config with enhancement absent, then round-trips exact roles, ordered labels and independent axes', async () => {
+    await handler('config:save-model')({}, SAMPLE_CONFIG);
+    expect(handler('config:load-model')()).toHaveProperty('enhancedGeneration', undefined);
+    const config = configuration();
+    await handler('config:save-model')({}, config);
+    const loaded: ModelConfig = handler('config:load-model')();
+    expect(loaded.enhancedGeneration).toEqual(config.enhancedGeneration);
+    expect(loaded.keys.find((key) => key.id === 'key_001')!.providerTag).toBe('unmoderated');
+    expect(judgeKey(loaded).models.map((model) => model.id)).toEqual(['judge', 'classifier']);
+    expect(judgeKey(loaded).models[0]).toMatchObject({
+      alias: 'exact judge',
+      capability: 'decision',
+    });
+    expect(judgeKey(readModelConfigFromDisk()).decision).toEqual(config.keys[1]!.decision);
+    expect(
+      parseFlatYaml(readFileSync(path.join(TEST_MODEL_DIR, 'keys/judge-key.yaml'), 'utf8')),
+    ).not.toHaveProperty('baseUrl');
+    await handler('config:save-model')({}, { keys: loaded.keys });
+    expect(handler('config:load-model')().enhancedGeneration).toEqual(config.enhancedGeneration);
+  });
+
+  it('round-trips explicit mixed-unit currency prices while leaving unknown counters out of configuration', async () => {
+    const config = configuration();
+    config.keys[1]!.models[0]!.pricing = {
+      currency: 'USD',
+      components: [
+        { unit: 'input-tokens', per: 1_000_000, amount: 0.1 },
+        { unit: 'requests', per: 1, amount: 0.02 },
+        { unit: 'decisions', per: 1, amount: 0.003 },
+      ],
+    };
+    await handler('config:save-model')({}, config);
+    expect(judgeKey(handler('config:load-model')()).models[0]!.pricing).toEqual(
+      config.keys[1]!.models[0]!.pricing,
+    );
+  });
+
+  it('clears a user tag and disables all enhancement through an explicit off save', async () => {
+    const config = configuration();
+    await handler('config:save-model')({}, config);
+    delete config.keys[0]!.providerTag;
+    config.enhancedGeneration = enhancedGenerationConfigSchema.parse({});
+    await handler('config:save-model')({}, config);
+    const loaded: ModelConfig = handler('config:load-model')();
+    expect(loaded.keys.find((key) => key.id === 'key_001')).not.toHaveProperty('providerTag');
+    expect(loaded.enhancedGeneration).toMatchObject({
+      manualEnabled: false,
+      sexAuto: { enabled: false },
+      violenceAuto: { enabled: false },
+      tvdModel: { mode: 'original' },
+    });
+  });
+
+  it('rejects malformed references, missing tags and external local-backend endpoints before writing', async () => {
+    const config = configuration();
+    await handler('config:save-model')({}, config);
+    const original = readFileSync(path.join(TEST_MODEL_DIR, 'enhanced-generation.yaml'), 'utf8');
+    const untagged = structuredClone(config);
+    delete untagged.keys[0]!.providerTag;
+    await expect(handler('config:save-model')({}, untagged)).rejects.toThrow();
+    const wrongModel = structuredClone(config);
+    wrongModel.enhancedGeneration!.evaluator!.modelId = 'other-account-model';
+    await expect(handler('config:save-model')({}, wrongModel)).rejects.toThrow();
+    const remote = structuredClone(config);
+    remote.keys[1]!.decision = { backend: 'llama-systemone', endpoint: 'https://unrequested.test' };
+    await expect(handler('config:save-model')({}, remote)).rejects.toThrow();
+    expect(readFileSync(path.join(TEST_MODEL_DIR, 'enhanced-generation.yaml'), 'utf8')).toBe(
+      original,
+    );
+  });
+
+  it('retains a redacted secret only for the exact hosted decision connection', async () => {
+    const config = configuration();
+    config.keys[1]!.decision = {
+      backend: 'google-decisions',
+      endpoint: 'https://generativelanguage.googleapis.com/v1beta/decisions',
+    };
+    config.keys[1]!.apiKey = 'synthetic-decision-key';
+    await handler('config:save-model')({}, config);
+    const loaded: ModelConfig = handler('config:load-model')();
+    expect(judgeKey(loaded).apiKey).toBe('');
+    await handler('config:save-model')({}, loaded);
+    expect(judgeKey(readModelConfigFromDisk()).apiKey).toBe('synthetic-decision-key');
+    judgeKey(loaded).decision = {
+      backend: 'typesafe-systemone',
+      endpoint: 'https://api.typesafe.ai/v1/systemone',
+    };
+    await expect(handler('config:save-model')({}, loaded)).rejects.toThrow(
+      'decision-key-required-for-selected-connection',
+    );
+  });
+
+  it('round-trips an explicitly protected local server without inheriting credentials when changing backends', async () => {
+    const config = configuration();
+    const localKey = 'local-server-fixture';
+    config.keys[1]!.apiKey = localKey;
+    await handler('config:save-model')({}, config);
+    const loaded: ModelConfig = handler('config:load-model')();
+    await handler('config:save-model')({}, loaded);
+    expect(judgeKey(readModelConfigFromDisk()).apiKey).toBe(localKey);
+    judgeKey(loaded).decision = { backend: 'semif', executable: 'synthetic-semif' };
+    await handler('config:save-model')({}, loaded);
+    expect(judgeKey(readModelConfigFromDisk()).apiKey).toBeUndefined();
+  });
+
+  it('does not turn malformed on-disk enhancement/decision configuration into disabled or chat defaults', async () => {
+    await handler('config:save-model')({}, configuration());
+    const file = path.join(TEST_MODEL_DIR, 'enhanced-generation.yaml');
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, stringifyFlatYaml({ enhancedGeneration: '{malformed' }));
+    expect(() => handler('config:load-model')()).toThrow('model-config-invalid:enhancedGeneration');
+    writeFileSync(file, original);
+    const keyPath = path.join(TEST_MODEL_DIR, 'keys/judge-key.yaml');
+    const raw = parseFlatYaml(readFileSync(keyPath, 'utf8'));
+    raw.decision = '{malformed';
+    writeFileSync(keyPath, stringifyFlatYaml(raw));
+    expect(() => handler('config:load-model')()).toThrow('model-config-invalid:decision');
+  });
+});
+
 describe('embeddingModelChanged (pure predicate, CR-01)', () => {
   it('both absent → false (no change)', () => {
     expect(embeddingModelChanged(undefined, undefined)).toBe(false);
@@ -1540,252 +2651,71 @@ describe('embeddingModelChanged (pure predicate, CR-01)', () => {
   });
 
   it('same keyId + modelId → false', () => {
-    expect(embeddingModelChanged({ keyId: 'k1', modelId: 'm1' }, { keyId: 'k1', modelId: 'm1' })).toBe(false);
+    expect(
+      embeddingModelChanged({ keyId: 'k1', modelId: 'm1' }, { keyId: 'k1', modelId: 'm1' }),
+    ).toBe(false);
   });
 
   it('different keyId OR modelId → true', () => {
-    expect(embeddingModelChanged({ keyId: 'k1', modelId: 'm1' }, { keyId: 'k2', modelId: 'm1' })).toBe(true);
-    expect(embeddingModelChanged({ keyId: 'k1', modelId: 'm1' }, { keyId: 'k1', modelId: 'm2' })).toBe(true);
+    expect(
+      embeddingModelChanged({ keyId: 'k1', modelId: 'm1' }, { keyId: 'k2', modelId: 'm1' }),
+    ).toBe(true);
+    expect(
+      embeddingModelChanged({ keyId: 'k1', modelId: 'm1' }, { keyId: 'k1', modelId: 'm2' }),
+    ).toBe(true);
   });
 });
 
 describe('reindexAllForChangedModel (CR-01 wiring)', () => {
+  const defaultReport = () => ({
+    registeredWorks: ['p1', 'p2'],
+    originalUnits: 5,
+    attempted: ['p1/assets', 'p2/assets'],
+    gaps: [],
+    payloads: { current: 5, unpublished: 0, retired: 0, errors: 0 },
+  });
+
   beforeEach(() => {
-    // CR-T2-003：craft 分档断言（跳过/照跑）对共享 reindexAllCraft mock 敏感——上一
-    // describe 的 fire-and-forget 扫会把调用累计进来（mirror 'model config IPC'
-    // describe 的同款 reset 注释）。reindexAssetCards 补 resolved 默认值（root 只 reset）。
-    reindexAllCraft.mockReset();
-    reindexAllCraft.mockResolvedValue({ reindexed: 0, dimChanged: false, newDim: null });
-    reindexAssetCards.mockResolvedValue({ reindexed: 0, orphaned: 0 });
+    rebuildRegisteredVectorSources.mockReset();
+    rebuildRegisteredVectorSources.mockResolvedValue(defaultReport());
+    info.mockClear();
+    warn.mockClear();
   });
 
-  it('calls reindexAll once per distinct REGISTERED project_id; ghost rows purged (CR-T2-003)', async () => {
-    getDb.mockReturnValue({
-      prepare: (sql: string) => ({
-        all: () =>
-          sql.includes('DISTINCT project_id')
-            ? [{ project_id: 'p0' }, { project_id: 'p1' }, { project_id: 'p2' }, { project_id: 'p3' }]
-            : [],
-        get: () => ({ n: 0 }),
-        run: () => ({ changes: 4 }),
+  it('delegates to rebuildRegisteredVectorSources and logs structured summary report', async () => {
+    await reindexAllForChangedModel();
+
+    expect(rebuildRegisteredVectorSources).toHaveBeenCalledTimes(1);
+    expect(rebuildRegisteredVectorSources).toHaveBeenCalledWith({ force: undefined });
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        registeredWorks: ['p1', 'p2'],
+        originalUnits: 5,
+        gaps: [],
+        payloads: { current: 5, unpublished: 0, retired: 0, errors: 0 },
       }),
-      // better-sqlite3 语义：transaction(fn) 返回包装函数，调用它才执行（源码是
-      // `db.transaction(...)()`）。
-      transaction: (fn: () => unknown) => () => fn(),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 5, dimChanged: false, newDim: 1024 });
-    // p0 查无注册 path（已注销项目）→ 幽灵行清除；其余三项目正常重嵌。
-    getProjectById.mockImplementation((id: string) => (id === 'p0' ? undefined : { path: `/projects/${id}` }));
-
-    await reindexAllForChangedModel();
-
-    expect(reindexAll).toHaveBeenCalledTimes(3);
-    // dogfood #39 (T2 C1): default force=true (save-model trigger = authorized
-    // model migration — full re-embed semantics unchanged).
-    expect(reindexAll).toHaveBeenCalledWith('p1', { force: true });
-    expect(reindexAll).toHaveBeenCalledWith('p2', { force: true });
-    expect(reindexAll).toHaveBeenCalledWith('p3', { force: true });
-    // CR-T2-003②：幽灵行清除留痕（其 pending 计入全局 degraded 判定，不清则 reconcile
-    // 每次启动空转永不收敛）。
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: 'p0', purged: 4 }),
-      'closure reindexAll: ghost project rows purged (no registry entry) - continuing',
-    );
-    // Story 2.1: the craft KB reindex is also triggered (shares the embedding model;
-    // configuredModelId 未传 → 保守跑 mirror 旧行为).
-    expect(reindexAllCraft).toHaveBeenCalledTimes(1);
-  });
-
-  it('no closure_entry rows → reindexAll not called', async () => {
-    getDb.mockReturnValue({ prepare: () => ({ all: () => [] }) });
-
-    await reindexAllForChangedModel();
-
-    expect(reindexAll).not.toHaveBeenCalled();
-  });
-
-  it('Story 2.7 GAP2: reindexes asset_cards per project when a registry path resolves (force=true)', async () => {
-    getDb.mockReturnValue({
-      prepare: () => ({ all: () => [{ project_id: 'p1' }, { project_id: 'p2' }] }),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 5, dimChanged: false, newDim: 1024 });
-    // p1 has a registered path; p2 does not (unregistered → asset_cards skipped).
-    getProjectById.mockImplementation((id: string) =>
-      id === 'p1' ? { path: '/projects/p1' } : undefined,
-    );
-    reindexAssetCards.mockResolvedValue({ reindexed: 3, orphaned: 0 });
-
-    await reindexAllForChangedModel();
-
-    // asset_cards reindexed only for the registered project, with force=true so the
-    // content-hash skip is bypassed (vectors regenerate under the new model).
-    expect(reindexAssetCards).toHaveBeenCalledTimes(1);
-    expect(reindexAssetCards).toHaveBeenCalledWith('/projects/p1', { force: true });
-  });
-
-  it('Story 2.7 GAP2: an asset_cards reindex failure is logged and the sweep continues', async () => {
-    getDb.mockReturnValue({
-      prepare: () => ({ all: () => [{ project_id: 'p1' }] }),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 1, dimChanged: false, newDim: 1024 });
-    getProjectById.mockReturnValue({ path: '/projects/p1' });
-    reindexAssetCards.mockRejectedValue(new Error('card embed down'));
-
-    await expect(reindexAllForChangedModel()).resolves.toBeUndefined();
-
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: 'p1' }),
-      'asset_cards reindex: failed after embedding-model change - continuing',
+      'embedding sweep observed original writers; pending and unknown remain explicit',
     );
   });
 
-  // dogfood #39（T2 C1）：扫的恢复面补齐章源——entry_vec 的 dim 重建是全库事件（DROP 时
-  // E1 迁移清 content_hash → 章源行 pending），reindexAll 只重嵌 project_assets，不补章源
-  // 则扫后索引永远 stale（启动 reconcile 的 stale 判定会每次启动重扫、永不收敛）。
-  it('dogfood #39: sweep 恢复面含章源（chunk force 随扫 + 摘要逐 episode 非 force）', async () => {
-    getDb.mockReturnValue({
-      prepare: () => ({ all: () => [{ project_id: 'p1' }] }),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 1, dimChanged: false, newDim: 1024 });
-    getProjectById.mockReturnValue({ path: '/projects/p1' });
-    listChapterSummaries.mockReturnValue([{ episodeId: 'ep-1' }, { episodeId: 'ep-2' }]);
-
-    await reindexAllForChangedModel();
-
-    expect(rebuildChapterChunks).toHaveBeenCalledTimes(1);
-    expect(rebuildChapterChunks).toHaveBeenCalledWith('p1', '/projects/p1', { force: true });
-    expect(listChapterSummaries).toHaveBeenCalledWith('p1');
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledTimes(2);
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledWith('p1', '/projects/p1', 'ep-1');
-  });
-
-  it('dogfood #39: force=false（启动 reconcile 的仅积压形态）全链透传——健康行 hash-skip 只重试待补', async () => {
-    getDb.mockReturnValue({
-      prepare: () => ({ all: () => [{ project_id: 'p1' }] }),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 0, dimChanged: false, newDim: 1024 });
-    getProjectById.mockReturnValue({ path: '/projects/p1' });
-
+  it('forwards force=false when invoked from startup reconcile', async () => {
     await reindexAllForChangedModel({ force: false });
 
-    expect(reindexAll).toHaveBeenCalledWith('p1', { force: false });
-    expect(reindexAssetCards).toHaveBeenCalledWith('/projects/p1', { force: false });
-    expect(reindexAllSettingMd).toHaveBeenCalledWith('/projects/p1', { force: false });
-    expect(rebuildChapterChunks).toHaveBeenCalledWith('p1', '/projects/p1', { force: false });
+    expect(rebuildRegisteredVectorSources).toHaveBeenCalledTimes(1);
+    expect(rebuildRegisteredVectorSources).toHaveBeenCalledWith({ force: false });
   });
 
-  it('a per-project failure is logged and the loop continues (best-effort)', async () => {
-    getDb.mockReturnValue({
-      prepare: () => ({ all: () => [{ project_id: 'p1' }, { project_id: 'p2' }] }),
-    });
-    reindexAll.mockRejectedValueOnce(new Error('p1 embed down')).mockResolvedValueOnce({ reindexed: 2, dimChanged: false, newDim: 1024 });
-    // CR-T2-003：projectPath 需可解析（幽灵项目现在被清除而非照跑 reindexAll）。
-    getProjectById.mockReturnValue({ path: '/projects/p1' });
+  it('forwards force=true when invoked for explicit migration rebuild', async () => {
+    await reindexAllForChangedModel({ force: true, configuredModelId: 'embed-new' });
 
-    await reindexAllForChangedModel();
-
-    // p1 failed but p2 still ran — never abort the loop.
-    expect(reindexAll).toHaveBeenCalledTimes(2);
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: 'p1' }),
-      'closure reindexAll: per-project reindex failed - continuing',
-    );
+    expect(rebuildRegisteredVectorSources).toHaveBeenCalledTimes(1);
+    expect(rebuildRegisteredVectorSources).toHaveBeenCalledWith({ force: true });
   });
 
-  // ── CR-T2-003①（2026-08-25）：craft 侧同谓词分档——真 degraded 才跑 reindexAllCraft ──
+  it('propagates unexpected rebuild failure so callers can log and recover', async () => {
+    rebuildRegisteredVectorSources.mockRejectedValueOnce(new Error('vector store unavailable'));
 
-  it('CR-T2-003: configuredModelId 提供且 craft 库健康 → reindexAllCraft 跳过（不再每次启动全量重嵌）', async () => {
-    getDb.mockReturnValue({
-      prepare: (sql: string) => ({
-        all: () => (sql.includes('FROM closure_craft_entry') ? [{ model: 'embed-m' }] : []),
-        get: () => ({ n: 0 }), // craft pending = 0
-      }),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 0, dimChanged: false, newDim: null });
-
-    await reindexAllForChangedModel({ force: false, configuredModelId: 'embed-m' });
-
-    expect(reindexAllCraft).not.toHaveBeenCalled();
-    expect(info).toHaveBeenCalledWith(
-      'craft reindexAllCraft: skipped - craft vector index healthy (CR-T2-003 tiering)',
-    );
-  });
-
-  it('CR-T2-003: craft 库真降级（存量模型 ≠ 配置）→ reindexAllCraft 照跑（授权迁移）', async () => {
-    getDb.mockReturnValue({
-      prepare: (sql: string) => ({
-        all: () => (sql.includes('FROM closure_craft_entry') ? [{ model: 'embed-old' }] : []),
-        get: () => ({ n: 0 }),
-      }),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 0, dimChanged: false, newDim: null });
-
-    await reindexAllForChangedModel({ configuredModelId: 'embed-new' });
-
-    expect(reindexAllCraft).toHaveBeenCalledTimes(1);
-  });
-
-  it('CR-T2-003: craft pending 积压 → degraded → 照跑（pending 是必要信号）', async () => {
-    getDb.mockReturnValue({
-      prepare: (sql: string) => ({
-        all: () => (sql.includes('FROM closure_craft_entry') ? [{ model: 'embed-m' }] : []),
-        get: () => ({ n: 3 }),
-      }),
-    });
-    reindexAll.mockResolvedValue({ reindexed: 0, dimChanged: false, newDim: null });
-
-    await reindexAllForChangedModel({ force: false, configuredModelId: 'embed-m' });
-
-    expect(reindexAllCraft).toHaveBeenCalledTimes(1);
-  });
-
-  it('CR-T2-003: configuredModelId=null（designation 清空）→ craft 跳过（未配置 ≠ 降级）', async () => {
-    getDb.mockReturnValue({
-      prepare: (sql: string) => ({
-        all: () => [],
-        get: () => ({ n: 3 }),
-      }),
-    });
-
-    await reindexAllForChangedModel({ configuredModelId: null });
-
-    expect(reindexAllCraft).not.toHaveBeenCalled();
-  });
-
-  // ── CR-T2-013（2026-08-25）：摘要枚举抛错不得逃出循环（单项目失败不中止）──
-
-  it('CR-T2-013: listChapterSummaries 枚举抛错 → 只弃该项目摘要面，后续项目与 craft 照常', async () => {
-    getDb.mockReturnValue({ prepare: () => ({ all: () => [{ project_id: 'p1' }, { project_id: 'p2' }] }) });
-    getProjectById.mockReturnValue({ path: '/projects/p' });
-    reindexAll.mockResolvedValue({ reindexed: 1, dimChanged: false, newDim: null });
-    reindexAssetCards.mockResolvedValue({ reindexed: 0, orphaned: 0 });
-    listChapterSummaries.mockImplementation((id: string) => {
-      if (id === 'p1') throw new Error('db closed');
-      return [{ episodeId: 'ep-1' }];
-    });
-
-    await reindexAllForChangedModel();
-
-    // p2 的五源扫不被 p1 的摘要枚举失败拖死。
-    expect(reindexAll).toHaveBeenCalledTimes(2);
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledTimes(1);
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledWith('p2', '/projects/p', 'ep-1');
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: 'p1' }),
-      'chapter_summary reindex: cannot enumerate summaries - continuing with next project',
-    );
-    // craft 侧也不被拖死。
-    expect(reindexAllCraft).toHaveBeenCalledTimes(1);
-  });
-
-  it('getDb throws (no derived tables yet) → swallows, never rejects', async () => {
-    getDb.mockImplementation(() => {
-      throw new Error('no such table: closure_entry');
-    });
-
-    await expect(reindexAllForChangedModel()).resolves.toBeUndefined();
-    expect(reindexAll).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalled();
+    await expect(reindexAllForChangedModel()).rejects.toThrow('vector store unavailable');
   });
 });
 
@@ -1798,22 +2728,19 @@ describe('config:save-model → reindexAll fire-and-forget (CR-01/AC7)', () => {
   }
 
   beforeEach(() => {
-    // Fresh dir each test so `before.embeddingModel` is a known baseline
-    // (undefined). Otherwise the embeddingModel sidecar written by one test
-    // bleeds into the next test's `before` and flips the changed/unchanged
-    // assertion. Also reset the ipcMain handle mock so registerConfigIpc()
-    // re-registers cleanly.
     _setModelConfigDirForTest(TEST_MODEL_DIR);
     rmBestEffort(TEST_MODEL_DIR);
     handle.mockReset();
-    // Default: two projects with derived rows, reindexAll resolves cleanly.
-    getDb.mockReturnValue({
-      prepare: () => ({ all: () => [{ project_id: 'p1' }, { project_id: 'p2' }] }),
+    rebuildRegisteredVectorSources.mockReset();
+    rebuildRegisteredVectorSources.mockResolvedValue({
+      registeredWorks: ['p1', 'p2'],
+      originalUnits: 2,
+      attempted: ['p1/assets', 'p2/assets'],
+      gaps: [],
+      payloads: { current: 2, unpublished: 0, retired: 0, errors: 0 },
     });
-    // CR-T2-003：注册 path（幽灵项目现在被清除而非照跑 reindexAll——本 describe 测的是
-    // save-model 触发链路，不是幽灵清理）。
-    getProjectById.mockReturnValue({ path: '/projects/p' });
-    reindexAll.mockResolvedValue({ reindexed: 1, dimChanged: false, newDim: 1024 });
+    info.mockClear();
+    warn.mockClear();
   });
 
   afterEach(() => {
@@ -1821,70 +2748,74 @@ describe('config:save-model → reindexAll fire-and-forget (CR-01/AC7)', () => {
     rmBestEffort(TEST_MODEL_DIR);
   });
 
-  it('embeddingModel added → fires reindexAll for each project (after the IPC returns)', async () => {
-    // Fresh dir → before.embeddingModel is undefined; save designates one.
-    await saveHandler({ ...SAMPLE_CONFIG, embeddingModel: { keyId: 'key_001', modelId: 'text-embedding-3-small' } } satisfies ModelConfig);
+  it('embeddingModel added → fires rebuildRegisteredVectorSources (after the IPC returns)', async () => {
+    await saveHandler({
+      ...SAMPLE_CONFIG,
+      embeddingModel: { keyId: 'key_001', modelId: 'text-embedding-3-small' },
+    } satisfies ModelConfig);
 
-    // Fire-and-forget: the handler returned without awaiting. Flush the
-    // background microtask chain, then assert reindexAll ran per project.
     await vi.waitFor(() => {
-      expect(reindexAll).toHaveBeenCalledTimes(2);
+      expect(rebuildRegisteredVectorSources).toHaveBeenCalledTimes(1);
     });
-    expect(reindexAll).toHaveBeenCalledWith('p1', { force: true });
-    expect(reindexAll).toHaveBeenCalledWith('p2', { force: true });
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ registeredWorks: ['p1', 'p2'] }),
+      'embedding sweep observed original writers; pending and unknown remain explicit',
+    );
   });
 
-  it('embeddingModel UNCHANGED (none before, none after) → reindexAll NOT called', async () => {
-    await saveHandler(SAMPLE_CONFIG); // no embeddingModel either side
+  it('embeddingModel UNCHANGED (none before, none after) → rebuildRegisteredVectorSources NOT called', async () => {
+    await saveHandler(SAMPLE_CONFIG);
 
-    // Give the fire-and-forget path a chance to run (it shouldn't fire at all).
     await new Promise((resolve) => setImmediate(resolve));
-    expect(reindexAll).not.toHaveBeenCalled();
+    expect(rebuildRegisteredVectorSources).not.toHaveBeenCalled();
   });
 
   it('config save returns immediately (does NOT await the slow reindex)', async () => {
-    // Single project so the background sweep has exactly one reindexAll to drain.
-    getDb.mockReturnValue({ prepare: () => ({ all: () => [{ project_id: 'p1' }] }) });
-    // A slow-but-completing reindex: if the handler awaited it, the save would
-    // only resolve after the reindex. Record when the reindex actually finishes
-    // and assert the save returned BEFORE that — the true fire-and-forget
-    // invariant. (A fixed `elapsed < 50ms` bound flakes under turbo parallel
-    // load where the save itself legitimately takes tens of ms.)
     let reindexDoneAt = 0;
-    reindexAll.mockImplementation(async () => {
+    rebuildRegisteredVectorSources.mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 100));
       reindexDoneAt = Date.now();
-      return { reindexed: 1, dimChanged: false, newDim: 1024 };
+      return {
+        registeredWorks: ['p1'],
+        originalUnits: 1,
+        attempted: ['p1/assets'],
+        gaps: [],
+        payloads: { current: 1, unpublished: 0, retired: 0, errors: 0 },
+      };
     });
 
     const start = Date.now();
-    await saveHandler({ ...SAMPLE_CONFIG, embeddingModel: { keyId: 'key_001', modelId: 'm-new' } } satisfies ModelConfig);
+    await saveHandler({
+      ...SAMPLE_CONFIG,
+      embeddingModel: { keyId: 'key_001', modelId: 'm-new' },
+    } satisfies ModelConfig);
     const saveResolvedAt = Date.now();
 
-    expect(reindexAll).toHaveBeenCalledWith('p1', { force: true });
-    // Drain the background so its promise does not linger into the next test.
     await vi.waitFor(() =>
       expect(info).toHaveBeenCalledWith(
-        expect.objectContaining({ projectId: 'p1' }),
-        'closure reindexAll: done (embedding model changed)',
+        expect.objectContaining({ registeredWorks: ['p1'] }),
+        'embedding sweep observed original writers; pending and unknown remain explicit',
       ),
     );
 
-    // True fire-and-forget invariant, load-independent: the save resolved
-    // BEFORE the (100ms-sleeping) reindex finished — the handler didn't await it.
     expect(saveResolvedAt - start).toBeLessThan(reindexDoneAt - start);
   });
 
-  it('reindexAll rejects → save still succeeds, no unhandled rejection', async () => {
-    reindexAll.mockRejectedValue(new Error('embed endpoint down'));
+  it('rebuild rejects → save still succeeds, no unhandled rejection', async () => {
+    rebuildRegisteredVectorSources.mockRejectedValue(new Error('embed endpoint down'));
 
     await expect(
-      saveHandler({ ...SAMPLE_CONFIG, embeddingModel: { keyId: 'key_001', modelId: 'm-new' } } satisfies ModelConfig),
+      saveHandler({
+        ...SAMPLE_CONFIG,
+        embeddingModel: { keyId: 'key_001', modelId: 'm-new' },
+      } satisfies ModelConfig),
     ).resolves.toBeUndefined();
 
-    // The trailing .catch swallowed the rejection (warn logged).
     await vi.waitFor(() => {
-      expect(warn).toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: 'embed endpoint down' }),
+        'closure reindexAll: unexpected failure after embedding-model change',
+      );
     });
   });
 
@@ -1893,15 +2824,20 @@ describe('config:save-model → reindexAll fire-and-forget (CR-01/AC7)', () => {
   it('CR-T2-005: sweep 在途时 save-model 不再触发第二路扫（跳过 + warn，下次启动 reconcile 兜底）', async () => {
     let releaseSweep!: () => void;
     const gated = runWithEmbeddingSweepGate(
-      () => new Promise<void>((resolve) => { releaseSweep = resolve; }),
+      () =>
+        new Promise<void>((resolve) => {
+          releaseSweep = resolve;
+        }),
     );
     expect(isEmbeddingSweepInflight()).toBe(true);
 
-    await saveHandler({ ...SAMPLE_CONFIG, embeddingModel: { keyId: 'key_001', modelId: 'm-x' } } satisfies ModelConfig);
+    await saveHandler({
+      ...SAMPLE_CONFIG,
+      embeddingModel: { keyId: 'key_001', modelId: 'm-x' },
+    } satisfies ModelConfig);
     await new Promise((resolve) => setImmediate(resolve));
 
-    // 并发重嵌竞争 entry_vec DROP/重建——第二路扫被跳过（defer 到下次启动 reconcile）。
-    expect(reindexAll).not.toHaveBeenCalled();
+    expect(rebuildRegisteredVectorSources).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
       'closure reindexAll: sweep already in flight - deferring model-swap rebuild to next launch reconcile',
     );
@@ -1912,17 +2848,25 @@ describe('config:save-model → reindexAll fire-and-forget (CR-01/AC7)', () => {
   });
 
   it('CR-T2-005: save-model 自身触发的扫也置闸（扫在途时手动重建/status 可见）', async () => {
-    // 单项目：mock 的一发 pending promise 只被调用一次（两项目会让 resolver 被覆盖）。
-    getDb.mockReturnValue({ prepare: () => ({ all: () => [{ project_id: 'p1' }] }) });
     let releaseSweep!: () => void;
-    reindexAll.mockImplementation(async () => {
-      await new Promise<void>((resolve) => { releaseSweep = resolve; });
-      return { reindexed: 1, dimChanged: false, newDim: 1024 };
+    rebuildRegisteredVectorSources.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        releaseSweep = resolve;
+      });
+      return {
+        registeredWorks: ['p1'],
+        originalUnits: 1,
+        attempted: ['p1/assets'],
+        gaps: [],
+        payloads: { current: 1, unpublished: 0, retired: 0, errors: 0 },
+      };
     });
 
-    await saveHandler({ ...SAMPLE_CONFIG, embeddingModel: { keyId: 'key_001', modelId: 'm-y' } } satisfies ModelConfig);
-    await vi.waitFor(() => expect(reindexAll).toHaveBeenCalledTimes(1));
-    // 扫全程在途（fire-and-forget 未完）。
+    await saveHandler({
+      ...SAMPLE_CONFIG,
+      embeddingModel: { keyId: 'key_001', modelId: 'm-y' },
+    } satisfies ModelConfig);
+    await vi.waitFor(() => expect(rebuildRegisteredVectorSources).toHaveBeenCalledTimes(1));
     expect(isEmbeddingSweepInflight()).toBe(true);
 
     releaseSweep();

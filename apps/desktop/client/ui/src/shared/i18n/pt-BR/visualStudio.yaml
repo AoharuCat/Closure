@@ -1,0 +1,1262 @@
+# ── imageStudio ──
+imageStudio:
+  title: 'Estúdio de Imagens'
+  dualTrackScope:
+    label: "Trilha visual"
+    publicOption: "Trama pública"
+    adultOption: "Extra liberado"
+    chapterLabel: "Capítulo vinculado"
+    chapterNone: "Sem capítulo vinculado (padrão)"
+  noProject: 'Abra um projeto para usar o Estúdio de Imagens.'
+  unavailable: 'Host do estúdio indisponível. Nenhuma requisição foi enviada.'
+  import: 'Importar imagem'
+  legacy: 'Imagens geradas anteriormente'
+  tooLarge: 'A imagem excede 25 MiB.'
+  media: 'Imagens gerenciadas'
+  useCover: 'Usar como capa do projeto'
+  used: 'Capa selecionada'
+  save: 'Salvar rascunho do Estúdio'
+  retained: 'Não foi possível salvar um rascunho do Estúdio. Ele foi mantido nesta sessão para seu projeto original.'
+  retryDraft: 'Tentar salvar rascunho retido'
+  discardDraft: 'Descartar rascunho retido'
+  discardConfirm: 'Descartar apenas este buffer de edição não salvo? A obra salva permanecerá intacta.'
+  repairNeeded: 'Importação local precisa de reparo'
+  managedReady: 'Imagem gerenciada'
+  useReference: 'Adicionar às referências atuais'
+  selectWork: 'Abra uma obra e escolha explicitamente no Studio um modelo de rascunho com suporte a imagem de referência.'
+  contextPrepared: 'Contexto de origem preparado'
+  contextStale: 'A origem mudou; este rascunho mantém o contexto original'
+  source: 'Origem / revisão'
+  horizonTimePov: 'H / T / POV'
+  unknown: 'Desconhecido'
+  returnTarget: 'Voltar ao contexto'
+  notSent: 'Preparado localmente; nenhuma entrada foi enviada nem se declara elegibilidade de execução.'
+  operation:
+    mode: 'Área de trabalho visual'
+    title: 'Gerar imagens'
+    manual: 'Estúdio Manual'
+    connections: 'Gerenciar conexão'
+    savedWorkHint: 'Gere a partir de uma versão de trabalho salva no Studio. Sua receita manual e imagens anteriores são preservadas.'
+    noTarget: 'Nenhum modelo de imagem compatível configurado. Selecione um nas configurações de modelos.'
+    target: 'Conexão e modelo de imagem'
+    chooseTarget: 'Escolher modelo de imagem salvo'
+    prepare: 'Verificar origem e configuração'
+    configuredUnverified: 'Configuração disponível; o acesso remoto ao modelo e os direitos da conta ainda não foram verificados.'
+    sampleLimit: 'Este destino aceita no máximo {count} imagem(ns) por requisição.'
+    workVersion: 'Versão de trabalho salva'
+    chooseWork: 'Escolher versão salva'
+    loadWorks: 'Ler versões salvas'
+    purpose: 'Finalidade da imagem'
+    samples: 'Imagens por requisição'
+    generate: 'Gerar candidatas'
+    unconfirmed: 'Esta requisição ainda não tem resultado nativo confirmado. Confira a operação salva correspondente antes de enviar outra.'
+    refresh: 'Atualizar resultados salvos'
+    stop: 'Parar esta operação'
+    activeTarget: 'Esta operação usa'
+    costUnknown: 'O custo real é desconhecido.'
+    counts: 'Solicitadas {requested} · recebidas {received} · salvas {imported}'
+    unknown: 'O resultado do provedor é desconhecido. Reconcilie esta operação; não reenvie a geração para corrigir o salvamento.'
+    partial: 'Resultados parciais'
+    reviewInstruction: 'O que a revisão de pixels deve verificar?'
+    reviewDefault: 'Descreva a imagem real. Verifique os sujeitos pretendidos, a composição e defeitos visíveis. Informe incertezas com clareza.'
+    noCandidates: 'Nenhuma candidata gerada ainda'
+    noCandidatesHint: 'Escolha um trabalho salvo e uma conexão qualificada, ou volte a uma operação existente.'
+    select: 'Usar como matriz de refino'
+    selected: 'Matriz selecionada'
+    review: 'Revisar pixels reais'
+    notReviewed: 'Nenhuma observação de pixel concluída disponível.'
+    refineTitle: 'Refinar matriz selecionada'
+    selectionSeparate: 'Selecionar uma matriz não adota nem substitui seu uso no livro.'
+    keep: 'Manter inalterado'
+    keepHint: 'Uma restrição por linha.'
+    change: 'O que deve mudar?'
+    referenceUnverified: 'A edição por referência ainda não é aceita por este destino. A matriz selecionada e suas instruções foram preservadas.'
+    refine: 'Gerar variantes refinadas'
+    phase:
+      exploring: 'Gerando candidatas'
+      awaiting-selection: 'Aguardando sua escolha'
+      selected: 'Matriz selecionada'
+      refining: 'Refinando matriz selecionada'
+      stopped: 'Interrompida'
+      planning: 'Planejando'
+      queued: 'Na fila'
+    attempt:
+      pending: 'Na fila'
+      running: 'Gerando'
+      received: 'Imagens recebidas'
+      unknown: 'Resultado desconhecido'
+      failed: 'Tentativa falhou'
+      stopped: 'Tentativa interrompida'
+    candidate:
+      received: 'Recebida; importação pendente'
+      imported: 'Candidata salva'
+      missing: 'Imagem ausente'
+      invalid: 'Imagem indisponível'
+    purposeLabel:
+      portrait: 'Retrato de personagem'
+      avatar: 'Avatar'
+      costume: 'Variante de traje'
+      era: 'Variante de época'
+      reference-edit: 'Edição por referência'
+      location: 'Local'
+      prop: 'Objeto'
+      emblem: 'Emblema'
+      scene: 'Ilustração de cena'
+      cover: 'Arte de capa'
+      passage: 'Ilustração de trecho'
+    sourceContext: 'Contexto de origem'
+    chooseSource: 'Escolher origem deste livro'
+    projectSource: 'Projeto'
+    openSource: 'Abrir contexto de origem'
+    history: 'Operações de imagem salvas'
+    chooseOperation: 'Escolher operação salva'
+    restore: 'Restaurar operação salva'
+    historyUnavailable: 'O histórico de operações está indisponível para este documento.'
+    historyEmpty: 'Nenhuma operação de imagem salva encontrada.'
+    historyWindow: 'Apenas as 50 operações mais recentes são exibidas. Operações mais antigas ficam fora desta janela.'
+    restoreHint: 'A restauração lê esta operação original. Mudanças na origem ou configuração podem impedir a restauração.'
+    method: 'Método de geração'
+    savedMethod: 'Usar receita salva'
+    intentMethod: 'Planejar pela minha intenção'
+    intent: 'O que esta imagem deve expressar?'
+    intentHint: 'O planejamento por IA usa esta intenção e a origem qualificada atual e gera candidatas. Sua receita base salva permanece inalterada.'
+    directionCount: 'Direções visuais'
+    variantsPerDirection: 'Imagens por direção'
+    maxImages: 'Limite total de imagens'
+    maxImagesHint: 'Limite para uma nova operação, incluindo exploração e refinos. O padrão reserva um lote de refino; você pode alterar. Isso não é cota da conta.'
+    limitInvalid: 'Use números inteiros dentro dos limites exibidos. O teto de imagens deve cobrir todas as imagens de exploração solicitadas.'
+    planGenerate: 'Planejar e gerar candidatas'
+    acceptedLimit: 'Limite aceito {maximum} · restante {remaining}'
+    planTitle: 'Plano visual qualificado pela origem'
+    directionsTitle: 'Direções visuais salvas'
+    readRecipes: 'Ler receitas de direção salvas'
+    savedRecipe: 'Receita salva'
+    prompt: 'Prompt'
+    negativePrompt: 'Evitar na geração'
+    requestedDirection: 'Imagens solicitadas: {count}'
+    claimSources: 'Fontes'
+    identity: 'Identidade'
+    outfit: 'Traje'
+    style: 'Estilo'
+    era: 'Época'
+    sceneState: 'Estado da cena'
+    planKeep: 'Manter'
+    planAvoid: 'Evitar'
+    planChecks: 'Itens de verificação'
+    directionChange: 'Alteração'
+    recipeSource:
+      agent: 'Versão salva pela IA'
+      user: 'Versão salva pelo autor'
+    claimKind:
+      fact: 'Fato'
+      inference: 'Inferência'
+      proposal: 'Proposta'
+      temporary: 'Temporário'
+    planningStatus:
+      planning: 'Planejando a partir da origem'
+      ready: 'Plano visual salvo'
+      unknown: 'Resultado do planejamento desconhecido; restaure ou reconcilie antes de enviar novamente.'
+      failed: 'Falha no planejamento'
+    sceneSource: 'Cena'
+    usageTarget: 'Outro uso de imagem'
+    chooseUsageTarget: 'Escolher uso da imagem'
+    useTarget: 'Usar no destino selecionado'
+    targetUsed: 'Usado no destino selecionado'
+    usesUnavailable: 'Alvos de uso de imagem indisponíveis para este documento.'
+    usageKind:
+      project-cover: 'Capa do projeto'
+      character-avatar: 'Avatar de personagem'
+      scene-illustration: 'Ilustração de cena'
+      atlas-base-image: 'Imagem base do mapa'
+      atlas-landmark-visual: 'Arte conceitual de marco'
+    applyCompiledToIntent: 'Aplicar à intenção'
+    deriveSourceAsset: 'Ativo de origem: {assetId}'
+    exportedMaskAttached: 'Máscara inpaint de 1-bit anexada do rascunho'
+    proposePipelineWithHandoff: 'Enfileirar proposta com ajustes'
+    loadDirectionToTab: 'Editar na aba de tela'
+  atlas:
+    handoffLandmarkBanner: 'Atmosfera do local e estado atual carregados para "{name}" a partir do Atlas do Mundo. Apenas pré-preenchido — sem geração nem cobrança automática.'
+    handoffBaseImageBanner: 'Direção de rascunho de mapa base carregada para "{name}" a partir do Atlas do Mundo. Confira as configurações e clique em Gerar manualmente.'
+    handoffPromptLandmark: 'Arte conceitual de marco: {name}.'
+    handoffPromptBaseMap: 'Rascunho de mapa base do mundo: {name}, ilustração cartográfica vista de cima com clara hierarquia de terreno e espaço para rótulos de marcos.'
+    handoffPromptState: 'Estado atual na história: {state}.'
+    handoffPromptStoryTime: 'Tempo da história: {time}.'
+    handoffPromptAtmosphere: 'Atmosfera do local e detalhes ambientais: {atmosphere}.'
+    returnToAtlas: 'Voltar ao Atlas do Mundo'
+    dismissBanner: 'Entendi'
+    setAsBaseImage: '🗺️ Definir como base do mapa'
+    bindAsLandmark: '📍 Vincular a marco'
+    selectMapTitle: 'Escolher mapa de destino'
+    selectMapLabel: 'Qual mapa deve usar esta imagem como base?'
+    selectMapConfirm: 'Definir base e alinhar cantos'
+    bindLandmarkTitle: 'Vincular como visual de marco'
+    bindLandmarkLabel: 'Escolha o local ou marco do atlas de destino'
+    bindLandmarkPlaceholder: 'Selecione um local de destino'
+    bindLandmarkConfirm: 'Confirmar vínculo'
+    cancel: 'Cancelar'
+    noAtlasMap: 'Este projeto ainda não tem mapa do mundo. Crie um primeiro no Atlas do Mundo.'
+    noAtlasLocation: 'Ainda não há marcos do atlas ou fichas de local disponíveis para vincular.'
+    baseImageAdopted: 'Adotada como base do mapa. Abrindo o Atlas do Mundo no modo de alinhamento de cantos.'
+    baseImageFailed: 'Não foi possível definir como base do mapa: {reason}'
+    landmarkBound: 'Imagem vinculada como visual de marco para "{name}".'
+    landmarkBindFailed: 'Não foi possível vincular visual de marco: {reason}'
+  managed:
+    references: 'Referências gerenciadas de geração'
+    savedRecipeHint: 'Usa imagens importadas do projeto. Salvar cria uma versão de trabalho e recarrega o Estúdio Manual; carregue e selecione essa versão antes de gerar.'
+    prepareFirst: 'Prepare o modelo de imagem selecionado primeiro para verificar o suporte local a referências.'
+    referenceImage: 'Imagem de referência gerenciada'
+    chooseImage: 'Escolher imagem importada'
+    baseStrength: 'Força da imagem base'
+    baseNoise: 'Ruído da imagem base'
+    saveBase: 'Salvar como imagem base'
+    saveVibe: 'Salvar como referência Vibe'
+    savePrecise: 'Salvar como referência precisa'
+    removeBase: 'Remover imagem base'
+    removeReference: 'Remover referência'
+    editMode: 'Método de refino'
+    wholeImage: 'Imagem inteira (img2img)'
+    inpaint: 'Área mascarada (inpaint)'
+    configuredRemoteUnknown: 'Modo de edição configurado localmente. A disponibilidade remota do modelo e da conta não foi verificada.'
+    maskHint: 'Importe uma máscara no tamanho do recorte no Estúdio Manual. A tela deve coincidir com a largura e altura do recorte. Informe o recorte em pixels da imagem matriz; o Main valida a máscara e compõe a imagem completa localmente.'
+    mask: 'Máscara gerenciada de recorte'
+    rect:
+      x: 'Recorte X'
+      'y': 'Recorte Y'
+      width: 'Largura do recorte'
+      height: 'Altura do recorte'
+    inpaintStrength: 'Força do inpaint'
+    fullSize: 'Gerar no tamanho do recorte'
+    customSize: 'Definir dimensões geradas'
+    size:
+      width: 'Largura da área gerada'
+      height: 'Altura da área gerada'
+    invalidMask: 'Escolha uma máscara compatível e um recorte de origem válido com ao menos 64 × 64 pixels. Dimensões personalizadas usam múltiplos de 64 de 64 a 2048, com área máxima de 1536 × 2048 pixels.'
+    localDerivative: 'Resultado local completo · uma amostra do provedor'
+    draftReferenceRestriction: 'O modelo de rascunho atual não pode adicionar referências Vibe ou precisas. Escolha um modelo compatível no Estúdio Manual; receitas já salvas mantêm seus modos aceitos.'
+  workbench:
+    tabsLabel: 'Submodos do Estúdio Visual'
+    submode:
+      compose: 'Criar e Gerar'
+      director: 'Diretor e Capa'
+      evolution: 'Lab. de Estilo'
+      batch: 'Fila em Lote'
+      publish: 'Publicar e Pacotes'
+    bossBlur:
+      'on': 'Desfoque Ativo'
+      'off': 'Desfoque Inativo'
+      shieldTitle: 'Prévia protegida'
+      shieldHint: 'A proteção de privacidade está ativa. Passar o cursor não revela a imagem.'
+      revealOnce: 'Revelar uma vez'
+      hideAgain: 'Ocultar de novo'
+    detail:
+      title: 'Detalhes e Receita do Ativo Visual'
+      openButton: 'Receita e Detalhes'
+      close: 'Fechar detalhes'
+      resize: 'Redimensionar painel de detalhes'
+      tabOverview: 'Receita e Adoção'
+      tabStealth: 'Stealth PNG'
+      tabSpoiler: 'Antispoiler'
+      noAsset: 'Selecione uma imagem ou solte um PNG renderizado para inspecionar a receita.'
+      promptPositive: 'Prompt Positivo'
+      promptNegative: 'Prompt Negativo'
+      params: 'Parâmetros de Geração'
+      derivationChain: 'Linhagem de Derivação'
+      backlinks: 'Referências Canônicas'
+      noBacklinks: 'Ainda não vinculada a nenhuma ficha de códice ou capítulo.'
+      adoptCanon: 'Adotar como Cânone'
+      adoptTarget: 'Slot canônico de destino'
+      deriveVariant: 'Derivar Variante'
+      deriveInpaint: 'Inpaint Local'
+      deriveLighting: 'Variante de Luz'
+      deriveOutpaint: 'Expandir (Outpaint)'
+      stealthDropTitle: 'Solte ou selecione um PNG do NovelAI (suporta Stealth PNG e chunks de texto)'
+      stealthChooseFile: 'Inspecionar PNG'
+      stealthFound: 'Metadados da receita extraídos sem perdas'
+      stealthNotFound: 'Nenhum metadado Stealth PNG ou chunk de texto do NovelAI encontrado.'
+      stealthRestore: 'Restaurar no Compositor'
+      spoilerStageLabel: 'Estágio / marco temporal antispoiler'
+      spoilerStagePlaceholder: 'ex.: Cap. 12 Despertar, Vol. 3 Pós-batalha'
+      spoilerPublicMask: 'Disfarce público visível (oculta forma real)'
+      spoilerBlurOverride: 'Regra de privacidade da imagem'
+      blurAuto: 'Seguir proteção global'
+      blurForceBlur: 'Sempre ocultar'
+      blurForceClear: 'Sempre visível'
+      saveAnnotation: 'Salvar marcação antispoiler'
+      spoilerSaveFailed: 'Falha ao salvar anotação de spoiler'
+      originKind:
+        generated: Gerada
+        imported: Importada
+        derived: Derivada
+        cover: Composição de capa
+      derivationKind:
+        root: Original
+        variant: Variante
+        inpaint: Repintura local
+        outpaint: Expansão de borda
+        lighting_variant: Variante de luz
+        upscale: Ampliada
+        enhance: Aprimorada em HD
+        director_op: Ferramenta de imagem
+        cover_composite: Composição de capa
+      metadataSource:
+        stealth_png: Receita oculta
+        png_text: Receita incorporada
+        sidecar: Receita do estúdio
+        none: Sem metadados de receita
+      targetKind:
+        project: Projeto
+        volume: Volume
+        character: Personagem
+        location: Local
+        item: Item
+        organization: Organização
+        scene: Cena
+        chapter: Capítulo
+        atlas_map: Mapa-múndi
+        atlas_object: Marco do mapa
+      paramSeed: Semente {value}
+      paramSteps: Passos {value}
+      paramCfg: Guia {value}
+      savedRecipeTitle: 'Receita de geração salva'
+      loadToTabBtn: 'Carregar na aba'
+      forkToTabBtn: 'Ramificar daqui'
+      reverseDnaBtn: 'Extrair DNA do personagem'
+      reverseDnaApplyBtn: 'Preencher slot de DNA'
+      reverseDnaEmpty: 'Nenhuma tag de aparência reutilizável foi encontrada nos metadados desta imagem.'
+      reverseDnaFailed: 'Falha ao extrair o DNA do personagem; confirme que a imagem possui receita legível.'
+    canvas:
+      title: 'Tela de Esboço e Máscara de Inpaint Local'
+      toolColorBlock: 'Bloco Suave'
+      toolLine: 'Traço Fino'
+      toolMask: 'Pincel Máscara'
+      toolEraser: 'Borracha'
+      toolPin: 'Pino Ref.'
+      brushSize: 'Tamanho do pincel'
+      undo: 'Desfazer'
+      redo: 'Refazer'
+      clear: 'Limpar camada'
+      toggleGrid: 'Regra dos Terços'
+      exportMask: 'Exportar Máscara'
+      exportSketch: 'Exportar Esboço'
+      seamWarning: 'O traço da máscara está a menos de 32px da borda, o que pode gerar emendas. Reduza o traço ou amplie o recorte.'
+      colorBlockGuide: 'Use os 6 blocos de cor semânticos para posicionar sujeitos e luz (taxa de sucesso maior que rascunhos tortos; força recomendada 0.62–0.72).'
+      semanticPalette: 'Paleta Semântica'
+      paletteSky: 'Céu e Clima'
+      paletteCharacter: 'Personagem em 1º Plano'
+      paletteTerrain: 'Terreno'
+      paletteWater: 'Água e Aura'
+      paletteArchitecture: 'Arquitetura e Objetos'
+      paletteLight: 'Luz Principal'
+      pinsCount: '{count} pino(s) de referência colocado(s)'
+      maskReady: 'Máscara de inpaint local de 1 bit exportada'
+    compare:
+      curtainMode: 'Cortina'
+      sideBySideMode: 'Lado a Lado'
+      backdropChecker: 'Quadriculado'
+      backdropLight: 'Claro'
+      backdropDark: 'Escuro'
+      sliderLabel: 'Arraste para comparar antes e depois'
+      beforeLabel: 'Antes'
+      afterLabel: 'Depois'
+    compose:
+      viewStage: 'Visão Única'
+      viewCompare: 'Comparar A/B'
+      viewSketch: 'Esboço e Máscara'
+      capsuleDna: 'DNA do Personagem'
+      capsuleOutfit: 'Traje Atual'
+      capsuleAtmosphere: 'Clima da Cena'
+      intentPlaceholder: 'ex.: Sob um pavilhão sob a chuva à noite, a protagonista segura uma lanterna quente enquanto o luar prateado corta a pedra molhada.'
+      assembleButton: 'Montar e verificar prompt'
+      assembling: 'Montando e verificando…'
+      verifiedBadge: Prompt verificado · Antispoiler ativo
+      opusFreeBadge: Tamanho padrão gratuito
+      estimatedAnlas: "Custo est.: {count} pts"
+      stopAnlasLabel: Limite de segurança do saldo
+      stopAnlasHint: Pausa automaticamente a geração antes que o saldo caia abaixo deste limite.
+      stopAnlasPill: "Limite do saldo: {count} pts"
+      textGuardTitle: Texto na imagem
+      dictSearchPlaceholder: Buscar tags em chinês/inglês, receitas ou dicas de versão…
+      dictTabTags: 'Dicionário'
+      dictTabRecipes: 'Receitas'
+      dictTabGuides: 'Guias'
+      dictTabCodex: 'Códice pessoal'
+      dictCodexEmpty: 'O códice pessoal está vazio. Importe suas notas ou arquivos de prompt em Configurações → Dicionário Visual e Códice.'
+      coordsTitle: 'Grade espacial 5×5 multipersonagem'
+      coordsBleedWarning: 'Dois personagens estão a menos de 0.18 de distância, arriscando mistura de cores. Afaste as posições.'
+      coordsAutoSeparate: 'Separar automaticamente'
+      addCharacterSlot: 'Adicionar personagem'
+      engineLabel: 'Motor de destino'
+      sizePresetLabel: 'Tamanho da tela'
+      antiSplitLabel: Evitar divisão de quadros
+      compiledPreview: 'Prévia compilada'
+      droppedSlopNotice: '{count} termo(s) fraco(s) substituído(s) por âncoras visuais precisas.'
+      stealthQuickDrop: 'Restaurar receita de PNG'
+      capsuleAtmospherePlaceholder: 'ex. janela ao entardecer, contraluz suave (opcional)'
+      capsuleDnaPlaceholder: 'ex. cabelo curto, olhos âmbar, perfil suave (opcional)'
+      capsuleOutfitPlaceholder: 'ex. jaqueta casual, objeto marcante (opcional)'
+      chapterPrefix: 'Capítulo'
+      directProposalTitle: 'Geração única do estúdio'
+      directProposeFailed: 'Falha ao enviar proposta: {reason}'
+      directProposeSuccess: Prompt verificado na fila de aprovação (est. {estimated} pts · limite {stopAnlas} pts)
+      genderFemale: Feminino
+      genderMale: Masculino
+      genderNeutral: Qualquer sujeito
+      genderTagLabel: Gênero do sujeito
+      locationPrefix: 'Local'
+      pickCharacterCard: 'Escolher ficha de personagem (slot)'
+      pickSceneOrChapter: 'Escolher local ou capítulo'
+      styleUnlockedShort: Sem estilo · Configurar
+      emptyStageTitle: 'Nenhuma imagem de prévia ainda'
+      emptyStageDesc: 'Descreva a cena à direita e inicie a geração, ou importe uma imagem pela barra superior.'
+      sizeLandscape: '1216 × 832 (Ilustração horizontal)'
+      sizePortrait: 832 × 1216 (Retrato / Capa 3:4)
+      sizeVertical916: 768 × 1344 (Capa vertical 9:16)
+      sizeSquare: '1024 × 1024 (Avatar quadrado)'
+      sizeWide: 1408 × 960 (Paisagem ampla)
+      slotPrefix: 'P'
+      textGuardPlaceholderShort: Texto exibido na imagem (opcional)
+      fallbackGuideTextTitle: Proteção de texto na imagem
+      fallbackGuideArtistTitle: Dica de peso de artistas
+      engineCustomCompatible: Motor compatível personalizado
+      managedOpsDrawerTitle: 'Planejamento IA multidireção e histórico'
+      managedOpsDrawerSubtitle: 'Planejamento por fontes sob demanda, exploração multidireção, revisão de pixels e recuperação de histórico'
+    tabs:
+      barLabel: 'Abas de tela de imagem'
+      defaultTabTitle: 'Tela {index}'
+      renameLabel: 'Renomear aba de tela'
+      tabActions: 'Ações da aba'
+      rename: 'Renomear'
+      duplicate: 'Duplicar aba'
+      close: 'Fechar aba'
+      newCanvas: 'Nova tela'
+    tagEditor:
+      tagCount: '{active}/{total} tags'
+      modeLabel: 'Modo de edição do prompt'
+      modeBlocks: 'Blocos'
+      modeText: 'Texto'
+      editTagLabel: 'Editar bloco de tag'
+      chipHint: 'Clique para alternar · Duplo clique para editar · Arraste ou Alt+←/→ para ordenar'
+      decreaseWeight: 'Reduzir peso'
+      increaseWeight: 'Aumentar peso'
+      removeTag: 'Remover tag'
+      addTagInputLabel: 'Adicionar nova tag'
+      emptyPlaceholder: 'Digite tags separadas por vírgula/Enter ou descreva em linguagem natural…'
+      appendPlaceholder: '+ Adicionar tag (vírgula ou Enter)'
+    aiDraft:
+      bannerPrefix: 'IA atualizou o prompt: {summary}'
+      undoBtn: 'Desfazer'
+    cabin:
+      tabsLabel: 'Abas da cabine de prompt'
+      tabPrompt: 'Prompt'
+      tabParams: 'Parâm.'
+      tabRefs: 'Refs'
+      paramsModified: 'Parâmetros personalizados'
+      styleLockChipActive: 'Trava de estilo: {name}'
+      sceneChipDefault: 'Local / Capítulo'
+      dictBtn: 'Dicionário'
+      v5ControlsBtn: 'Controles'
+      ctrlVeryAesthetic: 'Estética refinada'
+      ctrlMasterpiece: 'Obra-prima'
+      ctrlHighComplexity: 'Alta complexidade'
+      ctrlCinematicLight: 'Luz cinematográfica'
+      ctrlDepthOfField: 'Profundidade de campo'
+      ctrlRimLight: 'Luz de contorno'
+      ctrlDynamicAngle: 'Ângulo dinâmico'
+      ctrlDetailedBg: 'Cenário detalhado'
+      negativeDefaultHint: 'Exclusões padrão de qualidade ativas (clique para editar)'
+      negativePlaceholder: 'Digite elementos a evitar, separados por vírgulas…'
+      charactersLabel: 'Personagens'
+      addCharShort: 'Personagem'
+      spatialGridBtn: 'Grade 5×5'
+      samplerLabel: 'Amostrador'
+      stepsFreeHint: '28 passos ou menos permanecem na faixa gratuita padrão'
+      stepsPaidHint: 'Acima de 28 passos consome pontos adicionais conforme tamanho e passos'
+      cfgLabel: 'Guia ({value})'
+      managedOpsEntryHint: 'Precisa de planejamento IA multidireção, revisão de pixels ou histórico?'
+      managedOpsEntryBtn: 'Planejamento IA multidireção e histórico…'
+      managedOpsShort: 'Plano IA'
+      baseImageTitle: 'Imagem base (img2img)'
+      useCurrentStage: 'Usar tela atual'
+      baseImageNone: 'Sem imagem base (texto para imagem)'
+      editMaskBtn: 'Editar máscara'
+      noMaskHint: 'Nenhuma máscara de inpaint ainda. Alterne o palco para «Esboço e Máscara» para pintar uma.'
+      drawMaskBtn: 'Pintar máscara no palco'
+      aiAssistBtn: 'Organizar IA'
+      aiAssistNoTextModelHint: 'Organizar tags funciona offline; polir e traduzir exigem um modelo de texto configurado'
+      aiAssistTidy: 'Organizar e padronizar tags localmente'
+      aiAssistRewrite: 'Polir e expandir cena com IA'
+      aiAssistTranslate: 'Traduzir com IA para tags visuais'
+      aiAssistEmpty: 'Informe um prompt positivo antes de organizar ou polir.'
+      aiAssistUnavailable: 'Nenhum modelo de texto configurado ou serviço de estúdio disponível para polir ou traduzir.'
+      aiAssistTidyDone: 'Tags do prompt organizadas e padronizadas.'
+      aiAssistRewriteDone: 'Prompt polido com IA.'
+      aiAssistTranslateDone: 'Prompt traduzido para tags visuais.'
+    genBar:
+      seedLabel: 'Semente'
+      seedRandomPlaceholder: 'Semente aleatória'
+      randomizeSeed: 'Gerar semente aleatória'
+      configureConnectionBtn: 'Configurar conexão'
+      generateBtn: 'Gerar'
+      moreGenerateActions: 'Mais ações de geração'
+    stageBar:
+      collapseCanvas: 'Ocultar tela'
+      expandCanvas: 'Mostrar tela'
+      adoptBtn: 'Adotar como'
+      inpaintBtn: 'Inpaint'
+      outpaintBtn: 'Outpaint'
+      inspectBtn: 'Inspecionar'
+      managedMediaFoldTitle: 'Mídias gerenciadas e vínculo rápido ({count})'
+    director:
+      boardTitle: 'Quadro de Produção do Diretor Visual'
+      coverTitle: 'Estúdio de Área Segura e Tipografia de Capa'
+      policyLabel: 'Política do Diretor'
+      policyAutoPropose: Sugerir lista de cenas automaticamente
+      policyMilestoneOnly: Apenas pontos-chave
+      policyManualOnly: 'Lista Manual Apenas'
+      cadenceLabel: 'Ritmo visual da obra'
+      cadenceBalanced: 'Serial Webnovel Equilibrada'
+      cadenceLightNovel: 'Light Novel Ilustrada'
+      cadenceMilestone: Apenas ilustrações de clímax
+      cadenceMinimal: Mínimo (Capas e avatares)
+      rescanButton: 'Reescanear oportunidades'
+      estimatedPointsShort: Est. {count} pts
+      filterAll: 'Todas as classes'
+      filterTierAll: Todos os papéis
+      tier:
+        S: Protagonista
+        A: Elenco principal
+        B: Recorrente
+        C: Secundário
+      dagTitle: Ordem de desenho recomendada
+      scoreLabel: 'Pontuação'
+      dependsOn: 'Depende de'
+      enqueueDraft: 'Adicionar à fila de aprovação'
+      loadToTabBtn: 'Editar na aba'
+      enqueuedNotice: Adicionado à fila de aprovação (aguarda confirmação)
+      dismiss: 'Adiar'
+      emptyPlan: Execute uma varredura para organizar os recursos visuais recomendados a partir do seu cânone.
+      classLabel:
+        character_sheet_multi_view: 'Folha de Referência (Turnaround)'
+        character_portrait: 'Retrato / Avatar'
+        master_background: 'Cenário Matriz'
+        lighting_variant: 'Reuso com Varição de Luz'
+        event_cg: 'CG de Evento de Capítulo'
+        book_cover: 'Capa Principal'
+        volume_cover: 'Capa de Volume'
+      defaultChapterTitle: 'Capítulo {index}'
+      defaultLightingLabel: 'Lanterna em noite chuvosa'
+      defaultVolumeTitle: 'Volume {index}'
+      unnamedCharacter: 'Personagem sem nome'
+      unnamedLocation: 'Local sem nome'
+      listSeparator: ", "
+      signalTag:
+        opening_hook_ch1_3: Gancho inicial de destaque
+        emotional_reservoir_extreme: Grande virada emocional
+        emotional_reservoir_moderate: Forte oscilação emocional
+        story_unit_or_volume_climax: Clímax de capítulo ou volume
+        major_twist_or_unmask: Grande virada / revelação
+        relationship_shift: Virada de relacionamento
+        visual_imagery_density: Forte apelo visual
+        cast_faction_tension: Tensão do elenco central
+      rationale:
+        tierSMasterAnchor: Gere primeiro uma ficha multivistas ({width}×{height}) para este protagonista para manter rosto e traje consistentes em todo o livro.
+        appearanceDrift: A aparência mudou desde a última imagem; atualize o retrato principal para manter consistência visual.
+        tierSPortrait: Gere um retrato vertical ({width}×{height}) para este protagonista baseado em sua ficha de referência.
+        activeEvolutionStage: O personagem entrou em uma nova fase da história; gere um retrato dessa etapa (verificado sem spoilers).
+        tierAPortrait: Gere um retrato individual de meio corpo ({width}×{height}) para este aliado ou rival principal.
+        tierBThresholdMet: Este personagem recorrente já tem presença suficiente; envie um avatar ({width}×{height}) para a fila sem ocupar vagas de ilustrações principais.
+        tierBBelowThreshold: Este personagem recorrente ainda tem poucas aparições; adiado por enquanto.
+        tierCSkip: Personagem secundário ou pontual não precisa de retrato individual; inclua em cenas em grupo quando necessário.
+        masqueradePublicMask: Gere o retrato do disfarce público para proteger a identidade real sem spoilers antes da revelação.
+        masqueradeTrueForm: A história já passou do ponto de revelação; é seguro gerar o retrato verdadeiro.
+        newVolumeHubLocation: Palco central do novo volume; gere um cenário-mestre sem personagens ({width}×{height}) para reutilizar em ilustrações e iluminação.
+        coreHubLocation: Local recorrente central; gere um cenário-mestre sem personagens ({width}×{height}) para vários capítulos e variações de luz.
+        oneOffLocationSkip: Local pontual ignorado para cenário-mestre dedicado; herda o fundo da região pai.
+        lightingReuseExisting: Corresponde a um cenário-mestre existente; reutilize para variar a iluminação mantendo a arquitetura consistente.
+        lightingReuseAfterMaster: Derive variações de clima ou horário após concluir o cenário-mestre para manter continuidade entre capítulos.
+        coverMilestoneA: Título e gancho prontos; sugere uma capa conceitual inicial ({width}×{height}, com áreas seguras em miniaturas móveis e camada de título).
+        coverMilestoneB: Primeiros 3 capítulos prontos e estilo do livro definido; sugere uma capa final de lançamento ({width}×{height}).
+        volumeCoverRelay: Este volume ainda não tem capa; combine personagens em destaque e novos motivos de cenário em uma capa de série ({width}×{height}).
+        eventCgColor: Prioridade visual da cena {score}/100; recomendada para ilustração principal colorida ({width}×{height}).
+        eventCgColorWithSignals: Prioridade visual da cena {score}/100 ({signals}); recomendada para ilustração principal colorida ({width}×{height}).
+        eventCgMono: Prioridade visual da cena {score}/100; recomendada para ilustração monocromática em estilo esboço ({width}×{height}).
+        eventCgMonoWithSignals: Prioridade visual da cena {score}/100 ({signals}); recomendada para ilustração monocromática em estilo esboço ({width}×{height}).
+        eventCgCooldown: Perto de uma ilustração recente (prioridade {score}/100); adiada para evitar excesso.
+        eventCgVolumeCap: Limite de ilustrações do volume atingido (prioridade {score}/100); ajustado automaticamente.
+        eventCgCadenceDisabled: O ritmo visual atual foca apenas em capas e avatares.
+        eventCgLowScore: Prioridade visual da cena {score}/100; abaixo do limite para ilustração avulsa.
+    cover:
+      milestoneLabel: Fase da capa
+      milestoneA: Capa conceitual
+      milestoneB: Capa de lançamento
+      milestoneVolume: 'Revezamento de Capa de Volume'
+      aspectRatioLabel: Proporção da capa
+      aspectRatioOption:
+        3:4: 3:4 Webnovel padrão (832×1216)
+        2:3: 2:3 Light Novel (832×1216)
+        9:16: 9:16 Vertical / Minissérie (768×1344)
+        1:1: 1:1 Capa quadrada (1024×1024)
+        16:9: 16:9 Banner largo (1344×768)
+      titlePositionLabel: Posição do título
+      titlePositionTop: Topo
+      titlePositionBottom: Base
+      schemeTitle: Direção de composição (escolha 1 de 3)
+      schemeSingle: Foco único · Destaque em miniatura
+      schemeWorld: 'Silhueta de Atmosfera do Mundo'
+      schemeDual: 'Tensão de Destino Duplo'
+      renderModeLabel: 'Modo de Renderização do Título'
+      renderModeKonva: Arte limpa + Layout de título editável (Rec.)
+      renderModeNative: Desenhar título direto na imagem
+      safeAreaTitle: Prévia da área segura em miniaturas móveis de 100px
+      safeAreaOverlayToggle: 'Mostrar guias de área segura'
+      bookTitleLabel: 'Título do Livro'
+      authorNameLabel: 'Autor'
+      volumeNameLabel: 'Volume / Subtítulo'
+      fontStyleLabel: 'Clima Tipográfico'
+      fontXianxia: 'Serifa Caligráfica'
+      fontModern: 'Sans Moderna Marcante'
+      fontRomance: 'Serifa Editorial Elegante'
+      exportComposite: Exportar capa composta
+      enqueueCoverDraft: Adicionar capa à fila de aprovação
+      loadToTabBtn: 'Refinar base na aba'
+      authorPlaceholder: 'Autor (opcional)'
+      backgroundAssetLabel: 'Imagem de fundo da capa'
+      backgroundAssetNone: 'Fundo sólido / Capa padrão'
+      bookTitlePlaceholder: 'Título da obra'
+      exportCompositeFailed: 'Falha ao exportar capa composta: {reason}'
+      exportCompositeSuccess: 'Capa PNG exportada ({width}×{height})'
+      exportCompositeSuccessWithPath: 'Capa PNG exportada ({width}×{height}): {path}'
+      exportCompositeUnknownError: 'A composição da capa não gerou arquivo válido'
+      legendOcclusion: 'Área de selos'
+      legendSafeZone: 'Zona segura do título'
+      legendSpine: 'Linha central B6'
+      platform:
+        jjwxc_romance: 'Capa JJWXC com margem limpa'
+        light_novel_b6: 'Capa Light Novel B6'
+        qidian_tomato_3_4: 'Capa Webnovel 3:4 (Qidian / Tomato)'
+        vertical_webnovel_9_16: Capa vertical 9:16 (Webnovel / Minissérie)
+      volumePlaceholder: 'Subtítulo do volume (opcional)'
+      setAsProjectCover: Definir como capa
+      setAsProjectCoverSandboxDisabled: Não é possível alterar a capa no modo demonstração somente leitura
+      exportCompositeCoverUpdated: "Capa PNG exportada ({width}×{height}) e definida como capa do livro: {path}"
+      dualOutputsSavedBadge: 2 arquivos salvos
+      dualOutputsSavedTitle: Base limpa e capa com título salvas juntas
+      dualCleanBaseLabel: Base limpa (sem texto)
+      dualTitledLabel: Capa com título
+      dualPreviewBtn: Prévia
+      dualPreviewHideBtn: Ocultar
+    evolution:
+      title: 'Laboratório de Evolução de Estilo'
+      subtitle: Ajuste pesos de artistas e filtre rápido para definir um estilo consistente em todo o livro.
+      modeLabel: Peso base
+      leftDispersion: Variação inferior
+      rightDispersion: Variação superior
+      softBalance: Equilíbrio de pesos
+      curveTitle: Prévia da amostragem de pesos
+      runExplore: 'Rodar exploração'
+      runBackcross: Ramificar do estilo inicial
+      triageHint: 'Triagem por teclado: ← Manter matriz · ↓ Favorito especial · → Descartar'
+      keepBtn: '← Manter'
+      favoriteBtn: '↓ Especial'
+      discardBtn: '→ Descartar'
+      generationBadge: Rodada {count}
+      decisionKeep: Mantido como base
+      decisionFavorite: Favorito
+      decisionDiscard: Descartado
+      macroTitle: Cartões de prompt e macros rápidos
+      macroPlaceholder: 'ex.: <Estilo:AquarelaNanquim>, <Luz:Aleatório>, <Câmera:Sequencial>'
+      importPack: 'Importar pacote .xlsx / JSON'
+      exportJson: 'Exportar pacote JSON'
+      exportXlsx: 'Exportar pacote .xlsx'
+      lockBookStyle: 'Travar como estilo do livro'
+      stylePackName: 'Nome do kit de estilo do livro'
+      lockedSuccess: 'Travado como BookStyleKit do projeto'
+      cardsListTitle: 'Cartões de prompt salvos ({count})'
+      cardsResetSuccess: Cartões de prompt e linhagem do estilo inicial redefinidos.
+      defaultCardCamCategory: 'Câmera'
+      defaultCardCamName: 'Profundidade cinematográfica'
+      defaultCardLightCategory: 'Luz'
+      defaultCardLightName: 'Lua e lanterna'
+      defaultCardStyleCategory: 'Estilo'
+      defaultCardStyleName: 'Nanquim suave'
+      defaultStylePackNamed: '{name} · Kit de estilo'
+      defaultStylePackUnnamed: 'Kit de estilo do livro'
+      deleteCard: 'Excluir cartão'
+      exportFailed: 'Falha ao exportar {format}'
+      exportJsonEmpty: 'A exportação JSON retornou conteúdo vazio'
+      exportJsonSuccess: 'Baixado {file} ({count} cartões)'
+      exportXlsxInvalid: 'Dados Base64 XLSX vazios ou inválidos'
+      exportXlsxSuccess: 'Baixado {file} ({bytes} bytes)'
+      gen1Backcross: Misturado ao estilo inicial
+      importPackFailed: 'Falha ao importar pacote de cartões'
+      importSuccess: 'Importado e salvo {file} ({count} itens)'
+      importXlsxFailed: 'Falha ao importar pacote XLSX'
+      noSeedArtistsError: Informe artistas semente, escolha um pacote de estilo ou mantenha candidatos antes de explorar.
+      resetCards: 'Redefinir pacote'
+      seedArtistsHint: Artistas ou pesos separados por vírgula; combinados com seus candidatos mantidos/favoritos ao explorar.
+      seedArtistsLabel: Artistas semente e estilo inicial
+      seedArtistsPlaceholder: 'ex. artist_a:0.6, artist_b:0.5'
+      testPaintBtn: 'Testar na aba de tela'
+      testPaintTabTitle: 'Teste de estilo #{index}'
+    batch:
+      title: 'Fila em Lote e Pool de Candidatas'
+      tabMatrix: Lote por combinações
+      tabMissingCards: 'Completar Fichas sem Arte'
+      tabQueue: 'Fila Ativa e Candidatas'
+      totalCombinations: 'Total de combinações: {count}'
+      proposeBatch: Preparar lote e confirmar
+      confirmDialogTitle: Confirmar lote e limite de segurança
+      confirmDialogWarning: Executa um por um e pausa automaticamente antes que o saldo caia abaixo do limite de segurança.
+      confirmTotalImages: 'Total de imagens planejadas'
+      confirmEstimatedAnlas: Pontos estimados
+      confirmStopAnlas: Limite de segurança do saldo
+      confirmApproveRun: Confirmar e iniciar fila
+      pauseJob: 'Pausar'
+      stopJob: 'Parar'
+      cancelJob: 'Cancelar'
+      reconcileJob: 'Reconciliar'
+      noMissingCards: 'Todas as fichas carregadas já possuem ativos visuais, ou crie novas fichas antes.'
+      approveFailed: 'Falha na execução do lote: {reason}'
+      candidatePoolEmpty: 'Nenhum ativo visual corresponde ao filtro.'
+      candidatePoolTitle: 'Banco de candidatos visuais'
+      compiledPromptSample: Prévia do prompt verificado (1.º)
+      defaultActionCloseup: 'Close de cena-chave'
+      defaultActionPortrait: 'Retrato casual'
+      defaultStyleWatercolor: 'Aquarela limpa'
+      defaultSubjectCompanion: 'Companheiro'
+      defaultSubjectProtagonist: 'Protagonista'
+      deleteAsset: 'Excluir'
+      deleteDialogBody: 'Remover o ativo visual "{assetId}"? Ele não aparecerá mais no banco nem nas exportações.'
+      deleteDialogConfirm: 'Confirmar exclusão'
+      deleteDialogTitle: 'Excluir ativo visual'
+      deleteFailed: 'Falha ao excluir ativo visual: {reason}'
+      deleteSuccess: 'Ativo visual removido: {assetId}'
+      dimActions: 'Dimensão B · Trajes / Poses (um por linha)'
+      dimStyles: 'Dimensão C · Estilos / Artistas (um por linha)'
+      dimSubjects: 'Dimensão A · Personagens / Temas (um por linha)'
+      favorite: 'Favoritar'
+      favoriteFailed: 'Falha ao atualizar favorito: {reason}'
+      favorited: 'Favorito'
+      favoritesOnly: 'Só favoritos'
+      imageCountValue: '{count} imagens'
+      jobProgressSummary: "{completed}/{total} · limite {stopAnlas} pts"
+      liveJobsTitle: 'Lotes em execução'
+      matrixProposalTitle: Geração por combinações ({count} imagens)
+      missingCardsProposalTitle: 'Lote de fichas sem imagem ({count} imagens)'
+      nextPage: 'Próxima'
+      pageIndicator: 'Página {current} / {total}'
+      pendingProposalsTitle: Fila aguardando aprovação
+      prevPage: 'Anterior'
+      proposalSummary: "{count} img · est. {estimated} pts · limite {stopAnlas} pts"
+      proposeFailed: 'Falha ao criar rascunho de lote: {reason}'
+      repeatFactor: 'Repetições por item'
+      resumeFailed: 'Falha ao retomar lote: {reason}'
+      resumeJob: 'Retomar'
+      runException: 'Erro na execução do lote: {reason}'
+      showAll: 'Mostrar tudo ({count})'
+      showPaged: 'Paginado'
+      statusCompleted: "Lote concluído ({completed}/{total}, limite de segurança: {stopAnlas} pts)"
+      statusFailed: 'Lote falhou ({failed}/{total} falhas)'
+      statusFailedWithReason: 'Lote falhou ({completed}/{total}): {reason}'
+      statusPartial: Lote parcialmente concluído ({completed}/{total} ok, {failed} falhas, {unknown} incertos)
+      statusPartialWithReason: "Lote parcialmente concluído ({completed}/{total} ok, {failed} falhas, {unknown} incertos): {reason}"
+      statusResuming: 'Retomando tarefa {jobId}…'
+      statusRunningInQueue: "Confirmado ({total} img, limite de segurança: {stopAnlas} pts); executando em fila…"
+      statusStopAnlas: Saldo abaixo do limite de segurança ({stopAnlas} pts); pausado com segurança.
+      statusStopAnlasWithReason: "Pausa de proteção de saldo acionada (limite {stopAnlas} pts): {reason}"
+      statusStoppedOrPaused: 'Lote parado ou pausado ({status}, {completed}/{total} concluídos)'
+      statusSubmitted: "Confirmado e enfileirado (limite de segurança: {stopAnlas} pts)"
+      statusUnknown: 'Resultado remoto incerto ({unknown} pendentes); nova tentativa automática bloqueada.'
+      statusUnknownWithReason: 'Resultado remoto incerto; nova tentativa bloqueada para conciliação: {reason}'
+      stepsLabel: Passos de amostragem
+      legacyEngineReadonlyBadge: Modelo legado (somente leitura 0.5.0)
+    publish:
+      title: 'Publicação e Empacotador de Derivados'
+      hardlinkNotice: "Proteção da biblioteca original ativa: ao exportar, cópias são isoladas antes de alterar ou remover metadados, mantendo as imagens originais intactas."
+      metadataPolicyTitle: Política de privacidade de dados da imagem (exclusiva)
+      policyWipe: 'Lançamento público · Limpar todos os metadados (recomendado para publicar e compartilhar)'
+      policyRestore: Arquivo interno · Manter metadados da receita original após ampliar
+      preflightTitle: 'Pré-verificação visual do manuscrito'
+      runPreflight: 'Executar pré-verificação visual'
+      bundleTitle: 'Pacotes de publicação e derivados em um clique'
+      exportEpubBundle: 'Gerar EPUB 3 ilustrado'
+      exportPdfBundle: 'Gerar PDF ilustrado'
+      exportPoster: 'Exportar pôster de personagens'
+      runPublishPipeline: 'Executar pipeline de publicação e renomear'
+      renamePreview: 'Prévia do primeiro arquivo de saída'
+      bundleExportFailed: 'Falha ao empacotar manuscrito ilustrado {format}'
+      downloadUnsupported: 'Download pelo navegador indisponível neste ambiente'
+      downloadedBinary: 'Baixado {file} ({bytes} bytes, {count} ativos visuais)'
+      downloadedPrintableHtml: 'HTML imprimível baixado: {file} ({count} ativos visuais)'
+      downloadedText: 'Baixado {file} ({count} ativos visuais)'
+      emptyChaptersError: 'Nenhum texto de capítulo encontrado; escreva e salve capítulos antes de exportar.'
+      exportedToPath: 'Exportado para {path} ({count} ativos visuais)'
+      flushDirtyFailed: 'Falha ao salvar alterações pendentes'
+      includeDate: 'Incluir data no nome'
+      includeSequence: 'Incluir número sequencial'
+      noActiveAssetsError: 'Nenhum ativo visual ativo para publicar (gere ou importe imagens primeiro).'
+      noExportPayloadError: 'O processo principal não retornou dados nem caminho'
+      outputDir: 'Pasta de saída'
+      pdfWriteFailed: 'Falha ao renderizar e salvar PDF'
+      posterExportFailed: 'Falha ao exportar pôster de relações'
+      posterExportedPath: 'Pôster exportado para {path} ({redacted} segredos ocultados)'
+      posterGeneratedPack: 'Pacote de pôster {packId} gerado ({redacted} segredos ocultados)'
+      preflightIllustrationsCount: 'Ilustrações: {count}'
+      preflightIssuesCount: 'Avisos: {count}'
+      preflightNeedsAttention: 'Faltam itens visuais'
+      preflightPass: 'Pré-verificação visual aprovada'
+      previewCoverLabel: 'capa_final'
+      publishRunFailed: 'Falha no pipeline de publicação'
+      publishRunSuccess: "{count} itens processados ({detached} originais protegidos, pasta: {dir})"
+      toolDownloadable: 'Disponível em Configurações'
+      toolPendingCalibration: Checksum pendente (download indisponível)
+      toolReinstallRequired: Executável ausente (reinstalação necessária)
+      toolReady: Pronto (Local gratuito)
+      upscalerPendingCalibrationGuidance: A calibração oficial do ampliador local está pendente e o download em um clique não está disponível nesta versão; você pode exportar diretamente sem ampliação.
+      upscalerReinstallGuidance: O arquivo anterior do ampliador não possui um executável válido; abra «Configurações → Dicionário Visual e Ferramentas Locais» para limpar a pasta.
+      upscalerInstallGuidance: Nenhum ampliador local está pronto; abra «Configurações → Dicionário Visual e Ferramentas Locais» para verificar o status da ampliação local gratuita.
+      upscalerNotReadyError: O ampliador local selecionado não está instalado ou o executável não está pronto; solicitação cancelada. Escolha «Nenhum» ou verifique o status em Configurações.
+      untitledBook: 'Sem título'
+      writeNullComment: 'Gravar marcador vazio após remover metadados'
+      toolReadyCustom: Pronto (App local · Gratuito)
+      toolCustomBoundBadge: 'Binário local vinculado'
+      toolCustomAvailableBadge: 'Aceita binário local'
+      toolCustomPathLabel: 'Programa local vinculado'
+      toolCustomPathInvalid: 'Programa local indisponível'
+      toolCustomPathInvalidNotice: 'O executável local vinculado não existe, foi movido ou não tem permissão de execução. Escolha outro programa local ou limpe o caminho.'
+      toolPendingCalibrationWithCustomHint: 'O pacote online verificado ainda aguarda calibração, mas você pode selecionar um executável local já instalado para ativar a ferramenta agora.'
+      toolPickLocalBtn: 'Selecionar programa local'
+      toolChangeLocalBtn: 'Alterar programa'
+      toolClearLocalBtn: 'Limpar caminho local'
+      toolPickSuccess: 'Programa local vinculado para «{name}» ({path}).'
+      toolClearSuccess: 'Caminho local personalizado removido de «{name}».'
+      toolPickFailed: 'Falha ao vincular programa local para «{name}»: {reason}'
+      toolClearFailed: 'Falha ao limpar caminho personalizado de «{name}»: {reason}'
+      toolVulkanUnavailable: 'Vulkan indisponível'
+      vulkanPrecheckTitle: 'Ambiente Vulkan no Linux incompleto — {name} ainda não pode ser executado'
+      vulkanReason_missing_icd: 'Nenhum manifesto ICD JSON de driver Vulkan legível foi encontrado em /usr/share/vulkan/icd.d ou /etc/vulkan/icd.d. Instale o driver Vulkan da sua GPU (ex.: mesa-vulkan-drivers ou driver Vulkan NVIDIA) e atualize.'
+      vulkanReason_missing_libvulkan: 'A biblioteca carregadora libvulkan.so.1 não foi encontrada neste sistema. Instale o pacote do carregador Vulkan (ex.: libvulkan1 ou vulkan-icd-loader) e atualize.'
+      vulkanReason_missing_both: 'Faltam tanto o carregador Vulkan (libvulkan.so.1) quanto o manifesto ICD JSON do driver da GPU. Instale libvulkan1 / vulkan-icd-loader e o driver Vulkan da GPU antes de executar o upscaling local.'
+      vulkanReason_unknown: 'A pré-verificação Vulkan no Linux não passou. Confirme se o carregador Vulkan e o driver da GPU estão instalados antes de executar esta ferramenta.'
+      upscalerVulkanBlockedGuidance: 'O ambiente Vulkan no Linux está incompleto, então o upscaling local foi pausado para evitar falhas. Você ainda pode exportar sem upscaling.'
+    topbar:
+      dictionarySettings: 'Dicionário visual e códice'
+      moreActions: 'Mais ações'
+    workspaceTab:
+      create: Criar e Dirigir
+    evolutionStrip:
+      title: Evolução da imagem
+      empty: Gere ou importe imagens para acompanhar cada ajuste e ramificação aqui.
+      expandCanvas: Abrir tela de ramificações
+      branchSelect: Trocar ramo
+      allBranches: Todos os ramos
+      stats: "{branches} ramos · {versions} versões · {images} img"
+      forkFromHere: Ramificar daqui
+      diffNone: Versão inicial
+      compareBtn: Comparar
+      pickBtn: Escolher ({count})
+      collapse: Recolher faixa
+      expand: Expandir faixa
+      currentNode: Em foco
+      adoptedCover: Capa
+      adoptedPortrait: Retrato
+      adoptedScene: Cena
+    branchCanvas:
+      title: Tela de evolução por ramificações
+      subtitle: Todos os ramos em uma tela · Ctrl/⌘-clique em duas versões para comparar entre ramos
+      searchPlaceholder: Filtrar por tags, nome do ramo ou selo…
+      zoomIn: Aumentar zoom
+      zoomOut: Diminuir zoom
+      fitView: Ajustar à tela
+      minimapTitle: Minimapa
+      collapseSubtree: Recolher ({count})
+      expandSubtree: Expandir ({count})
+      compareHint: "Selecionada A: {label} — Ctrl/⌘-clique em outra versão para comparar"
+      clearCompare: Limpar seleção
+      forkAction: Ramificar aqui
+      adoptAsCover: Adotar como capa
+      adoptAsPortrait: Adotar como retrato
+      adoptAsScene: Adotar como cena
+      renameBranch: Renomear ramo
+      deleteBranch: Remover ramo
+      renamePlaceholder: Novo nome do ramo
+      saveRename: Salvar nome
+      diffHeader: Mudanças em relação à base
+      noNodes: Ainda não há versões de evolução. Gere ou importe uma imagem para começar a ramificar.
+      noMatch: Nenhuma versão corresponde a «{query}».
+      mainBranch: Principal
+      imageCountBadge: "{count} img"
+      forkCreated: Ramo «{name}» criado a partir desta versão e ajustes carregados.
+      adoptedSuccess: Versão adotada como {badge}.
+      branchRenamed: Ramo renomeado para «{name}».
+      branchDeleted: Ramo «{name}» removido.
+    branchCompare:
+      title: Comparação entre ramos
+      sideBySide: Lado a lado
+      curtain: Cortina deslizante
+      swapSides: Trocar lados
+      leftVersion: Versão esquerda (A)
+      rightVersion: Versão direita (B)
+      candidateNav: "{index}/{total} (← / →)"
+      diffTitle: Diferenças de receita
+      diffEmpty: Os prompts e parâmetros são idênticos entre essas duas versões.
+      diffPositive: Prompt positivo
+      diffNegative: Prompt negativo
+      diffParams: Parâmetros
+      diffOrderOnly: Apenas a ordem das tags mudou.
+      pickLeft: Usar versão esquerda
+      pickRight: Usar versão direita
+    pickModal:
+      title: Seletor de candidatas
+      subtitle: Marque favoritas, defina o foco ativo ou adote direto como Capa / Retrato / Cena
+      setFocus: Focar
+      star: Favoritar
+      starred: Favoritada
+      adoptCover: Usar como capa
+      adoptPortrait: Usar como retrato
+      adoptScene: Usar como cena
+      empty: Ainda não há imagens candidatas nesta versão.
+      countLabel: "{count} candidata(s)"
+    directorTools:
+      triggerBtn: Ferramentas
+      title: Ferramentas rápidas de imagem
+      noSource: Selecione primeiro uma imagem antes de usar uma ferramenta.
+      running: Processando imagem…
+      success: Pronto — {count} nova(s) imagem(ns) criada(s) e ligada(s) à árvore de evolução.
+      failed: "Falha na ferramenta: {reason}"
+      bgRemoval: Remover fundo (3 variantes)
+      emotion: Alterar expressão (24 emoções)
+      lineart: Extrair lineart
+      sketch: Converter em esboço
+      colorize: Colorização automática
+      declutter: Limpar elementos
+      outpaint: Expansão contínua
+      enhance: Aprimoramento HD
+      upscale: Ampliar
+      emotionLabel: Expressão desejada
+      defryLabel: Intensidade (0 sutil — 5 forte)
+      promptHintLabel: Orientação extra (opcional)
+      promptHintPlaceholder: "ex.: luz quente, paleta suave em aquarela"
+      outpaintDirection: Expandir bordas
+      outpaintTop: Topo
+      outpaintBottom: Base
+      outpaintLeft: Esquerda
+      outpaintRight: Direita
+      enhanceLevel: Força do aprimoramento
+      runTool: Executar ferramenta
+      emotionNames:
+        neutral: Neutro
+        happy: Feliz
+        sad: Triste
+        angry: Bravo
+        scared: Assustado
+        surprised: Surpreso
+        tired: Cansado
+        excited: Animado
+        nervous: Nervoso
+        thinking: Pensativo
+        confused: Confuso
+        shy: Tímido
+        disgusted: Enojado
+        smug: Convencido
+        bored: Entediado
+        laughing: Rindo
+        irritated: Irritado
+        aroused: Excitado
+        embarrassed: Constrangido
+        worried: Preocupado
+        love: Apaixonado
+        determined: Determinado
+        hurt: Magoado
+        playful: Brincalhão
+    preciseRef:
+      toggleTitle: Referências precisas ({count}/{max})
+      hint: Anexe até 16 imagens de referência de personagem, estilo ou traje (complementa o DNA de personagem; +5 pts/img cada).
+      addFromAsset: Adicionar da biblioteca
+      pickAssetPlaceholder: Escolha uma imagem do projeto como referência…
+      empty: Nenhuma referência precisa adicionada ainda.
+      kindCharacter: Personagem
+      kindStyle: Estilo
+      kindCharacterStyle: Personagem e estilo
+      kindOutfit: Traje
+      keepOriginalOutfit: Manter traje original
+      strengthLabel: Força ({value})
+      fidelityLabel: Fidelidade ({value})
+      remove: Remover
+      extraPoints: "Referências: +{count} pts/img"
+    dedup:
+      summary: "{removable} tag(s) duplicada(s)"
+      summaryWithConflict: "{removable} duplicada(s), {conflicts} com pesos diferentes (mantidas)"
+      conflictsOnly: "{conflicts} tag(s) de mesmo nome com pesos diferentes (mantidas)"
+      cleanBtn: Remover duplicatas
+      cleanedNotice: "{count} tag(s) duplicada(s) removida(s)."
+      redundantTag: Duplicada
+      conflictTag: Peso dif.
+    presets:
+      triggerBtn: Trechos / Predefinições
+      title: Trechos e predefinições de prompt
+      tabPositive: Trechos positivos
+      tabNegative: Trechos negativos
+      tabFull: Predefinições completas
+      saveCurrentBlock: Salvar como trecho
+      saveCurrentPreset: Salvar predefinição atual
+      namePlaceholder: "Digite um nome, ex.: Noite chuvosa ao luar"
+      contentPlaceholder: Digite o texto do prompt…
+      scopeProject: Este projeto
+      scopeGlobal: Global
+      insert: Inserir
+      apply: Carregar predefinição
+      delete: Excluir
+      emptyBlocks: Nenhum trecho salvo ainda. Salve grupos de tags reutilizáveis abaixo.
+      emptyPresets: Nenhuma predefinição completa salva ainda. Salve sua configuração atual em um clique.
+      savedNotice: Salvo «{name}».
+      appliedNotice: Predefinição «{name}» carregada.
+    pausedQueue:
+      enqueuePausedBtn: Enfileirar pausado (iniciar depois)
+      enqueuedPausedNotice: Adicionado à fila pausada. Retome todos os itens juntos na aba Fila.
+      pausedQueueBanner: Fila pausada · {count} item(ns) aguardando execução
+      resumeAllBtn: Retomar todos
+      pauseAllBtn: Pausar fila
+      resumedNotice: Lotes em fila retomados.
+      pausedNotice: Fila pausada; novos itens aguardarão até serem retomados.
+  sandbox:
+    readonlyBanner: 'Modo demo somente leitura e custo zero: navegue livremente pelos 5 submodos do Estúdio Visual, kits de estilo e mídias de exemplo; importar, salvar rascunhos, vincular e iniciar geração de imagens ou lotes está desativado.'
+    readonlyBannerCompact: 'Modo demo somente leitura e custo zero: a navegação está liberada, mas geração de imagens, lotes e salvamento de rascunhos estão desativados.'
+    readonlyBlockedError: 'O sandbox de demo é somente leitura; geração de imagens e salvamento de rascunhos estão desativados.'
+
+# ── assets ──
+assets:
+  empty: "Nenhum ativo ainda"
+  import: "Importar"
+  importTooltip: "Importar imagens de arquivos locais"
+  dropHint: "Arraste imagens para cá ou importe de seus arquivos. Imagens geradas pelo agente também entram aqui."
+  refresh: "Atualizar"
+  refreshTooltip: "Reexaminar pasta de acervo"
+  search: "Buscar..."
+  filterByGroup: "Filtrar por grupo"
+  name: "Nome"
+  showInFolder: "Mostrar na pasta"
+  showInFolderTooltip: "Revelar no gerenciador de arquivos"
+  showInFinder: Mostrar no Finder
+  showInFinderTooltip: Mostrar no Finder do macOS
+  save: "Salvar"
+  group: "Grupo"
+  groupPlaceholder: "Selecione ou digite o grupo"
+  groupCharacter: "Personagem"
+  groupScene: "Cena"
+  groupProp: "Objeto"
+  description: "Descrição"
+  descriptionPlaceholder: "Adicionar uma descrição..."
+  ungrouped: "Sem grupo"
+  detailsTooltip: "Ver e editar metadados do ativo"
+  retryTooltip: "Tentar carregar miniatura novamente"
+  noProject: "Abra um projeto primeiro."
+  loadFailed: "Falha ao ler a pasta de acervo"
+  retry: "Tentar novamente"
+  gridView: "Grade"
+  listView: "Lista"
+  sortBy: "Ordenar por"
+  sortName: "Por nome"
+  sortTime: "Por data"
+  noMatchTitle: "Nenhum ativo correspondente"
+  noMatchBody: "Tente outro termo ou limpe a busca e os filtros."
+  clearFilters: "Limpar busca e filtros"
+  importFailed: "Falha ao importar — tente novamente."
+  saveFailed: "Falha ao salvar — suas alterações continuam aqui, tente novamente."
+  deleteFailed: "Falha ao excluir — tente novamente."
+  dropSaveFailed: "Algumas imagens soltas falharam ao salvar"
+  thumbnailFailed: "Falha ao carregar miniatura"
+  loading: "Lendo a biblioteca de acervo…"
+  viewMode: "Modo de exibição"
+  details: "Detalhes"
+  close: "Fechar"
+  discardTitle: "Descartar alterações não salvas?"
+  discardBody: "As edições de nome/grupo/descrição deste ativo não foram salvas."
+  discardConfirm: "Descartar alterações"
+  noProjectRecord: "O projeto atual não possui ID de projeto — metadados não podem ser salvos."
+  dropDuplicates: "{count} arquivo(s) ignorado(s) — já existe um arquivo com o mesmo nome."
+  dropAborted: "Projeto alterado — os demais arquivos soltos não foram importados."
+  atlasSectionTitle: "Ações do Atlas do Mundo"
+  setAsAtlasBase: "🗺️ Definir como Imagem Base do Mapa"
+  bindAsLandmark: "📍 Vincular como Visual de Marco"
+  atlasSelectMapTitle: "Escolher Mapa de Destino"
+  atlasSelectMapLabel: "Qual mapa deve usar esta imagem como imagem base?"
+  atlasSelectMapConfirm: "Definir base e alinhar cantos"
+  atlasBindLandmarkTitle: "Vincular como Visual de Marco"
+  atlasBindLandmarkLabel: "Escolha o local ou marco do atlas de destino"
+  atlasBindLandmarkPlaceholder: "Selecione um local de destino"
+  atlasBindLandmarkConfirm: "Confirmar vínculo"
+  atlasCancel: "Cancelar"
+  atlasNoMap: "Este projeto ainda não possui mapa mundi. Crie um no Atlas do Mundo primeiro."
+  atlasNoLocation: "Ainda não há marcos do atlas nem fichas de local disponíveis para vincular."
+  atlasBaseAdopted: "Definida como imagem base do mapa. Abrindo o Atlas do Mundo em modo de alinhamento dos cantos."
+  atlasBaseFailed: "Não foi possível definir como imagem base do mapa: {reason}"
+  atlasLandmarkBound: "Imagem vinculada como visual de marco para \"{name}\"."
+  atlasLandmarkBindFailed: "Não foi possível vincular visual de marco: {reason}"
+  atlasLandmarkLinkedBadge: "Marco vinculado: {name}"
+  centerTitle: "Central Unificada de Acervo Visual"
+  legacyFallbackBadge: "Visão compatível por pasta"
+  scopeSwitchLabel: "Alternador de escopo do acervo"
+  scopeProject: "Projeto atual"
+  scopeGlobal: "Estilos entre livros"
+  globalPacksEmpty: "Nenhum pacote de estilo global salvo ainda. Você pode fixar pacotes de estilo na Oficina Visual para compartilhar entre livros."
+  globalPackLocked: "Bloqueado para o livro"
+  globalPackEngine: "Motor: {engine}"
+  globalPackArtists: "{count} peso(s) de artista"
+  groupingModeLabel: "Agrupamento"
+  groupingFolder: "Por pasta de grupo"
+  groupingSimilar: "Grupos de imagens similares"
+  groupingOrigin: "Por origem"
+  groupingStyle: "Por pacote de estilo"
+  groupingFlat: "Lista simples"
+  similarityLabel: "Limiar ponderado de similaridade"
+  similarityValue: "{percent}%"
+  clusteringComputing: "Agrupando de forma assíncrona…"
+  clusterSimilarPrefix: "Grupo similar #{index}"
+  clusterAvgSimilarity: "Média {percent}%"
+  originFilterLabel: "Filtro de origem"
+  originAll: "Todas as origens"
+  originGenerated: "Gerada por IA"
+  originImported: "Importada"
+  originInpaint: "Repintura (Inpaint)"
+  originOutpaint: "Expansão (Outpaint)"
+  originDirectorOp: "Diretor Visual"
+  originUpscaled: "Super-resolução"
+  originSketchToMap: "Esboço para Mapa"
+  originPosterExport: "Exportação de Pôster"
+  sortBacklinks: "Por referências"
+  zipImport: "Importar ZIP"
+  zipImportTooltip: "Importar imagens em lote de um arquivo ZIP com deduplicação SHA-256"
+  zipExport: "Exportar ZIP"
+  zipExportTooltip: "Exportar ativos filtrados com manifest.json como arquivo ZIP"
+  zipImportEmpty: "Nenhuma imagem compatível encontrada no ZIP selecionado."
+  zipImportSuccess: "{count} imagem(ns) importada(s) do ZIP ({skipped} ignorada(s))."
+  zipImportFailed: "Falha na importação em lote de ZIP: {reason}"
+  zipExportEmpty: "Não há imagens filtradas disponíveis para exportar."
+  zipExportSuccess: "{count} imagem(ns) e manifesto exportados para ZIP."
+  zipExportFailed: "Falha na exportação em lote para ZIP: {reason}"
+  detailPaneLabel: "Painel de detalhes do ativo visual"
+  detailPaneResize: "Redimensionar painel de detalhes do ativo visual"
+  detailDimensions: "{width} × {height} · {size}"
+  blurShieldNotice: "Escudo de desfoque de privacidade ativo"
+  blurRevealBtn: "Revelar temporariamente"
+  blurHideBtn: "Restaurar desfoque"
+  dedupSectionTitle: "Deduplicação SHA-256 e metadados ocultos"
+  dedupUnique: "Ativo único"
+  dedupShared: "Duplicata detectada · {count} cópias compartilhadas"
+  dedupShaLabel: "SHA-256 do conteúdo"
+  dedupCopySha: "Copiar SHA-256 completo"
+  dedupShaCopied: "Resumo SHA-256 completo copiado."
+  dedupUnindexed: "Ainda não indexado no SQLite"
+  dedupMetadataSource: "Fonte dos metadados"
+  dedupMetaNone: "Sem metadados de geração embutidos"
+  dedupMetaPngText: "PNG tEXt"
+  dedupMetaPngItxt: "PNG iTXt"
+  dedupMetaStealthInfo: "NovelAI Stealth Alpha"
+  dedupMetaStealthComp: "NovelAI Stealth Compactado"
+  dedupMetaExif: "EXIF / XMP"
+  dedupMetaRecipe: "Snapshot de Receita Closure"
+  dedupSeedLabel: "Seed"
+  dedupExtractBtn: "Extrair prompt e metadados Stealth"
+  dedupExtractDone: "Metadados PNG/stealth embutidos extraídos."
+  dedupExtractNone: "Nenhum prompt embutido ou metadado stealth encontrado."
+  dedupExtractFailed: "Falha ao extrair metadados: {reason}"
+  lineageSectionTitle: "Linhagem de derivação"
+  lineageEmpty: "Ativo raiz independente, sem ancestrais nem versões derivadas."
+  lineageAncestors: "Ancestrais ({count})"
+  lineageDescendants: "Derivados ({count})"
+  lineageKindRoot: "Raiz"
+  lineageKindVariant: "Variante"
+  lineageKindInpaint: "Repintura"
+  lineageKindOutpaint: "Expansão"
+  lineageKindUpscale: "Super-resolução"
+  lineageKindEnhance: "Aprimoramento"
+  lineageKindLightingVariant: "Variante de luz"
+  lineageKindDirectorOp: "Diretor"
+  lineageKindSketchToMap: "Esboço para Mapa"
+  lineageKindMetadataWipe: "Exportação pública limpa"
+  backlinksSectionTitle: "Referências inversas (Backlinks)"
+  backlinksCountBadge: "{count} ref(s)"
+  backlinksLoading: "Carregando linhagem e referências…"
+  backlinksEmpty: "Não referenciado por nenhuma capa, ficha, cena ou mapa do atlas."
+  backlinkJumpBtn: "Ir"
+  backlinkUnbindBtn: "Desvincular seguro"
+  backlinkJumpedToast: "Navegado para o alvo da referência: {target}"
+  backlinkKindProjectCover: "Capa do livro"
+  backlinkKindVolumeCover: "Capa do volume"
+  backlinkKindCharacterAvatar: "Avatar de personagem"
+  backlinkKindCharacterIdentitySheet: "Folha de identidade"
+  backlinkKindCharacterPortrait: "Retrato de personagem"
+  backlinkKindCharacterStagePortrait: "Retrato de fase"
+  backlinkKindCharacterDisguisePortrait: "Retrato de disfarce"
+  backlinkKindSceneIllustration: "Ilustração de cena"
+  backlinkKindChapterPassage: "Ilustração de capítulo"
+  backlinkKindCardVisual: "Visual de ficha de códice"
+  backlinkKindAtlasBase: "Mapa base do Atlas"
+  backlinkKindAtlasLandmark: "Visual de marco do Atlas"
+  backlinkKindWorldSimEvent: "Visual de evento do mundo"
+  safeDeleteBtn: "Exclusão segura (Lixeira)"
+  safeDeleteUnavailable: "Abra um projeto antes de usar a Exclusão Segura."
+  sandboxReadonlyBanner: "Modo demo somente leitura: navegue, filtre, agrupe, inspecione metadados e exporte ativos livremente; importar, editar, vincular e excluir está bloqueado."
+projectTree:
+  title: "Arquivos do Projeto"
+  chapters: "Capítulos"
+  scenes: "Cenas"
+  assetsDir: "Acervo"
+  projectConfig: "Configuração do Projeto"
+  ariaLabel: "Arquivos do Projeto"
+  unsaved: "Não salvo"
+  empty: "(vazio)"
+  refresh: "Atualizar"
+  deleteFailed: "Falha ao excluir"
+  renameFailed: "Falha ao renomear"
+  createFailed: "Falha ao criar"
+  nameExists: "\"{name}\" já existe aqui"
+  invalidName: "O nome não pode conter / \\ ou .."
+  deleteFileTitle: "Excluir arquivo"
+  deleteDirTitle: "Excluir pasta"
+  deleteConfirmFile: "Excluir \"{name}\"? Não é possível desfazer."
+  deleteConfirmDir: "Excluir a pasta \"{name}\" e todo o seu conteúdo? Não é possível desfazer."
+  noProjectPath: "Nenhum projeto aberto."
+  importFailed: "Falha ao importar arquivo"
+  pdfNoPreview: "PDF salvo em inbox/ — arraste-o para o chat do agente para analisá-lo e lê-lo."
+  mapsDir: Atlas do Mundo
+  settingsDir: Estilo e Regras
+
+# ── inspector ──
+inspector:
+  script:
+    format: "Formato"
+fileEditor:
+  readOnly: "Este tipo de arquivo não é editável"
+  convertToMd: "Converter para Markdown"
+  docxConverted: "Convertido para {name}"
+  docxConvertFailed: "Falha na conversão"
+  confirmCloseTitle: "Alterações não salvas"
+  confirmCloseDesc: "{name} possui alterações não salvas. Salvar antes de fechar?"
+  cancel: "Cancelar"
+  dontSave: "Não salvar"
+  save: "Salvar"
+  close: "Fechar"
+  closeOthers: "Fechar outras"
+  closeToRight: "Fechar à direita"
+  reopenClosed: "Reabrir aba fechada"
+  copyPath: "Copiar caminho"
+  showInExplorer: "Mostrar no gerenciador de arquivos"
+  showInFinder: Mostrar no Finder
+  externalChangedTitle: "Arquivo alterado no disco"
+  externalChangedDesc: "Este arquivo foi modificado fora do editor enquanto há alterações não salvas."
+  externalDeletedTitle: "Arquivo excluído do disco"
+  externalDeletedDesc: "Este arquivo foi excluído fora do editor, mas há alterações não salvas."
+  sourceModeTitle: "Aberto em modo código-fonte"
+  sourceModeDesc: "Este arquivo contém elementos que o editor visual não preserva (tabelas, imagens, HTML bruto, …). Editar o código-fonte diretamente mantém tudo intacto."
+  splitNeedsSecondFile: "Abra outro arquivo para usar a visualização dividida — o mesmo arquivo não pode aparecer nos dois painéis."
+  reloadFromDisk: "Recarregar"
+  keepMine: "Manter minhas alterações"
+  saveAnyway: "Salvar mesmo assim"
+  saveFailedOnClose: "Não foi possível salvar: {names}. Fechar mesmo assim e perder essas alterações?"
+  saveFailedToast: "Falha ao salvar: {names}"
+  projectUnsavedOnClose: "As alterações do projeto não foram salvas. Fechar mesmo assim e perder essas alterações?"
+  projectUnsavedToast: "Alterações do projeto não salvas"
+  openInTab: "Abrir em aba"
+  unsavedDot: "Alterações não salvas"

@@ -40,10 +40,9 @@ describe('ProjectTree 项目隔离', () => {
       }
       return Promise.resolve([]);
     });
-    (window as any).orisonDesktop = {
-      readDirectory,
-      watchProject: vi.fn(),
-      unwatchProject: vi.fn(),
+    (window as any).closureDesktop = {
+      fs: { readDirectory },
+      project: { watchProject: vi.fn(), unwatchProject: vi.fn() },
     };
     useAppStore.setState({
       currentProject: { projectId: 'a', name: 'Project A', path: '/project-a', type: 'novel' },
@@ -72,13 +71,22 @@ describe('ProjectTree 项目隔离', () => {
 
   it('旧项目文件读取迟到时不会在新项目打开标签', async () => {
     const readA = deferred<string>();
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn((path: string) => Promise.resolve([
-        { name: path === '/project-a' ? 'a.txt' : 'b.txt', path: path === '/project-a' ? '/a.txt' : '/b.txt', isDir: false },
-      ])),
-      readFile: vi.fn((path: string) => path === '/project-a/a.txt' ? readA.promise : Promise.resolve('b')),
-      watchProject: vi.fn(),
-      unwatchProject: vi.fn(),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn((path: string) =>
+          Promise.resolve([
+            {
+              name: path === '/project-a' ? 'a.txt' : 'b.txt',
+              path: path === '/project-a' ? '/a.txt' : '/b.txt',
+              isDir: false,
+            },
+          ]),
+        ),
+        readFile: vi.fn((path: string) =>
+          path === '/project-a/a.txt' ? readA.promise : Promise.resolve('b'),
+        ),
+      },
+      project: { watchProject: vi.fn(), unwatchProject: vi.fn() },
     };
     useAppStore.setState({
       currentProject: { projectId: 'a', name: 'Project A', path: '/project-a', type: 'novel' },
@@ -104,13 +112,20 @@ describe('ProjectTree 项目隔离', () => {
 
   it('旧项目创建迟到时不会向新项目树插入节点或打开标签', async () => {
     const createA = deferred<boolean>();
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn((path: string) => Promise.resolve([
-        { name: path === '/project-a' ? 'a.txt' : 'b.txt', path: path === '/project-a' ? '/a.txt' : '/b.txt', isDir: false },
-      ])),
-      createEntry: vi.fn(() => createA.promise),
-      watchProject: vi.fn(),
-      unwatchProject: vi.fn(),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn((path: string) =>
+          Promise.resolve([
+            {
+              name: path === '/project-a' ? 'a.txt' : 'b.txt',
+              path: path === '/project-a' ? '/a.txt' : '/b.txt',
+              isDir: false,
+            },
+          ]),
+        ),
+        createEntry: vi.fn(() => createA.promise),
+      },
+      project: { watchProject: vi.fn(), unwatchProject: vi.fn() },
     };
     useAppStore.setState({
       currentProject: { projectId: 'a', name: 'Project A', path: '/project-a', type: 'novel' },
@@ -142,13 +157,14 @@ describe('ProjectTree 项目隔离', () => {
 
   it('旧项目重命名迟到时不会修改新项目树', async () => {
     const renameA = deferred<boolean>();
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(() => Promise.resolve([
-        { name: 'shared.txt', path: '/shared.txt', isDir: false },
-      ])),
-      renameEntry: vi.fn(() => renameA.promise),
-      watchProject: vi.fn(),
-      unwatchProject: vi.fn(),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn(() =>
+          Promise.resolve([{ name: 'shared.txt', path: '/shared.txt', isDir: false }]),
+        ),
+        renameEntry: vi.fn(() => renameA.promise),
+      },
+      project: { watchProject: vi.fn(), unwatchProject: vi.fn() },
     };
     useAppStore.setState({
       currentProject: { projectId: 'a', name: 'Project A', path: '/project-a', type: 'novel' },
@@ -179,13 +195,14 @@ describe('ProjectTree 项目隔离', () => {
 
   it('旧项目删除迟到时不会从新项目树移除同路径节点', async () => {
     const deleteA = deferred<boolean>();
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(() => Promise.resolve([
-        { name: 'shared.txt', path: '/shared.txt', isDir: false },
-      ])),
-      deleteEntry: vi.fn(() => deleteA.promise),
-      watchProject: vi.fn(),
-      unwatchProject: vi.fn(),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn(() =>
+          Promise.resolve([{ name: 'shared.txt', path: '/shared.txt', isDir: false }]),
+        ),
+        deleteEntry: vi.fn(() => deleteA.promise),
+      },
+      project: { watchProject: vi.fn(), unwatchProject: vi.fn() },
     };
     useAppStore.setState({
       currentProject: { projectId: 'a', name: 'Project A', path: '/project-a', type: 'novel' },
@@ -202,7 +219,9 @@ describe('ProjectTree 项目隔离', () => {
       useConfirmStore.getState().resolveConfirm(true);
       for (let i = 0; i < 8; i++) await Promise.resolve();
     });
-    expect((window as any).orisonDesktop.deleteEntry).toHaveBeenCalledWith('/project-a/shared.txt');
+    expect((window as any).closureDesktop.fs.deleteEntry).toHaveBeenCalledWith(
+      '/project-a/shared.txt',
+    );
 
     act(() => {
       useAppStore.setState({

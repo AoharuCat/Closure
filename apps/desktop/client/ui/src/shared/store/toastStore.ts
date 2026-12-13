@@ -13,6 +13,8 @@ export type ToastItem = {
    * 即意图，误关烦人），点消息体仍 dismiss。
    */
   action?: { label: string; onClick: () => void };
+  /** Optional secondary inline action (e.g. cold-start stale chapter notice: sync now + view chapter). */
+  secondaryAction?: { label: string; onClick: () => void };
 };
 
 const DEFAULT_DURATIONS: Record<ToastLevel, number> = {
@@ -24,16 +26,29 @@ const DEFAULT_DURATIONS: Record<ToastLevel, number> = {
 
 type ToastState = {
   toasts: ToastItem[];
-  showToast: (message: string, level?: ToastLevel, duration?: number, action?: ToastItem['action']) => void;
+  showToast: (
+    message: string,
+    level?: ToastLevel,
+    duration?: number,
+    action?: ToastItem['action'],
+    secondaryAction?: ToastItem['secondaryAction'],
+  ) => void;
   dismissToast: (id: string) => void;
 };
 
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
-  showToast: (message, level = 'info', duration?, action?) => {
+  showToast: (message, level = 'info', duration?, action?, secondaryAction?) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const ms = duration ?? DEFAULT_DURATIONS[level];
-    const item: ToastItem = { id, message, level, duration: ms, ...(action ? { action } : {}) };
+    const item: ToastItem = {
+      id,
+      message,
+      level,
+      duration: ms,
+      ...(action ? { action } : {}),
+      ...(secondaryAction ? { secondaryAction } : {}),
+    };
     set((s) => ({ toasts: [...s.toasts.slice(-2), item] }));
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));

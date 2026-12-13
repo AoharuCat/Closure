@@ -1,6 +1,6 @@
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { DeconJob, DeconProgressEvent, Material } from '@orison/shared-contracts';
+import type { DeconJob, DeconProgressEvent, Material } from '@closure/shared-contracts';
 
 // dogfood R3 修复批 W1a（C3/C4/C5）：deconRun 新 helpers 单测——runDeconLlmCall（截断升帽
 // 重试两径 + 预算门每 attempt 过门 + actual 各记各的）/ loadExtractableMaterial（中间态恢复
@@ -8,7 +8,9 @@ import type { DeconJob, DeconProgressEvent, Material } from '@orison/shared-cont
 // ABI 门控 + throwaway home（mirror deconP3Label.test.ts；runDeconLlmCall 面需 db——
 // writeDeconCost 落 job 行）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-runhelpers');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-runhelpers',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -31,8 +33,11 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', () => ({ resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/desktop-agent', () => ({
+  resolveTaskModel: vi.fn(),
+  assignmentThinkingControl: vi.fn(),
+}));
+vi.mock('@closure/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -290,8 +295,18 @@ const CALL_BASE = {
 maybe('runDeconLlmCall（C3 截断升帽重试脚手架）', () => {
   it('正常路径：单次调用 ok——usage 真值记账落 job 行（CR-13）', async () => {
     const job = seedJob(CALL_BASE.jobId, null);
-    const gen: DeconGenerateText = async () => ({ text: '正文', finishReason: 'stop', usage: { totalTokens: 123 } });
-    const call = await runDeconLlmCall({ ...CALL_BASE, budget: job.budget, cost: job.cost, job, generate: gen });
+    const gen: DeconGenerateText = async () => ({
+      text: '正文',
+      finishReason: 'stop',
+      usage: { totalTokens: 123 },
+    });
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+    });
     expect(call.ok).toBe(true);
     if (!call.ok) return;
     expect(call.text).toBe('正文');
@@ -333,7 +348,13 @@ maybe('runDeconLlmCall（C3 截断升帽重试脚手架）', () => {
   it('截断→升帽重试→仍截断：kind=length 交调用方裁决（helper 不落状态）、两笔已记账', async () => {
     const job = seedJob(CALL_BASE.jobId, null);
     const gen: DeconGenerateText = async () => ({ text: '半程', finishReason: 'length' });
-    const call = await runDeconLlmCall({ ...CALL_BASE, budget: job.budget, cost: job.cost, job, generate: gen });
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+    });
     expect(call.ok).toBe(false);
     if (call.ok) return;
     expect(call.kind).toBe('length');
@@ -349,7 +370,13 @@ maybe('runDeconLlmCall（C3 截断升帽重试脚手架）', () => {
       calls += 1;
       return { text: 'x' };
     };
-    const call = await runDeconLlmCall({ ...CALL_BASE, budget: job.budget, cost: job.cost, job, generate: gen });
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+    });
     expect(call.ok).toBe(false);
     if (call.ok) return;
     expect(call.kind).toBe('budget-capped');
@@ -367,7 +394,13 @@ maybe('runDeconLlmCall（C3 截断升帽重试脚手架）', () => {
       calls += 1;
       return { text: '半程', finishReason: 'length', usage: { totalTokens: 100 } };
     };
-    const call = await runDeconLlmCall({ ...CALL_BASE, budget, cost: job.cost, job, generate: gen });
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+    });
     expect(call.ok).toBe(false);
     if (call.ok) return;
     expect(call.kind).toBe('budget-capped');
@@ -381,17 +414,81 @@ maybe('runDeconLlmCall（C3 截断升帽重试脚手架）', () => {
     const gen: DeconGenerateText = async () => {
       throw new Error('网络炸了');
     };
-    const call = await runDeconLlmCall({ ...CALL_BASE, budget: job.budget, cost: job.cost, job, generate: gen });
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+    });
     expect(call.ok).toBe(false);
     if (call.ok) return;
     expect(call.kind).toBe('error');
     expect(call.note).toContain('网络炸了');
   });
 
+  it('推理模型思考块耗尽输出预算抛错（cut at its length）→ 视同 length 记账并升帽 ×2 重试通过（#S4-25）', async () => {
+    const job = seedJob(CALL_BASE.jobId, null);
+    const caps: number[] = [];
+    const notes: DeconProgressEvent[] = [];
+    const gen: DeconGenerateText = async (input) => {
+      caps.push(input.maxTokens ?? -1);
+      if (caps.length === 1) {
+        throw new Error(
+          'pi one-shot: unanswered: model_error: DeepSeek: an empty reply (the model answered nothing; try again) — cut at its length, the whole output spent on reasoning',
+        );
+      }
+      return { text: '{"ok":true}', finishReason: 'stop', usage: { totalTokens: 1_800 } };
+    };
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+      notify: (e) => notes.push(e),
+    });
+    expect(call.ok).toBe(true);
+    if (!call.ok) return;
+    expect(call.text).toBe('{"ok":true}');
+    expect(caps).toEqual([1_000, 1_000 * DECON_LLM_RETRY_ESCALATE]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.note).toContain('升帽重试 1/1');
+    const row = getDeconJob(CALL_BASE.jobId);
+    expect(row?.cost.calls).toBe(2);
+    expect(row?.cost.totalTokens).toBeGreaterThan(1_800);
+  });
+
+  it('推理模型连续两次思考块耗尽输出预算 → 返回 kind=length（可续跑 capped 而非硬 failed，#S4-25）', async () => {
+    const job = seedJob(CALL_BASE.jobId, null);
+    const gen: DeconGenerateText = async () => {
+      throw new Error(
+        'pi one-shot: unanswered: model_error: DeepSeek: an empty reply — cut at its length, the whole output spent on reasoning',
+      );
+    };
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+    });
+    expect(call.ok).toBe(false);
+    if (call.ok) return;
+    expect(call.kind).toBe('length');
+    expect(getDeconJob(CALL_BASE.jobId)?.cost.calls).toBe(2);
+  });
+
   it('空回复 → kind=empty（调用方按本 pass 语义处置——p6 走候选丢弃）', async () => {
     const job = seedJob(CALL_BASE.jobId, null);
     const gen: DeconGenerateText = async () => ({ text: '   ' });
-    const call = await runDeconLlmCall({ ...CALL_BASE, budget: job.budget, cost: job.cost, job, generate: gen });
+    const call = await runDeconLlmCall({
+      ...CALL_BASE,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate: gen,
+    });
     expect(call.ok).toBe(false);
     if (call.ok) return;
     expect(call.kind).toBe('empty');

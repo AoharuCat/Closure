@@ -101,7 +101,7 @@ function setup({
       builtMaxCol={builtMaxCol}
       canExtendRight={canExtendRight}
       handleHint={handleHint}
-    />
+    />,
   );
   return { commitSpy, clickSpy, dragStartSpy, ...utils };
 }
@@ -118,7 +118,7 @@ function setup({
 function firePointer(
   el: Element,
   type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
-  init: { clientX?: number; pointerId?: number } = {}
+  init: { clientX?: number; pointerId?: number } = {},
 ) {
   const evt = new MouseEvent(type, {
     bubbles: true,
@@ -163,13 +163,13 @@ describe('WorkbenchChip edge handles (R6 方案 D)', () => {
     expect(singleLeft.classList.contains('workbench-chip-handle--disabled')).toBe(true);
     expect(singleLeft.getAttribute('data-disabled')).toBe('true');
     expect(
-      single.container.querySelector('[data-resize-edge="right"]')!.classList.contains('workbench-chip-handle--disabled')
+      single.container
+        .querySelector('[data-resize-edge="right"]')!
+        .classList.contains('workbench-chip-handle--disabled'),
     ).toBe(false);
 
     // 无提交缝（孤立形态）→ 零把手。
-    const inert = render(
-      <WorkbenchChip chip={chipData()} canExtendRight />
-    );
+    const inert = render(<WorkbenchChip chip={chipData()} canExtendRight />);
     expect(inert.container.querySelector('.workbench-chip-handle')).toBeNull();
   });
 
@@ -180,7 +180,11 @@ describe('WorkbenchChip edge handles (R6 方案 D)', () => {
       leftAtFirst: '左缘已是首章',
     };
     // 末章单章卡（colEnd=4=builtMaxCol 且 canExtendRight=false）：右把手置灰 + title。
-    const last = setup({ chip: chipData({ colStart: 4, colEnd: 4 }), canExtendRight: false, handleHint: hint });
+    const last = setup({
+      chip: chipData({ colStart: 4, colEnd: 4 }),
+      canExtendRight: false,
+      handleHint: hint,
+    });
     const lastRight = last.container.querySelector('[data-resize-edge="right"]') as HTMLElement;
     expect(lastRight.classList.contains('workbench-chip-handle--disabled')).toBe(true);
     expect(lastRight.getAttribute('data-disabled')).toBe('true');
@@ -196,9 +200,13 @@ describe('WorkbenchChip edge handles (R6 方案 D)', () => {
 
     // 对照：未贴边宽卡零 title；无 handleHint 时边界态也零 title（孤立形态）。
     const mid = setup({ chip: chipData({ colStart: 1, colEnd: 3 }), handleHint: hint });
-    expect(mid.container.querySelector('[data-resize-edge="left"]')!.getAttribute('title')).toBeNull();
+    expect(
+      mid.container.querySelector('[data-resize-edge="left"]')!.getAttribute('title'),
+    ).toBeNull();
     const noHint = setup({ chip: chipData({ colStart: 0, colEnd: 2 }) });
-    expect(noHint.container.querySelector('[data-resize-edge="left"]')!.getAttribute('title')).toBeNull();
+    expect(
+      noHint.container.querySelector('[data-resize-edge="left"]')!.getAttribute('title'),
+    ).toBeNull();
   });
 
   it('T11 disabled 把手零手势：置灰左右缘 pointerdown/move/up 全程零预览零提交', () => {
@@ -826,7 +834,13 @@ describe('WorkbenchChip sibling sync (T26)', () => {
     const utils = render(
       <>
         <WorkbenchChip
-          chip={chipData({ nodeId: 's_multi', lineId: 'l_main', colStart: 1, colEnd: 1, multiline: true })}
+          chip={chipData({
+            nodeId: 's_multi',
+            lineId: 'l_main',
+            colStart: 1,
+            colEnd: 1,
+            multiline: true,
+          })}
           onResizeSpanRange={commitA}
           resolveColumnAt={resolverByX({ 300: 2 })}
           resolveColumnBox={colBoxAt}
@@ -834,13 +848,19 @@ describe('WorkbenchChip sibling sync (T26)', () => {
           canExtendRight
         />
         <WorkbenchChip
-          chip={chipData({ nodeId: 's_multi', lineId: 'l_side', colStart: 1, colEnd: 1, multiline: true })}
+          chip={chipData({
+            nodeId: 's_multi',
+            lineId: 'l_side',
+            colStart: 1,
+            colEnd: 1,
+            multiline: true,
+          })}
           onResizeSpanRange={commitB}
           resolveColumnAt={resolverByX({ 300: 2 })}
           resolveColumnBox={colBoxAt}
           canExtendRight
         />
-      </>
+      </>,
     );
     const roots = [...utils.container.querySelectorAll('.workbench-chip')] as HTMLElement[];
     const a = roots.find((r) => r.getAttribute('data-line-id') === 'l_main')!;
@@ -896,7 +916,7 @@ describe('WorkbenchChip sibling sync (T26)', () => {
       <WorkbenchChip
         chip={chipData({ nodeId: 's_multi', lineId: 'l_side', colStart: 1, colEnd: 1 })}
         onResizeSpanRange={commitC}
-      />
+      />,
     );
     const againRoot = again.container.querySelector('.workbench-chip') as HTMLElement;
     expect(againRoot.getAttribute('data-resizing')).toBe('false'); // 无陈旧共享预览复活
@@ -908,7 +928,9 @@ describe('WorkbenchChip sibling sync (T26)', () => {
     expect(a.classList.contains('workbench-chip--sibling-lit')).toBe(true); // 悬停者自身也命中（CSS :not(:hover) 退让）
     expect(b.classList.contains('workbench-chip--sibling-lit')).toBe(true);
     const other = render(
-      <WorkbenchChip chip={chipData({ nodeId: 's_other', lineId: 'l_side', colStart: 1, colEnd: 1 })} />
+      <WorkbenchChip
+        chip={chipData({ nodeId: 's_other', lineId: 'l_side', colStart: 1, colEnd: 1 })}
+      />,
     );
     const otherRoot = other.container.querySelector('.workbench-chip') as HTMLElement;
     expect(otherRoot.classList.contains('workbench-chip--sibling-lit')).toBe(false);
@@ -921,12 +943,20 @@ describe('WorkbenchChip sibling sync (T26)', () => {
   it('T26 ②：多线圆号双环 + data-multiline；单线场景负断言（无标记）', () => {
     const { a } = renderSiblings();
     expect(a.getAttribute('data-multiline')).toBe('true');
-    expect(a.querySelector('.workbench-chip-ord')!.classList.contains('workbench-chip-ord--multiline')).toBe(true);
+    expect(
+      a.querySelector('.workbench-chip-ord')!.classList.contains('workbench-chip-ord--multiline'),
+    ).toBe(true);
     const single = render(
-      <WorkbenchChip chip={chipData({ nodeId: 's_single', lineId: 'l_main', colStart: 1, colEnd: 1 })} />
+      <WorkbenchChip
+        chip={chipData({ nodeId: 's_single', lineId: 'l_main', colStart: 1, colEnd: 1 })}
+      />,
     );
     const singleRoot = single.container.querySelector('.workbench-chip') as HTMLElement;
     expect(singleRoot.getAttribute('data-multiline')).toBe('false');
-    expect(singleRoot.querySelector('.workbench-chip-ord')!.classList.contains('workbench-chip-ord--multiline')).toBe(false);
+    expect(
+      singleRoot
+        .querySelector('.workbench-chip-ord')!
+        .classList.contains('workbench-chip-ord--multiline'),
+    ).toBe(false);
   });
 });

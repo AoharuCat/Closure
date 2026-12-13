@@ -1,18 +1,28 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import * as yaml from 'yaml';
 import {
   applyPatches,
   assembleWorldSnapshot,
+  buildWorldStateSnapshot,
   parseSubjectRef,
   reduceSubject,
-  worldSubjectId,
-  worldSubjectMatchKey,
-  worldSubjectSlugKey,
+  worldGenerationBasisSchema,
+  worldPatchInputSchema,
   type AppearancePatchFact,
   type BuildWorldStateSnapshotOptions,
   type ChapterStateSummary,
   type EpisodeStoryTimeWindow,
   type ReducedState,
+  type RippleSourceImpact,
+  type SourceBoundAnnotation,
+  type SourceRef,
   type SubjectCheckpoint,
+  type WorldGenerationAxisOutcomes,
+  type WorldGenerationBasis,
+  type WorldGenerationRecipe,
+  type WorldGenerationWrite,
   type WorldIssue,
   type WorldKindResolver,
   type WorldPatch,
@@ -24,17 +34,71 @@ import {
   type WorldStateSnapshot,
   type WorldSubject,
   type WorldSubjectReduceEntry,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import {
+  captureWorldRippleImpact,
+  rippleSourceImpactSchema,
+} from '@closure/shared-contracts/agent-tools';
+import {
+  sourceBoundAnnotationsSchema,
+  worldPublicationEvidenceSchema,
+} from '@closure/shared-contracts/server';
 import { getDb } from './index';
-import { isSqliteVecAvailable } from './sqliteVecLoader';
+import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { invalidateSdkNwmProject } from './sdkNwmSchema';
+import { buildProjectChapterTrackMap } from '../ipc/showcaseExecutionPolicy';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+  stripRestrictedTextBlocks,
+} from '../ipc/toolHandlers/restrictedBlockSanitizer';
 import { rewriteSubjectRefsInValue } from './worldSubjectIdMigration';
+import { decodeEpistemicMetaJson, encodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
+import {
+  DERIVED_BASIS_REPLAY_DEPTH_CAP,
+  REPLAY_BASIS_JSON_MAX_CHARS,
+  REPLAY_TOTAL_REF_CAP,
+  SOURCE_BASIS_MAX_REFS,
+  readChapterSummaryGeneration,
+  type ChapterSummaryGenerationRow,
+} from './worldStateBasisConstants';
 
-// ── Story 6.6 Phase B：closure_world_state repository（design §4/§5 / db-repository.md）──
-//
-// 纯函数 repository（mirror assetRepository/projectRepository 模式）：每个函数内 `const db =
-// getDb()` → `db.prepare(sql).run/.get/.all(...)` → 返类型化 record。同步保持同步（better-sqlite3
-// 同步事务安全性依赖于此，db-repository.md 反模式）。snake_case 列 ↔ camelCase Record 映射靠集中
-// 的 rowToRecord 转换器 + 列名常量。
+export {
+  DERIVED_BASIS_REPLAY_DEPTH_CAP,
+  REPLAY_BASIS_JSON_MAX_CHARS,
+  REPLAY_TOTAL_REF_CAP,
+  SOURCE_BASIS_MAX_REFS,
+  readChapterSummaryGeneration,
+  type ChapterSummaryGenerationRow,
+};
+
+export function scheduleEpistemicVectorSync(projectId: string): void {
+  if (!projectId.trim() || projectId.trim() === '00000') return;
+  void (async () => {
+    const { getProjectById } = await import('./projectRepository');
+    const rec = getProjectById(projectId);
+    if (!rec?.path || rec.deletedAt || !existsSync(rec.path)) return;
+    const { resolveProductionThreeWayEmbedder } = await import(
+      '../graphRag/threeWayProductionBridge'
+    );
+    const embedder = await resolveProductionThreeWayEmbedder(projectId);
+    if (!embedder) return;
+    const { openProjectSqliteDatabase } = await import('./projectDatabase');
+    const { syncEpistemicBeliefVectors } = await import('./epistemicDistortedVectorIndex');
+    const { resolveEquivalentSpaceKeys } = await import('./vectorSpaceProbe');
+    const projectDb = openProjectSqliteDatabase(rec.path);
+    await syncEpistemicBeliefVectors({
+      db: projectDb,
+      projectId,
+      projectDir: rec.path,
+      modelSig: embedder.modelSig,
+      equivalentModelSigs: resolveEquivalentSpaceKeys(projectDb, embedder.modelSig),
+      worldDb: getDb(),
+      adultEpisodeIds: collectAdultProjectEpisodeIds(rec.path),
+      embedTexts: ({ texts, signal }) => embedder.embedDocuments(texts, signal),
+    });
+  })().catch(() => undefined);
+}
 //
 // reduce 逻辑不在此重写——调用 shared-contracts `reduceSubject` 纯函数（ADR-3 纯代码 utility，DRY
 // 跨包：shell 查询 + agent 提取器测试共用）。本 repository 只做 db 读写 + JOIN slice 填充 patch.storyTime
@@ -54,14 +118,13 @@ import { rewriteSubjectRefsInValue } from './worldSubjectIdMigration';
 // （WorldPatchInput type 自 shared-contracts 导入，不再本地重定义——DRY。）
 
 // ── 列名常量（SELECT 用，避免 SELECT * 漂移）──
-const SUBJECT_COLS =
-  'id, project_id, type, name, source_card_id, first_seen_story_time';
+const SUBJECT_COLS = 'id, project_id, type, name, source_card_id, first_seen_story_time';
 const SLICE_COLS = 'id, project_id, story_time, kind, title, summary, episode_id';
 // patch 反范式读：JOIN slice 取 story_time（patch 表无 story_time 列，design §4 归一化）。
 const PATCH_WITH_TIME_COLS =
   'p.id AS id, p.slice_id AS slice_id, p.project_id AS project_id, p.subject_id AS subject_id, ' +
   'p.path AS path, p.op AS op, p.value AS value, p.axis AS axis, p.source AS source, p.summary AS summary, ' +
-  'p.evidence_scene_id AS evidence_scene_id, s.story_time AS story_time';
+  'p.evidence_scene_id AS evidence_scene_id, p.epistemic_meta_json AS epistemic_meta_json, s.story_time AS story_time';
 // Story 8.1 checkpoint 窗口读：额外取 p.rowid（水印 patch_rowid_high 计算用；patchRowToRecord 忽略此键）。
 const PATCH_WINDOW_COLS = PATCH_WITH_TIME_COLS + ', p.rowid AS _rowid';
 
@@ -102,8 +165,6 @@ function sliceRowToRecord(row: AnyRow): WorldSlice {
 
 function patchRowToRecord(row: AnyRow): WorldPatch {
   const rawValue = row.value as string | null;
-  // CR-E6：JSON 列容错——NULL（remove 无 value）→ undefined；坏 JSON（非 JSON 文本，理论不应出现但
-  // 手动改库 / 老化数据可能）→ try/catch 返 undefined（不崩整 list，mirror findWorldRefs JSON.parse 容错）。
   let value: unknown;
   if (rawValue != null) {
     try {
@@ -111,9 +172,8 @@ function patchRowToRecord(row: AnyRow): WorldPatch {
     } catch {
       value = undefined;
     }
-  } else {
-    value = undefined;
   }
+  const epistemicMeta = decodeEpistemicMetaJson(row.epistemic_meta_json);
   return {
     id: row.id as string,
     sliceId: row.slice_id as string,
@@ -125,6 +185,7 @@ function patchRowToRecord(row: AnyRow): WorldPatch {
     source: row.source as WorldPatchSource,
     summary: (row.summary as string | null) ?? undefined,
     evidenceSceneId: (row.evidence_scene_id as string | null) ?? undefined,
+    ...(epistemicMeta ? { epistemicMeta } : {}),
     storyTime: row.story_time as number,
   };
 }
@@ -141,21 +202,24 @@ function patchRowToRecord(row: AnyRow): WorldPatch {
  */
 export function upsertWorldSubject(projectId: string, subject: WorldSubject): void {
   const db = getDb();
-  db.prepare(
-    `INSERT INTO closure_world_subject (id, project_id, type, name, source_card_id, first_seen_story_time)
+  db.transaction(() => {
+    invalidateSdkNwmProject(db, projectId, Date.now());
+    db.prepare(
+      `INSERT INTO closure_world_subject (id, project_id, type, name, source_card_id, first_seen_story_time)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(project_id, id) DO UPDATE SET
        type = COALESCE(excluded.type, closure_world_subject.type),
        name = COALESCE(excluded.name, closure_world_subject.name),
        source_card_id = COALESCE(excluded.source_card_id, closure_world_subject.source_card_id)`,
-  ).run(
-    subject.id,
-    projectId,
-    subject.type,
-    subject.name ?? null,
-    subject.sourceCardId ?? null,
-    subject.firstSeenStoryTime,
-  );
+    ).run(
+      subject.id,
+      projectId,
+      subject.type,
+      subject.name ?? null,
+      subject.sourceCardId ?? null,
+      subject.firstSeenStoryTime,
+    );
+  })();
 }
 
 /** 查单个 subject（按 composite PK）。未注册返 undefined。 */
@@ -186,11 +250,8 @@ export function listWorldSubjects(projectId: string, type?: string): WorldSubjec
 
 // ── dogfood R2 #91：提取器写入面 subject 身份解析（查重复用，防新分身）──
 //
-// 写入门（write_world_events / amend_world_state handler 落 insertWorldSlice 前调用）：把提取器产的
-// subjects + patches 的 subject id 收敛到「canonical 形态或既有主体 id」——LLM 连字符习惯逐章漂移
-// （`shenyan` vs `shen-yan`）+ 前缀有无，精确 id 查不到时按归一匹配键兜住，**存在即复用不新建**。
-// 与 agent 侧 parseAxisExtraction 形态规范化（单源 worldSubjectId）双保险：agent 层保 artifact 规范，
-// 本门保库内身份唯一（跨章变体在此归并）。
+// Identity is exact/explicit. Card links are not aliases; names and slug forms
+// never authorize merging independent or hidden subjects.
 
 /** 身份解析结果（handler 消费 + 观测）。 */
 export interface WorldSubjectIdentityResolution {
@@ -204,164 +265,65 @@ export interface WorldSubjectIdentityResolution {
   reusedCount: number;
 }
 
-/**
- * 解析一批写入请求的 subject 身份：规范化形态 + 查重复用。
- *
- * 规则（mirror 迁移 migrateWorldSubjectIds 的 canonical 判定）：
- * 1. 有 sourceCardId 的 subject → id = 卡 id（对齐目标轨契约）；库内已有同卡锚主体 → 复用其 id。
- * 2. 无卡 → canonical = worldSubjectId(type, id)；库内精确命中 → 复用；未命中按 worldSubjectMatchKey
- *    兜底（连字符/前缀/大小写变体归并，**卡锚主体也在索引内**——LLM 用了卡 id 当 subjectId 但漏带
- *    sourceCardId 时兜回卡主体）；仍无 → 同 slug 遗留 entity 哨兵认领（见 5）；最后才新登记 canonical。
- * 3. **type='entity' 哨兵**（world-state-merge linkReferencedSubjects 对批内裸 ref 补的 stub——type
- *    未知非类型声明）不参与 type 键身份：slug-only 桶唯一命中即认领（批内具体主体优先），防
- *    `entity:sword-01` 与 `item:sword-01` 分身并存——提取器 prompt 的 ref 示例是裸形态
- *    （`subject://erina`），subjects 已 canonical 化而 ref 未改，stub 是常态路径非边角。
- * 4. patch.subjectId：请求内 subject 映射优先；表外 id 按库内精确 + slug-only 唯一命中归一；都不中
- *    保留原值（不臆测）。
- * 5. patch.value 内 `subject://` ref 同 4 归一（精确匹配 ref 整串，经 rewriteSubjectRefsInValue 单源）。
- *    slug-only 桶规则：恰一个具体 type（非 entity）主体 → 可解（entity 在场不构成歧义，具体者胜）；
- *    仅 entity → 可解；≥2 具体 → 多义不解析（character:phoenix vs faction:phoenix 不臆测）。桶输入 =
- *    既有库主体 + 本批已解析主体（批内 canonical 登记后裸 ref 即可对上）。
- *
- * 范式判据（ADR-3）：纯机械身份归并（形态/键匹配），不判「两个名字是否同一实体」（语义归提取器 LLM
- * + 修补 Agent）。同步函数（db-repository.md 惯例）。
- */
+/** Resolve exact stable IDs and explicit unique sourceCardId links only. */
 export function resolveWorldSubjectIdentity(
   projectId: string,
   subjects: WorldSubject[],
   patches: WorldPatchInput[],
 ): WorldSubjectIdentityResolution {
   const existing = listWorldSubjects(projectId);
-  const byExactId = new Set(existing.map((s) => s.id));
-  const byCardId = new Map<string, WorldSubject>();
-  const byMatchKey = new Map<string, WorldSubject>();
-  for (const s of existing) {
-    if (s.sourceCardId !== undefined && !byCardId.has(s.sourceCardId)) {
-      byCardId.set(s.sourceCardId, s);
+  const byId = new Map(existing.map((subject) => [subject.id, subject]));
+  const byCard = new Map<string, WorldSubject[]>();
+  for (const subject of existing)
+    if (subject.sourceCardId) {
+      const bucket = byCard.get(subject.sourceCardId) ?? [];
+      bucket.push(subject);
+      byCard.set(subject.sourceCardId, bucket);
     }
-    // matchKey 索引含卡锚主体（mirror 迁移分组「卡锚成员也按自身 id 的 matchKey 入组」）。
-    const mk = worldSubjectMatchKey(s.type, s.id);
-    const prev = byMatchKey.get(mk);
-    if (prev === undefined || (prev.sourceCardId === undefined && s.sourceCardId !== undefined)) {
-      byMatchKey.set(mk, s); // 同键既有卡锚又有裸主体时卡锚优先（确定性）
-    }
-  }
-
-  // ── slug-only 桶（entity 哨兵解析 + ref 解析共用——ref 串不携带 type）──
-  // 桶输入 = 既有库主体 + 本批已解析主体（addSlugOnce 防批内合并重复计数）。
-  interface SlugBucket {
-    concrete: WorldSubject | undefined;
-    concreteCount: number;
-    entity: WorldSubject | undefined;
-  }
-  const slugBuckets = new Map<string, SlugBucket>();
-  const slugAddedIds = new Set<string>();
-  const addSlugOnce = (subject: WorldSubject): void => {
-    if (slugAddedIds.has(subject.id)) return;
-    slugAddedIds.add(subject.id);
-    const key = worldSubjectSlugKey(subject.id);
-    let bucket = slugBuckets.get(key);
-    if (bucket === undefined) {
-      bucket = { concrete: undefined, concreteCount: 0, entity: undefined };
-      slugBuckets.set(key, bucket);
-    }
-    if (subject.type === 'entity') {
-      if (bucket.entity === undefined) bucket.entity = subject;
-    } else {
-      bucket.concreteCount += 1;
-      if (bucket.concrete === undefined) bucket.concrete = subject;
-    }
-  };
-  const resolveSlug = (key: string): WorldSubject | undefined => {
-    const bucket = slugBuckets.get(key);
-    if (bucket === undefined) return undefined;
-    if (bucket.concreteCount === 1) return bucket.concrete;
-    return bucket.concreteCount === 0 && bucket.entity !== undefined ? bucket.entity : undefined;
-  };
-  for (const s of existing) addSlugOnce(s);
-
-  // ── subjects 解析（id 收敛 + 同 id 登记 COALESCE 合并；两趟：具体 type 先、entity 哨兵后）──
-  const remaps = new Map<string, string>();
-  const outSubjects = new Map<string, WorldSubject>();
+  const remaps = new Map<string, string>(),
+    output = new Map<string, WorldSubject>();
   let reusedCount = 0;
-
-  const registerSubject = (s: WorldSubject, finalId: string): void => {
-    if (finalId !== s.id) remaps.set(s.id, finalId);
-    if (byExactId.has(finalId)) reusedCount += 1;
-    const resolved: WorldSubject = { ...s, id: finalId };
-    addSlugOnce(resolved);
-    const merged = outSubjects.get(finalId);
-    if (merged) {
-      if (merged.name === undefined && s.name !== undefined) merged.name = s.name;
-      if (merged.sourceCardId === undefined && s.sourceCardId !== undefined) {
-        merged.sourceCardId = s.sourceCardId;
-      }
-    } else {
-      outSubjects.set(finalId, resolved);
-    }
-  };
-
-  const resolveConcrete = (s: WorldSubject): string => {
-    if (s.sourceCardId !== undefined && s.sourceCardId.length > 0) {
-      return byCardId.get(s.sourceCardId)?.id ?? s.sourceCardId;
-    }
-    const canonical = worldSubjectId(s.type, s.id);
-    if (byExactId.has(canonical)) return canonical;
-    const mkHit = byMatchKey.get(worldSubjectMatchKey(s.type, s.id));
-    if (mkHit !== undefined) return mkHit.id;
-    // 遗留 entity 哨兵认领：同 slug 桶内仅有 entity（无具体）→ 沿用其 id（唯一行不裂分身；type 由
-    // insertWorldSlice upsert 的 COALESCE(excluded.type) 细化为本次具体 type）。桶内有具体但 matchKey
-    // 未中（异 type 声明冲突）→ 不认领，走 canonical 新登记（不臆测）。
-    const slugHit = resolveSlug(worldSubjectSlugKey(s.id));
-    if (slugHit !== undefined && slugHit.type === 'entity') return slugHit.id;
-    return canonical;
-  };
-
-  const entityQueue: WorldSubject[] = [];
-  for (const s of subjects) {
-    if (s.type === 'entity') {
-      entityQueue.push(s);
-      continue;
-    }
-    registerSubject(s, resolveConcrete(s));
+  for (const subject of subjects) {
+    const linked = subject.sourceCardId ? (byCard.get(subject.sourceCardId) ?? []) : [];
+    if (linked.length > 1) throw new Error('world-subject-card-identity-ambiguous');
+    const exact = byId.get(subject.id);
+    if (exact?.sourceCardId && subject.sourceCardId && exact.sourceCardId !== subject.sourceCardId)
+      throw new Error('world-subject-card-identity-conflict');
+    if (linked[0] && exact && linked[0].id !== exact.id)
+      throw new Error('world-subject-identity-conflict');
+    // Opaque identity or an explicit unique card link. Never name/slug/alias matching.
+    const id = linked[0]?.id ?? subject.id;
+    if (id !== subject.id) remaps.set(subject.id, id);
+    const previous = output.get(id) ?? byId.get(id);
+    if (previous) reusedCount++;
+    const next = {
+      ...subject,
+      id,
+      ...(subject.type === 'entity' && previous ? { type: previous.type } : {}),
+      ...(previous?.sourceCardId ? { sourceCardId: previous.sourceCardId } : {}),
+      firstSeenStoryTime: Math.min(
+        subject.firstSeenStoryTime,
+        previous?.firstSeenStoryTime ?? subject.firstSeenStoryTime,
+      ),
+    };
+    output.set(id, next);
+    byId.set(id, next);
+    if (next.sourceCardId) byCard.set(next.sourceCardId, [next]);
   }
-  for (const s of entityQueue) {
-    // type 未知哨兵：slug-only 唯一命中（具体优先，次 entity）→ 认领；多义/无 → canonical 新登记。
-    const hit = resolveSlug(worldSubjectSlugKey(s.id));
-    registerSubject(s, hit !== undefined ? hit.id : worldSubjectId(s.type, s.id));
-  }
-
-  // ── patches 归一（subjectId 映射 + value ref 改写）──
-  const resolveRefId = (refId: string): string | undefined => {
-    const direct = remaps.get(refId);
-    if (direct !== undefined) return direct;
-    if (byExactId.has(refId)) return refId;
-    return resolveSlug(worldSubjectSlugKey(refId))?.id;
-  };
-  const outPatches = patches.map((p) => {
-    let subjectId = remaps.get(p.subjectId);
-    if (subjectId === undefined) subjectId = resolveRefId(p.subjectId) ?? p.subjectId;
-    let value = p.value;
-    if (value !== undefined && typeof value === 'string' && value.includes('subject://')) {
-      // 快路径：scalar ref 串（最常见形态）；结构化 value 走递归（含 ref 但非整串的情况稀有，统一
-      // 交给 rewriteSubjectRefsInValue 递归判定，changed=false 原样返回零成本）。
-      const rewritten = rewriteSubjectRefsInValue(value, resolveRefId);
-      if (rewritten.changed) value = rewritten.value;
-    } else if (value !== undefined && value !== null && typeof value === 'object') {
-      const raw = JSON.stringify(value);
-      if (raw.includes('subject://')) {
-        const rewritten = rewriteSubjectRefsInValue(value, resolveRefId);
-        if (rewritten.changed) value = rewritten.value;
-      }
-    }
-    if (subjectId === p.subjectId && value === p.value) return p;
-    return { ...p, subjectId, value };
+  const mapped = (id: string) => remaps.get(id);
+  const normalized = patches.map((patch) => {
+    const value =
+      patch.value === undefined ? undefined : rewriteSubjectRefsInValue(patch.value, mapped).value;
+    return {
+      ...patch,
+      subjectId: remaps.get(patch.subjectId) ?? patch.subjectId,
+      ...(patch.value === undefined ? {} : { value }),
+    };
   });
-
   return {
-    subjects: [...outSubjects.values()],
-    patches: outPatches,
-    remaps: [...remaps.entries()].map(([from, to]) => ({ from, to })),
+    subjects: [...output.values()],
+    patches: normalized,
+    remaps: [...remaps].map(([from, to]) => ({ from, to })),
     reusedCount,
   };
 }
@@ -386,26 +348,28 @@ export function insertWorldSlice(
   patches: WorldPatchInput[],
   subjects: WorldSubject[],
   source: WorldPatchSource,
-): void {
+  captureSource = false,
+): { before: WorldSourceProjection; after: WorldSourceProjection } | undefined {
   const db = getDb();
-  db.transaction(() => {
-    // Story 8.1：改写前捕获旧 slice 状态（storyTime + episode 归属 + 旧 patches 的 subjects）——checkpoint
-    // 与 chapter summary 显式失效的判定输入。重写可能改 storyTime（往前挪/往后挪）、挪 episode 归属、或
-    // 移除某 subject 的 patches（重提取产出零 patch），三者的失效都依赖「改写前」快照，故必须在下方
-    // DELETE/UPSERT 之前读。
+  const res = db.transaction(() => {
+    const before = captureSource ? readWorldSourceProjection(projectId) : undefined;
     const oldSliceRow = db
-      .prepare('SELECT story_time, episode_id FROM closure_world_slice WHERE id = ?')
-      .get(slice.id) as AnyRow | undefined;
+      .prepare(
+        'SELECT project_id, story_time, episode_id FROM closure_world_slice WHERE id = ? AND project_id = ?',
+      )
+      .get(slice.id, projectId) as AnyRow | undefined;
     const oldPatchSubjects = (
       db
-        .prepare('SELECT DISTINCT subject_id FROM closure_world_patch WHERE slice_id = ?')
-        .all(slice.id) as AnyRow[]
+        .prepare(
+          'SELECT DISTINCT subject_id FROM closure_world_patch WHERE slice_id = ? AND project_id = ?',
+        )
+        .all(slice.id, projectId) as AnyRow[]
     ).map((r) => r.subject_id as string);
 
     db.prepare(
       `INSERT INTO closure_world_slice (id, project_id, story_time, kind, title, summary, episode_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
+       ON CONFLICT(project_id, id) DO UPDATE SET
          story_time = excluded.story_time,
          kind = excluded.kind,
          title = excluded.title,
@@ -421,19 +385,9 @@ export function insertWorldSlice(
       slice.episodeId ?? null,
     );
 
-    // CR-1：删同 slice 旧 patches 按 source 分支——
-    // - source='derived'：删全 source（重建 derived + amendment 同步清零，design §2 重跑语义——amendment 是
-    //   临时覆盖层，依附当时派生快照，重提取 derived 从 prose 重建时 amendment 失去依附须清零）。
-    // - source='amendment'：只删该 slice 的 amendment（保 derived；re-amend 替换覆盖层不碰派生层，amendment
-    //   覆盖层叠加语义正确——同 slice.id 多次修补只留最新 amendment patches）。
-    // 稳定 slice.id 是 per-slice idempotency 前提（重提取/重修补同 slice.id 时替换不累积）。
-    if (source === 'amendment') {
-      db.prepare(
-        "DELETE FROM closure_world_patch WHERE slice_id = ? AND source = 'amendment'",
-      ).run(slice.id);
-    } else {
-      db.prepare('DELETE FROM closure_world_patch WHERE slice_id = ?').run(slice.id);
-    }
+    db.prepare(
+      'DELETE FROM closure_world_patch WHERE slice_id = ? AND project_id = ? AND source = ?',
+    ).run(slice.id, projectId, source);
 
     for (const subject of subjects) {
       db.prepare(
@@ -455,8 +409,8 @@ export function insertWorldSlice(
     }
 
     const insertPatch = db.prepare(
-      `INSERT INTO closure_world_patch (id, slice_id, project_id, subject_id, path, op, value, axis, source, summary, evidence_scene_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO closure_world_patch (id, slice_id, project_id, subject_id, path, op, value, axis, source, summary, evidence_scene_id, epistemic_meta_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const patch of patches) {
       insertPatch.run(
@@ -466,59 +420,22 @@ export function insertWorldSlice(
         patch.subjectId,
         patch.path,
         patch.op,
-        // remove 无 value → NULL；其余 JSON.stringify（合法 JSON 值；NaN/Infinity 等非 JSON 由调用方自律）。
         patch.value !== undefined ? JSON.stringify(patch.value) : null,
         patch.axis,
         source,
         patch.summary ?? null,
-        // Story 6.4 D1：认知 patch transmit 场（evidenceSceneId）；其他轴 NULL。
         patch.evidenceSceneId ?? null,
+        encodeEpistemicMetaJson(patch.epistemicMeta),
       );
     }
 
-    // ── Story 8.1：checkpoint 显式失效（design §2/§7，正确性核心之一）──
-    //
-    // 本 slice 改写（重提取/重修补）后，触及 subjects 在 storyTime >= 失效起点的 checkpoint 不再可信：
-    // - 失效起点 = min(旧 slice storyTime, 新 slice storyTime)——重写可能挪动 storyTime，两侧都盖到。
-    // - 触及 subjects = 旧 patches 的 subjects ∪ 新 patches 的 subjects。**含旧 patches** 是关键：重写产出
-    //   零 patch（如重提取后某 subject 无变化）会「删掉该 subject 在此 slice 的 patches 而不留新行」——
-    //   水印（rowid 单调性）在这类**删除路径**上漏判（design §7：删除不留 rowid 痕迹），显式失效是唯一防线
-    //   （水印是 belt，本 DELETE 是主保险）。
-    // - `>=`（非 `>`）：checkpoint at = fold **含**该 storyTime 的全部 patches（story_time <= at），同
-    //   storyTime 的 patch 替换即污染该 checkpoint。
-    // 与 CR-1 source 分支 DELETE（上）互不干扰——各删各的表，同事务零成本。
+    // Explicit checkpoint/summary invalidation for touched subjects starting at min(old, new) storyTime.
     const touchedSubjects = new Set<string>(oldPatchSubjects);
     for (const patch of patches) touchedSubjects.add(patch.subjectId);
-    // 失效起点（checkpoint 与 summary 的 storyTime 镜像档共用）：min(旧/新 storyTime)——重写可能挪
-    // storyTime，两侧都盖到。新 slice（无旧行）= 新 storyTime。
     const invalidFrom =
       oldSliceRow !== undefined
         ? Math.min(oldSliceRow.story_time as number, slice.storyTime)
         : slice.storyTime;
-    if (touchedSubjects.size > 0) {
-      const placeholders = [...touchedSubjects].map(() => '?').join(',');
-      db.prepare(
-        `DELETE FROM closure_world_checkpoint
-         WHERE project_id = ? AND subject_id IN (${placeholders}) AND at_story_time >= ?`,
-      ).run(projectId, ...touchedSubjects, invalidFrom);
-    }
-
-    // ── Story 8.1 CR-5：chapter summary 级联失效（checkpoint 失效的 summary 对应物）──
-    //
-    // 本 slice 改写（重提取/重修补）后，affected episode 及之后章节的已物化 summary 不再可信：后章
-    // summary 的 cast/dormancy fold 窗含本 slice 的 patches、其视角也被前章 patch 改动污染，故 `>=`。
-    // affected episodes = 旧 slice 归属 ∪ 新 slice 归属（episode_id 列优先，NULL → 硬化前缀解析
-    // parseEpisodeIdFromSliceId 单源）。三档失效：
-    // 1. 全部 affected episodes 都有已物化 summary 行且 index 非 NULL → `episode_index >= min(index)`
-    //    精确删（index 解析自 closure_chapter_summary 自身的 episode_index 列——repository 层无
-    //    episode_outlines 访问，已物化行是该 episode index 的库内唯一载体）。
-    // 2. 任一 affected episode 尚未物化（无 summary 行 / index NULL）→ 无 index 可解——按 storyTime
-    //    镜像删（story_time_end >= invalidFrom 的行 = fold 窗含本 slice 改动的章）。**不做保守全删**：
-    //    前向写作（逐章 write→materialize interleave）常态是「写本章 slices 时本章 summary 未建」，
-    //    全删会每章销毁全部历史 summary（worldStateScale B3 的 400 行即被此路径清空）；storyTime 镜像
-    //    与 checkpoint 失效同界，前向（新 storyTime 最大）零误删。
-    // 3. episode 归属完全不可解析（无 episode_id 且 slice.id 不合 `${episodeId}:${数字}` 契约）→ 保守
-    //    删全项目行（无从定位损伤范围；DERIVED 可重建）。
     const affectedEpisodeIds = new Set<string>();
     const oldEpisodeId = (oldSliceRow?.episode_id as string | null | undefined) ?? null;
     if (oldEpisodeId !== null) affectedEpisodeIds.add(oldEpisodeId);
@@ -532,44 +449,707 @@ export function insertWorldSlice(
       if (parsed !== undefined) affectedEpisodeIds.add(parsed);
     }
 
-    if (affectedEpisodeIds.size === 0) {
-      deleteChapterSummaryRetrievalRows(projectId, 'project_id = ?', [projectId]);
-      db.prepare('DELETE FROM closure_chapter_summary WHERE project_id = ?').run(projectId);
-    } else {
-      let minIndex: number | null = null;
-      let allResolved = true;
-      for (const epId of affectedEpisodeIds) {
-        const row = db
-          .prepare('SELECT episode_index FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
-          .get(projectId, epId) as { episode_index: number | null } | undefined;
-        if (row === undefined || row.episode_index === null) {
-          allResolved = false;
-          break;
-        }
-        if (minIndex === null || row.episode_index < minIndex) minIndex = row.episode_index;
-      }
-      if (allResolved && minIndex !== null) {
-        // E4A7：检索行先于 summary 行删（从 summary 行反查 episode_id 构 entry_id）。
-        deleteChapterSummaryRetrievalRows(
-          projectId,
-          'project_id = ? AND episode_index >= ?',
-          [projectId, minIndex],
-        );
-        db.prepare(
-          'DELETE FROM closure_chapter_summary WHERE project_id = ? AND episode_index >= ?',
-        ).run(projectId, minIndex);
+    invalidateWorldDerivedCaches(projectId, touchedSubjects, invalidFrom, affectedEpisodeIds);
+    invalidateSdkNwmProject(db, projectId, Date.now());
+    return before === undefined
+      ? undefined
+      : { before, after: readWorldSourceProjection(projectId) };
+  })();
+  if (patches.some((p) => p.axis === 'cognitive')) scheduleEpistemicVectorSync(projectId);
+  return res;
+}
+
+function invalidateWorldDerivedCaches(
+  projectId: string,
+  touchedSubjects: ReadonlySet<string>,
+  invalidFrom: number,
+  affectedEpisodeIds: ReadonlySet<string>,
+): void {
+  const db = getDb();
+  if (touchedSubjects.size > 0) {
+    const placeholders = [...touchedSubjects].map(() => '?').join(',');
+    db.prepare(
+      `DELETE FROM closure_world_checkpoint
+       WHERE project_id = ? AND subject_id IN (${placeholders}) AND at_story_time >= ?`,
+    ).run(projectId, ...touchedSubjects, invalidFrom);
+  }
+
+  if (affectedEpisodeIds.size === 0) {
+    deleteChapterSummaryRetrievalRows(projectId, 'project_id = ?', [projectId]);
+    db.prepare('DELETE FROM closure_chapter_summary WHERE project_id = ?').run(projectId);
+    return;
+  }
+  let minIndex: number | null = null;
+  let allResolved = true;
+  for (const epId of affectedEpisodeIds) {
+    const row = db
+      .prepare(
+        'SELECT episode_index FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+      )
+      .get(projectId, epId) as { episode_index: number | null } | undefined;
+    if (row === undefined || row.episode_index === null) {
+      allResolved = false;
+      break;
+    }
+    if (minIndex === null || row.episode_index < minIndex) minIndex = row.episode_index;
+  }
+  if (allResolved && minIndex !== null) {
+    // E4A7：检索行先于 summary 行删（从 summary 行反查 episode_id 构 entry_id）。
+    deleteChapterSummaryRetrievalRows(projectId, 'project_id = ? AND episode_index >= ?', [
+      projectId,
+      minIndex,
+    ]);
+    db.prepare(
+      'DELETE FROM closure_chapter_summary WHERE project_id = ? AND episode_index >= ?',
+    ).run(projectId, minIndex);
+  } else {
+    deleteChapterSummaryRetrievalRows(
+      projectId,
+      'project_id = ? AND story_time_end IS NOT NULL AND story_time_end >= ?',
+      [projectId, invalidFrom],
+    );
+    db.prepare(
+      'DELETE FROM closure_chapter_summary WHERE project_id = ? AND story_time_end IS NOT NULL AND story_time_end >= ?',
+    ).run(projectId, invalidFrom);
+  }
+}
+
+// ── task2 source lifecycle（S4/F3，2026-10-21）：整章生成代（whole-chapter generation）──
+//
+// 旧 per-slice 路径只有 insertWorldSlice：单轴失败被 CR-E3 兜底成空 AxisExtraction 与真零事件不可
+// 区分、无整章发布事实（membership 无撤销、重跑吞 amendment、S6 补建无「完整成功代」游标）。本段 =
+// envelope 发布路径的 repository 面（handler 侧判定/来源校验见 worldStateHandlers.ts；schema 见
+// shared-contracts world-state.ts publishWorldGenerationRequestSchema）。
+
+/** closure_world_generation 行 → record（axisOutcomes/basis/recipe JSON 列容错：坏 JSON → null 字段）。 */
+export interface WorldGenerationRecord {
+  sourceEvidence?: {
+    annotations: SourceBoundAnnotation[];
+    patchBindings: NativeWorldPatchBinding[];
+  };
+  projectId: string;
+  episodeId: string;
+  generation: number;
+  status: 'published' | 'superseded' | 'failed' | 'rejected';
+  zeroEvent: boolean;
+  axisOutcomes: WorldGenerationAxisOutcomes | null;
+  basis: WorldGenerationBasis | null;
+  /** Output-only stored extension, kept outside the public extraction basis. */
+  rippleImpact?: RippleSourceImpact;
+  recipe: WorldGenerationRecipe | null;
+  withdrawnSliceCount: number | null;
+  amendmentsPreserved: number | null;
+  detail: string | null;
+  createdAtMs: number;
+}
+
+function generationRowToRecord(row: AnyRow): WorldGenerationRecord {
+  let axisOutcomes: WorldGenerationAxisOutcomes | null;
+  let basis: WorldGenerationBasis | null = null;
+  let rippleImpact: RippleSourceImpact | undefined;
+  let sourceEvidence: WorldGenerationRecord['sourceEvidence'];
+  let recipe: WorldGenerationRecipe | null = null;
+  try {
+    axisOutcomes = JSON.parse(row.axis_outcomes_json as string);
+  } catch {
+    axisOutcomes = null; // CR-E6 模式：坏 JSON 不崩，资格层按 null → unverified 处理
+  }
+  if (typeof row.basis_json === 'string') {
+    try {
+      const {
+        rippleImpact: storedImpact,
+        sourceEvidence: storedEvidence,
+        ...publicBasis
+      } = JSON.parse(row.basis_json);
+      const parsedBasis = worldGenerationBasisSchema.safeParse(publicBasis);
+      basis = parsedBasis.success ? parsedBasis.data : null;
+      const parsedImpact = rippleSourceImpactSchema.safeParse(storedImpact);
+      rippleImpact = parsedImpact.success ? parsedImpact.data : undefined;
+      if (storedEvidence) sourceEvidence = worldPublicationEvidenceSchema.parse(storedEvidence);
+    } catch {
+      basis = null;
+    }
+  }
+  if (typeof row.recipe_json === 'string') {
+    try {
+      recipe = JSON.parse(row.recipe_json);
+    } catch {
+      recipe = null;
+    }
+  }
+  return {
+    projectId: row.project_id as string,
+    episodeId: row.episode_id as string,
+    generation: row.generation as number,
+    status: row.status as WorldGenerationRecord['status'],
+    zeroEvent: row.zero_event === 1,
+    axisOutcomes,
+    basis,
+    ...(rippleImpact ? { rippleImpact } : {}),
+    ...(sourceEvidence ? { sourceEvidence } : {}),
+    recipe,
+    withdrawnSliceCount:
+      row.withdrawn_slice_count == null ? null : (row.withdrawn_slice_count as number),
+    amendmentsPreserved:
+      row.amendments_preserved == null ? null : (row.amendments_preserved as number),
+    detail: (row.detail as string | null) ?? null,
+    createdAtMs: row.created_at_ms as number,
+  };
+}
+
+/**
+ * 发布一整章成功代：单事务内 supersede 旧 published → 撤销不在新 write 集内的旧 derived membership
+ * → 逐 write 身份解析 + derived 替换（amendment 保留）→ 缓存失效 → 落 published 生成行。
+ *
+ * membership 撤销语义（F3「替换该章全部旧派生归属」）：该 episode 的旧 slices（episode_id 列命中 +
+ * NULL 列经 parseEpisodeIdFromSliceId 单源解析，不用 LIKE 免转义）不在 keep 集 → 删其 derived
+ * patches；剩 amendment patches 的 slice 行保留（审计 + 覆盖层继续生效），全空则删行。成功零事件发布
+ * （writes=[]）= 撤销该章全部旧 membership + zero_event 落行。
+ *
+ * 调用方（worldStateHandlers）已保证：5 轴全 succeeded、basis sourceRefs 已在项目锁内校验 current。
+ * 事务中途抛错 → 整体回滚（无半发布状态）。
+ */
+/**
+ * task2 gate-v2（2026-10-22，AUD1）：单 slice 写入许可守卫——publishWorldGeneration Step-0 的
+ * episode/重复/归属检查抽为**两路共用**（canonical envelope + legacy per-slice derived 路由），
+ * 任何 membership 变更之前调用；抛错 → 调用侧零写入（envelope 路径整事务回滚，legacy 路径
+ * insertWorldSlice 之前拒）。语义（与 Step-0 原文一致）：
+ *  - 批内重复 slice.id（seenSliceIds 跨批维护，单 slice 调用侧传空集）；
+ *  - slice 自带 episodeId 与所属 episode 不符（foreign-episode-slice）；
+ *  - slice-id 前缀解析出的 episode 与所属 episode 不符（foreign-episode-slice-id）；
+ *  - DB 现存行归属（episode_id 列或前缀解析）他章（foreign-episode-slice-row）——**含所属
+ *    episode 无法证明（undefined）而已有归属**的情形：无主 legacy 写不得覆写他章事实。
+ *  episode_id NULL 且前缀解析不出（不属于任何 episode）→ 放行（无主 slice 归并，不误伤）。
+ */
+export function assertWorldSliceAdmissibleForEpisode(
+  projectId: string,
+  sliceId: string,
+  sliceEpisodeId: string | undefined,
+  episodeId: string | undefined,
+  seenSliceIds: Set<string>,
+): void {
+  if (seenSliceIds.has(sliceId)) {
+    throw new Error(`world-generation-publish/duplicate-slice: ${sliceId}`);
+  }
+  seenSliceIds.add(sliceId);
+  if (sliceEpisodeId !== undefined && episodeId !== undefined && sliceEpisodeId !== episodeId) {
+    throw new Error(
+      `world-generation-publish/foreign-episode-slice: ${sliceId} declares episode ${sliceEpisodeId}, envelope declares ${episodeId}`,
+    );
+  }
+  const prefixEpisode = parseEpisodeIdFromSliceId(sliceId);
+  if (prefixEpisode !== undefined && episodeId !== undefined && prefixEpisode !== episodeId) {
+    throw new Error(
+      `world-generation-publish/foreign-episode-slice-id: ${sliceId} addresses episode ${prefixEpisode}, envelope declares ${episodeId}`,
+    );
+  }
+  const existingRow = getDb()
+    .prepare('SELECT episode_id FROM closure_world_slice WHERE project_id = ? AND id = ?')
+    .get(projectId, sliceId) as { episode_id: string | null } | undefined;
+  if (existingRow !== undefined) {
+    const owner = existingRow.episode_id ?? parseEpisodeIdFromSliceId(sliceId);
+    if (owner !== undefined && owner !== episodeId) {
+      throw new Error(
+        `world-generation-publish/foreign-episode-slice-row: ${sliceId} is owned by episode ${owner}, envelope declares ${episodeId}`,
+      );
+    }
+  }
+}
+
+export interface NativeWorldPatchBinding {
+  sliceId: string;
+  patchIndex: number;
+  patchId: string;
+  inputSha256: string;
+  publishedSha256: string;
+}
+
+export function publishWorldGeneration(
+  projectId: string,
+  episodeId: string,
+  writes: readonly WorldGenerationWrite[],
+  axisOutcomes: WorldGenerationAxisOutcomes,
+  opts: {
+    basis?: WorldGenerationBasis;
+    recipe?: WorldGenerationRecipe;
+    /** native 章源 mutation receipt 输入（mirror insertWorldSlice captureSource）。 */
+    captureSource?: boolean;
+    capturePatchPositions?: readonly Omit<NativeWorldPatchBinding, 'patchId' | 'publishedSha256'>[];
+    sourceAnnotations?: readonly SourceBoundAnnotation[];
+  } = {},
+): WorldGenerationRecord & {
+  transition?: { before: WorldSourceProjection; after: WorldSourceProjection };
+  patchBindings?: readonly NativeWorldPatchBinding[];
+} {
+  const db = getDb();
+  const published = db.transaction(() => {
+    const patchBindings: NativeWorldPatchBinding[] = [];
+    const before = opts.captureSource === true ? readWorldSourceProjection(projectId) : undefined;
+    const previousPublication =
+      before === undefined ? undefined : latestPublishedWorldGeneration(projectId, episodeId);
+    const nextGeneration =
+      ((
+        db
+          .prepare(
+            'SELECT MAX(generation) AS g FROM closure_world_generation WHERE project_id = ? AND episode_id = ?',
+          )
+          .get(projectId, episodeId) as { g: number | null }
+      ).g ?? 0) + 1;
+
+    const seenSliceIds = new Set<string>();
+    for (const write of writes) {
+      // gate-v2 AUD1：守卫抽为 assertWorldSliceAdmissibleForEpisode（envelope + legacy derived 两路共用）。
+      assertWorldSliceAdmissibleForEpisode(
+        projectId,
+        write.slice.id,
+        write.slice.episodeId,
+        episodeId,
+        seenSliceIds,
+      );
+    }
+
+    // ── 1. 撤销旧 membership：收集该 episode 旧 slices + 其 derived patches 的 subjects（失效输入，
+    //    必须在任何 DELETE 之前读）。 NULL episode_id 行经 parseEpisodeIdFromSliceId 单源解析（免 LIKE
+    //    转义；解析不出 = 不属于任何 episode，不误撤）。 ──
+    const episodeSliceRows = db
+      .prepare(
+        'SELECT id, story_time, episode_id FROM closure_world_slice WHERE project_id = ? AND (episode_id = ? OR episode_id IS NULL)',
+      )
+      .all(projectId, episodeId) as AnyRow[];
+    const oldSliceRows = episodeSliceRows.filter(
+      (r) => r.episode_id === episodeId || parseEpisodeIdFromSliceId(r.id as string) === episodeId,
+    );
+    const keepSliceIds = new Set(writes.map((w) => w.slice.id));
+    const withdrawnIds: string[] = [];
+    const touchedSubjects = new Set<string>();
+    let invalidFrom: number | null = null;
+    const considerStoryTime = (t: number): void => {
+      if (invalidFrom === null || t < invalidFrom) invalidFrom = t;
+    };
+    const affectedEpisodeIds = new Set<string>([episodeId]);
+    // task2（2026-10-22 channel fix，blind3）：保留（keep 集内）slice 若在新写入中移动 story_time，
+    // 其被保留的 amendment patches 随之改挂到新时间位——只出现在 amendment 里的 subject 的 checkpoint
+    // 是按旧时间折叠的，必须失效。此处先在 DELETE 之前收集每个 kept slice 的 amendment subjects
+    // 与旧 story_time（must-read-before-mutation 同 derived 收集）。
+    const amendmentSubjectsByKeptSlice = new Map<
+      string,
+      { subjects: string[]; oldStoryTime: number }
+    >();
+    for (const row of oldSliceRows) {
+      considerStoryTime(row.story_time as number);
+      if ((row.episode_id as string | null) !== null)
+        affectedEpisodeIds.add(row.episode_id as string);
+      const derivedSubjects = (
+        db
+          .prepare(
+            "SELECT DISTINCT subject_id FROM closure_world_patch WHERE project_id = ? AND slice_id = ? AND source = 'derived'",
+          )
+          .all(projectId, row.id) as AnyRow[]
+      ).map((r) => r.subject_id as string);
+      for (const s of derivedSubjects) touchedSubjects.add(s);
+      if (keepSliceIds.has(row.id as string)) {
+        const amendmentSubjects = (
+          db
+            .prepare(
+              "SELECT DISTINCT subject_id FROM closure_world_patch WHERE project_id = ? AND slice_id = ? AND source = 'amendment'",
+            )
+            .all(projectId, row.id) as AnyRow[]
+        ).map((r) => r.subject_id as string);
+        amendmentSubjectsByKeptSlice.set(row.id as string, {
+          subjects: amendmentSubjects,
+          oldStoryTime: row.story_time as number,
+        });
       } else {
-        deleteChapterSummaryRetrievalRows(
-          projectId,
-          'project_id = ? AND story_time_end IS NOT NULL AND story_time_end >= ?',
-          [projectId, invalidFrom],
-        );
-        db.prepare(
-          'DELETE FROM closure_chapter_summary WHERE project_id = ? AND story_time_end IS NOT NULL AND story_time_end >= ?',
-        ).run(projectId, invalidFrom);
+        withdrawnIds.push(row.id as string);
       }
     }
+    // 撤退行：删 derived patches（amendment 保留）；剩零 patch 的 slice 行删除（membership 语义 =
+    // 该章派生事实完全撤出）。amendment 行保留计数进生成行（preserved-unrebased 审计事实）。
+    let amendmentsPreserved = 0;
+    for (const sliceId of withdrawnIds) {
+      db.prepare(
+        "DELETE FROM closure_world_patch WHERE project_id = ? AND slice_id = ? AND source = 'derived'",
+      ).run(projectId, sliceId);
+      const remaining = db
+        .prepare(
+          'SELECT COUNT(*) AS n FROM closure_world_patch WHERE project_id = ? AND slice_id = ?',
+        )
+        .get(projectId, sliceId) as { n: number };
+      amendmentsPreserved += remaining.n;
+      if (remaining.n === 0) {
+        db.prepare('DELETE FROM closure_world_slice WHERE project_id = ? AND id = ?').run(
+          projectId,
+          sliceId,
+        );
+      }
+    }
+
+    // ── 2. 逐 write 身份解析 + derived 替换（mirror insertWorldSlice 路径语义：resolve → upsert slice
+    //    → 删本 slice 旧 derived → subjects upsert → patches insert；amendment 保留）。
+    //    task2（2026-10-22 channel fix，blind3）：kept slice 的 story_time 移动时，其保留 amendment
+    //    patches 的折叠位置随之改变——amendment-only subject 必须进失效集（checkpoint 按旧时间折叠
+    //    已失真）。invalidFrom 已由步骤 1/2 双侧 considerStoryTime 覆盖 min(旧,新) 边界。未移动时间
+    //    的 amendment 行为不变（patches 不删不插不变化，无需失效）。 ──
+    for (const write of writes) {
+      considerStoryTime(write.slice.storyTime);
+      const keptAmendments = amendmentSubjectsByKeptSlice.get(write.slice.id);
+      if (
+        keptAmendments !== undefined &&
+        keptAmendments.oldStoryTime !== write.slice.storyTime &&
+        keptAmendments.subjects.length > 0
+      ) {
+        for (const s of keptAmendments.subjects) touchedSubjects.add(s);
+      }
+      if (write.slice.episodeId !== undefined && write.slice.episodeId !== null) {
+        affectedEpisodeIds.add(write.slice.episodeId);
+      }
+      const identity = resolveWorldSubjectIdentity(projectId, write.subjects, write.patches);
+      for (const s of identity.subjects) {
+        touchedSubjects.add(s.id);
+      }
+      for (const p of identity.patches) touchedSubjects.add(p.subjectId);
+
+      db.prepare(
+        `INSERT INTO closure_world_slice (id, project_id, story_time, kind, title, summary, episode_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(project_id, id) DO UPDATE SET
+           story_time = excluded.story_time,
+           kind = excluded.kind,
+           title = excluded.title,
+           summary = excluded.summary,
+           episode_id = COALESCE(excluded.episode_id, closure_world_slice.episode_id)`,
+      ).run(
+        write.slice.id,
+        projectId,
+        write.slice.storyTime,
+        write.slice.kind ?? null,
+        write.slice.title,
+        write.slice.summary ?? null,
+        write.slice.episodeId ?? null,
+      );
+      db.prepare(
+        "DELETE FROM closure_world_patch WHERE slice_id = ? AND project_id = ? AND source = 'derived'",
+      ).run(write.slice.id, projectId);
+      for (const subject of identity.subjects) {
+        db.prepare(
+          `INSERT INTO closure_world_subject (id, project_id, type, name, source_card_id, first_seen_story_time)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(project_id, id) DO UPDATE SET
+             type = COALESCE(excluded.type, closure_world_subject.type),
+             name = COALESCE(excluded.name, closure_world_subject.name),
+             source_card_id = COALESCE(excluded.source_card_id, closure_world_subject.source_card_id)`,
+        ).run(
+          subject.id,
+          projectId,
+          subject.type,
+          subject.name ?? null,
+          subject.sourceCardId ?? null,
+          subject.firstSeenStoryTime ?? write.slice.storyTime,
+        );
+      }
+      const insertPatch = db.prepare(
+        `INSERT INTO closure_world_patch (id, slice_id, project_id, subject_id, path, op, value, axis, source, summary, evidence_scene_id, epistemic_meta_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const [patchIndex, patch] of identity.patches.entries()) {
+        const patchId = randomUUID();
+        insertPatch.run(
+          patchId,
+          write.slice.id,
+          projectId,
+          patch.subjectId,
+          patch.path,
+          patch.op,
+          patch.value !== undefined ? JSON.stringify(patch.value) : null,
+          patch.axis,
+          'derived',
+          patch.summary ?? null,
+          patch.evidenceSceneId ?? null,
+          encodeEpistemicMetaJson(patch.epistemicMeta),
+        );
+        const position = opts.capturePatchPositions?.find(
+          (item) => item.sliceId === write.slice.id && item.patchIndex === patchIndex,
+        );
+        if (position)
+          patchBindings.push({
+            ...position,
+            patchId,
+            publishedSha256: canonicalJsonHash(
+              JSON.parse(JSON.stringify(worldPatchInputSchema.parse(patch))),
+            ),
+          });
+      }
+    }
+
+    // ── 3. 缓存失效（checkpoint + summary 级联，共用单源）。全空集（无旧 slice 无新 write）跳过。 ──
+    if (touchedSubjects.size > 0 && invalidFrom !== null) {
+      invalidateWorldDerivedCaches(projectId, touchedSubjects, invalidFrom, affectedEpisodeIds);
+    }
+
+    // ── 4. 生成行：旧 published 翻 superseded，本代落 published。 ──
+    const after = before === undefined ? undefined : readWorldSourceProjection(projectId);
+    const rippleImpact =
+      before && after
+        ? captureWorldRippleImpact(
+            projectId,
+            episodeId,
+            nextGeneration,
+            previousPublication,
+            opts.basis?.sourceRefs,
+            before,
+            after,
+          )
+        : undefined;
+    // Incoming basis remains the strict extraction input. Only this actual transaction can add the output extension.
+    const publicBasis =
+      opts.basis === undefined
+        ? null
+        : {
+            ...(opts.basis.draftSha256 === undefined
+              ? {}
+              : { draftSha256: opts.basis.draftSha256 }),
+            ...(opts.basis.sourceRefs === undefined ? {} : { sourceRefs: opts.basis.sourceRefs }),
+          };
+    const sourceEvidence = opts.sourceAnnotations?.length
+      ? { annotations: sourceBoundAnnotationsSchema.parse(opts.sourceAnnotations), patchBindings }
+      : undefined;
+    const storedBasis =
+      publicBasis === null
+        ? null
+        : {
+            ...publicBasis,
+            ...(rippleImpact ? { rippleImpact } : {}),
+            ...(sourceEvidence ? { sourceEvidence } : {}),
+          };
+    db.prepare(
+      "UPDATE closure_world_generation SET status = 'superseded' WHERE project_id = ? AND episode_id = ? AND status = 'published'",
+    ).run(projectId, episodeId);
+    const createdAtMs = Date.now();
+    db.prepare(
+      `INSERT INTO closure_world_generation
+         (project_id, episode_id, generation, status, zero_event, axis_outcomes_json, basis_json, recipe_json,
+          withdrawn_slice_count, amendments_preserved, detail, created_at_ms)
+       VALUES (?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, NULL, ?)`,
+    ).run(
+      projectId,
+      episodeId,
+      nextGeneration,
+      writes.length === 0 ? 1 : 0,
+      JSON.stringify(axisOutcomes),
+      storedBasis === null ? null : JSON.stringify(storedBasis),
+      opts.recipe !== undefined ? JSON.stringify(opts.recipe) : null,
+      withdrawnIds.length,
+      amendmentsPreserved,
+      createdAtMs,
+    );
+    // Zero-event publications also replace a generation witness.
+    invalidateSdkNwmProject(db, projectId, createdAtMs);
+    const record: WorldGenerationRecord = {
+      projectId,
+      episodeId,
+      generation: nextGeneration,
+      status: 'published',
+      zeroEvent: writes.length === 0,
+      axisOutcomes,
+      basis: publicBasis,
+      ...(sourceEvidence ? { sourceEvidence } : {}),
+      ...(rippleImpact ? { rippleImpact } : {}),
+      recipe: opts.recipe ?? null,
+      withdrawnSliceCount: withdrawnIds.length,
+      amendmentsPreserved,
+      detail: null,
+      createdAtMs,
+    };
+    const result =
+      before === undefined ? record : { ...record, transition: { before, after: after! } };
+    return patchBindings.length ? { ...result, patchBindings } : result;
   })();
+  if (writes.some((w) => w.patches.some((p) => p.axis === 'cognitive'))) {
+    scheduleEpistemicVectorSync(projectId);
+  }
+  return published;
+}
+
+/**
+ * 落一次非发布生成尝试（failed/rejected）：不动 membership、不 supersede 既有 published（先前成功代
+ * 仍是该章当前派生事实——其自身新鲜度由资格层按 basis 判，失败尝试不改变它）。durable 轴结局事实供
+ * S6 缺口补建（已完成章不重复调用）与诊断呈现。
+ */
+export function recordWorldGenerationAttempt(
+  projectId: string,
+  episodeId: string,
+  axisOutcomes: WorldGenerationAxisOutcomes,
+  status: 'failed' | 'rejected',
+  opts: { basis?: WorldGenerationBasis; recipe?: WorldGenerationRecipe; detail?: string } = {},
+): WorldGenerationRecord {
+  const db = getDb();
+  const nextGeneration =
+    ((
+      db
+        .prepare(
+          'SELECT MAX(generation) AS g FROM closure_world_generation WHERE project_id = ? AND episode_id = ?',
+        )
+        .get(projectId, episodeId) as { g: number | null }
+    ).g ?? 0) + 1;
+  const createdAtMs = Date.now();
+  db.prepare(
+    `INSERT INTO closure_world_generation
+       (project_id, episode_id, generation, status, zero_event, axis_outcomes_json, basis_json, recipe_json,
+        withdrawn_slice_count, amendments_preserved, detail, created_at_ms)
+     VALUES (?, ?, ?, ?, 0, ?, ?, ?, NULL, NULL, ?, ?)`,
+  ).run(
+    projectId,
+    episodeId,
+    nextGeneration,
+    status,
+    JSON.stringify(axisOutcomes),
+    opts.basis !== undefined ? JSON.stringify(opts.basis) : null,
+    opts.recipe !== undefined ? JSON.stringify(opts.recipe) : null,
+    opts.detail ?? null,
+    createdAtMs,
+  );
+  return {
+    projectId,
+    episodeId,
+    generation: nextGeneration,
+    status,
+    zeroEvent: false,
+    axisOutcomes,
+    basis: opts.basis ?? null,
+    recipe: opts.recipe ?? null,
+    withdrawnSliceCount: null,
+    amendmentsPreserved: null,
+    detail: opts.detail ?? null,
+    createdAtMs,
+  } satisfies WorldGenerationRecord;
+}
+
+/** 最新 published 生成代（该章当前派生事实的权威行；无成功代返 undefined）。 */
+export function latestPublishedWorldGeneration(
+  projectId: string,
+  episodeId: string,
+): WorldGenerationRecord | undefined {
+  const db = getDb();
+  const row = db
+    .prepare(
+      "SELECT * FROM closure_world_generation WHERE project_id = ? AND episode_id = ? AND status = 'published' ORDER BY generation DESC LIMIT 1",
+    )
+    .get(projectId, episodeId) as AnyRow | undefined;
+  return row === undefined ? undefined : generationRowToRecord(row);
+}
+
+/**
+ * 最新生成行（任意 status：published / failed / rejected）。资格层（sourceObserver qualifyDerived）
+ * 与 S6 缺口判断用：最新 failed/rejected 行不改变既有 published membership，但标志最新尝试未成功——
+ * 「该章当前派生事实」仍取 latestPublishedWorldGeneration，本函数只暴露最新尝试的存在与结局。
+ */
+export function latestWorldGeneration(
+  projectId: string,
+  episodeId: string,
+): WorldGenerationRecord | undefined {
+  const db = getDb();
+  const row = db
+    .prepare(
+      'SELECT * FROM closure_world_generation WHERE project_id = ? AND episode_id = ? ORDER BY generation DESC LIMIT 1',
+    )
+    .get(projectId, episodeId) as AnyRow | undefined;
+  return row === undefined ? undefined : generationRowToRecord(row);
+}
+
+export interface WorldSourceProjection {
+  readonly subjects: readonly WorldSubject[];
+  readonly slices: readonly WorldSlice[];
+  readonly patches: readonly WorldPatch[];
+}
+
+export const WORLD_SOURCE_ROW_LIMIT = 200_000;
+export const WORLD_SOURCE_BYTE_LIMIT = 16 * 1024 * 1024;
+
+/** Exact source content, including replacement/deletion and patch tie order. */
+export function readWorldSourceProjection(projectId: string): WorldSourceProjection {
+  const db = getDb();
+  return db.transaction(() => {
+    const count = db
+      .prepare(
+        `SELECT (SELECT COUNT(*) FROM closure_world_subject WHERE project_id = ?) +
+              (SELECT COUNT(*) FROM closure_world_slice WHERE project_id = ?) +
+              (SELECT COUNT(*) FROM closure_world_patch WHERE project_id = ?) AS total`,
+      )
+      .get(projectId, projectId, projectId) as { total: number };
+    if (count.total > WORLD_SOURCE_ROW_LIMIT)
+      throw new Error('native-chapter-source-world-window-exhausted');
+    const textColumns = [
+      ['closure_world_subject', ['id', 'type', 'name', 'source_card_id']],
+      ['closure_world_slice', ['id', 'kind', 'title', 'summary', 'episode_id']],
+      [
+        'closure_world_patch',
+        [
+          'id',
+          'slice_id',
+          'subject_id',
+          'path',
+          'op',
+          'value',
+          'axis',
+          'source',
+          'summary',
+          'evidence_scene_id',
+          'epistemic_meta_json',
+        ],
+      ],
+    ] as const;
+    const byteQuery = textColumns
+      .map(
+        ([table, columns]) =>
+          `(SELECT COALESCE(SUM(${columns.map((column) => `COALESCE(LENGTH(CAST(${column} AS BLOB)), 0)`).join(' + ')}), 0) FROM ${table} WHERE project_id = ?)`,
+      )
+      .join(' + ');
+    const textBytes = db
+      .prepare(`SELECT ${byteQuery} AS total`)
+      .get(projectId, projectId, projectId) as { total: number };
+    if (textBytes.total > WORLD_SOURCE_BYTE_LIMIT)
+      throw new Error('native-chapter-source-world-byte-window-exhausted');
+    const subjects = (
+      db
+        .prepare(
+          `SELECT ${SUBJECT_COLS} FROM closure_world_subject WHERE project_id = ? ORDER BY id`,
+        )
+        .all(projectId) as AnyRow[]
+    ).map(subjectRowToRecord);
+    const slices = (
+      db
+        .prepare(`SELECT ${SLICE_COLS} FROM closure_world_slice WHERE project_id = ? ORDER BY id`)
+        .all(projectId) as AnyRow[]
+    ).map(sliceRowToRecord);
+    const patches = (
+      db
+        .prepare(
+          `SELECT ${PATCH_WITH_TIME_COLS} FROM closure_world_patch p
+       JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id
+       WHERE p.project_id = ? ORDER BY p.rowid`,
+        )
+        .all(projectId) as AnyRow[]
+    ).map(patchRowToRecord);
+    // An orphan patch cannot be hidden by the JOIN and accepted as empty source.
+    if (subjects.length + slices.length + patches.length !== count.total) {
+      throw new Error('native-chapter-source-world-projection-damaged');
+    }
+    const projection = { subjects, slices, patches };
+    if (Buffer.byteLength(JSON.stringify(projection), 'utf8') > WORLD_SOURCE_BYTE_LIMIT) {
+      throw new Error('native-chapter-source-world-byte-window-exhausted');
+    }
+    return projection;
+  })();
+}
+
+export function readWithWorldSourceProjection<T>(
+  projectId: string,
+  read: () => T,
+): { result: T; source: WorldSourceProjection } {
+  return getDb().transaction(() => ({
+    result: read(),
+    source: readWorldSourceProjection(projectId),
+  }))();
 }
 
 // ── patch 读取（reduce 查询用）──
@@ -614,7 +1194,7 @@ export function listWorldPatches(
   }
   const sql =
     `SELECT ${PATCH_WITH_TIME_COLS} FROM closure_world_patch p ` +
-    'JOIN closure_world_slice s ON s.id = p.slice_id ' +
+    'JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id ' +
     `WHERE ${conditions.join(' AND ')} ` +
     // CR-4：同 storyTime 时 derived 先于 amendment（与 reduceSubject SOURCE_ORDER 一致——derived(0) 先于
     // amendment(1)，amendment 是覆盖层应用于 derived 之上）。p.source ASC 字母序误使 amendment<'derived' 反序，
@@ -683,9 +1263,10 @@ export function listWorldSlices(
     `SELECT ${SLICE_COLS} FROM closure_world_slice s WHERE ${conditions.join(' AND ')} ` +
     'ORDER BY s.story_time ASC, s.id ASC';
   const sliceRows = db.prepare(sliceSql).all(...params) as AnyRow[];
-  const slices = sliceRows.map((row) => ({ ...sliceRowToRecord(row), patches: undefined })) as Array<
-    WorldSlice & { patches?: WorldPatch[] }
-  >;
+  const slices = sliceRows.map((row) => ({
+    ...sliceRowToRecord(row),
+    patches: undefined,
+  })) as Array<WorldSlice & { patches?: WorldPatch[] }>;
 
   if (opts.withPatches && slices.length > 0) {
     const sliceIds = slices.map((s) => s.id);
@@ -700,7 +1281,7 @@ export function listWorldSlices(
     const patchRows = db
       .prepare(
         `SELECT ${PATCH_WITH_TIME_COLS} FROM closure_world_patch p ` +
-          'JOIN closure_world_slice s ON s.id = p.slice_id ' +
+          'JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id ' +
           `WHERE ${patchConditions.join(' AND ')} ` +
           // CR-4：同 storyTime 时 derived 先于 amendment（mirror listWorldPatches 排序 + reduceSubject SOURCE_ORDER）。
           "ORDER BY s.story_time ASC, CASE WHEN p.source = 'derived' THEN 0 ELSE 1 END, p.rowid ASC",
@@ -770,9 +1351,11 @@ export function backfillWorldSliceEpisodeIds(projectId: string): number {
     return episodeId !== undefined ? [{ id: r.id, episodeId }] : [];
   });
   if (updates.length === 0) return 0;
-  const stmt = db.prepare('UPDATE closure_world_slice SET episode_id = ? WHERE id = ?');
+  const stmt = db.prepare(
+    'UPDATE closure_world_slice SET episode_id = ? WHERE id = ? AND project_id = ?',
+  );
   db.transaction(() => {
-    for (const u of updates) stmt.run(u.episodeId, u.id);
+    for (const u of updates) stmt.run(u.episodeId, u.id, projectId);
   })();
   return updates.length;
 }
@@ -839,7 +1422,7 @@ export function findWorldRefs(projectId: string, subjectId: string): WorldRefHit
   const rows = db
     .prepare(
       `SELECT ${PATCH_WITH_TIME_COLS} FROM closure_world_patch p ` +
-        'JOIN closure_world_slice s ON s.id = p.slice_id ' +
+        'JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id ' +
         "WHERE p.project_id = ? AND p.value LIKE ? ESCAPE '\\'",
     )
     .all(projectId, needle) as AnyRow[];
@@ -906,12 +1489,10 @@ function deleteChapterSummaryRetrievalRows(
   const delEntry = db.prepare(
     "DELETE FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary' AND entry_id=?",
   );
-  const delVec = db.prepare('DELETE FROM entry_vec WHERE entry_id=?');
-  const vecAvailable = isSqliteVecAvailable();
+
   for (const { episode_id } of rows) {
     // source_kind guard：病理态下同 entry_id 被非 chapter_summary 行占据时不误删（mirror F9）。
     delEntry.run(projectId, `${projectId}:${episode_id}#summary`);
-    if (vecAvailable) delVec.run(`${projectId}:${episode_id}#summary`);
   }
 }
 
@@ -924,6 +1505,7 @@ function deleteChapterSummaryRetrievalRows(
 export function resetWorldState(projectId: string): void {
   const db = getDb();
   db.transaction(() => {
+    invalidateSdkNwmProject(db, projectId, Date.now());
     // 显式删 patches（按冗余 project_id，belt-and-suspenders——即便 slice cascade 链断也不留 orphan）。
     db.prepare('DELETE FROM closure_world_patch WHERE project_id = ?').run(projectId);
     // 删 slices（patch 已清空，cascade 无操作，但保留以清 slice 行本身）。
@@ -948,6 +1530,9 @@ export function resetWorldState(projectId: string): void {
     db.prepare('DELETE FROM closure_mention WHERE project_id = ?').run(projectId);
     // S9：信号行同点位级联清（信号对照系 = 申报 × 旧正文，重提取后全部失效）。
     db.prepare('DELETE FROM closure_mention_signals WHERE project_id = ?').run(projectId);
+    // ── task2 S4：整章生成代账同步清零（membership 已全撤，published 行失去事实依据——reset 后由
+    // 重跑发布重建；mirror patches/slices 同点位显式删）。 ──
+    db.prepare('DELETE FROM closure_world_generation WHERE project_id = ?').run(projectId);
   })();
 }
 
@@ -1041,7 +1626,9 @@ export function getLatestWorldCheckpoint(
   // CR-11 回卷 belt 输入（循环外一次算——subject 全集 MAX 不随候选变）。无 patch → 0（任何
   // patchRowidHigh > 0 的候选即证伪：其折叠过的行已全部不存在）。
   const maxRowidRow = db
-    .prepare('SELECT MAX(rowid) AS max FROM closure_world_patch WHERE project_id = ? AND subject_id = ?')
+    .prepare(
+      'SELECT MAX(rowid) AS max FROM closure_world_patch WHERE project_id = ? AND subject_id = ?',
+    )
     .get(projectId, subjectId) as { max: number | null } | undefined;
   const subjectMaxRowid = maxRowidRow?.max ?? 0;
 
@@ -1054,7 +1641,7 @@ export function getLatestWorldCheckpoint(
     const violating = db
       .prepare(
         `SELECT 1 FROM closure_world_patch p
-         JOIN closure_world_slice s ON s.id = p.slice_id
+         JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id
          WHERE p.project_id = ? AND p.subject_id = ? AND p.rowid > ? AND s.story_time <= ?
          LIMIT 1`,
       )
@@ -1122,7 +1709,7 @@ function listWorldPatchWindow(
   const rows = db
     .prepare(
       `SELECT ${PATCH_WINDOW_COLS} FROM closure_world_patch p ` +
-        'JOIN closure_world_slice s ON s.id = p.slice_id ' +
+        'JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id ' +
         `WHERE ${conditions.join(' AND ')} ` +
         // CR-4：mirror listWorldPatches 排序（reduce 内 applyPatches 会再稳定排序一次，幂等）。
         "ORDER BY s.story_time ASC, CASE WHEN p.source = 'derived' THEN 0 ELSE 1 END, p.rowid ASC",
@@ -1304,6 +1891,14 @@ export interface ChapterSummaryUpsertInput {
   truncated: boolean;
   /** 观测（summary 覆盖的水印；**不用于有效性**——checkpoint 有效性归显式失效 + 水印，design §4）。 */
   patchRowidHigh: number;
+  /**
+   * task2 S5（2026-10-21）：本次物化的依赖闭包（发布时锚定的 project-document + world-projection
+   * refs；task2 2026-10-22 channel fix auditor1 再追加实际消费 episode 的 world-generation refs）。
+   * undefined = 闭包不可证（身份闸失败 / 世界投影超窗 / 消费 episode 无 published 代）——
+   * basis_json 落 NULL，行如实成未证明代（qualifyDerived → unverified 'dependency-unverified'），
+   * 不伪造闭包。
+   */
+  basis?: { sourceRefs: SourceRef[] };
 }
 
 /** 读出 record（upsert 入参全字段 + db updated_at）。 */
@@ -1314,13 +1909,40 @@ export interface ChapterSummaryRecord extends ChapterSummaryUpsertInput {
 /**
  * upsert 一章的 ChapterStateSummary（composite PK (project_id, episode_id)，last-wins——同 episode 重物化
  * 覆盖不累积，幂等；7.4 redo 每轮重物化 = 终轮摘要即终态，design §2）。
+ *
+ * task2 S5（2026-10-21）生成账：generation 由 **summary + basis 内容比较**驱动——同内容幂等重物化
+ * 保持同代（`${generation}:materialized` 修订稳定，下游资格不虚 stale）；内容或闭包变更才 bump
+ * （legacy 行首代 = 1）。materialized_at_ms 为观测水印（非身份）。
  */
 export function upsertChapterSummary(projectId: string, row: ChapterSummaryUpsertInput): void {
   const db = getDb();
-  db.prepare(
-    `INSERT INTO closure_chapter_summary
-       (project_id, episode_id, episode_index, story_time_end, summary, token_estimate, truncated, patch_rowid_high)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  db.transaction(() => {
+    const summaryJson = JSON.stringify(row.summary);
+    const basisJson =
+      row.basis !== undefined ? JSON.stringify({ sourceRefs: row.basis.sourceRefs }) : null;
+    const existing = db
+      .prepare(
+        'SELECT summary, basis_json, generation FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+      )
+      .get(projectId, row.episodeId) as
+      | { summary: string; basis_json: string | null; generation: number | null }
+      | undefined;
+    const contentChanged =
+      existing === undefined ||
+      existing.summary !== summaryJson ||
+      (existing.basis_json ?? null) !== basisJson;
+    // CR-37（S5 review）：unchanged 分支的 legacy 行（generation NULL）升为代 1——否则同内容
+    // 重物化永远保持 NULL（与 doc「legacy 行首代 = 1」矛盾）；升代后若 basis 仍 NULL = 如实
+    // 「未证明代」（live 不可证路径同语义），资格仍 unverified，不伪造。
+    const generation = contentChanged
+      ? (existing?.generation ?? 0) + 1
+      : (existing?.generation ?? 1);
+    if (contentChanged) invalidateSdkNwmProject(db, projectId, Date.now());
+    db.prepare(
+      `INSERT INTO closure_chapter_summary
+       (project_id, episode_id, episode_index, story_time_end, summary, token_estimate, truncated, patch_rowid_high,
+        generation, basis_json, materialized_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(project_id, episode_id) DO UPDATE SET
        episode_index = excluded.episode_index,
        story_time_end = excluded.story_time_end,
@@ -1328,18 +1950,27 @@ export function upsertChapterSummary(projectId: string, row: ChapterSummaryUpser
        token_estimate = excluded.token_estimate,
        truncated = excluded.truncated,
        patch_rowid_high = excluded.patch_rowid_high,
+       generation = excluded.generation,
+       basis_json = excluded.basis_json,
+       materialized_at_ms = excluded.materialized_at_ms,
        updated_at = datetime('now')`,
-  ).run(
-    projectId,
-    row.episodeId,
-    row.episodeIndex,
-    row.storyTimeEnd,
-    JSON.stringify(row.summary),
-    row.tokenEstimate,
-    row.truncated ? 1 : 0,
-    row.patchRowidHigh,
-  );
+    ).run(
+      projectId,
+      row.episodeId,
+      row.episodeIndex,
+      row.storyTimeEnd,
+      summaryJson,
+      row.tokenEstimate,
+      row.truncated ? 1 : 0,
+      row.patchRowidHigh,
+      generation,
+      basisJson,
+      Date.now(),
+    );
+  })();
 }
+
+// Basis constants and readChapterSummaryGeneration are re-exported from ./worldStateBasisConstants.
 
 /**
  * 列出章节摘要，三选一收窄（mirror slice.list 收窄哲学；单次调用 episode 数 cap 50 在 handler 层强制，
@@ -1422,10 +2053,7 @@ export function listChapterSummaries(
  *
  * 行数 = subject 数（vs listWorldPatches 的 patch 全量行——CR-014 的数量级下降点）。
  */
-export function listLastPatchFacts(
-  projectId: string,
-  subjectId?: string,
-): AppearancePatchFact[] {
+export function listLastPatchFacts(projectId: string, subjectId?: string): AppearancePatchFact[] {
   const db = getDb();
   const conditions = ['p.project_id = ?'];
   const params: unknown[] = [projectId];
@@ -1444,7 +2072,7 @@ export function listLastPatchFacts(
                   ORDER BY s.story_time DESC, CASE WHEN p.source = 'derived' THEN 0 ELSE 1 END, p.rowid ASC
                 ) AS rn
          FROM closure_world_patch p
-         JOIN closure_world_slice s ON s.id = p.slice_id
+         JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id
          WHERE ${conditions.join(' AND ')}
        ) WHERE rn = 1
        ORDER BY subject_id ASC`,
@@ -1458,45 +2086,22 @@ export function listLastPatchFacts(
 }
 
 // ── 世界状态面板读面聚合（dogfood R2 #92 · BMad CR #1+#200/#13）──
-//
-// 面板 L1/L2 的活动计数（每主体 patchCount/lastStoryTime/axes、每 storyTime 锚点 subjectCount/
-// patchCount/axisCounts）在 db 层 GROUP BY 聚合产出——**不实例化 patch 行**（替代旧 worldIpc
-// `listWorldSlices({withPatches:true})` 全量拉取内存现算，CR #1+#200）。行数 = subject 数 /
-// 有 patch 的 storyTime 数（**零 patch slice 天然无行**——锚点不产出、不抬 latestT，CR #13；
-// 与「patch 表无 story_time 列、归一化在 slice」的 §1.1 数据模型一致：聚合 JOIN slice 取
-// story_time 分组）。
 
-/** `listWorldSubjectActivityStats` 单行：每主体全史活动聚合（SubjectRow.patchCount/lastStoryTime/axes 契约源）。 */
 export interface WorldSubjectActivityStats {
   subjectId: string;
-  /** 该主体累计 patch 数（全史口径）。 */
   patchCount: number;
-  /** 首个 patch 的 storyTime（未登记主体的 entity 哨兵 firstSeenStoryTime 源）。 */
   firstStoryTime: number;
-  /** 最后一次变化的 storyTime（MAX；值等价 listLastPatchFacts 的 argmax 行——本查询不取 tie-break 行本身）。 */
   lastStoryTime: number;
-  /** 该主体涉足的轴（distinct，无序无过滤——canonical 轴序/未知轴过滤归 worldIpc 消费侧）。 */
   axes: string[];
 }
 
-/**
- * 每主体一行活动聚合（GROUP BY subject_id）：patchCount / firstStoryTime / lastStoryTime / axes。
- * story_time 列 NOT NULL（schema）——MIN/MAX 无 NULL 歧义。
- */
 export function listWorldSubjectActivityStats(projectId: string): WorldSubjectActivityStats[] {
-  const db = getDb();
-  const rows = db
+  const rows = getDb()
     .prepare(
-      `SELECT p.subject_id AS subject_id,
-              COUNT(*) AS patch_count,
-              MIN(s.story_time) AS first_story_time,
-              MAX(s.story_time) AS last_story_time,
-              GROUP_CONCAT(DISTINCT p.axis) AS axes
-       FROM closure_world_patch p
-       JOIN closure_world_slice s ON s.id = p.slice_id
-       WHERE p.project_id = ?
-       GROUP BY p.subject_id
-       ORDER BY p.subject_id ASC`,
+      `SELECT p.subject_id AS subject_id, COUNT(*) AS patch_count, MIN(s.story_time) AS first_story_time,
+              MAX(s.story_time) AS last_story_time, GROUP_CONCAT(DISTINCT p.axis) AS axes
+       FROM closure_world_patch p JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id
+       WHERE p.project_id = ? GROUP BY p.subject_id ORDER BY p.subject_id ASC`,
     )
     .all(projectId) as AnyRow[];
   return rows.map((row) => ({
@@ -1504,44 +2109,28 @@ export function listWorldSubjectActivityStats(projectId: string): WorldSubjectAc
     patchCount: row.patch_count as number,
     firstStoryTime: row.first_story_time as number,
     lastStoryTime: row.last_story_time as number,
-    // GROUP_CONCAT(DISTINCT) 逗号拼接（轴名约定 ASCII word 无逗号；有 patch 行轴列恒非 NULL）。
     axes: ((row.axes as string | null) ?? '').split(',').filter((a) => a.length > 0),
   }));
 }
 
-/** `listWorldAnchorStats` 单行：每 storyTime 场锚点的活动计数（axisCounts 五键 total record，缺轴计 0）。 */
 export interface WorldAnchorStats {
-  /** storyTime 场锚点（升序返回——锚点行数据层升序契约）。 */
   t: number;
   subjectCount: number;
   patchCount: number;
-  /** 轴→patch 数（五键 total record——缺轴计 0；未知轴只进 patchCount 不进五键，db 轴漂移防御）。 */
   axisCounts: Record<WorldPatchAxis, number>;
 }
 
-/**
- * 每 storyTime 一行锚点聚合（GROUP BY s.story_time）：subjectCount / patchCount / axisCounts。
- * 分组键 = JOIN 后的 patch 行——**零 patch 的 storyTime 无行**（CR #13：不产出空锚点、不抬
- * latestT）。五轴 CASE 计数列集 mirror worldPatchAxisSchema enum（增轴时此处与契约
- * worldAxisCountShape 同步——satisfies 强制全键在契约侧已守）。
- */
 export function listWorldAnchorStats(projectId: string): WorldAnchorStats[] {
-  const db = getDb();
-  const rows = db
+  const rows = getDb()
     .prepare(
-      `SELECT s.story_time AS t,
-              COUNT(DISTINCT p.subject_id) AS subject_count,
-              COUNT(*) AS patch_count,
+      `SELECT s.story_time AS t, COUNT(DISTINCT p.subject_id) AS subject_count, COUNT(*) AS patch_count,
               SUM(CASE WHEN p.axis = 'physical' THEN 1 ELSE 0 END) AS physical_count,
               SUM(CASE WHEN p.axis = 'cognitive' THEN 1 ELSE 0 END) AS cognitive_count,
               SUM(CASE WHEN p.axis = 'emotional' THEN 1 ELSE 0 END) AS emotional_count,
               SUM(CASE WHEN p.axis = 'relational' THEN 1 ELSE 0 END) AS relational_count,
               SUM(CASE WHEN p.axis = 'factional' THEN 1 ELSE 0 END) AS factional_count
-       FROM closure_world_patch p
-       JOIN closure_world_slice s ON s.id = p.slice_id
-       WHERE p.project_id = ?
-       GROUP BY s.story_time
-       ORDER BY s.story_time ASC`,
+       FROM closure_world_patch p JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id
+       WHERE p.project_id = ? GROUP BY s.story_time ORDER BY s.story_time ASC`,
     )
     .all(projectId) as AnyRow[];
   return rows.map((row) => ({
@@ -1558,42 +2147,22 @@ export function listWorldAnchorStats(projectId: string): WorldAnchorStats[] {
   }));
 }
 
-/** `listEpisodeStoryTimeWindows` 单行：EpisodeStoryTimeWindow 窗三元组 + 冗余章序（账行章序标注用）。 */
 export interface EpisodeStoryTimeWindowRow extends EpisodeStoryTimeWindow {
-  /** 章序快照（源 episode_outlines 缺 index → null；ledger 视图排序用，mirror ChapterSummaryRecord）。 */
   episodeIndex: number | null;
 }
 
-/**
- * 章摘要轻列窗投影：`{episodeId, storyTimeStart, storyTimeEnd, episodeIndex}`——**不物化 summary JSON 全文**
- * （synopsis 等六字段不进 JS；storyTimeStart 经 `json_type` 数值型守卫从 JSON 列单点抽取）。
- *
- * **行集与 listChapterSummaries 同门**（对拍锚）：坏 JSON / 非 object 根（手改库 / 版本 skew）的行**整体跳过**
- * （mirror listChapterSummaries 的 skip-不崩语义）——本函数产窗，跳过 = 该章无窗（下游按窗缺降级）。json 访问
- * 全部经 CASE 守卫（json_valid 先行）+ 外层 root_type 门——json_type/json_extract 永不见非法 JSON（SQL 引擎
- * 对 malformed JSON 是抛错非返 NULL）。storyTimeStart 非 numeric（手改库写入字符串/布尔）→ NULL——与旧路径
- * 「字符串 start 进窗后被 Number.isFinite 判不可解析」的消费结果一致。
- *
- * 排序 mirror listChapterSummaries（index 升序、NULL 最后、episode_id 决胜）。
- */
 export function listEpisodeStoryTimeWindows(projectId: string): EpisodeStoryTimeWindowRow[] {
-  const db = getDb();
-  const rows = db
+  const rows = getDb()
     .prepare(
       `WITH valid AS (
          SELECT episode_id, episode_index, story_time_end, summary,
                 CASE WHEN json_valid(summary) = 1 THEN json_type(summary) ELSE 'x-invalid' END AS root_type
-         FROM closure_chapter_summary
-         WHERE project_id = ?
+         FROM closure_chapter_summary WHERE project_id = ?
        )
        SELECT episode_id, episode_index, story_time_end,
-              CASE
-                WHEN json_type(summary, '$.storyTimeStart') IN ('integer', 'real')
-                THEN json_extract(summary, '$.storyTimeStart')
-                ELSE NULL
-              END AS story_time_start
-       FROM valid
-       WHERE root_type = 'object'
+              CASE WHEN json_type(summary, '$.storyTimeStart') IN ('integer', 'real')
+                   THEN json_extract(summary, '$.storyTimeStart') ELSE NULL END AS story_time_start
+       FROM valid WHERE root_type = 'object'
        ORDER BY (episode_index IS NULL), episode_index ASC, episode_id ASC`,
     )
     .all(projectId) as AnyRow[];
@@ -1605,20 +2174,7 @@ export function listEpisodeStoryTimeWindows(projectId: string): EpisodeStoryTime
   }));
 }
 
-/**
- * 取 patches 的最大 rowid（水印观测），可选 subject 收窄 + at 截断（story_time <= at）。无匹配 → 0。
- *
- * Story 8.1 Step 3 handler 需求：materialize 的机会式 checkpoint 推进需精确 `patch_rowid_high`（水印
- * belt 的正确性要求精确值——过低会误证伪好 checkpoint（perf 损），过高会漏判违规 patch（正确性损））；
- * summary 行的 `patch_rowid_high` 观测列同源。私有 listWorldPatchWindow 已算 maxRowid 但不外露窗参数
- * 组合，此处独立小函数（纯读，无重写既有路径）。
- */
-export function getWorldPatchRowidHigh(
-  projectId: string,
-  subjectId?: string,
-  at?: number,
-): number {
-  const db = getDb();
+export function getWorldPatchRowidHigh(projectId: string, subjectId?: string, at?: number): number {
   const conditions = ['p.project_id = ?'];
   const params: unknown[] = [projectId];
   if (subjectId) {
@@ -1629,31 +2185,21 @@ export function getWorldPatchRowidHigh(
     conditions.push('s.story_time <= ?');
     params.push(at);
   }
-  const row = db
+  const row = getDb()
     .prepare(
       `SELECT MAX(p.rowid) AS high FROM closure_world_patch p ` +
-        'JOIN closure_world_slice s ON s.id = p.slice_id ' +
-        `WHERE ${conditions.join(' AND ')}`,
+        `JOIN closure_world_slice s ON s.id = p.slice_id AND s.project_id = p.project_id WHERE ${conditions.join(' AND ')}`,
     )
     .get(...params) as { high: number | null } | undefined;
   return row?.high ?? 0;
 }
 
-/**
- * 单 WAL 事务：upsert 一章 summary + 写一批机会式 checkpoint（Story 8.1 Step 3 materialize handler
- * 落盘路径，design §2「单 WAL 事务」）。checkpoint 是机会式缓存（丢了可 lazy 重建），原子性与 summary
- * 同事务是 belt（crash 不留「summary 已写而 checkpoint 半写」的中间态——后者本身无害，顺手同事务零成本）。
- *
- * 内部嵌套调用 upsertChapterSummary / insertWorldCheckpoints——better-sqlite3 嵌套 transaction 自动
- * 降级 savepoint（官方语义），无重复 SQL。
- */
 export function upsertChapterSummaryWithCheckpoints(
   projectId: string,
   row: ChapterSummaryUpsertInput,
   checkpoints: WorldCheckpointInsert[],
 ): void {
-  const db = getDb();
-  db.transaction(() => {
+  getDb().transaction(() => {
     upsertChapterSummary(projectId, row);
     insertWorldCheckpoints(projectId, checkpoints);
   })();
@@ -1661,3 +2207,361 @@ export function upsertChapterSummaryWithCheckpoints(
 
 // 重新导出 parseSubjectRef 便利（shell 内 ref 解析单源；handler 可直接用）。
 export { parseSubjectRef };
+
+export interface WorldRadarAmendmentEntry {
+  id: string;
+  sliceId: string;
+  subjectId: string;
+  axis: WorldPatchAxis;
+  path: string;
+  op: WorldPatchOp;
+  value: unknown;
+  storyTime: number;
+  summary?: string;
+}
+export interface WorldStateWithAmendmentsRadarSummary {
+  projectId: string;
+  latestStoryTime: number | null;
+  subjectCount: number;
+  derivedPatchCount: number;
+  amendmentPatchCount: number;
+  amendmentOverlay: WorldRadarAmendmentEntry[];
+  effectiveStateWithAmendments: WorldStateSnapshot;
+  promptText: string;
+}
+
+const WORLD_RADAR_ADULT_PRUNE = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+const asObj = (v: unknown): Record<string, unknown> | undefined =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+const chapterEpRefs = (ch: Record<string, unknown>): string[] => [
+  ...(typeof ch.episode_ref === 'string' && ch.episode_ref.trim() ? [ch.episode_ref.trim()] : []),
+  ...(Array.isArray(ch.episodeRefs)
+    ? ch.episodeRefs
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .map((v) => v.trim())
+    : []),
+];
+const readProjectYamlForRadar = (projectPath?: string): Record<string, unknown> | undefined => {
+  if (!projectPath?.trim()) return undefined;
+  const yamlPath = path.resolve(projectPath, 'project.yaml');
+  if (!existsSync(yamlPath)) return undefined;
+  try {
+    return asObj(yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')));
+  } catch {
+    return undefined;
+  }
+};
+const isAdultWorldText = (text?: string): boolean =>
+  Boolean(text && stripRestrictedTextBlocks(text, WORLD_RADAR_ADULT_PRUNE) !== text);
+
+export function collectAdultProjectEpisodeIds(projectPath?: string): Set<string> {
+  const adultIds = new Set<string>();
+  if (!projectPath?.trim()) return adultIds;
+  const resolved = path.resolve(projectPath);
+  for (const [chId, meta] of buildProjectChapterTrackMap(resolved).entries()) {
+    if (
+      meta.ratingScope === 'adult_only' ||
+      meta.distributionMode === 'internal_unlocked' ||
+      meta.canonMemoryPolicy === 'isolated_if_branch' ||
+      meta.explicitAdult === true
+    )
+      adultIds.add(chId);
+  }
+  const doc = readProjectYamlForRadar(resolved);
+  const epIdByIndex = new Map<number, string>();
+  for (const rawEp of Array.isArray(doc?.episode_outlines) ? doc.episode_outlines : []) {
+    const ep = asObj(rawEp);
+    const id = typeof ep?.id === 'string' ? ep.id.trim() : '';
+    if (!id) continue;
+    if (typeof ep?.index === 'number') epIdByIndex.set(ep.index, id);
+    if (isRestrictedJsonRecord(ep!, WORLD_RADAR_ADULT_PRUNE)) adultIds.add(id);
+  }
+  const rawChapters = asObj(doc?.novel)?.chapters;
+  const chapterList = (Array.isArray(rawChapters) ? rawChapters : [])
+    .map(asObj)
+    .filter((c): c is Record<string, unknown> => Boolean(c));
+  const claimedEpisodes = new Set<string>();
+  for (const ch of chapterList) for (const ref of chapterEpRefs(ch)) claimedEpisodes.add(ref);
+  for (const ch of chapterList) {
+    const chId = typeof ch.id === 'string' ? ch.id.trim() : '';
+    const epRefs = chapterEpRefs(ch);
+    if (
+      !(
+        (chId && adultIds.has(chId)) ||
+        epRefs.some((r) => adultIds.has(r)) ||
+        isRestrictedJsonRecord(ch, WORLD_RADAR_ADULT_PRUNE)
+      )
+    )
+      continue;
+    if (chId) adultIds.add(chId);
+    for (const ref of epRefs) adultIds.add(ref);
+    const kind =
+      typeof ch.chapter_kind === 'string'
+        ? ch.chapter_kind
+        : typeof ch.chapterKind === 'string'
+          ? ch.chapterKind
+          : 'mainline';
+    const hasExplicitRefs = Array.isArray(ch.episodeRefs) || typeof ch.episode_ref === 'string';
+    if (!hasExplicitRefs && kind === 'mainline' && typeof ch.sort_order === 'number') {
+      const mappedEp = epIdByIndex.get(ch.sort_order);
+      if (mappedEp && !claimedEpisodes.has(mappedEp)) adultIds.add(mappedEp);
+    }
+  }
+  return adultIds;
+}
+
+/** 根据 episodeId / chapterOrdinal 查询世界切片映射真实因果时点 `asOfStoryTime`（禁将章序 1,2,3 充当 storyTime）。 */
+export function resolveWorldRadarStoryTime(
+  projectId: string,
+  projectPath: string | undefined,
+  options?: { episodeId?: string; chapterOrdinal?: number },
+): number | undefined {
+  if (!options?.episodeId && options?.chapterOrdinal === undefined) return undefined;
+  const slices = listWorldSlices(projectId);
+  if (slices.length === 0) return undefined;
+  const sliceEp = (s: WorldSlice): string | undefined =>
+    s.episodeId?.trim() || parseEpisodeIdFromSliceId(s.id);
+  const ordinalById = new Map<string, number>();
+  const aliasesById = new Map<string, Set<string>>();
+  const doc = readProjectYamlForRadar(projectPath);
+  const episodes = (Array.isArray(doc?.episode_outlines) ? doc.episode_outlines : [])
+    .map(asObj)
+    .filter((e): e is Record<string, unknown> => Boolean(e && typeof e.id === 'string'))
+    .sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
+  episodes.forEach((ep, idx) => ordinalById.set(String(ep.id).trim(), idx + 1));
+  const rawChs = asObj(doc?.novel)?.chapters;
+  const chapters = (Array.isArray(rawChs) ? rawChs : [])
+    .map(asObj)
+    .filter((c): c is Record<string, unknown> => Boolean(c && typeof c.id === 'string'));
+  chapters.forEach((ch, idx) => {
+    const chId = String(ch.id).trim();
+    const refs = chapterEpRefs(ch);
+    for (const r of refs) {
+      (aliasesById.get(chId) ?? aliasesById.set(chId, new Set([chId])).get(chId)!).add(r);
+      (aliasesById.get(r) ?? aliasesById.set(r, new Set([r])).get(r)!).add(chId);
+    }
+    const ord =
+      refs.map((r) => ordinalById.get(r)).find((n) => n !== undefined) ??
+      (typeof ch.order === 'number' && ch.order > 0
+        ? ch.order
+        : typeof ch.sort_order === 'number'
+          ? ch.sort_order + 1
+          : idx + 1);
+    if (!ordinalById.has(chId)) ordinalById.set(chId, ord);
+    for (const r of refs) if (!ordinalById.has(r)) ordinalById.set(r, ord);
+  });
+  const resolveByOrdinal = (targetOrd: number): number | undefined => {
+    if (targetOrd <= 0) return Math.min(...slices.map((s) => s.storyTime)) - 1;
+    let maxEligible: number | undefined;
+    let minFuture: number | undefined;
+    for (const s of slices) {
+      const ord = sliceEp(s) ? ordinalById.get(sliceEp(s)!) : undefined;
+      if (ord === undefined) continue;
+      if (ord <= targetOrd)
+        maxEligible = maxEligible === undefined ? s.storyTime : Math.max(maxEligible, s.storyTime);
+      else minFuture = minFuture === undefined ? s.storyTime : Math.min(minFuture, s.storyTime);
+    }
+    if (maxEligible !== undefined) return maxEligible;
+    if (minFuture !== undefined) return minFuture - 1;
+    const epMax = new Map<string, number>();
+    for (const s of slices) {
+      const k = sliceEp(s) ?? s.id;
+      epMax.set(k, Math.max(epMax.get(k) ?? -Infinity, s.storyTime));
+    }
+    const ordered = [...epMax.values()];
+    return targetOrd >= 1 && targetOrd <= ordered.length ? ordered[targetOrd - 1] : undefined;
+  };
+  const targetEp = options.episodeId?.trim();
+  if (targetEp) {
+    const keys = aliasesById.get(targetEp) ?? new Set([targetEp]);
+    const direct = slices.filter((s) => {
+      const ep = sliceEp(s);
+      return ep !== undefined && keys.has(ep);
+    });
+    if (direct.length > 0) return Math.max(...direct.map((s) => s.storyTime));
+    const epOrd = ordinalById.get(targetEp);
+    if (epOrd !== undefined) return resolveByOrdinal(epOrd);
+  }
+  return options.chapterOrdinal !== undefined && Number.isFinite(options.chapterOrdinal)
+    ? resolveByOrdinal(Math.floor(options.chapterOrdinal))
+    : undefined;
+}
+
+function prunePatchForAllAges(patch: WorldPatch): WorldPatch | null {
+  const valObj = asObj(patch.value);
+  if (
+    (valObj && isRestrictedJsonRecord(valObj, WORLD_RADAR_ADULT_PRUNE)) ||
+    isAdultWorldText(patch.path)
+  )
+    return null;
+  const prunedValue =
+    patch.value !== undefined
+      ? pruneRestrictedJsonValue(patch.value, WORLD_RADAR_ADULT_PRUNE)
+      : undefined;
+  if (
+    typeof patch.value === 'string' &&
+    patch.value.trim() &&
+    typeof prunedValue === 'string' &&
+    !prunedValue.trim()
+  )
+    return null;
+  const prunedSummary =
+    patch.summary !== undefined
+      ? stripRestrictedTextBlocks(patch.summary, WORLD_RADAR_ADULT_PRUNE)
+      : undefined;
+  if (patch.summary?.trim() && prunedSummary === '' && patch.value === undefined) return null;
+  return {
+    ...patch,
+    value: prunedValue,
+    ...(prunedSummary !== undefined ? { summary: prunedSummary } : {}),
+  };
+}
+
+const matchesAdultRadarSubjectId = (
+  id: string | undefined,
+  adultSubjectIds?: ReadonlySet<string>,
+): boolean => {
+  if (!id || !adultSubjectIds || adultSubjectIds.size === 0) return false;
+  if (adultSubjectIds.has(id)) return true;
+  const colon = id.indexOf(':');
+  return colon > 0 && adultSubjectIds.has(id.slice(colon + 1));
+};
+
+/** 为 M1 LiveStoryRadar 汇总项目当前世界状态（derived + amendment、双轨隔离、POV 认知隔离与真实 asOfStoryTime）。 */
+export function summarizeWorldStateWithAmendmentsForRadar(
+  projectId: string,
+  opts?: {
+    subjectCap?: number;
+    amendmentCap?: number;
+    at?: number;
+    allowAdult?: boolean;
+    pov?: string;
+    projectPath?: string;
+    adultSubjectIds?: ReadonlySet<string>;
+  },
+): WorldStateWithAmendmentsRadarSummary {
+  const subjects = listWorldSubjects(projectId);
+  const allowAdult = opts?.allowAdult === true;
+  const adultSubjectIds = allowAdult ? undefined : opts?.adultSubjectIds;
+  const blockedSubjectIds = new Set<string>();
+  if (!allowAdult) {
+    for (const s of subjects) {
+      if (
+        matchesAdultRadarSubjectId(s.id, adultSubjectIds) ||
+        matchesAdultRadarSubjectId(s.sourceCardId, adultSubjectIds) ||
+        isAdultWorldText(s.name)
+      ) {
+        blockedSubjectIds.add(s.id);
+        if (s.sourceCardId) blockedSubjectIds.add(s.sourceCardId);
+      }
+    }
+  }
+  const visibleSubjects = allowAdult
+    ? subjects
+    : subjects.filter((s) => !blockedSubjectIds.has(s.id));
+  let bounded =
+    opts?.at !== undefined
+      ? listWorldPatches(projectId).filter((p) => p.storyTime <= opts.at!)
+      : listWorldPatches(projectId);
+  if (!allowAdult) {
+    const adultEps = collectAdultProjectEpisodeIds(opts?.projectPath);
+    const adultSlices = new Set(
+      listWorldSlices(projectId)
+        .filter((s) => {
+          const ep = s.episodeId?.trim() || parseEpisodeIdFromSliceId(s.id);
+          return (
+            (ep && adultEps.has(ep)) ||
+            isAdultWorldText(s.title) ||
+            isAdultWorldText(s.summary) ||
+            isAdultWorldText(s.kind)
+          );
+        })
+        .map((s) => s.id),
+    );
+    bounded = bounded.flatMap((p) => {
+      const ep = parseEpisodeIdFromSliceId(p.sliceId);
+      if (
+        adultSlices.has(p.sliceId) ||
+        (ep && adultEps.has(ep)) ||
+        blockedSubjectIds.has(p.subjectId) ||
+        matchesAdultRadarSubjectId(p.subjectId, adultSubjectIds)
+      )
+        return [];
+      const pruned = prunePatchForAllAges(p);
+      return pruned ? [pruned] : [];
+    });
+  }
+  const rawPov = opts?.pov?.trim();
+  if (rawPov && rawPov !== 'author' && rawPov !== 'omniscient') {
+    if (rawPov === 'reader') {
+      bounded = bounded.filter((p) => p.axis !== 'cognitive');
+    } else {
+      const povCharId = rawPov.startsWith('character:') ? rawPov.slice(10).trim() : rawPov;
+      const allowed = new Set<string>([rawPov, povCharId, `character:${povCharId}`]);
+      for (const s of visibleSubjects) {
+        if (allowed.has(s.id) || (s.sourceCardId && allowed.has(s.sourceCardId))) {
+          allowed.add(s.id);
+          if (s.sourceCardId) allowed.add(s.sourceCardId);
+        }
+      }
+      bounded = bounded.filter((p) => p.axis !== 'cognitive' || allowed.has(p.subjectId));
+    }
+  }
+  let derivedPatchCount = 0;
+  let latestStoryTime: number | null = null;
+  const amendments: WorldPatch[] = [];
+  for (const p of bounded) {
+    if (p.source === 'amendment') amendments.push(p);
+    else derivedPatchCount += 1;
+    if (latestStoryTime === null || p.storyTime > latestStoryTime) latestStoryTime = p.storyTime;
+  }
+  const rawSnap = buildWorldStateSnapshot(bounded, opts?.at ?? latestStoryTime ?? undefined, {
+    subjectCap: opts?.subjectCap ?? 12,
+  });
+  const snapshot = allowAdult
+    ? rawSnap
+    : pruneRestrictedJsonValue(rawSnap, WORLD_RADAR_ADULT_PRUNE);
+  const cap = Math.max(1, Math.min(50, Math.floor(opts?.amendmentCap ?? 15)));
+  const recentAmendments: WorldRadarAmendmentEntry[] = amendments.slice(-cap).map((p) => ({
+    id: p.id,
+    sliceId: p.sliceId,
+    subjectId: p.subjectId,
+    axis: p.axis,
+    path: p.path,
+    op: p.op,
+    value: p.value,
+    storyTime: p.storyTime,
+    ...(p.summary !== undefined ? { summary: p.summary } : {}),
+  }));
+  const nameById = new Map(visibleSubjects.map((sub) => [sub.id, sub.name]));
+  const lines: string[] = [];
+  if (snapshot.subjects.length > 0 || recentAmendments.length > 0) {
+    lines.push(
+      `世界状态雷达 (latestT=${latestStoryTime ?? 'null'}；主体 ${visibleSubjects.length}；derived ${derivedPatchCount} / amendment ${amendments.length})`,
+    );
+    for (const sub of snapshot.subjects.slice(0, 6))
+      lines.push(
+        `- ${nameById.get(sub.subjectId) ?? sub.subjectId} (${sub.subjectId}): ${JSON.stringify(sub.state)}`,
+      );
+    if (recentAmendments.length > 0)
+      lines.push(
+        `人工/Agent 修订覆盖 (${amendments.length})：${recentAmendments
+          .slice(0, 5)
+          .map((a) => `${a.subjectId}${a.path}@t${a.storyTime}=${JSON.stringify(a.value)}`)
+          .join('；')}`,
+      );
+  }
+  const rawPrompt = lines.join('\n');
+  return {
+    projectId,
+    latestStoryTime,
+    subjectCount: visibleSubjects.length,
+    derivedPatchCount,
+    amendmentPatchCount: amendments.length,
+    amendmentOverlay: recentAmendments,
+    effectiveStateWithAmendments: snapshot,
+    promptText: allowAdult
+      ? rawPrompt
+      : stripRestrictedTextBlocks(rawPrompt, WORLD_RADAR_ADULT_PRUNE),
+  };
+}

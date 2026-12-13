@@ -2,8 +2,10 @@
  * dogfood T1 Stage 4（design §6.2/§6.5/§7.1/§7.2）：leader 流式呈现的组件面。
  *
  * 覆盖（implement.md Stage 4 测试清单）：
- * - stick-to-bottom 触发：同 length 的 content 增长（delta 更新同一条消息）也触发跟随滚动；
- *   离底远（>120px）不触发（既有闸门行为不回退）。dogfood R2 #11②：reasoning 增长同样计数。
+ * - 贴底跟随触发（F-504 复查 pin/unpin 语义，状态机与让位回归锚在
+ *   agentMessagesPinFollow.test.tsx）：同 length 的 content 增长（delta 更新同一条消息）
+ *   也触发跟随落底（scrollTop 直赋，不再走 scrollIntoView）；unpinned（用户上滚，
+ *   scroll 事件离底超阈）不触发。dogfood R2 #11②：reasoning 增长同样计数。
  * - 流式占位渲染：空 content 三点 loading（生成中容器态）；有 content 走 MD 快照轨 +
  *   `agent-msg-md--streaming` caret class；全局三点与流式占位让位（不双指示）。
  * - reasoning 折叠块：R2 #11① 默认展开 / 收起互操作 / 流式 shimmer 态 / 非流式无 shimmer /
@@ -22,18 +24,37 @@ import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { useAppStore } from '../src/shared/store/appStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 
-let scrollIntoView: ReturnType<typeof vi.fn>;
+let scrollIntoView: () => void;
 let originalScrollIntoView: unknown;
 
-function instrumentContainer(scrollHeight: number, clientHeight: number): HTMLElement {
+/**
+ * F-504 复查后跟随路径 = scrollTop 直赋（非 scrollIntoView）——writes 记录写入序列。
+ * scrollTop getter 定值 0：pin 状态机的 scroll 事件由用例手动 dispatch 驱动。
+ */
+function instrumentContainer(
+  scrollHeight: number,
+  clientHeight: number,
+): {
+  el: HTMLElement;
+  writes: number[];
+} {
   const el = document.querySelector('.agent-messages') as HTMLElement;
+  const writes: number[] = [];
   Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
   Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => clientHeight });
-  Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => 0, set: () => {} });
-  return el;
+  Object.defineProperty(el, 'scrollTop', {
+    configurable: true,
+    get: () => 0,
+    set: (v: number) => {
+      writes.push(v);
+    },
+  });
+  return { el, writes };
 }
 
-function msg(partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] }): AgentMessage {
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
   return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
 }
 
@@ -42,44 +63,62 @@ beforeEach(() => {
   // setup.ts 在 HTMLElement.prototype 装了 no-op scrollIntoView（jsdom 未实现）——mock
   // 必须盖在同一层（Element.prototype 会被其遮蔽），afterEach 还原。
   originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
-  (HTMLElement.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = scrollIntoView;
+  (HTMLElement.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView =
+    scrollIntoView;
+  // Project changes reset session state; select the project before its retry source.
+  useAppStore.setState({
+    currentProject: {
+      projectId: 'retry-project',
+      name: 'Retry project',
+      path: 'I:/retry-project',
+      type: 'novel',
+    },
+  });
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     activeSessionRunning: false,
     agentRunStates: {},
     agentSessionId: 'session-1',
+    sessionSwitching: false,
+    agentViewReadonly: false,
     sendAgentMessage: vi.fn(),
     truncateAgentMessages: vi.fn(),
-  } as any);
+  });
 });
 
 afterEach(() => {
   cleanup();
-  (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = originalScrollIntoView;
+  (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView =
+    originalScrollIntoView;
   vi.restoreAllMocks();
 });
 
-describe('stick-to-bottom 触发（delta 更新同一条消息，length 不变）', () => {
-  it('离底 <120px 时：同 length 的 content 增长也触发跟随滚动', () => {
+describe('贴底跟随触发（delta 更新同一条消息，length 不变）', () => {
+  it('pinned：同 length 的 content 增长也触发跟随（scrollTop 落底，F-504 复查后不走 scrollIntoView）', () => {
     const base = [
       msg({ id: 'u1', role: 'user', content: '写一段' }),
       msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(10), streaming: true }),
     ];
     const { rerender } = render(<AgentMessages messages={base} loading={false} error={null} />);
-    instrumentContainer(1000, 900); // distance = 100 < 120
-    expect(scrollIntoView).toHaveBeenCalledTimes(1); // 挂载首轮
+    const { writes } = instrumentContainer(1000, 900);
 
     // delta flush：同一条消息 content 变长（messages.length 不变）——旧依赖数组不触发，
-    // Stage 4 补的「最后一条消息 content 长度」进依赖后触发。
-    rerender(<AgentMessages
-      messages={[base[0], msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(60), streaming: true })]}
-      loading={false}
-      error={null}
-    />);
-    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    // Stage 4 补的「最后一条消息 content 长度」进依赖后触发；F-504 复查后落底 = scrollTop
+    // 直赋 scrollHeight（跟随不再经 scrollIntoView，防流式逐帧打断累计漂移）。
+    rerender(
+      <AgentMessages
+        messages={[
+          base[0],
+          msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(60), streaming: true }),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(writes).toContain(1000);
   });
 
-  // ── dogfood T1 CR-T1-044：跟随口径统一为全表扫 streaming 游标 ──
+  // ── dogfood T1 CR-T1-044：跟随口径统一为全表扫（F-504 复查后为全量内容修订游标）──
 
   it('并行 spawn_agent 双占位：**非末条** streaming 增长同样触发跟随（全表扫口径）', () => {
     const base = [
@@ -87,33 +126,35 @@ describe('stick-to-bottom 触发（delta 更新同一条消息，length 不变�
       msg({ id: 'a2', role: 'assistant', content: 'b'.repeat(10), streaming: true }), // 并行占位二（末条）
     ];
     const { rerender } = render(<AgentMessages messages={base} loading={false} error={null} />);
-    instrumentContainer(1000, 900);
-    const baseline = scrollIntoView.mock.calls.length;
+    const { writes } = instrumentContainer(1000, 900);
 
     // 末条 content 不变，只有非末条 a1 增长——旧「末条 content 长度」口径不触发。
-    rerender(<AgentMessages
-      messages={[
-        msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(80), streaming: true }),
-        base[1],
-      ]}
-      loading={false}
-      error={null}
-    />);
-    expect(scrollIntoView.mock.calls.length).toBeGreaterThan(baseline);
+    rerender(
+      <AgentMessages
+        messages={[
+          msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(80), streaming: true }),
+          base[1],
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(writes).toContain(1000);
   });
 
   it('空占位出现/消失本身是跟随事件（游标 +1 计数，不依赖 content 非空）', () => {
     const base = [msg({ id: 'u1', role: 'user', content: '写' })];
     const { rerender } = render(<AgentMessages messages={base} loading={false} error={null} />);
-    instrumentContainer(1000, 900);
-    const baseline = scrollIntoView.mock.calls.length;
+    const { writes } = instrumentContainer(1000, 900);
 
-    rerender(<AgentMessages
-      messages={[base[0], msg({ id: 'a1', role: 'assistant', content: '', streaming: true })]}
-      loading={false}
-      error={null}
-    />);
-    expect(scrollIntoView.mock.calls.length).toBe(baseline + 1);
+    rerender(
+      <AgentMessages
+        messages={[base[0], msg({ id: 'a1', role: 'assistant', content: '', streaming: true })]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(writes.length).toBeGreaterThan(0);
   });
 
   // ── dogfood R2 #11②（findings #11② 外层）：reasoning 增长同样触发面板跟随 ──
@@ -121,58 +162,91 @@ describe('stick-to-bottom 触发（delta 更新同一条消息，length 不变�
   it('R2 #11②：content 不变、只有 reasoning 增长也触发跟随（折叠块默认展开后顶高视口）', () => {
     const base = [
       msg({ id: 'u1', role: 'user', content: '写一段' }),
-      msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(10), reasoning: 'r'.repeat(10), streaming: true }),
+      msg({
+        id: 'a1',
+        role: 'assistant',
+        content: 'a'.repeat(10),
+        reasoning: 'r'.repeat(10),
+        streaming: true,
+      }),
     ];
     const { rerender } = render(<AgentMessages messages={base} loading={false} error={null} />);
-    instrumentContainer(1000, 900);
-    const baseline = scrollIntoView.mock.calls.length;
+    const { writes } = instrumentContainer(1000, 900);
 
     // 旧口径只计 content.length——reasoning 增长不触发跟随（思考流默认展开后被顶出视口）。
-    rerender(<AgentMessages
-      messages={[base[0], msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(10), reasoning: 'r'.repeat(80), streaming: true })]}
-      loading={false}
-      error={null}
-    />);
-    expect(scrollIntoView.mock.calls.length).toBeGreaterThan(baseline);
+    rerender(
+      <AgentMessages
+        messages={[
+          base[0],
+          msg({
+            id: 'a1',
+            role: 'assistant',
+            content: 'a'.repeat(10),
+            reasoning: 'r'.repeat(80),
+            streaming: true,
+          }),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(writes).toContain(1000);
   });
 
-  it('离底远（>120px）不跟随——既有闸门行为不回退', () => {
+  it('unpinned（用户上滚：scroll 事件离底超阈）不跟随——让位语义不回退', () => {
     const base = [
       msg({ id: 'u1', role: 'user', content: '写一段' }),
       msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(10), streaming: true }),
     ];
     const { rerender } = render(<AgentMessages messages={base} loading={false} error={null} />);
-    instrumentContainer(5000, 400); // distance = 4600 > 120
-    // 挂载轮在读数装配前以 jsdom 默认（distance 0）跑过一次——以此为基线，断言
-    // content 增长后**不新增**跟随调用（离底远闸门不因 Stage 4 新依赖回退）。
-    const baseline = scrollIntoView.mock.calls.length;
+    const { el, writes } = instrumentContainer(5000, 400); // 离底 4600 > 160 判定带
+    // F-504 复查：让位由 pin 意图态裁决（scroll 事件离底超阈 → unpinned），非距离闸门
+    //——距离本身不再拦截跟随（pinned 时大卡挂载把离底顶远也照样追底）。
+    el.dispatchEvent(new Event('scroll'));
 
-    rerender(<AgentMessages
-      messages={[base[0], msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(60), streaming: true })]}
-      loading={false}
-      error={null}
-    />);
-    expect(scrollIntoView.mock.calls.length).toBe(baseline);
+    rerender(
+      <AgentMessages
+        messages={[
+          base[0],
+          msg({ id: 'a1', role: 'assistant', content: 'a'.repeat(60), streaming: true }),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(writes.length).toBe(0);
   });
 });
 
 describe('流式占位渲染（生成中容器态 + caret class）', () => {
-  it('空 content：占位内三点 loading（首正文 delta 前无空窗）；全局三点让位', async () => {
+  it('空 content：原位唯一轻态思考进度行（StatusIndicator + ShinyText，无小头像、无重复占位）', async () => {
     const messages = [
       msg({ id: 'u1', role: 'user', content: '写一段' }),
       msg({ id: 'a1', role: 'assistant', content: '', streaming: true }),
     ];
     const { container } = render(<AgentMessages messages={messages} loading={true} error={null} />);
-    // 占位消息内三点（复用既有 loading 样式类）。
-    expect(container.querySelector('.agent-msg .agent-message-loading')).not.toBeNull();
-    // 全局三点让位（loading=true 但已有流式占位——同屏双指示冗余）。
-    expect(container.querySelectorAll('.agent-messages > .agent-message-loading')).toHaveLength(0);
+    const thinkingRows = container.querySelectorAll('.agent-turn-thinking-row');
+    expect(thinkingRows).toHaveLength(1);
+    expect(thinkingRows[0]?.querySelector('.closure-status-indicator')).not.toBeNull();
+    expect(thinkingRows[0]?.querySelector('.closure-shiny-text')).not.toBeNull();
+    // 对话流内无助手小头像、无重复底栏。
+    expect(container.querySelector('.closure-agent-avatar')).toBeNull();
+    expect(container.querySelectorAll('.agent-message-loading')).toHaveLength(0);
   });
 
   it('有 content：走 250ms MD 快照轨 + streaming caret class；无 content 时无 caret', async () => {
-    const streamingMsg = msg({ id: 'a1', role: 'assistant', content: '部分正文内容', streaming: true });
+    const streamingMsg = msg({
+      id: 'a1',
+      role: 'assistant',
+      content: '部分正文内容',
+      streaming: true,
+    });
     const { container, rerender } = render(
-      <AgentMessages messages={[msg({ id: 'u1', role: 'user', content: '写' }), streamingMsg]} loading={true} error={null} />,
+      <AgentMessages
+        messages={[msg({ id: 'u1', role: 'user', content: '写' }), streamingMsg]}
+        loading={true}
+        error={null}
+      />,
     );
     await act(async () => {});
     // 快照轨产出 MD HTML + streaming class（caret 由 CSS ::after 挂在最后一个块级子元素）。
@@ -183,14 +257,16 @@ describe('流式占位渲染（生成中容器态 + caret class）', () => {
     expect(container.querySelector('.agent-msg .agent-message-loading')).toBeNull();
 
     // 终帧 streaming:false → caret class 移除（renderedHtml 收敛，排版零跳变）。
-    rerender(<AgentMessages
-      messages={[
-        msg({ id: 'u1', role: 'user', content: '写' }),
-        msg({ id: 'a1', role: 'assistant', content: '部分正文内容', streaming: false }),
-      ]}
-      loading={false}
-      error={null}
-    />);
+    rerender(
+      <AgentMessages
+        messages={[
+          msg({ id: 'u1', role: 'user', content: '写' }),
+          msg({ id: 'a1', role: 'assistant', content: '部分正文内容', streaming: false }),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
     await act(async () => {});
     expect(container.querySelector('.agent-msg-md--streaming')).toBeNull();
     expect(container.querySelector('.agent-msg-md')?.textContent).toContain('部分正文内容');
@@ -204,7 +280,10 @@ describe('流式占位渲染（生成中容器态 + caret class）', () => {
   it('CR-T1-043 / R2 #11⑤：直出信号后每次 flush 落地立即渲染（不等下一 250ms interval tick）', async () => {
     const { container, rerender } = render(
       <AgentMessages
-        messages={[msg({ id: 'u1', role: 'user', content: '写' }), msg({ id: 'a1', role: 'assistant', content: '第一段正文。', streaming: true })]}
+        messages={[
+          msg({ id: 'u1', role: 'user', content: '写' }),
+          msg({ id: 'a1', role: 'assistant', content: '第一段正文。', streaming: true }),
+        ]}
         loading={true}
         error={null}
       />,
@@ -212,21 +291,35 @@ describe('流式占位渲染（生成中容器态 + caret class）', () => {
     await act(async () => {});
     // 消息体已无直出钮（R2 #11⑤ 挪走）。
     expect(container.querySelector('.agent-typewriter-skip')).toBeNull();
-    act(() => { useAppStore.getState().requestStreamReveal(); });
+    act(() => {
+      useAppStore.getState().requestStreamReveal();
+    });
     await act(async () => {});
-    expect(container.querySelector('.agent-msg-md--streaming')?.textContent).toContain('第一段正文。');
+    expect(container.querySelector('.agent-msg-md--streaming')?.textContent).toContain(
+      '第一段正文。',
+    );
 
     // flush 落地（新 content）——直出激活期间应**立即**进渲染（渐进轨 displayLen 恒贴
     // target + 头部快照即时对齐；旧实现只提前 ≤250ms 一次快照，此后照旧等 interval tick）。
     rerender(
       <AgentMessages
-        messages={[msg({ id: 'u1', role: 'user', content: '写' }), msg({ id: 'a1', role: 'assistant', content: '第一段正文。第二段也到了。', streaming: true })]}
+        messages={[
+          msg({ id: 'u1', role: 'user', content: '写' }),
+          msg({
+            id: 'a1',
+            role: 'assistant',
+            content: '第一段正文。第二段也到了。',
+            streaming: true,
+          }),
+        ]}
         loading={true}
         error={null}
       />,
     );
     await act(async () => {});
-    expect(container.querySelector('.agent-msg-md--streaming')?.textContent).toContain('第二段也到了');
+    expect(container.querySelector('.agent-msg-md--streaming')?.textContent).toContain(
+      '第二段也到了',
+    );
   });
 
   it('R2 #11⑤：直出信号只影响正在流式的消息（非流式消息零反应）', async () => {
@@ -236,10 +329,14 @@ describe('流式占位渲染（生成中容器态 + caret class）', () => {
       msg({ id: 'a1', role: 'assistant', content: '已是终帧的正文。', streaming: false }),
       msg({ id: 'u2', role: 'user', content: '继续' }),
     ];
-    const { container } = render(<AgentMessages messages={messages} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
     await act(async () => {});
     expect(container.querySelector('.agent-msg-md')?.textContent).toContain('已是终帧的正文。');
-    act(() => { useAppStore.getState().requestStreamReveal(); });
+    act(() => {
+      useAppStore.getState().requestStreamReveal();
+    });
     await act(async () => {});
     // 非流式消息无轨可拉：内容原样、无 streaming class。
     expect(container.querySelector('.agent-msg-md')?.textContent).toContain('已是终帧的正文。');
@@ -258,73 +355,101 @@ describe('reasoning 折叠块（#27② + R2 #11①②）', () => {
     });
   }
 
-  it('R2 #11①：默认展开（旧默认收起被用户否决）；流式期带 shimmer；可收起/再展开', async () => {
+  it('R2 #11① + 工作台 v2：過程流内默认收起，点击才展开；流式期带 shimmer；可展开/再收起', async () => {
     const { container } = render(
-      <AgentMessages messages={[msg({ id: 'u1', role: 'user', content: '写' }), reasoningMsg(true)]} loading={true} error={null} />,
+      <AgentMessages
+        messages={[msg({ id: 'u1', role: 'user', content: '写' }), reasoningMsg(true)]}
+        loading={true}
+        error={null}
+      />,
     );
     await act(async () => {});
     const fold = container.querySelector('.agent-reasoning') as HTMLElement;
     expect(fold).not.toBeNull();
-    // 默认展开：body 直接渲染；流式期 shimmer 活动指示在。
+    // 工作台 v2：默认收起，流式期 shimmer 活动指示在。
+    expect(container.querySelector('.agent-reasoning-body')).toBeNull();
+    expect(
+      container.querySelector('.agent-reasoning--streaming .agent-reasoning-shimmer'),
+    ).not.toBeNull();
+    expect(container.textContent).toContain('思考过程');
+
+    // 用户点击展开，再点收起。
+    fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement);
+    await act(async () => {});
     const body = container.querySelector('.agent-reasoning-body') as HTMLElement;
     expect(body).not.toBeNull();
     expect(body.textContent).toContain('深度思考内容全文');
-    expect(container.querySelector('.agent-reasoning--streaming .agent-reasoning-shimmer')).not.toBeNull();
-    expect(container.textContent).toContain('思考过程');
-
-    // 用户可收起（草案长文不想看时），再点展开。
     fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement);
     await act(async () => {});
     expect(container.querySelector('.agent-reasoning-body')).toBeNull();
-    fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement);
-    await act(async () => {});
-    expect(container.querySelector('.agent-reasoning-body')).not.toBeNull();
   });
 
   it('非流式（重载会话）：折叠块在、R2 #23 默认收起（点开可见）、无 shimmer', async () => {
     const { container } = render(
-      <AgentMessages messages={[msg({ id: 'u1', role: 'user', content: '写' }), reasoningMsg(false)]} loading={false} error={null} />,
+      <AgentMessages
+        messages={[msg({ id: 'u1', role: 'user', content: '写' }), reasoningMsg(false)]}
+        loading={false}
+        error={null}
+      />,
     );
     await act(async () => {});
     expect(container.querySelector('.agent-reasoning')).not.toBeNull();
     // R2 #23：历史块装载即收起（摘要头在，点开可查）。
     expect(container.querySelector('.agent-reasoning-body')).toBeNull();
-    expect(container.querySelector('.agent-reasoning-header')!.getAttribute('aria-expanded')).toBe('false');
-    act(() => { fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement); });
+    expect(container.querySelector('.agent-reasoning-header')!.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    act(() => {
+      fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement);
+    });
     await act(async () => {});
     expect(container.querySelector('.agent-reasoning-body')).not.toBeNull();
     expect(container.querySelector('.agent-reasoning--streaming')).toBeNull();
     expect(container.querySelector('.agent-reasoning-shimmer')).toBeNull();
   });
 
-  it('R2 #23：settle（streaming true→false）自动收起；用户手动开关过则豁免（显式选择优先）', async () => {
+  it('R2 #23：默认收起保持收起；用户手动点开则 settle 后保留展开（显式选择优先）', async () => {
     const user = msg({ id: 'u1', role: 'user', content: '写' });
-    // ① 未干预：流式中展开 → settle 自动收起。
+    // ① 未干预：流式中默认收起 → settle 保持收起。
     const { container, rerender, unmount } = render(
       <AgentMessages messages={[user, reasoningMsg(true)]} loading={true} error={null} />,
     );
     await act(async () => {});
-    expect(container.querySelector('.agent-reasoning-body')).not.toBeNull();
+    expect(container.querySelector('.agent-reasoning-body')).toBeNull();
     rerender(<AgentMessages messages={[user, reasoningMsg(false)]} loading={false} error={null} />);
     await act(async () => {});
     expect(container.querySelector('.agent-reasoning-body')).toBeNull();
     unmount();
 
-    // ② 手动收起后 settle：保持收起（无操作）。
-    const two = render(<AgentMessages messages={[user, reasoningMsg(true)]} loading={true} error={null} />);
+    // ② 手动点开再收起后 settle：保持收起。
+    const two = render(
+      <AgentMessages messages={[user, reasoningMsg(true)]} loading={true} error={null} />,
+    );
     await act(async () => {});
-    act(() => { fireEvent.click(two.container.querySelector('.agent-reasoning-header') as HTMLElement); });
-    two.rerender(<AgentMessages messages={[user, reasoningMsg(false)]} loading={false} error={null} />);
+    act(() => {
+      fireEvent.click(two.container.querySelector('.agent-reasoning-header') as HTMLElement);
+    });
+    act(() => {
+      fireEvent.click(two.container.querySelector('.agent-reasoning-header') as HTMLElement);
+    });
+    two.rerender(
+      <AgentMessages messages={[user, reasoningMsg(false)]} loading={false} error={null} />,
+    );
     await act(async () => {});
     expect(two.container.querySelector('.agent-reasoning-body')).toBeNull();
     two.unmount();
 
-    // ③ 流式中手动收起再点开 → settle 不自动收起（用户显式选择优先于默认策略）。
-    const three = render(<AgentMessages messages={[user, reasoningMsg(true)]} loading={true} error={null} />);
+    // ③ 流式中手动点开 → settle 不自动收起（用户显式选择优先于默认策略）。
+    const three = render(
+      <AgentMessages messages={[user, reasoningMsg(true)]} loading={true} error={null} />,
+    );
     await act(async () => {});
-    act(() => { fireEvent.click(three.container.querySelector('.agent-reasoning-header') as HTMLElement); });
-    act(() => { fireEvent.click(three.container.querySelector('.agent-reasoning-header') as HTMLElement); });
-    three.rerender(<AgentMessages messages={[user, reasoningMsg(false)]} loading={false} error={null} />);
+    act(() => {
+      fireEvent.click(three.container.querySelector('.agent-reasoning-header') as HTMLElement);
+    });
+    three.rerender(
+      <AgentMessages messages={[user, reasoningMsg(false)]} loading={false} error={null} />,
+    );
     await act(async () => {});
     expect(three.container.querySelector('.agent-reasoning-body')).not.toBeNull();
   });
@@ -336,12 +461,12 @@ describe('reasoning 折叠块（#27② + R2 #11①②）', () => {
     // interval 永不触发，pumpFrames 需先排空轮询回调（新目标发现 → 重排 rAF）再驱动帧。
     const rafQueue: Array<(t: number) => void> = [];
     let rafNow = 0;
-    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(
-      (cb: (t: number) => void) => {
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb: (t: number) => void) => {
         rafQueue.push(cb);
         return rafQueue.length;
-      },
-    );
+      });
     // 可重复触发的 interval 模型（Map 按 id 存活，clearInterval 移除）——setInterval 的
     // 回调是**反复**触发的，一次性 splice 消费会把「追平后空转的轮询」误当已拆除，后续
     // 新目标无人发现（真实浏览器里同 id interval 一直在跑）。
@@ -369,9 +494,16 @@ describe('reasoning 折叠块（#27② + R2 #11①②）', () => {
     };
     const user = msg({ id: 'u1', role: 'user', content: '写' });
     const { container, rerender } = render(
-      <AgentMessages messages={[user, reasoningMsg(true, '思'.repeat(50))]} loading={true} error={null} />,
+      <AgentMessages
+        messages={[user, reasoningMsg(true, '思'.repeat(50))]}
+        loading={true}
+        error={null}
+      />,
     );
     await act(async () => {});
+    act(() => {
+      fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement);
+    });
     const body = container.querySelector('.agent-reasoning-body') as HTMLElement;
     expect(body).not.toBeNull();
     // jsdom 无布局——实例上装可控 scroll 度量（scrollHeight 500 / clientHeight 100）。
@@ -381,25 +513,45 @@ describe('reasoning 折叠块（#27② + R2 #11①②）', () => {
     Object.defineProperty(body, 'scrollTop', {
       configurable: true,
       get: () => scrollTop,
-      set: (v: number) => { scrollTop = v; },
+      set: (v: number) => {
+        scrollTop = v;
+      },
     });
 
     // reasoning 增长 → 平滑轨追平积压（≥1 字/帧，80 帧盖 50 字）→ 贴底（scrollTop = scrollHeight）。
-    rerender(<AgentMessages messages={[user, reasoningMsg(true, '思'.repeat(100))]} loading={true} error={null} />);
+    rerender(
+      <AgentMessages
+        messages={[user, reasoningMsg(true, '思'.repeat(100))]}
+        loading={true}
+        error={null}
+      />,
+    );
     await pumpFrames(80);
     expect(scrollTop).toBe(500);
 
     // 用户上翻（scrollTop=100，距底 300px > 40）→ 跟随暂停（增长不抢滚动）。
     scrollTop = 100;
     fireEvent.scroll(body);
-    rerender(<AgentMessages messages={[user, reasoningMsg(true, '思'.repeat(150))]} loading={true} error={null} />);
+    rerender(
+      <AgentMessages
+        messages={[user, reasoningMsg(true, '思'.repeat(150))]}
+        loading={true}
+        error={null}
+      />,
+    );
     await pumpFrames(80);
     expect(scrollTop).toBe(100);
 
     // 滚回底部（scrollTop=400，距底 0 ≤ 40）→ 恢复跟随。
     scrollTop = 400;
     fireEvent.scroll(body);
-    rerender(<AgentMessages messages={[user, reasoningMsg(true, '思'.repeat(200))]} loading={true} error={null} />);
+    rerender(
+      <AgentMessages
+        messages={[user, reasoningMsg(true, '思'.repeat(200))]}
+        loading={true}
+        error={null}
+      />,
+    );
     await pumpFrames(80);
     expect(scrollTop).toBe(500);
     rafSpy.mockRestore();
@@ -416,16 +568,28 @@ describe('重试钮（D2：error 呈现处重发末条 user 消息）', () => {
       msg({ id: 'u1', role: 'user', content: '写第一章' }),
       msg({ id: 'a1', role: 'assistant', content: '（中断）', kind: 'aborted_partial' }),
     ];
-    const { container } = render(<AgentMessages messages={messages} loading={false} error="网关超时" />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error="网关超时" />,
+    );
     const retry = container.querySelector('.agent-message-error-retry') as HTMLElement;
     expect(retry).not.toBeNull();
     expect(container.querySelector('.agent-message-error')?.textContent).toContain('网关超时');
     fireEvent.click(retry);
-    expect(sendAgentMessage).toHaveBeenCalledWith('写第一章');
+    expect(sendAgentMessage).toHaveBeenCalledExactlyOnceWith('写第一章', {
+      projectPath: 'I:/retry-project',
+      sessionId: 'session-1',
+      messageId: 'u1',
+    });
   });
 
   it('无 user 消息时不显重试钮（理论不达——防御）', () => {
-    const { container } = render(<AgentMessages messages={[msg({ id: 'a1', role: 'assistant', content: 'x' })]} loading={false} error="err" />);
+    const { container } = render(
+      <AgentMessages
+        messages={[msg({ id: 'a1', role: 'assistant', content: 'x' })]}
+        loading={false}
+        error="err"
+      />,
+    );
     expect(container.querySelector('.agent-message-error-retry')).toBeNull();
   });
 
@@ -437,20 +601,43 @@ describe('重试钮（D2：error 呈现处重发末条 user 消息）', () => {
     const messages = [
       msg({ id: 'u1', role: 'user', content: '写第一章' }),
       msg({ id: 'a1', role: 'assistant', content: '（超长截断）' }),
-      msg({ id: 'u2', role: 'user', content: 'Continue from where you left off. Execute the next step using the appropriate tool.' }),
-      msg({ id: 'a2', role: 'assistant', content: '（又截断，run 失败）', kind: 'aborted_partial' }),
+      msg({
+        id: 'u2',
+        role: 'user',
+        content:
+          'Continue from where you left off. Execute the next step using the appropriate tool.',
+      }),
+      msg({
+        id: 'a2',
+        role: 'assistant',
+        content: '（又截断，run 失败）',
+        kind: 'aborted_partial',
+      }),
     ];
-    const { container } = render(<AgentMessages messages={messages} loading={false} error="网关超时" />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error="网关超时" />,
+    );
     fireEvent.click(container.querySelector('.agent-message-error-retry') as HTMLElement);
-    expect(sendAgentMessage).toHaveBeenCalledWith('写第一章');
+    expect(sendAgentMessage).toHaveBeenCalledExactlyOnceWith('写第一章', {
+      projectPath: 'I:/retry-project',
+      sessionId: 'session-1',
+      messageId: 'u1',
+    });
   });
 
   it('全部 user 均为合成指令 → 不显重试钮（无可重发的真人消息）', () => {
     const messages = [
-      msg({ id: 'u1', role: 'user', content: 'Continue from where you left off. Execute the next step using the appropriate tool.' }),
+      msg({
+        id: 'u1',
+        role: 'user',
+        content:
+          'Continue from where you left off. Execute the next step using the appropriate tool.',
+      }),
       msg({ id: 'a1', role: 'assistant', content: '（失败）' }),
     ];
-    const { container } = render(<AgentMessages messages={messages} loading={false} error="网关超时" />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error="网关超时" />,
+    );
     expect(container.querySelector('.agent-message-error-retry')).toBeNull();
   });
 });
@@ -461,11 +648,19 @@ describe('typewriter 零回归（历史回放路径不变）', () => {
       msg({ id: 'u1', role: 'user', content: '你好' }),
       msg({ id: 'a1', role: 'assistant', content: '这是打字机回放的消息' }),
     ];
-    const { container } = render(<AgentMessages messages={messages} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
     await act(async () => {});
-    const skip = container.querySelector('.agent-typewriter-skip') as HTMLElement;
+    const skip = container.querySelector('.agent-typewriter-skip') as HTMLButtonElement;
     expect(skip).not.toBeNull();
+    expect(skip.tagName).toBe('BUTTON');
+    expect(skip.classList.contains('fui-Button')).toBe(true);
+    expect(skip.querySelector('svg[data-fui-icon]')).not.toBeNull();
     expect(skip.textContent).toContain('跳过');
+    fireEvent.click(skip);
+    expect(container.querySelector('.agent-typewriter-skip')).toBeNull();
+    expect(container.textContent).toContain('这是打字机回放的消息');
   });
 
   it('R2 #11⑤：流式消息不进打字机且消息体无任何 skip 钮（直出钮已挪到输入行）', async () => {
@@ -485,7 +680,9 @@ describe('typewriter 零回归（历史回放路径不变）', () => {
       msg({ id: 'u1', role: 'user', content: '你好' }),
       msg({ id: 'a1', role: 'assistant', content: '上次会话的末条回答', settledHistory: true }),
     ];
-    const { container } = render(<AgentMessages messages={messages} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
     await act(async () => {});
     // 无回放空泡首帧（空泡会打断 AgentMessages 的 [agentSessionId] 跳底量高，#50 根因半）。
     expect(container.querySelector('.agent-typewriter-skip')).toBeNull();
@@ -499,15 +696,21 @@ describe('工具调用徽标去重（dogfood R2 #9：徽标=执行中，结果�
     const messages = [
       msg({ id: 'u1', role: 'user', content: '派规划员' }),
       msg({
-        id: 'a1', role: 'assistant', content: '',
+        id: 'a1',
+        role: 'assistant',
+        content: '',
         toolCalls: [
-          { id: 'call-done', name: 'dispatch_story_planner', arguments: '{}' },
-          { id: 'call-pending', name: 'dispatch_researcher', arguments: '{}' },
+          { id: 'call-done', name: 'dispatch_story_planner', input: {} },
+          { id: 'call-pending', name: 'dispatch_researcher', input: {} },
         ],
       }),
       msg({
-        id: 't1', role: 'tool', content: '',
-        toolResults: [{ toolCallId: 'call-done', toolName: 'dispatch_story_planner', output: '完成' }],
+        id: 't1',
+        role: 'tool',
+        content: '',
+        toolResults: [
+          { toolCallId: 'call-done', toolName: 'dispatch_story_planner', output: '完成' },
+        ],
       }),
     ];
     const { container } = render(<AgentMessages messages={messages} loading={true} error={null} />);
@@ -522,13 +725,38 @@ describe('工具调用徽标去重（dogfood R2 #9：徽标=执行中，结果�
     const messages = [
       msg({ id: 'u1', role: 'user', content: '查' }),
       msg({
-        id: 'a1', role: 'assistant', content: '',
-        toolCalls: [{ id: 'c1', name: 'query_mentions', arguments: '{}' }],
+        id: 'a1',
+        role: 'assistant',
+        content: '',
+        toolCalls: [{ id: 'c1', name: 'query_mentions', input: {} }],
       }),
     ];
     const { container } = render(<AgentMessages messages={messages} loading={true} error={null} />);
     await act(async () => {});
     expect(container.querySelectorAll('.agent-tool-call-badge')).toHaveLength(1);
+  });
+
+  it('在 ask_author 提问卡点击停止（loading=false）后，未落地的 tool-call 与思考步骤收敛为完成态（不残留运行中圆点与「正在思考与执行」）', async () => {
+    const messages = [
+      msg({ id: 'u1', role: 'user', content: '继续' }),
+      msg({
+        id: 'a1',
+        role: 'assistant',
+        content: '',
+        reasoning: '先思考再向作者提问',
+        streaming: true,
+        toolCalls: [{ id: 'ask-1', name: 'ask_author', input: {} }],
+      }),
+    ];
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
+    await act(async () => {});
+    expect(container.querySelector('.agent-trace-summary-text')?.textContent).toBe(
+      '思考与执行 · 2 步',
+    );
+    expect(container.querySelector('.agent-trace-dot--running')).toBeNull();
+    expect(container.querySelector('.agent-trace-step--running')).toBeNull();
   });
 });
 
@@ -584,8 +812,11 @@ describe('R2 #50 追补：跳底复位为有限帧 rAF 循环', () => {
       set: (v: number) => sets.push(v),
     });
     return {
-      el, sets,
-      grow: (to: number) => { height = to; },
+      el,
+      sets,
+      grow: (to: number) => {
+        height = to;
+      },
       /** 最近一次被本容器记录的 scrollTop 写入值。 */
       lastSet: () => sets[sets.length - 1],
     };
@@ -597,7 +828,10 @@ describe('R2 #50 追补：跳底复位为有限帧 rAF 循环', () => {
    * stub，且 useTypewriter 在禁用态仍自续帧）——断言面只认「写容器」这条独占信号，
    * 不对队列一一对应做假设。
    */
-  function driveToNextWrite(h: ReturnType<typeof installRafHarness>, inst: ReturnType<typeof instrument>) {
+  function driveToNextWrite(
+    h: ReturnType<typeof installRafHarness>,
+    inst: ReturnType<typeof instrument>,
+  ) {
     const baseline = inst.sets.length;
     for (let i = 0; i < 60; i++) {
       if (!h.flushNext()) break;
@@ -607,7 +841,11 @@ describe('R2 #50 追补：跳底复位为有限帧 rAF 循环', () => {
   }
 
   /** 连续 n 次派发都不再产生写入（生产者停排的可观测口径）。 */
-  function runsQuiet(h: ReturnType<typeof installRafHarness>, inst: ReturnType<typeof instrument>, n: number) {
+  function runsQuiet(
+    h: ReturnType<typeof installRafHarness>,
+    inst: ReturnType<typeof instrument>,
+    n: number,
+  ) {
     for (let i = 0; i < n; i++) {
       const before = inst.sets.length;
       if (!h.flushNext()) continue;
@@ -630,7 +868,7 @@ describe('R2 #50 追补：跳底复位为有限帧 rAF 循环', () => {
         ]}
         loading={false}
         error={null}
-      />
+      />,
     );
   }
 
@@ -681,7 +919,9 @@ describe('R2 #50 追补：跳底复位为有限帧 rAF 循环', () => {
     // 彻底清空，绝无帧再驱动已卸载容器（驱动了就是写入，sets 即增长）。
     expect(h.pendingCount()).toBe(0);
     const writes = inst.sets.length;
-    while (h.flushNext()) { /* 防御性排空 */ }
+    while (h.flushNext()) {
+      /* 防御性排空 */
+    }
     expect(inst.sets.length).toBe(writes);
   });
 });

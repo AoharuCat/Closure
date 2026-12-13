@@ -1,413 +1,800 @@
 import {
+  worldPatchSchema,
+  readContextTSchema,
+  sameReadOrdinalDomain,
   BUILD_WORLD_SNAPSHOT_ATS_MAX,
-  buildWorldStateSnapshot,
-  buildCognitionSnapshot,
-  buildPresenceSignal,
+  orderedChapterEpisodes,
+  isSceneInEpisode,
+  type CharacterBeliefView,
   type CognitionSnapshot,
+  type EpisodeOutline,
+  type PreflightStaleWarning,
   type PresenceSignal,
+  type SceneGraph,
   type WorldPatch,
   type WorldStateSnapshot,
-} from '@orison/shared-contracts';
+  type NativeReadContext,
+  type PiNativeChapterSourceBasis,
+} from '@closure/shared-contracts';
+import { worldFieldClaimSchema } from '@closure/shared-contracts/contracts/world-field-evidence';
 import { registry } from '../tool/registry';
-import type { ToolDefinition } from '../types';
+import { executeChainToolCall } from '../gateway';
+import type { NativeTurnReference } from '../types';
+import {
+  currentNativeChapterOperation,
+  runResearchArchivePreparedRead,
+} from './native-chapter-operation';
 import { logger } from '../logger';
 
-// ── Story 6.6 Phase D：world-state 查询 helper（消费端反哺用，经 registry builtin 工具）──
-//
-// brief-compiler #6 stateAtT（per scene）+ Reader-Audit world_state_snapshot 基底（chapter-level）共用此
-// fetch 路径。经 registry builtin（remoteToolProxy → toolExecution IPC → shell worldStateHandlers），非直接
-// db（agent 包无 db 访问；mirror write_world_events WorldWriter 模式，chapter-chain.ts 注入）。
-//
-// ── Story 8.1 Step 5：4 helper 切 checkpoint-backed（design §6 Q4 定案，等价重构）──
-//
-// - state 投影（brief #6 批量 ats / Reader-Audit 基底单点）：走 `build_world_snapshot` builtin——shell 侧
-//   checkpoint-seeded fold（buildWorldSnapshotCheckpointed），**IPC 传 snapshot 非全量 patches**（传输从
-//   O(总 patches) 降为 O(snapshot)，百万字规模有界化，conclusions §3.1）。
-// - cognition / presence 投影：走 `build_world_snapshot {projection}`——shell 侧 listWorldPatches 全量取回
-//   in-process 投影（免跨进程传全集；per-character checkpoint 化 defer 8.3，design §7）。
-// - `fetchWorldPatchesViaTool` **保留不删**：① build_world_snapshot 未注册时的 graceful fallback（旧 shell /
-//   既有测试只 mock query_world_slice——签名与语义零变）；② 全 patches 消费者主路径（emotion-verify-node /
-//   promise-emergence-node 需 patch 全集，snapshot 投影不适用）；③ Step 7 观测对照（全 fold 基线）。
-//
-// 范式判据（ADR-3）：fetch = 副作用（IPC 调用，读 db）；reduce/投影 = 纯代码（shell 侧 checkpointed fold
-// 或 fallback 路径的 shared-contracts 纯函数）。本文件只做「取」（副作用）+「形态归一」（subjects 空 →
-// undefined），不判语义。
-//
-// graceful 契约（逐字保持，caller 既有降级路径零改）：
-// - build_world_snapshot **未注册**（测试环境 registry 空 / 旧 shell）→ 走 fetchWorldPatchesViaTool 旧路径
-//   （该工具也未注册 → undefined）。**已注册但调用失败（IPC 抛 / ok:false 结构化 miss）→ undefined**，不再
-//   二次尝试旧路径（失败场景双倍 IPC 无益；ok:false 如 project 未注册，旧路径同样 undefined）。
-// - 无数据（该 at 前 subjects 空 / 无 cognitive patches / 无 presence 信号）→ undefined（首章 / 早期 storyTime，
-//   不造假）。
-//
-// ⚠️ 不动 settings_context / pinned context（route A，状态反哺只走 brief #6 + Reader-Audit 基底）。
-//
-// expected_downstream_consumers:
-// - brief-compiler-node.compilePlotPoints：fetchWorldStateSnapshotsViaTool 一次批量 IPC 得本章各场 snapshot
-//   → 按场 storyTime 贴回 plotPoints[].stateAtT（同 storyTime 场共享同一 snapshot）。
-// - write_chapter tool / closureChainIpc（shell 直调 worldStateRepository）：fetchWorldStateSnapshotViaTool
-//   → initialArtifacts['world_state_snapshot'] → Reader-Audit buildPrompt worldStateContext var。
-// - write_chapter tool：fetchCognitionSnapshotViaTool / fetchPresenceSignalViaTool → cognition_snapshot /
-//   presence_signal artifacts（6.2 / 6.4 数据源）。
-// - emotion-verify-node / promise-emergence-node：fetchWorldPatchesViaTool（patch 全集，非 snapshot）。
+export type AntiSpoilerHorizonMode =
+  | 'pre_chapter_baseline'
+  | 'include_current_chapter'
+  | 'include_current_draft';
 
-/**
- * 经 query_world_slice builtin 工具取项目全部 patches（含 storyTime 反范式字段，供 reduce 排序/截断）。
- *
- * 单次 IPC 取项目全集 slices（withPatches:true），展平成 WorldPatch[]。reduce 端（buildWorldStateSnapshot /
- * reduceSubject）自行 filter at 截断——调用方无须预过滤 storyTime（一次取 + 多次本地 reduce，DRY + 控 IPC）。
- *
- * Story 8.1 Step 5 后定位（保留不删）：build_world_snapshot 未注册时的 fallback + 全 patches 消费者主路径
- * （emotion-verify-node / promise-emergence-node）+ Step 7 观测对照基线。
- *
- * @param projectPath  项目路径（handler 从此解析 projectId，mirror query_story）。
- * @returns            全部 patches（空数组 = 项目无 events；undefined = 工具未注册/调用失败）。
- */
-export async function fetchWorldPatchesViaTool(projectPath: string): Promise<WorldPatch[] | undefined> {
-  const tool = registry.get('query_world_slice');
-  if (!tool) {
-    // 测试环境 registry 空 / 未 registerBuiltinTools → graceful undefined（caller 据此降级，不造假）。
-    return undefined;
-  }
-  try {
-    const result = await tool.execute(
-      // 全集取：无 subjectIds/type/at 过滤，withPatches:true 附 patches（reduce 端 filter at 截断）。
-      { withPatches: true },
-      {
-        // query_world_slice handler 仅用 projectDir（resolveProjectId），sessionId 走 toolExecution 通道不读；
-        // 节点无 sessionId（chain node 不持 session 引用），传 runId/空串 placeholder（handler 忽略）。
-        sessionId: '',
-        projectPath,
-        abort: new AbortController().signal,
-      },
-    );
-    const slices = (result.metadata as { slices?: unknown } | undefined)?.slices;
-    if (!Array.isArray(slices)) return undefined;
-    const patches: WorldPatch[] = [];
-    for (const s of slices) {
-      if (!s || typeof s !== 'object') continue;
-      const slicePatches = (s as { patches?: unknown }).patches;
-      if (!Array.isArray(slicePatches)) continue;
-      for (const p of slicePatches) {
-        // 逐条校验最小 shape（CR-5：storyTime/op/axis/source/subjectId/path 类型齐才可用于 reduce；
-        // 坏条目丢弃——缺 op 的 patch 进 reduceSubject 会走 default invalid-op，与其事后 issue 不如入口丢弃）。
-        if (
-          p &&
-          typeof p === 'object' &&
-          typeof (p as { storyTime?: unknown }).storyTime === 'number' &&
-          typeof (p as { subjectId?: unknown }).subjectId === 'string' &&
-          typeof (p as { path?: unknown }).path === 'string' &&
-          typeof (p as { op?: unknown }).op === 'string' &&
-          typeof (p as { axis?: unknown }).axis === 'string' &&
-          typeof (p as { source?: unknown }).source === 'string'
-        ) {
-          patches.push(p as WorldPatch);
-        }
-      }
-    }
-    return patches;
-  } catch (err) {
-    // IPC 失败 / project 未注册 / handler 抛 → graceful undefined（caller 降级，不崩链）。
-    logger.warn(
-      { projectPath, err: err instanceof Error ? err.message : String(err) },
-      'fetchWorldPatchesViaTool: query_world_slice failed → graceful undefined',
-    );
-    return undefined;
-  }
+export interface AntiSpoilerHorizonOptions {
+  /** 工作台当前激活章节序数 k（1-based，如第 5 章 k=5；默认反剧透上限锁死为 k - 1）。 */
+  activeChapterOrdinal?: number;
+  /** 反剧透视野模式：默认 'pre_chapter_baseline' 取 k - 1；切换当前章核对态取 k。 */
+  horizonMode?: AntiSpoilerHorizonMode;
+  /** 显式章节序数天花板（优先级高于 activeChapterOrdinal 推导）。 */
+  maxChapterOrdinal?: number;
+  /** 可选按 1-based 章节序数映射该章末尾 storyTime，用于将 maxChapterOrdinal = k - 1 折算为 storyTime 硬截断。 */
+  storyTimeEndByChapterOrdinal?:
+    | Readonly<Record<number, number>>
+    | ReadonlyArray<{ chapterOrdinal: number; storyTimeEnd: number | null | undefined }>;
 }
 
-// ── Story 8.1 Step 5：build_world_snapshot 工具路径共用内部 helper ──
+export interface WorldQuerySession extends AntiSpoilerHorizonOptions {
+  sessionId: string;
+  abort: AbortSignal;
+  readContext?: NativeReadContext;
+  nativeTurnReference?: NativeTurnReference;
+}
+const qualifiedReadPatchSchema = worldPatchSchema.extend({
+  path: worldFieldClaimSchema.shape.patch.shape.path,
+});
 
-/** tool.execute 共用 ctx（mirror fetchWorldPatchesViaTool：sessionId 空串 placeholder，handler 只读 projectDir）。 */
-function makeToolContext(projectPath: string) {
+type SourceObserver = (source: PiNativeChapterSourceBasis['world']) => void;
+export type QueryOptions = AntiSpoilerHorizonOptions & {
+  observeNativeSource?: SourceObserver;
+  session?: WorldQuerySession;
+  /** 允许 `partial-unverified` 等不完整投影优雅降级（记录警告而非直接抛错炸链）。 */
+  allowPartial?: boolean;
+  onDegraded?: (warning: PreflightStaleWarning) => void;
+};
+
+/**
+ * 计算对齐工作台当前激活章节 k 的反剧透章节上限：
+ * - 默认 `pre_chapter_baseline`：`maxChapterOrdinal = Math.max(0, k - 1)`（第 5 章 -> 4；第 1 章 -> 0）；
+ * - `include_current_chapter` / `include_current_draft`：`maxChapterOrdinal = Math.max(0, k)`；
+ * - 若显式传入 `maxChapterOrdinal` 则直接取非负整数截断。
+ */
+export function buildPreChapterAntiSpoilerHorizon(params: {
+  episodeId?: string;
+  episodeOutlines?: readonly EpisodeOutline[];
+  sceneGraph?: SceneGraph;
+  readContext?: NativeReadContext;
+}): AntiSpoilerHorizonOptions {
+  const sorted = orderedChapterEpisodes(params.episodeOutlines);
+  let activeChapterOrdinal: number | undefined;
+  if (params.episodeId && sorted && sorted.length > 0) {
+    const idx = sorted.findIndex((ep) => ep.id === params.episodeId);
+    if (idx >= 0) activeChapterOrdinal = idx + 1;
+  }
+  if (
+    activeChapterOrdinal === undefined &&
+    params.readContext?.h.kind === 'chapter-bounded' &&
+    typeof params.readContext.target.targetOrdinal === 'number'
+  ) {
+    if (!params.episodeId || params.readContext.target.episodeId === params.episodeId) {
+      activeChapterOrdinal = params.readContext.target.targetOrdinal + 1;
+    }
+  }
+  if (activeChapterOrdinal === undefined) return {};
+  const maxChapterOrdinal = Math.max(0, activeChapterOrdinal - 1);
+  const storyTimeEndByChapterOrdinal: Record<number, number> = {};
+  if (sorted && params.sceneGraph) {
+    const context = { episodes: sorted };
+    for (let i = 0; i < Math.min(sorted.length, maxChapterOrdinal); i += 1) {
+      const ep = sorted[i]!;
+      let maxStoryTime: number | undefined;
+      for (const node of params.sceneGraph.nodes) {
+        if (!isSceneInEpisode(node, ep.id, context)) continue;
+        if (typeof node.storyTime === 'number' && Number.isFinite(node.storyTime)) {
+          maxStoryTime =
+            maxStoryTime === undefined ? node.storyTime : Math.max(maxStoryTime, node.storyTime);
+        }
+      }
+      if (maxStoryTime !== undefined) {
+        storyTimeEndByChapterOrdinal[i + 1] = maxStoryTime;
+      }
+    }
+  }
   return {
-    sessionId: '',
-    projectPath,
-    abort: new AbortController().signal,
+    activeChapterOrdinal,
+    horizonMode: 'pre_chapter_baseline',
+    maxChapterOrdinal,
+    ...(Object.keys(storyTimeEndByChapterOrdinal).length > 0
+      ? { storyTimeEndByChapterOrdinal }
+      : {}),
   };
 }
 
-/**
- * 执行 build_world_snapshot 并取 metadata。**已注册但失败 → undefined（不再 fallback 旧路径）**：
- * 抛错（IPC 失败）/ ok:false（handler never-throw 结构化 miss：invalid_params / project_not_registered /
- * repo 抛 friendly error）/ metadata 坏形态 → undefined（graceful，caller 降级，不造假、不崩链）。
- */
-async function executeBuildWorldSnapshotTool(
-  tool: ToolDefinition,
-  projectPath: string,
-  params: Record<string, unknown>,
-): Promise<Record<string, unknown> | undefined> {
-  try {
-    const result = await tool.execute(params, makeToolContext(projectPath));
-    const meta = (result as { metadata?: unknown } | undefined)?.metadata;
-    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return undefined;
-    if ((meta as { ok?: unknown }).ok !== true) {
-      const reason = (meta as { reason?: unknown }).reason;
-      logger.warn(
-        { projectPath, reason: typeof reason === 'string' ? reason : 'unknown' },
-        'build_world_snapshot ok:false → graceful undefined',
-      );
-      return undefined;
+export function resolveAntiSpoilerMaxChapterOrdinal(
+  options?: Pick<
+    AntiSpoilerHorizonOptions,
+    'activeChapterOrdinal' | 'horizonMode' | 'maxChapterOrdinal'
+  >,
+): number | undefined {
+  if (!options) return undefined;
+  if (typeof options.maxChapterOrdinal === 'number' && Number.isFinite(options.maxChapterOrdinal)) {
+    return Math.max(0, Math.trunc(options.maxChapterOrdinal));
+  }
+  if (
+    typeof options.activeChapterOrdinal === 'number' &&
+    Number.isFinite(options.activeChapterOrdinal)
+  ) {
+    const k = Math.trunc(options.activeChapterOrdinal);
+    if (
+      options.horizonMode === 'include_current_chapter' ||
+      options.horizonMode === 'include_current_draft'
+    ) {
+      return Math.max(0, k);
     }
-    return meta as Record<string, unknown>;
-  } catch (err) {
-    logger.warn(
-      { projectPath, err: err instanceof Error ? err.message : String(err) },
-      'build_world_snapshot execute failed → graceful undefined',
-    );
+    return Math.max(0, k - 1);
+  }
+  return undefined;
+}
+
+function resolveEffectiveMaxChapterOrdinal(
+  session: WorldQuerySession,
+  options?: AntiSpoilerHorizonOptions,
+): number | undefined {
+  const fromOptions = resolveAntiSpoilerMaxChapterOrdinal(options);
+  const fromSession = resolveAntiSpoilerMaxChapterOrdinal(session);
+  if (fromOptions !== undefined && fromSession !== undefined) {
+    return Math.min(fromOptions, fromSession);
+  }
+  return fromOptions ?? fromSession;
+}
+
+function resolveChapterStoryTimeCeiling(
+  maxChapterOrdinal: number | undefined,
+  mapping?: AntiSpoilerHorizonOptions['storyTimeEndByChapterOrdinal'],
+): number | undefined {
+  if (maxChapterOrdinal === undefined) return undefined;
+  if (maxChapterOrdinal <= 0) return Number.NEGATIVE_INFINITY;
+  if (!mapping) return undefined;
+  let maxStoryTime: number | undefined;
+  if (Array.isArray(mapping)) {
+    for (const row of mapping) {
+      if (
+        row &&
+        typeof row.chapterOrdinal === 'number' &&
+        row.chapterOrdinal >= 1 &&
+        row.chapterOrdinal <= maxChapterOrdinal &&
+        typeof row.storyTimeEnd === 'number' &&
+        Number.isFinite(row.storyTimeEnd)
+      ) {
+        maxStoryTime =
+          maxStoryTime === undefined ? row.storyTimeEnd : Math.max(maxStoryTime, row.storyTimeEnd);
+      }
+    }
+    return maxStoryTime;
+  }
+  for (const [rawOrd, end] of Object.entries(mapping)) {
+    const ord = Number(rawOrd);
+    if (
+      Number.isFinite(ord) &&
+      ord >= 1 &&
+      ord <= maxChapterOrdinal &&
+      typeof end === 'number' &&
+      Number.isFinite(end)
+    ) {
+      maxStoryTime = maxStoryTime === undefined ? end : Math.max(maxStoryTime, end);
+    }
+  }
+  return maxStoryTime;
+}
+
+/** Every node inherits the original author scope and the actual chain cancellation. */
+function qualifiedSession(projectPath: string, session?: WorldQuerySession) {
+  const current = session ?? currentNativeChapterOperation()?.readToolContext();
+  if (!current) throw new Error('read-context-world-session-unavailable');
+  current.abort.throwIfAborted();
+  if (!current.readContext || !current.nativeTurnReference)
+    throw new Error('read-context-world-scope-unavailable');
+  return { ...current, projectPath };
+}
+function timeCeiling(
+  session: WorldQuerySession,
+  options?: AntiSpoilerHorizonOptions,
+): number | undefined {
+  const baseCeiling =
+    session.readContext?.t.kind === 'ordinal-bound' ? session.readContext.t.ceiling : undefined;
+  const maxChapterOrdinal = resolveEffectiveMaxChapterOrdinal(session, options);
+  const chapterCeiling = resolveChapterStoryTimeCeiling(
+    maxChapterOrdinal,
+    options?.storyTimeEndByChapterOrdinal ?? session.storyTimeEndByChapterOrdinal,
+  );
+  if (baseCeiling !== undefined && chapterCeiling !== undefined) {
+    return Math.min(baseCeiling, chapterCeiling);
+  }
+  return chapterCeiling ?? baseCeiling;
+}
+function matchesActualTime(
+  value: unknown,
+  time: Extract<NativeReadContext['t'], { kind: 'actual-ordinal-bound' }>,
+): boolean {
+  const parsed = readContextTSchema.safeParse(value);
+  return (
+    parsed.success &&
+    parsed.data.kind === 'actual-ordinal-bound' &&
+    parsed.data.point === time.point &&
+    sameReadOrdinalDomain(parsed.data.ordinalDomainRef, time.ordinalDomainRef)
+  );
+}
+async function query(projectPath: string, params: Record<string, unknown>, options?: QueryOptions) {
+  const ctx = qualifiedSession(projectPath, options?.session);
+  const maxChapterOrdinal = resolveEffectiveMaxChapterOrdinal(ctx, options);
+  if (maxChapterOrdinal !== undefined && maxChapterOrdinal <= 0) {
     return undefined;
   }
+  const ceiling = timeCeiling(ctx, options);
+  if (ceiling === Number.NEGATIVE_INFINITY) {
+    return undefined;
+  }
+  // Unknown time withholds the projection before any IO. It never means latest.
+  if (ctx.readContext?.t.kind === 'unknown') return undefined;
+  const actual = ctx.readContext?.t.kind === 'actual-ordinal-bound';
+  if (!actual && ceiling === undefined && maxChapterOrdinal === undefined) return undefined;
+  // Authored scene ordinals are not coordinates in an actual registered domain.
+  if (actual && (params.at !== undefined || Array.isArray(params.ats))) return undefined;
+  // 实际时间域有意不支持 presence 推断（worldStateHandlers:258 明确拒绝），跳过无谓 IPC 报错。
+  if (actual && params.projection === 'presence') return undefined;
+  const tool = registry.get('build_world_snapshot');
+  if (!tool) throw new Error('read-context-world-producer-unavailable');
+  const scoped: Record<string, unknown> = {
+    ...params,
+    readOnly: true,
+    ...(maxChapterOrdinal !== undefined ? { maxChapterOrdinal } : {}),
+  };
+  if (!actual && ceiling !== undefined) {
+    if (Array.isArray(params.ats))
+      Object.assign(scoped, { ats: params.ats.map((at) => Math.min(at as number, ceiling)) });
+    else
+      Object.assign(scoped, {
+        at: Math.min(typeof params.at === 'number' ? params.at : ceiling, ceiling),
+      });
+  }
+  const result = await executeChainToolCall({
+    tool,
+    toolId: 'build_world_snapshot',
+    params: scoped,
+    ctx,
+  });
+  ctx.abort.throwIfAborted();
+  const meta = result.metadata as Record<string, unknown> | undefined;
+  if (!meta || meta.ok !== true) {
+    const reason = String(meta?.reason ?? 'missing-result');
+    if (
+      options?.allowPartial &&
+      (reason === 'actual-world-presence-unavailable' ||
+        reason === 'world-field-response-budget' ||
+        reason === 'partial-unverified' ||
+        reason === 'project_not_registered')
+    ) {
+      options.onDegraded?.({
+        code: `read-context-world-unavailable:${reason}`,
+        message: `世界投影查询降级跳过（${reason}），已保留其余可用上下文继续`,
+        source: 'degraded-query',
+      });
+      return undefined;
+    }
+    throw new Error(`read-context-world-unavailable:${reason}`);
+  }
+  if (
+    ctx.readContext!.t.kind === 'actual-ordinal-bound' &&
+    !matchesActualTime(meta.time, ctx.readContext!.t)
+  )
+    throw new Error('read-context-world-actual-time-mismatch');
+  if (meta.completeness === 'partial-unverified') {
+    if (!options?.allowPartial) throw new Error('read-context-world-incomplete-projection');
+    options.onDegraded?.({
+      code: 'read-context-world-incomplete-projection',
+      message:
+        '实际/章节时间域存在未完整核验来源（partial-unverified），已优雅降级携带可用状态继续',
+      source: 'degraded-query',
+    });
+  }
+  if (options?.observeNativeSource) {
+    const source = meta.nativeChapterWorldSource as
+      | { projectId?: unknown; valueSha256?: unknown }
+      | undefined;
+    if (typeof source?.projectId !== 'string' || typeof source.valueSha256 !== 'string')
+      throw new Error('read-context-world-source-unavailable');
+    options.observeNativeSource({
+      state: 'present',
+      projectId: source.projectId,
+      valueSha256: source.valueSha256,
+    });
+  }
+  return meta;
 }
-
-/** WorldStateSnapshot 最小形态守卫（IPC 边界防御，mirror CR-5 逐条守性哲学）。 */
-function isWorldStateSnapshotShape(v: unknown): v is WorldStateSnapshot {
-  return (
-    !!v &&
-    typeof v === 'object' &&
-    Array.isArray((v as WorldStateSnapshot).subjects)
+/** Raw patches are still source-qualified by the native handler; there is no legacy fallback. */
+export async function fetchWorldPatchesViaTool(
+  projectPath: string,
+  session?: WorldQuerySession,
+  options?: AntiSpoilerHorizonOptions,
+): Promise<WorldPatch[] | undefined> {
+  const ctx = qualifiedSession(projectPath, session);
+  const maxChapterOrdinal = resolveEffectiveMaxChapterOrdinal(ctx, options);
+  if (maxChapterOrdinal !== undefined && maxChapterOrdinal <= 0) return [];
+  const at = timeCeiling(ctx, options);
+  if (at === undefined) return undefined;
+  if (at === Number.NEGATIVE_INFINITY) return [];
+  const tool = registry.get('query_world_slice');
+  if (!tool) throw new Error('read-context-world-producer-unavailable');
+  const params: Record<string, unknown> = {
+    withPatches: true,
+    at,
+    ...(maxChapterOrdinal !== undefined ? { maxChapterOrdinal } : {}),
+  };
+  const result = await runResearchArchivePreparedRead('query_world_slice', params, () =>
+    executeChainToolCall({ tool, toolId: 'query_world_slice', params, ctx }),
   );
+  ctx.abort.throwIfAborted();
+  const meta = result.metadata as
+    | {
+        ok?: boolean;
+        reason?: unknown;
+        slices?: unknown;
+        patches?: unknown;
+        completeness?: unknown;
+      }
+    | undefined;
+  if (meta?.ok !== true || (!Array.isArray(meta.patches) && !Array.isArray(meta.slices)))
+    throw new Error(`read-context-world-unavailable:${String(meta?.reason ?? 'missing-slices')}`);
+  if (meta.completeness === 'partial-unverified')
+    throw new Error('read-context-world-incomplete-patches');
+  const patches: WorldPatch[] = [];
+  const groups = Array.isArray(meta.patches)
+    ? [{ patches: meta.patches }]
+    : (meta.slices as Array<{ chapterOrdinal?: unknown; patches?: unknown[] }>);
+  for (const slice of groups) {
+    if (!slice || !Array.isArray(slice.patches))
+      throw new Error('read-context-world-invalid-slice');
+    if (
+      maxChapterOrdinal !== undefined &&
+      typeof (slice as { chapterOrdinal?: unknown }).chapterOrdinal === 'number' &&
+      (slice as { chapterOrdinal: number }).chapterOrdinal > maxChapterOrdinal
+    ) {
+      continue;
+    }
+    for (const patch of slice.patches) {
+      const parsed = qualifiedReadPatchSchema.safeParse(patch);
+      if (!parsed.success) throw new Error('read-context-world-invalid-patch');
+      if (maxChapterOrdinal !== undefined && parsed.data.storyTime > at) continue;
+      patches.push(parsed.data);
+    }
+  }
+  return patches;
+}
+function state(value: unknown): WorldStateSnapshot | undefined {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as WorldStateSnapshot).subjects))
+    throw new Error('read-context-world-invalid-snapshot');
+  // Actual-domain fields carry their own time/provenance instead of a numeric at.
+  return (value as WorldStateSnapshot).subjects.length || 'narrativeState' in value
+    ? (value as WorldStateSnapshot)
+    : undefined;
 }
 
-/** CognitionSnapshot 最小形态守卫（handler 空数据形态 snapshot:null → 不命中 → undefined；空 characters
- *  同 undefined——buildCognitionSnapshot 纯函数从不产空 characters，防御上游形态漂移）。 */
-function isCognitionSnapshotShape(v: unknown): v is CognitionSnapshot {
-  return (
-    !!v &&
-    typeof v === 'object' &&
-    Array.isArray((v as CognitionSnapshot).characters) &&
-    (v as CognitionSnapshot).characters.length > 0
+export interface TaskWorldMemory {
+  scope?: Pick<NativeReadContext, 'h' | 't' | 'pov' | 'contextSha256'>;
+  domain?: unknown;
+  state?: unknown;
+  cognition?: unknown;
+  support?: unknown;
+  evidence?: { text: string; sources: unknown };
+  gaps: string[];
+}
+/** The same real read context/tool gateway used by writer self-check. IDs are
+ * explicit scene/card references; goal text is a retrieval query, not a claim. */
+export async function fetchTaskWorldMemoryViaTool(
+  projectPath: string,
+  input: {
+    cardIds: readonly string[];
+    query: string;
+    session?: WorldQuerySession;
+  } & AntiSpoilerHorizonOptions,
+): Promise<TaskWorldMemory> {
+  if (!input.session && !currentNativeChapterOperation())
+    return { gaps: ['writing-memory-native-scope-unavailable'] };
+  const ctx = qualifiedSession(projectPath, input.session);
+  const context = ctx.readContext!;
+  const maxChapterOrdinal = resolveEffectiveMaxChapterOrdinal(ctx, input);
+  const effectiveCeiling = timeCeiling(ctx, input);
+  const result: TaskWorldMemory = {
+    scope: { h: context.h, t: context.t, pov: context.pov, contextSha256: context.contextSha256 },
+    gaps: [],
+  };
+  const subjects = [
+    ...new Set([
+      ...input.cardIds,
+      ...(context.pov.kind === 'character' ? [context.pov.subjectId] : []),
+    ]),
+  ];
+  const world = registry.get('query_world_slice');
+  if (context.t.kind === 'unknown') result.gaps.push('writing-memory-time-unknown');
+  else if (maxChapterOrdinal !== undefined && maxChapterOrdinal <= 0)
+    result.gaps.push('writing-memory-pre-chapter-baseline');
+  else if (!subjects.length) result.gaps.push('writing-memory-task-subjects-unrecorded');
+  else if (!world) result.gaps.push('writing-memory-world-tool-unavailable');
+  else {
+    const boundAt =
+      context.t.kind === 'actual-ordinal-bound'
+        ? undefined
+        : context.t.kind === 'ordinal-bound'
+          ? (effectiveCeiling ?? context.t.ceiling)
+          : effectiveCeiling;
+    const params = {
+      subjectIds: subjects,
+      withPatches: true,
+      ...(boundAt !== undefined && Number.isFinite(boundAt) ? { at: boundAt } : {}),
+      ...(maxChapterOrdinal !== undefined ? { maxChapterOrdinal } : {}),
+    };
+    const reply = await runResearchArchivePreparedRead('query_world_slice', params, () =>
+      executeChainToolCall({ tool: world, toolId: 'query_world_slice', params, ctx }),
+    );
+    ctx.abort.throwIfAborted();
+    const meta = reply.metadata;
+    if (meta?.ok !== true) result.gaps.push('writing-memory-world-unavailable');
+    else if (
+      context.t.kind === 'actual-ordinal-bound' &&
+      (!matchesActualTime(meta.time, context.t) ||
+        !matchesActualTime(
+          (meta.narrativeState as { time?: unknown } | undefined)?.time,
+          context.t,
+        ))
+    ) {
+      result.gaps.push('writing-memory-actual-time-mismatch');
+    } else {
+      const memory = meta.memory as
+        | { snapshot?: unknown; cognition?: unknown; support?: unknown; sourceSpanStatus?: unknown }
+        | undefined;
+      result.domain = meta.domain;
+      result.state = meta.narrativeState ?? memory?.snapshot;
+      result.cognition = memory?.cognition;
+      result.support = meta.support ?? memory?.support;
+      if (meta.completeness === 'partial-unverified')
+        result.gaps.push('writing-memory-world-partial');
+      if (memory?.sourceSpanStatus === 'generation-provenance-only')
+        result.gaps.push('writing-memory-exact-source-spans-unavailable');
+      const stateGaps = (meta.narrativeState as { gaps?: unknown } | undefined)?.gaps;
+      if (Array.isArray(stateGaps))
+        result.gaps.push(...stateGaps.filter((gap): gap is string => typeof gap === 'string'));
+      if (!result.state) result.gaps.push('writing-memory-state-unrecorded');
+    }
+  }
+  const story = registry.get('query_story');
+  if (!input.query.trim()) result.gaps.push('writing-memory-task-query-empty');
+  else if (maxChapterOrdinal !== undefined && maxChapterOrdinal <= 0) {
+    // 第 1 章写前基线（maxChapterOrdinal = 0）：不检索后续已写章节正文，防回切重写时剧透污染。
+  } else if (!story) result.gaps.push('writing-memory-story-tool-unavailable');
+  else {
+    const params = {
+      query: input.query,
+      k: 6,
+      total_tokens: 2048,
+      output_reserve: 128,
+      ...(maxChapterOrdinal !== undefined ? { maxChapterOrdinal } : {}),
+    };
+    const reply = await runResearchArchivePreparedRead('query_story', params, () =>
+      executeChainToolCall({ tool: story, toolId: 'query_story', params, ctx }),
+    );
+    ctx.abort.throwIfAborted();
+    if (reply.metadata?.ok !== true) result.gaps.push('writing-memory-evidence-unavailable');
+    else {
+      result.evidence = { text: reply.output, sources: reply.metadata.sourceEvidence ?? {} };
+      const diagnostics = reply.metadata.diagnostics as
+        | { sdkNwm?: { state?: string; reason?: string } }
+        | undefined;
+      const sdk = diagnostics?.sdkNwm;
+      if (sdk?.state !== 'ready')
+        result.gaps.push(
+          sdk?.state === 'index-required' || sdk?.state === 'unavailable'
+            ? `sdk-nwm-${sdk.state}:${sdk.reason ?? 'unspecified'}`
+            : sdk?.state === 'disabled'
+              ? 'sdk-nwm-disabled'
+              : 'sdk-nwm-status-unavailable',
+        );
+    }
+  }
+  return result;
+}
+export function isGracefullyDegradableWorldError(
+  err: unknown,
+): { code: string; message: string } | undefined {
+  if (err instanceof Error && err.name === 'AbortError') return undefined;
+  const msg = err instanceof Error ? err.message : String(err);
+  if (
+    msg === 'read-context-world-incomplete-projection' ||
+    msg.includes('actual-world-presence-unavailable') ||
+    msg.includes('world-field-response-budget') ||
+    msg.includes('project_not_registered')
+  ) {
+    return {
+      code: msg,
+      message: `世界查询降级处理（${msg}）`,
+    };
+  }
+  return undefined;
+}
+
+function buildActualCognitionSnapshot(
+  meta: Record<string, unknown>,
+): (CognitionSnapshot & { narrativeState?: unknown }) | undefined {
+  const ns = (meta.narrativeState ??
+    (Array.isArray(meta.snapshots) && meta.snapshots[0] && typeof meta.snapshots[0] === 'object'
+      ? (meta.snapshots[0] as Record<string, unknown>).narrativeState
+      : undefined)) as Record<string, unknown> | undefined;
+  if (!ns || typeof ns !== 'object') return undefined;
+  const knowledge = Array.isArray(ns.knowledge) ? ns.knowledge : [];
+  const fields =
+    ns.fields && typeof ns.fields === 'object' && !Array.isArray(ns.fields)
+      ? (ns.fields as Record<string, unknown>)
+      : {};
+  const evidenceOnly = Array.isArray(ns.evidenceOnly) ? ns.evidenceOnly : [];
+
+  const byChar = new Map<string, CharacterBeliefView['facts']>();
+  for (const row of knowledge) {
+    if (!row || typeof row !== 'object') continue;
+    const rec = row as Record<string, unknown>;
+    const charId =
+      typeof rec.characterCardId === 'string' && rec.characterCardId.length > 0
+        ? rec.characterCardId
+        : typeof rec.characterSubjectId === 'string' && rec.characterSubjectId.length > 0
+          ? rec.characterSubjectId
+          : undefined;
+    if (!charId) continue;
+    const claim =
+      rec.claim && typeof rec.claim === 'object'
+        ? (rec.claim as Record<string, unknown>)
+        : undefined;
+    const factPath =
+      typeof claim?.path === 'string' && claim.path.length > 0
+        ? claim.path
+        : typeof rec.factPath === 'string' && rec.factPath.length > 0
+          ? rec.factPath
+          : '/knows/actual_claim';
+    const rawStatus = claim?.status ?? rec.status;
+    const status =
+      rawStatus === 'believes_true' || rawStatus === 'believes_false' || rawStatus === 'suspects'
+        ? rawStatus
+        : factPath.includes('misunderstands')
+          ? 'believes_false'
+          : factPath.includes('suspects')
+            ? 'suspects'
+            : 'believes_true';
+    const facts = byChar.get(charId) ?? [];
+    facts.push({
+      path: factPath,
+      status,
+      value: claim?.value ?? rec.claim ?? rec,
+      hasReaderPerceivedLayer: rec.readerDisclosure !== undefined,
+    });
+    byChar.set(charId, facts);
+  }
+  const characters: CharacterBeliefView[] = Array.from(byChar.entries()).map(
+    ([characterSubjectId, facts]) => ({
+      characterSubjectId,
+      facts,
+    }),
   );
+  if (characters.length === 0 && Object.keys(fields).length === 0 && evidenceOnly.length === 0) {
+    return undefined;
+  }
+  return { characters, narrativeState: ns };
 }
 
-/**
- * PresenceSignal 逐元素形态守卫（CR-9，8.1 修复批；mirror CR-5 逐条守性哲学——与 state/cognition 两
- * 兄弟路径的守卫族对齐）：IPC 边界坏元素丢弃（缺关键标量字段的条目进 Reader-Audit info-gap 消费端
- * 只会 undefined 崩读或假数据），好元素保留；全坏 / 空 → undefined。
- */
-function isPresenceSignalShape(v: unknown): v is PresenceSignal {
-  return (
-    !!v &&
-    typeof v === 'object' &&
-    typeof (v as PresenceSignal).characterSubjectId === 'string' &&
-    typeof (v as PresenceSignal).factPath === 'string' &&
-    typeof (v as PresenceSignal).evidenceSceneId === 'string' &&
-    typeof (v as PresenceSignal).presenceSceneId === 'string' &&
-    typeof (v as PresenceSignal).storyTime === 'number'
-  );
-}
-
-/**
- * 经 build_world_snapshot builtin **批量**取 state 投影 snapshots（Story 8.1 Step 5 新增，brief #6 主路径）。
- *
- * 一次 IPC `{ats, projection:'state'}` 得 per-at snapshot 数组——shell 侧 checkpoint-backed fold，只传
- * snapshot 不传 patches（design §6）。ats 超 `BUILD_WORLD_SNAPSHOT_ATS_MAX`(32) 自动分批（chapter 场数 >
- * 32 唯一 storyTime 时多次 IPC，语义等价——单请求超限被 schema 拒 = 全 undefined，非等价）。
- *
- * 逐项归一（mirror 旧 compileSceneStateAtT 语义）：某 at subjects 空（该 storyTime 前无 populated 状态）→
- * 该项 undefined；调用方（brief-compiler）按 storyTime 贴回，undefined 项 → stateAtT undefined。
- *
- * graceful：工具未注册 → **fallback 旧路径**（fetchWorldPatchesViaTool 全集 + 本地 buildWorldStateSnapshot
- * fold——与 8.1 前行为逐字一致，既有测试零改）；已注册但失败（抛 / ok:false）→ 整体 undefined。
- *
- * @param projectPath  项目路径。
- * @param ats          storyTime 截断点数组（去重由 caller 负责——同 storyTime 场共享同 snapshot）。
- * @param opts         subjectCap / attrs（透传 handler → buildWorldSnapshotCheckpointed，同旧 opts 语义）。
- * @returns            与 ats 等长对齐的数组（项 = snapshot | undefined）；undefined = 工具不可用/失败/无数据
- *                     （整体降级，caller 全部 stateAtT undefined）。
- */
 export async function fetchWorldStateSnapshotsViaTool(
   projectPath: string,
   ats: number[],
-  opts?: { subjectCap?: number; attrs?: string[] },
+  opts?: QueryOptions & { subjectCap?: number; attrs?: string[] },
 ): Promise<(WorldStateSnapshot | undefined)[] | undefined> {
-  if (ats.length === 0) return [];
-
-  const tool = registry.get('build_world_snapshot');
-  if (!tool) {
-    // fallback：旧路径（fetchWorldPatchesViaTool 全集 + 本地纯函数 fold）——build_world_snapshot 未注册
-    // （旧 shell / 既有测试只 mock query_world_slice）。输出语义与 8.1 前逐字一致（等价性测试右侧锚）。
-    const patches = await fetchWorldPatchesViaTool(projectPath);
-    if (!patches || patches.length === 0) return undefined;
-    return ats.map((at) => {
-      const snapshot = buildWorldStateSnapshot(patches, at, opts ?? {});
-      return snapshot.subjects.length > 0 ? snapshot : undefined;
-    });
+  if (!ats.length) return [];
+  const unique = [...new Set(ats)];
+  if (unique.length > BUILD_WORLD_SNAPSHOT_ATS_MAX)
+    throw new Error(`read-context-world-batch-limit:${BUILD_WORLD_SNAPSHOT_ATS_MAX}-unique-times`);
+  const ctx = qualifiedSession(projectPath, opts?.session);
+  const maxChapterOrdinal = resolveEffectiveMaxChapterOrdinal(ctx, opts);
+  if (maxChapterOrdinal !== undefined && maxChapterOrdinal <= 0) {
+    return ctx.readContext?.t.kind === 'unknown' ? undefined : ats.map(() => undefined);
   }
-
-  const out: (WorldStateSnapshot | undefined)[] = [];
-  for (let i = 0; i < ats.length; i += BUILD_WORLD_SNAPSHOT_ATS_MAX) {
-    const chunk = ats.slice(i, i + BUILD_WORLD_SNAPSHOT_ATS_MAX);
-    const meta = await executeBuildWorldSnapshotTool(tool, projectPath, {
-      ats: chunk,
-      projection: 'state',
+  if (ctx.readContext?.t.kind === 'actual-ordinal-bound') {
+    const actualParams: Record<string, unknown> = {
       ...(opts?.subjectCap !== undefined ? { subjectCap: opts.subjectCap } : {}),
       ...(opts?.attrs !== undefined ? { attrs: opts.attrs } : {}),
-    });
-    // 任一批失败（抛 / ok:false）→ 整体 undefined（graceful 契约——与旧路径「取数失败 → worldPatches
-    // undefined → stateAtT 全 undefined」消费面等价，且不静默吞半批）。
-    if (meta === undefined) return undefined;
-    const snapshots = Array.isArray(meta.snapshots) ? meta.snapshots : [];
-    // 与 chunk 等长对齐（metadata 形态异常时缺项 → undefined，不崩批、不错位）。
-    for (let j = 0; j < chunk.length; j++) {
-      const s = snapshots[j];
-      out.push(isWorldStateSnapshotShape(s) && s.subjects.length > 0 ? s : undefined);
+      projection: 'state',
+    };
+    try {
+      const meta = await query(projectPath, actualParams, opts);
+      if (meta === undefined) return undefined;
+      const rawSnapshot =
+        (Array.isArray(meta.snapshots) && meta.snapshots.length > 0
+          ? meta.snapshots[0]
+          : undefined) ??
+        (meta.snapshot && typeof meta.snapshot === 'object' ? meta.snapshot : undefined) ??
+        (meta.narrativeState ? { subjects: [], narrativeState: meta.narrativeState } : undefined);
+      if (!rawSnapshot) return undefined;
+      const resolved = state(rawSnapshot);
+      return ats.map(() => resolved);
+    } catch (err) {
+      const degradable = opts?.allowPartial ? isGracefullyDegradableWorldError(err) : undefined;
+      if (degradable) {
+        logger.warn(
+          { projectPath, err: degradable.code },
+          'fetchWorldStateSnapshotsViaTool (actual) degraded',
+        );
+        opts?.onDegraded?.({
+          code: degradable.code,
+          message: degradable.message,
+          source: 'degraded-query',
+        });
+        return undefined;
+      }
+      throw err;
     }
   }
-  return out;
+  const toolParams: Record<string, unknown> = {
+    ...(opts?.subjectCap !== undefined ? { subjectCap: opts.subjectCap } : {}),
+    ...(opts?.attrs !== undefined ? { attrs: opts.attrs } : {}),
+    projection: 'state',
+    ats: unique,
+  };
+  let meta: Record<string, unknown> | undefined;
+  try {
+    meta = await query(projectPath, toolParams, opts);
+  } catch (err) {
+    const degradable = opts?.allowPartial ? isGracefullyDegradableWorldError(err) : undefined;
+    if (degradable) {
+      logger.warn(
+        { projectPath, err: degradable.code },
+        'fetchWorldStateSnapshotsViaTool degraded',
+      );
+      opts?.onDegraded?.({
+        code: degradable.code,
+        message: degradable.message,
+        source: 'degraded-query',
+      });
+      return undefined;
+    }
+    throw err;
+  }
+  if (meta === undefined) return undefined;
+  if (!Array.isArray(meta.snapshots) || meta.snapshots.length !== unique.length)
+    throw new Error('read-context-world-incomplete-snapshots');
+  const delivered = meta.snapshots;
+  const snapshots = new Map(unique.map((at, index) => [at, state(delivered[index])]));
+  const output = ats.map((at) => snapshots.get(at));
+  return output;
 }
-
-/**
- * 经 build_world_snapshot builtin 取 state 投影 snapshot（Reader-Audit 一致基底用，单点）。
- *
- * 调用方：write_chapter tool（agent 入口，chain 前取 snapshot 注入 initialArtifacts）。snapshot 在 chain
- * 启动前捕获——此时 closure_world_state 仅含**前章** events（本章提取器尚未跑），故 snapshot 自然反映
- * 「已建立状态」基底（无本章 draft 的循环自证，落地公理）。
- *
- * Story 8.1 Step 5：内部切 `build_world_snapshot {at, projection:'state'}`（shell checkpoint-backed fold）；
- * **签名与返回契约零变**（caller write_chapter.ts 零改）。工具未注册 → fallback 旧路径（全集 + 本地 fold）。
- *
- * @param projectPath  项目路径。
- * @param at           storyTime 截断点（通常 undefined = 全部前章状态；或本章首场 storyTime-1 严格 prior）。
- * @param opts         subjectCap / attrs（透传 handler，同旧 buildWorldStateSnapshot opts）。
- * @returns            snapshot（subjects 非空）；undefined = 工具未注册/失败/无数据（graceful）。
- */
 export async function fetchWorldStateSnapshotViaTool(
   projectPath: string,
   at?: number,
-  opts?: { subjectCap?: number; attrs?: string[] },
+  opts?: QueryOptions & { subjectCap?: number; attrs?: string[] },
 ): Promise<WorldStateSnapshot | undefined> {
-  const tool = registry.get('build_world_snapshot');
-  if (tool) {
-    const meta = await executeBuildWorldSnapshotTool(tool, projectPath, {
-      projection: 'state',
-      ...(at !== undefined ? { at } : {}),
-      ...(opts?.subjectCap !== undefined ? { subjectCap: opts.subjectCap } : {}),
-      ...(opts?.attrs !== undefined ? { attrs: opts.attrs } : {}),
-    });
-    if (meta !== undefined) {
-      const snapshots = Array.isArray(meta.snapshots) ? meta.snapshots : [];
-      const snap = snapshots[0];
-      // subjects 空（at 截断点无 populated 状态）→ undefined（caller 据此不注入 artifact，Reader-Audit graceful）。
-      if (isWorldStateSnapshotShape(snap) && snap.subjects.length > 0) return snap;
+  let meta: Record<string, unknown> | undefined;
+  try {
+    meta = await query(
+      projectPath,
+      {
+        projection: 'state',
+        at,
+        ...(opts?.subjectCap !== undefined
+          ? { subjectCap: opts.subjectCap }
+          : { subjectCap: undefined }),
+        ...(opts?.attrs !== undefined ? { attrs: opts.attrs } : { attrs: undefined }),
+      },
+      opts,
+    );
+  } catch (err) {
+    const degradable = opts?.allowPartial ? isGracefullyDegradableWorldError(err) : undefined;
+    if (degradable) {
+      logger.warn({ projectPath, err: degradable.code }, 'fetchWorldStateSnapshotViaTool degraded');
+      opts?.onDegraded?.({
+        code: degradable.code,
+        message: degradable.message,
+        source: 'degraded-query',
+      });
+      return undefined;
     }
-    return undefined;
+    throw err;
   }
-
-  // fallback：旧路径（签名与返回契约零变——8.1 前行为的逐字保留）。
-  const patches = await fetchWorldPatchesViaTool(projectPath);
-  if (!patches || patches.length === 0) return undefined;
-  const snapshot = buildWorldStateSnapshot(patches, at, opts ?? {});
-  if (snapshot.subjects.length === 0) return undefined;
-  return snapshot;
+  if (meta === undefined) return undefined;
+  if (Array.isArray(meta.snapshots) && meta.snapshots.length >= 1) return state(meta.snapshots[0]);
+  if (meta.snapshot && typeof meta.snapshot === 'object') return state(meta.snapshot);
+  if (meta.narrativeState && typeof meta.narrativeState === 'object')
+    return state({ subjects: [], narrativeState: meta.narrativeState });
+  throw new Error('read-context-world-incomplete-snapshot');
 }
-
-// ── Story 6.2：cognition_snapshot 查询 helper（Reader-Audit 认知状态机维数据源，mirror world-state snapshot）──
-//
-// Reader-Audit 落地检查（KNOWLEDGE_VIOLATION / FORGOTTEN_REVEAL）的数据源。6.2 原路径 = fetchWorldPatchesViaTool
-// （经 query_world_slice builtin 取全集 patches）→ buildCognitionSnapshot（shared-contracts 纯函数：filter
-// cognitive + per-character reduceSubject + projectBeliefStatus 投影）。非 6.1 `query_cognition_graph`
-// （per-scene 物化 builtin）——本路径需全集 patches 做 BeliefStatus 投影，故选全量取回。
-//
-// **Story 8.1 Step 5**：主路径切 `build_world_snapshot {projection:'cognition'}`——shell 侧 listWorldPatches
-// 全量取回 in-process 投影（免跨进程传全集，design §6；per-character checkpoint 化 defer 8.3 §7）。
-// **签名与返回契约零变**。工具未注册 → fallback 旧路径（全集 + 本地纯函数投影）。
-//
-// 范式判据（ADR-3）：fetch = 副作用（IPC 调用，读 db）；projectBeliefStatus 投影 = 纯代码（结构 key→status
-// 映射，无语义裁判）；违规「是否真表现知情」归 L2（Reader-Audit buildPrompt cognitionContext 段）。
-//
-// graceful（逐字保持）：
-// - 工具全未注册（测试环境 registry 空 / 未 registerBuiltinTools）→ undefined（Reader-Audit cognitionContext 空段）。
-// - 工具调用抛错（IPC 失败 / project 未注册 / handler 抛）→ undefined（不造假、不崩链）。
-// - 无 cognitive patches / 全角色空认知 → undefined（首章 / 前章无认知提取，不造假）。
-//
-// ⚠️ 不在 Reader-Audit requiredArtifactKeys（optional 消费，mirror world_state_snapshot/promise_registry 哲学）。
-//
-// expected_downstream_consumers:
-// - write_chapter tool（agent 入口）：chain 启动前取 cognition_snapshot 注入 initialArtifacts['cognition_snapshot']
-//   → Reader-Audit buildPrompt cognitionContext var。
-
-/**
- * 经 build_world_snapshot {projection:'cognition'} 取 CognitionSnapshot（Reader-Audit 认知状态机维数据源）。
- *
- * 调用方：write_chapter tool（agent 入口，chain 前取 cognition_snapshot 注入 initialArtifacts）。snapshot 在 chain
- * 启动前捕获——此时 closure_world_state 仅含**前章** events（本章认知提取器在 draft 后跑），故 snapshot 自然反映
- * 「截至本章前的角色认知状态」（前章累积 believes_true 等），L2 对照本章 draft 判 FORGOTTEN_REVEAL 无循环自证。
- *
- * @param projectPath  项目路径。
- * @returns            cognition snapshot（characters 非空）；undefined = 工具未注册/失败/无 cognitive patches（graceful）。
- */
 export async function fetchCognitionSnapshotViaTool(
   projectPath: string,
+  at?: number,
+  opts?: QueryOptions,
 ): Promise<CognitionSnapshot | undefined> {
-  // CR-004：try/catch 兜底 mirror IPC 路径 fetchCognitionSnapshotForIpc 容错韧性——fetch 内部已 graceful，但
-  // buildCognitionSnapshot→reduceSubject 在畸形 patch 上理论可抛；agent 路径无兜底会从 writeChapterTool
-  // 顶层传播中断写章链，违注释承诺「不崩链」。
+  let meta: Record<string, unknown> | undefined;
   try {
-    const tool = registry.get('build_world_snapshot');
-    if (tool) {
-      const meta = await executeBuildWorldSnapshotTool(tool, projectPath, { projection: 'cognition' });
-      // handler 空数据形态 {ok:true, snapshot:null} → undefined（不注入，Reader-Audit 降级空段）。
-      if (meta !== undefined && isCognitionSnapshotShape(meta.snapshot)) {
-        return meta.snapshot;
-      }
+    meta = await query(projectPath, { projection: 'cognition', at }, opts);
+  } catch (err) {
+    const degradable = opts?.allowPartial ? isGracefullyDegradableWorldError(err) : undefined;
+    if (degradable) {
+      logger.warn({ projectPath, err: degradable.code }, 'fetchCognitionSnapshotViaTool degraded');
+      opts?.onDegraded?.({
+        code: degradable.code,
+        message: degradable.message,
+        source: 'degraded-query',
+      });
       return undefined;
     }
-    // fallback：旧路径（8.1 前行为的逐字保留——全集 patches + 本地纯函数投影）。
-    const patches = await fetchWorldPatchesViaTool(projectPath);
-    if (!patches || patches.length === 0) return undefined;
-    return buildCognitionSnapshot(patches);
-  } catch (err) {
-    logger.warn(
-      { projectPath, err: err instanceof Error ? err.message : String(err) },
-      'fetchCognitionSnapshotViaTool: cognition snapshot build failed → graceful undefined',
-    );
-    return undefined;
+    throw err;
   }
+  if (meta === undefined) return undefined;
+  if (meta.snapshot && typeof meta.snapshot === 'object') {
+    const snapshot = meta.snapshot as CognitionSnapshot | undefined;
+    if (!snapshot || !Array.isArray(snapshot.characters))
+      throw new Error('read-context-world-invalid-cognition');
+    return snapshot.characters.length ? snapshot : undefined;
+  }
+  if (meta.snapshot === null) {
+    return buildActualCognitionSnapshot(meta);
+  }
+  return undefined;
 }
-
-// ── Story 6.4 D1（6.2 DW-1）：presence_signal 查询 helper（在场性预筛信号，mirror cognition_snapshot）──
-//
-// Reader-Audit info-gap 维在场性预筛的数据源。buildPresenceSignal（shared-contracts 纯函数：filter cognitive
-// with evidenceSceneId + reduce physical presence_scene → 比对产「A 表现知情但不在 fact 揭露场」信号）。
-//
-// **Story 8.1 Step 5**：主路径切 `build_world_snapshot {projection:'presence'}`（shell 侧 in-process 投影，
-// mirror cognition）；**签名与返回契约零变**。工具未注册 → fallback 旧路径。
-//
-// graceful：工具未注册/失败/无 evidenceSceneId cognitive/无 physical presence → undefined（不注入，info-gap
-// 降级为 6.2 既有纯语义判路径，零回归）。范式判据：reduce + 结构比对纯代码；违规裁判归 L2。
-
-/**
- * 经 build_world_snapshot {projection:'presence'} 取在场性预筛信号（Reader-Audit info-gap 在场预筛数据源）。
- *
- * 调用方：write_chapter tool（chain 前取 presence_signal 注入 initialArtifacts['presence_signal']）。
- *
- * @param projectPath  项目路径。
- * @returns            信号列表（非空）；undefined = 工具未注册/失败/无可疑信号（graceful，不注入）。
- */
 export async function fetchPresenceSignalViaTool(
   projectPath: string,
+  at?: number,
+  opts?: QueryOptions,
 ): Promise<PresenceSignal[] | undefined> {
-  try {
-    const tool = registry.get('build_world_snapshot');
-    if (tool) {
-      const meta = await executeBuildWorldSnapshotTool(tool, projectPath, { projection: 'presence' });
-      if (meta !== undefined) {
-        // CR-9：逐元素守卫（mirror cognition 守卫族）——坏元素丢弃好元素保留；全坏/空 → undefined。
-        const signals = (Array.isArray(meta.signals) ? meta.signals : []).filter(isPresenceSignalShape);
-        return signals.length > 0 ? signals : undefined;
-      }
-      return undefined;
-    }
-    // fallback：旧路径（8.1 前行为的逐字保留）。
-    const patches = await fetchWorldPatchesViaTool(projectPath);
-    if (!patches || patches.length === 0) return undefined;
-    const signals = buildPresenceSignal(patches);
-    return signals.length > 0 ? signals : undefined;
-  } catch (err) {
-    logger.warn(
-      { projectPath, err: err instanceof Error ? err.message : String(err) },
-      'fetchPresenceSignalViaTool: presence signal build failed → graceful undefined',
-    );
+  const ctx = qualifiedSession(projectPath, opts?.session);
+  if (ctx.readContext?.t.kind === 'actual-ordinal-bound') {
     return undefined;
   }
+  let meta: Record<string, unknown> | undefined;
+  try {
+    meta = await query(projectPath, { projection: 'presence', at }, opts);
+  } catch (err) {
+    const degradable = opts?.allowPartial ? isGracefullyDegradableWorldError(err) : undefined;
+    if (degradable) {
+      logger.warn({ projectPath, err: degradable.code }, 'fetchPresenceSignalViaTool degraded');
+      opts?.onDegraded?.({
+        code: degradable.code,
+        message: degradable.message,
+        source: 'degraded-query',
+      });
+      return undefined;
+    }
+    throw err;
+  }
+  if (meta === undefined) return undefined;
+  if (
+    !Array.isArray(meta.signals) ||
+    meta.signals.some(
+      (signal) =>
+        !signal ||
+        typeof signal.characterSubjectId !== 'string' ||
+        typeof signal.factPath !== 'string' ||
+        typeof signal.evidenceSceneId !== 'string' ||
+        typeof signal.presenceSceneId !== 'string' ||
+        !Number.isFinite(signal.storyTime),
+    )
+  )
+    throw new Error('read-context-world-invalid-presence');
+  const maxChapterOrdinal = resolveEffectiveMaxChapterOrdinal(ctx, opts);
+  const ceiling = timeCeiling(ctx, opts);
+  const filtered =
+    maxChapterOrdinal !== undefined && ceiling !== undefined && Number.isFinite(ceiling)
+      ? (meta.signals as PresenceSignal[]).filter((signal) => signal.storyTime <= ceiling)
+      : (meta.signals as PresenceSignal[]);
+  return filtered.length ? filtered : undefined;
 }

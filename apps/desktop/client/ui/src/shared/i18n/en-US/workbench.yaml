@@ -1,0 +1,1486 @@
+# ── workbench ──
+workbench:
+  continuation:
+    loading: Reading the current checkpoint…
+    interrupted: Writing interrupted; partial draft retained
+    paused: Writing paused
+    outputLimit: Writing paused at the output limit
+    partialSaved: The unfinished draft is retained at this checkpoint, ready to continue.
+    partialDraft: Retained partial draft
+    previousComplete: Previous complete draft
+    noProse: The retained output has no manuscript text yet.
+    unavailable: The current checkpoint is unavailable. Refresh the conversation to check this run.
+    resume: Continue this run
+    resuming: Continuing…
+    notConfirmed: Continuing was not confirmed. The paused draft is retained.
+    sessionAbortedTitle: "Original session aborted"
+    sessionAborted: "This session was aborted and the original run cannot be resumed. Start a new session or restart writing."
+    briefPaused: "Chapter plan brief is ready and paused for confirmation. Continue writing or revise the plan."
+    briefRevisePlaceholder: "Optional feedback to revise the plan…"
+    revisePlan: "Revise plan"
+  discussionPlanTitle: Discussion plan
+  discussionPlanChoice: Choose whether to start this exact discussion plan. Changes to its participants or task need a new choice.
+  discussionPlanUnavailable: This discussion plan cannot be verified. Refresh the conversation before answering.
+  stateMenu: Work state
+  stateUnknown: Loading state
+  stateNew: Ready to discuss
+  stateUnavailable: State unavailable
+  stateHelp: The assistant asks about targets and scope before changing your work.
+  discussion: Discuss
+  execution: Execute
+  executionQuestion: Before work begins
+  scopeDetails: Scope · {count} targets
+  untilTaskDone: Permission ends when this task is complete.
+  allow: Allow and begin
+  decline: Keep discussing
+  allowAnswer: "I agree. Begin within this scope: {goal}"
+  declineAnswer: Do not make changes yet. Keep discussing.
+  requestInChat: Tell the assistant what to write in chat (e.g. "Apply the draft"). Once it posts a scope confirmation, click "Allow and begin" to enter Execution mode.
+  confirmPendingQuestion: "There is already a pending \"Confirm before starting\" card below. Click \"Allow and start\" there to enter execution mode."
+  dismissHint: "Dismiss notice"
+  readFailed: Work state is unavailable. Please retry.
+  actionFailed: The transition could not be confirmed. Refresh to check the current permission and task progress.
+  retry: Retry
+  historyPayload: Read original historical content
+  historyPayloadHint: This displays the original record without approving, applying or resuming changes.
+  otherRunning: "Other conversations running · {count}"
+  otherQuestions: "Other conversations awaiting answers · {count}"
+  runningChildren: "Subagents running · {count}"
+  legacyApprovalStopped: Legacy patch approval is retired. Describe the goal and permission scope in a new request; original records remain in history.
+  storySyncDraftSaved: Story updates saved as an excluded, unverified draft.
+  storySyncDraftUnavailable: Story updates were returned without a native archive receipt. They remain in memory only; keep this window open.
+  childrenNeedSession: Create a draft or send a message to start a conversation before viewing subagents.
+  drafts:
+    title: Drafts
+    openConversation: View original conversation
+    openSaved: View story update draft
+    preparing: Preparing your draft…
+    prepareFailed: Your draft could not be prepared. Please retry.
+    new: New draft
+    untitled: Untitled draft
+    objectTitle: Draft title
+    body: Draft body
+    sources: Sources and drafts
+    refreshSources: Check sources again
+    qualificationFailed: Source checks are unavailable. Draft edits are retained.
+    lastChecked: "Checked {time}"
+    qualification:
+      current: Source current
+      stale: Source outdated
+      unverified: Source unverified
+      unavailable: Source unavailable
+      checking: Checking source…
+    sourceReason:
+      source-changed: The source content has changed.
+      source-deleted: The original source was deleted.
+      source-restored-older: The source was restored to an earlier version.
+      source-renamed: The source was renamed.
+      source-reordered: The source order has changed.
+      recipe-changed: The extraction settings have changed.
+      dependency-not-current: A source used to produce this record has changed.
+      dependency-unverified: A source used to produce this record has not been verified.
+      generation-superseded: A newer extraction has replaced this record.
+      generation-cancelled: This extraction was cancelled.
+      observation-failed: The source could not be read.
+      no-qualified-observation: The source has not been verified.
+    boundary: Drafts are separate from manuscript and settings. Confirming a draft does not change published project content.
+    search: Search this work's conversation drafts
+    searchPlaceholder: "Search drafts…"
+    searchAction: Search
+    newShort: New
+    switch: Switch draft
+    more: Load more drafts
+    otherSession: This draft belongs to another conversation in this work. Copy it here to edit.
+    expandOriginal: Expand the original discussion before compression
+    readDiscussion: Read original discussion
+    readCheckpoint: "Read historical chapter record · Version {version}"
+    historyRemaining: More historical records remain in this conversation. Archived records are already available.
+    continueHistory: Continue archiving history
+    sourceFailed: The original discussion is unavailable. Try again later.
+    empty: Keep ideas from your discussion here.
+    emptyCanvasTitle: Select or Create a Draft
+    emptyPreviewMarkdown: "*Empty draft content*"
+    bodyPlaceholder: "Write draft notes or outline ideas here… ({shortcut} to save)"
+    currentSessionEmpty: No drafts in current conversation
+    listFailed: The draft list is unavailable.
+    readFailed: This draft version is unavailable. Existing editor input is retained.
+    saveFailed: Save could not be confirmed. Your edits are retained. Check the latest version before retrying.
+    unsaved: Unsaved
+    version: "Version {version}"
+    markStatus: Draft status
+    exclude: Exclude from future recall
+    excluded: Excluded from recall
+    save: Save draft
+    delete: Delete draft
+    deleteShort: Delete
+    deleteConfirmTitle: Delete draft
+    deleteConfirmMessage: "Delete draft \"{title}\"? It will be removed from this work's draft list."
+    cancel: Cancel
+    deleteFailed: Delete could not be confirmed. Please retry.
+    currentSessionGroup: Current conversation
+    otherSessionGroup: Other conversations
+    copyHere: Copy to this conversation
+    today: Today
+    sessionPrefix: "Session {id}"
+    ownerOwn: "Current Conversation · Editable"
+    ownerShared: "From \"{session}\" · Read-only"
+    ownerSharedWithTime: "From \"{session}\" · {time} · Read-only"
+    viewModeGroup: Draft view mode
+    editMode: Edit
+    previewMode: Preview
+    quoteMention: Draft
+    quoteToChat: Quote to Chat
+    quoteToChatHint: "Insert @Draft reference into chat composer"
+    recallSettingTitle: AI Recall Setting
+    recallSettingHint: When checked, AI will not automatically retrieve this draft in future turns.
+    linkedSourcesTitle: "Linked Sources & History"
+    noBoundSources: No bound chapter snapshot or compressed discussion.
+    status:
+      candidate: Candidate
+      confirmed: Confirmed
+      unverified: Unverified
+      abandoned: Abandoned
+    typeLabel: Draft type
+    types:
+      chapter_prose: Chapter Prose
+      episode_outline: Episode Outline
+      setting_card: Setting Card
+      general: General Note
+    apply:
+      btnChapter: Apply to Chapter
+      btnOutline: Apply to Outline
+      btnSetting: Apply to Settings
+      btnGeneral: Apply to Project…
+      dialogTitle: Confirm Applying Draft
+      dialogSubtitle: Review the destination and content preview below before writing — existing prose or settings are never overwritten silently.
+      targetKindLabel: Target Destination
+      kindChapter: Chapter Manuscript
+      kindOutline: Episode Outline Summary
+      kindSettingCard: Setting Asset Card
+      kindSettingNote: Setting Markdown Note (.md)
+      targetItemLabel: Target Item
+      createNewChapter: "+ Create new chapter & open writing"
+      createNewEpisode: "+ Create new episode outline"
+      createNewCard: "+ Create new setting card"
+      cardCategoryLabel: New Card Category
+      categoryLore: World & Lore
+      categoryCharacter: Character
+      categoryProp: Prop & Artifact
+      categoryOrganization: Faction & Organization
+      categoryRule: World Rule & Law
+      previewCurrentLabel: Existing Target Content
+      previewCurrentEmpty: (New target, or no existing text yet)
+      previewIncomingLabel: Incoming Draft Content
+      confirmBtn: Confirm & Apply
+      applyingBtn: Applying…
+      cancelBtn: Cancel
+      appliedToast: "Applied draft to \"{target}\""
+      emptyBodyError: Draft body is empty and cannot be applied.
+      noProjectError: Open a project before applying drafts.
+      fieldLockedError: The target outline or setting cards field is locked. Unlock it first.
+      targetMissingError: Selected target could not be found. Please retry.
+      writeFailedError: Failed to write target file. Your draft remains intact.
+      settingNoteExistsError: "Setting note \"{path}\" already exists. Confirm before overwriting."
+      settingNoteOverwriteConfirmTitle: Overwrite existing setting note?
+      settingNoteOverwriteConfirmMsg: "Setting document \"{path}\" already exists. Continuing will overwrite its contents. Proceed?"
+      settingNoteOverwriteConfirmBtn: Overwrite Note
+  messages:
+    placeholder: Add instructions for the next action boundary…
+    send: Send supplement
+    boundaryHint: Your supplement arrives after the current action finishes, without interrupting its call.
+    attachmentsWaiting: Supplements currently send text. Remove attachments first, or keep them for the next regular message.
+    receipts: "Supplement receipts · {count}"
+    queueSummary: "Pending queue · {count}"
+    queued: Queued until the current action finishes
+    admitted: Received by the model, awaiting a response
+    responded: Responded
+    recovery: Recovery needed. Check the task before continuing.
+    parentRecovery: Message recorded; synchronizing with the main assistant needs recovery.
+    unconfirmed: Delivery unconfirmed. The original message is retained.
+    sendFailed: Delivery could not be confirmed. Your input is retained. Refresh the receipt first.
+    targetUnavailable: "The active turn has already ended. Your draft is preserved—sync state to send it as a new message."
+    syncSessionState: "Sync Session State"
+    refreshReceipt: Refresh receipts
+    reedit: Edit again
+    cancelInsert: Cancel
+    withdrawing: Cancelling…
+    withdrawAlreadyConsumed: This follow-up has already entered the active turn and can no longer be cancelled; receipts have been refreshed.
+    reeditAlreadyConsumed: This message has already been received by the model and can no longer be edited.
+    withdrawFailed: Could not cancel this follow-up right now. Refresh the receipts and try again.
+    dismissNotice: Dismiss notice
+    more: Earlier supplements
+    historyFailed: Supplement history is unavailable. Please retry.
+    childPanelHint: View actual records, send instructions, or stop this subagent.
+    childHint: Instructions arrive after the current action. Delivery is also recorded for the main assistant.
+    roundHint: Start a separate read-only round from this completed task. The original stays completed; the main assistant receives your request.
+    startRound: Start a new round
+    viewRound: View new task
+    roundInput: Original request for this round
+    roundNoChild: The main conversation finished without a verified new child task. Check its reply for the outcome.
+    roundFailed: The new round could not be confirmed. Your input is retained. Return to its main conversation and check the receipt before continuing.
+    roundStates:
+      unknown: Admission is unconfirmed. Refresh this receipt; do not resend the request.
+      recorded: Your request is recorded. The main assistant is handling this round.
+      completed: The main assistant has finished handling this request. Open the recorded new task to see its result.
+      recovery: This round needs recovery. Check the main conversation; the request will not be replayed automatically.
+    childInput: Instructions for this subagent
+    stopChild: Stop this subagent
+    stopFailed: The stop request could not be confirmed. Refresh the task status before retrying.
+    stop:
+      requested: Stop requested. Waiting for the current call to finish.
+      cancelled: This subagent execution was cancelled.
+      refused: The execution has changed. The stop request did not take effect. Refresh the task status.
+  retained:
+    title: "Records retained in this window · {count}"
+    boundary: These originals are still held in this window. They are not an archive receipt or permission to apply changes.
+    needsSession: Start a workbench conversation before copying into a native draft.
+    session: This conversation
+    project: This work, no conversation assigned
+    unreadable: This record cannot be displayed yet. Its original content is retained.
+    copy: Copy as an unverified draft
+    kinds:
+      pending-patch: Legacy patch content
+      pending-diffs: Legacy change comparison
+      paused-chapter-review: Historical chapter pause
+      escalation-findings: Historical findings
+      pending-tool-confirmation: Legacy tool confirmation
+      pending-passage-resolution: Passage location details
+      compiled-revision-intent: Historical revision intent
+      review-selection: Historical review selection
+      review-unavailable: Review read state
+      native-author-read-error: Original record read error
+      unarchived-story-sync: Unarchived story updates
+  child:
+    details: Task and execution
+    loading: Reading this task…
+    unavailable: Task details are unavailable. Original output remains below.
+    goal: Original task input
+    goalUnavailable: Original task input is unavailable.
+    boundary: Permission and boundaries
+    ancestorBoundary: Parent constraint
+    selectedBoundary: This task's constraint
+    boundaryUnavailable: Permission details are unavailable.
+    nativeConstraints: "Recorded native constraints · {value}"
+    sourceConstraints: Constraints inherited from the original task
+    sourceConstraintsHint: This round also inherits the original task's restrictions and remaining budget. Historical permission records do not authorize new writes.
+    sourceBoundary: Original task constraint
+    sourceTask: "Original task · {id} · answer record {entry}"
+    budgetOrigin: "Shared budget origin · {id}"
+    sourceConstraintsUnavailable: Original task constraints could not be verified. This view does not grant permission.
+    boundaryHint: A subagent must stay within every parent's permission. This view does not expand its scope.
+    historicalGrant: Historical permission record; execution is no longer enabled by this record.
+    revoked: Permission revoked
+    usage: Model calls and usage
+    tokens: "Known tokens · {count}"
+    calls: "Recorded model calls · {count}"
+    unknownUsage: Some or all usage is unknown; it is not counted as zero.
+    heldTokens: "Tokens still reserved · {count}"
+    budgetViolation: A native budget violation was recorded.
+    usageScope: Counts only this selected subagent's native attempts. Parent and sibling totals are excluded.
+    costUnknown: Actual charge unavailable
+    physicalRoute: "Recorded physical route · {model} · fallback index {index}"
+    physicalUnknown: Physical model route unavailable
+    outcomes: Recorded outcomes
+    taskOutcome: "Task {id} · {state}"
+    knownAttemptTokens: "Attempt tokens · {count}"
+    unknown: Unknown
+    cancellation:
+      requested: Stop requested; cancellation is not yet confirmed.
+      confirmed: Cancellation confirmed
+      unavailable: Cancellation status unavailable
+    states:
+      ready: Ready
+      running: Running
+      waiting: Waiting
+      completed: Completed
+      failed: Failed
+      cancelled: Cancelled
+      unknown: Status unknown
+      observed: Active native task
+      history: Historical run
+    executionInfo: Execution details
+    nativeEntry: "Native record · {id}"
+    route: "Admitted model route · {model}"
+    reportedModel: "Provider reported · {model}"
+    recordedModel: "Recorded provider/model · {model}"
+    fallback: "Fallback from {model} · {reason}"
+  chapterResult:
+    saved: Manuscript saved
+    draft: Manuscript not written
+    unverified: Write outcome unverified
+    refused: Write blocked
+    history: Historical record
+    open: View manuscript
+    openUnavailable: This manuscript could not be verified. Refresh the chapter list and try again. Your conversation and edits are retained.
+  targets:
+    chapter: Chapter
+    field: Creative content
+    setting: Setting
+    profile: Writing preferences
+    file: File
+    derived: Derived record
+    git: Version history
+
+  recall:
+    sendUnknown: Delivery could not be reconciled. Check this conversation before sending the same message again.
+    title: "This response’s evidence"
+    queryTitle: "Search related"
+    context: "Context for this query"
+    chooseContext: "Choose a response"
+    reply: "Assistant response"
+    noContext: "Choose a response context"
+    noContextHint: "Open evidence beside a completed response, or choose a native response above. A new conversation has no qualified query context yet."
+    evidence: "Evidence reference"
+    undisclosed: "Source not disclosed"
+    preparing: "Preparing evidence…"
+    readFailed: "Evidence could not be read. Please retry."
+    unavailable: "This response’s evidence cannot be qualified. Try another response or retry."
+    deliveryUnknown: "Delivery awaiting confirmation"
+    sentCount: "Sent to model · {count}"
+    gapsCount: "{count} gaps to check"
+    h: "Manuscript boundary"
+    t: "Story time"
+    pov: "Perspective"
+    question: "What would you like to find?"
+    narrow: "Narrow this query"
+    narrowHint: "Leave blank to inherit the selected context. Limits can only narrow its manuscript and time boundaries; perspective stays fixed. Unknown time remains unknown."
+    beforeChapter: "Before chapter ordinal"
+    timeCeiling: "Story-time ceiling"
+    search: "Search"
+    stop: "Stop search"
+    searching: "Searching related evidence…"
+    queryFailed: "Search failed. Your question and limits are retained."
+    queryRefused: "This query could not be qualified. Your question and limits are retained."
+    cancelled: "Search cancelled. No result was added."
+    cancel-unconfirmed: "The result was discarded. Cancellation is not yet confirmed."
+    unknownTime: "Unknown — no latest-time assumption"
+    boundedTime: "At or before {time}"
+    counterevidenceUnknown: "Counterevidence has not been evaluated. These results do not establish a fact."
+    back: "Back to evidence"
+    revision: "Revision {revision}"
+    lines: "Lines {start}–{end}"
+    historical: "Retained historical excerpt"
+    current: "Current-source check"
+    detailFailed: "The excerpt could not be read. Retry without changing your draft."
+    authorReadOnly: "Viewing this excerpt does not change what the model previously received or verified."
+    historicalUnavailable: "The exact historical excerpt is unavailable. Any preview above remains a lead, not a reconstructed original."
+    currentUnavailable: "The original reference cannot be expanded against the current source. Start a fresh query for a new reference."
+    viewCurrent: "Check current version"
+    addNext: "Add to next input"
+    stageFailed: "This reference could not be added. Your unsent message and attachments are retained."
+    staged: "Added to next input · not sent"
+    noHandle: "No qualified source reference is available for expansion or the next input."
+    categories: "Evidence categories"
+    empty: "No entries in this category"
+    emptyHint: "No result does not establish that an event never happened."
+    notes: "Gaps and query notes"
+    sendRejected: "The evidence reference was refused before sending. Your original message and attachments have been restored."
+    state:
+      sent: "Sent fragment"
+      lead: "Retrieval lead"
+      prepared: "Prepared · delivery unconfirmed"
+      omitted: "Not included"
+      gap: "Gap"
+      unknown: "Delivery unknown"
+    category:
+      inputs: "Input evidence"
+      lead: "Leads"
+      omitted: "Not included"
+      gap: "Gaps"
+    queryStatus:
+      ok: "Qualified query results"
+      empty: "No qualified matches"
+      ambiguous: "The subject needs clarification"
+      partial: "Partial or degraded results"
+    hKind:
+      chapter-bounded: "Before chapter ordinal {ordinal}"
+      whole-book-author-plan: "Whole-book author planning"
+      unavailable: "Manuscript boundary unavailable"
+    povKind:
+      author: "Author"
+      reader: "Reader"
+      character: "Character · {subject}"
+      unavailable: "Perspective unavailable"
+    worldQuery: "World fields (optional)"
+    worldQueryHint: "Use exact subject and field identifiers from your project. These identifiers are not inferred from the question."
+    worldSubject: "Exact subject identifier"
+    worldAttrs: "Exact fields, separated by commas"
+    worldEvidence: "World-field evidence"
+    worldUnverified: "Derived claims remain unverified; counterevidence has not been evaluated. Different values can be temporal changes or competing candidates."
+    worldUnavailable: "Structured field evidence unavailable or not requested; field status remains unknown."
+    worldTruncated: "Some field evidence was omitted to fit the query budget."
+    worldPatch: "Claim"
+    worldGeneration: "Historical generation"
+    worldSource: "Versioned source witness"
+    worldBasis: "Historical generation basis"
+    worldIncrement: "At this claim: {base} + ({delta}) = {result}"
+    worldReset: "This absolute assignment starts a new numeric derivation chain."
+    worldNumericReset: "This absolute assignment sets the value to {value} and starts a new derivation chain."
+    worldDerivation: "Numeric derivation basis"
+    worldStatus:
+      supported: "Supported by derived claims"
+      absent: "Explicitly removed"
+      unknown: "Unknown"
+    worldOutcome:
+      applied: "Applied claim"
+      removed: "Removal claim"
+      unresolved: "Unresolved claim"
+    worldRelation:
+      initial: "Initial claim"
+      temporal-successor: "Temporal successor"
+      same-time-candidate: "Competing candidate at the same time"
+
+  manuscript:
+    openSaved: Open current manuscript
+    readonly: Read-only manuscript
+    back: Return to conversation
+    reread: Read again
+    reading: Reading…
+    retained: "Retained manuscript from run {run}"
+    paused: "Paused manuscript from run {run}"
+    boundary: Reading does not establish current source validity, a saved chapter, full coverage, or permission to resume.
+    provenance: Manuscript provenance
+    session: Conversation
+    chapter: Chapter
+    entry: Native result entry
+    call: Tool call
+    operation: Original operation
+    revision: Checkpoint revision
+    snapshot: Checkpoint digest
+    unavailable: This result exposes no verifiable manuscript. Observed running output remains in the original process record.
+    failure:
+      unavailable: The selected manuscript was not found in the available history. No other run or current file was substituted.
+      no-text: This pause or result exposes no readable manuscript text. A durable draft may still exist.
+      paused-unavailable: A paused run is recorded, but its current manuscript projection is unavailable.
+      no-current-projection: No matching current paused projection is available. This does not prove the draft is absent.
+      identity: The manuscript does not match the selected project, conversation, run, or revision.
+      malformed: The native record could not be validated. The manuscript was not opened.
+      history-window: The history read limit was reached before the selected entry. No latest-run fallback was used.
+      history-unavailable: Native history is unavailable. The conversation and input are preserved.
+      read-failed: The manuscript read failed. The conversation and input are preserved; reading can be retried.
+      superseded: Another manuscript was selected. The older read was discarded.
+      origin-unavailable: The original conversation changed or is unavailable. Check it through history; current input will not be replaced.
+
+  tasks:
+    title: Background tasks
+    capsuleRunning: "{count} running"
+    capsuleRunningWithAlert: "{count} running · partial errors"
+    capsuleRunningRetrying: "{count} running · retrying {attempt}/{max}"
+    capsuleRunningRetryingGeneric: "{count} running · retrying"
+    capsuleWaiting: "{count} need you"
+    capsuleDone: "{count} just finished"
+    capsuleInterrupted: "{count} interrupted"
+    capsuleRecentFailures: "{count} recent failures"
+    capsuleAria: "Background tasks: {running} running, {waiting} need you, {done} just finished"
+    waitingDot: "{count} waiting for you"
+    runningBadge: "{count} running"
+    minimize: Collapse
+    minimizeTitle: Collapse to a dot
+    restore: "Expand background tasks ({count})"
+    groupWaiting: Needs you
+    groupRunning: Running
+    groupDone: Just finished
+    groupInterrupted: Interrupted
+    groupRecentFailures: "Recent failures"
+    dismissFailure: "Dismiss"
+    clearRecentFailures: "Clear"
+    kindChild: Subagent
+    kindChain: Writing chain
+    kindDecon: Deconstruction
+    kindCraft: Craft distillation
+    kindDeepInquiry: Deep Inquiry
+    kindDeepRead: Deep Read
+    kindSession: Other conversation
+    kindCurrentSession: Current chat
+    view: View
+    answer: Answer
+    stop: Stop
+    resume: Continue
+    resuming: "Resuming…"
+    autoResumedByLeader: "Auto-resumed by AI"
+    showAll: All records
+    doneHint: Finished tasks leave this list after 10 minutes
+    chainStep: "Step {current}/{total}"
+    chainPaused: Waiting for your review
+    sessionWaiting: Waiting for your answer
+    sessionRunning: Running
+    untitledSession: Untitled conversation
+    kindBrowser: Research browser
+    browserWaiting: Needs your action
+    browserRunning: Browsing
+    browserPaused: Window taken over
+    browserFailed: Session failed
+    browserTakeover: Take over
+    browserResume: Return to AI
+    browserClose: Close
+    browserControlFailed: "Research browser control failed: {message}"
+    browserErrorCapsule: Browser control error
+  turnRail:
+    label: Jump to an earlier turn
+    turn: "Turn {index}"
+    turnOf: "Turn {index}: {text}"
+    reasoning: "Reasoning ({count} chars)"
+  council:
+    title: "Creation Mode · Multi-Model Council"
+    roundSummaryActive: "Current round · {active}/{count} active"
+    roundSummarySettled: "Current round · {count} seats"
+    seatFallback: "Seat {index}"
+    defaultModel: "Default model"
+    seatsAriaLabel: "Current council member status"
+    reasonLabel: "Reason: {reason}"
+    poolSummary: "Pool: {name} ({count} models)"
+    defaultDispatchSlot: "Default Dispatch Slot"
+    hideLineup: "Hide Lineup"
+    showLineup: "Show Lineup"
+    viewDrafts: "View Drafts"
+    exitCreationMode: "Exit Creation Mode"
+    offShort: "Off"
+    activePoolLineupTitle: "Active Model Pool Lineup"
+    emptyPoolGuide: "Configure a model pool under Settings → Model Pools to sample diverse models for council debates."
+    sessionSeatsTitle: "Session Council Seats (Role × Model)"
+    emptySeatsGuide: "Pose a topic to {name} in chat — the host will automatically plan conflicting perspectives and dispatch models from the pool."
+    status:
+      queued: "Queued"
+      running: "Speaking…"
+      completed: "Spoken"
+      partial: "Partial"
+      failed: "Failed"
+      aborted: "Aborted"
+      unknown: "Status unknown"
+  targetLabels:
+    creative_brief: "Creative Brief"
+    creative_preferences: "Creative Preferences"
+    outline: "Story Outline"
+    episode_outlines: "Episode Outlines"
+    scene_graph: "Scene Graph"
+    asset_cards: "Setting Cards"
+    relationship_graph: "Relationship Graph"
+    promise_registry: "Foreshadowing & Promises"
+    world_setting: "World Setting"
+    world_sim: "World Simulation State"
+    info_release_map: "Information Release Map"
+    emotion_curve: "Emotion Curve"
+    pacing_curve: "Pacing Curve"
+    growth_curve: "Growth Curve"
+    arc_registry: "Story Arc Registry"
+    story_decisions: "Story Decisions"
+    feedback_ledger: "Feedback Ledger"
+    overview: "Project Overview"
+    atlas: "World Atlas"
+  targetPaths:
+    writingRules: "Writing Rules & Style Config"
+    writingStyle: "Project Writing Style Guide"
+    chapterRuleOverrides: "Chapter Rule Overrides"
+    cardSchema: "Setting Card Schema"
+    projectConfig: "Project Configuration"
+
+# ── creative ──
+overview:
+  phase_loading: "Loading project"
+  phase_outline: "Outline ready"
+  phase_manuscript: "Manuscript in progress"
+  phase_brief: "Start shaping the story"
+  phase_setting: "Settings underway — ready to outline"
+  phaseHint_loading: "Checking the outline and chapters."
+  phaseHint_outline: "The outline has content; you can now organize chapters."
+  phaseHint_manuscript: "Choose an existing chapter to continue."
+  phaseHint_brief: "Start with the outline to define your story."
+  phaseHint_setting: "Your premise and settings are taking shape. Organize the outline or keep refining characters and world notes."
+  resumeKnown: "Continue the open chapter."
+  openFirstChapter: "Open first chapter"
+  outlineReady: "Outline planned; no chapters written yet"
+  projectName: "Project Name"
+  logline: "Logline"
+  loglinePlaceholder: "One sentence that captures the story"
+  synopsis: "Synopsis"
+  synopsisPlaceholder: "Write the story synopsis..."
+  chapters: "Chapters"
+  words: "Total words"
+  wordsTooltip: "Total project words across manuscript, settings, and outline"
+  synopsisExpand: "Show more"
+  synopsisCollapse: "Show less"
+  typeNovel: "Novel"
+  typeScript: "Script"
+  characters: "Characters"
+  locations: "Locations"
+  phaseProgress: "Phase {current}/{total} · Current: {name}"
+  worldSummary: "World Summary"
+  noWorldSetting: "No world setting defined"
+  era: "Era"
+  rules: "Rules"
+  coreLocations: "Core Locations"
+  continueWriting: "Continue writing"
+  openOutline: "Open outline"
+  openTimeline: "Open version history"
+  saveSnapshot: "Save version"
+  snapshotSaving: "Saving..."
+  snapshotSuccess: "Version snapshot saved"
+  snapshotFailed: "Snapshot failed: {reason}"
+  healthOk: "Project healthy"
+  healthNoRepo: "No version history — initialize timeline"
+  healthUnsaved: "{count} uncommitted changes"
+  healthError: "Health check failed"
+  setCover: "Set cover"
+  changeCover: "Change cover"
+  activity: "Versions and chapters"
+  noActivity: "No activity yet"
+  # ── Story 2.5 GenreContract 承诺区 ──
+  contractSection: "Genre Contract"
+  contractGenreTags: "Genre Tags"
+  contractGenreTagsHint: "e.g.: Xianxia/Urban/Mystery/Action/HE…"
+  contractGenreTagsAdd: "Add tag"
+  contractGenreTagsTaxonomy: "Pick from genre taxonomy"
+  contractGenreTagsRemove: "Remove"
+  contractCommitments: "Core Commitments"
+  contractCommitmentsEmpty: "No core commitments yet — deepen in workbench with AI"
+  contractWorldConstitution: "World Rules (Never)"
+  contractWorldConstitutionHint: "e.g.: no modern tech / no CP betrayal…"
+  contractWorldConstitutionAdd: "Add rule"
+  contractWorldConstitutionRemove: "Remove"
+  # ── dogfood R2 #22: working-style card (creative_preferences four axes, no master preset per prd R3) ──
+  workingStyleSection: "Working Style"
+  workingStyleUnset: "Not set (standard guidance)"
+  workingStyleOutlineDepth: "Outline depth"
+  workingStyleOutlineDepth_skeleton: "Skeleton"
+  workingStyleOutlineDepth_skeleton_desc: "Main line and phases only; details grow while writing"
+  workingStyleOutlineDepth_volume: "Per volume"
+  workingStyleOutlineDepth_volume_desc: "Volume-level goals; chapters unplanned"
+  workingStyleOutlineDepth_chapter: "Per chapter"
+  workingStyleOutlineDepth_chapter_desc: "Chapters planned in detail before writing"
+  workingStyleArcTiming: "Arc timing"
+  workingStyleArcTiming_upfront: "Before writing"
+  workingStyleArcTiming_upfront_desc: "Design character arcs before drafting"
+  workingStyleArcTiming_as_you_go: "As you go"
+  workingStyleArcTiming_as_you_go_desc: "List arcs after characters come alive in early chapters"
+  workingStyleWorldDepth: "World depth"
+  workingStyleWorldDepth_shell: "Shell first"
+  workingStyleWorldDepth_shell_desc: "Minimal world to start; fill in as needed"
+  workingStyleWorldDepth_upfront: "Upfront"
+  workingStyleWorldDepth_upfront_desc: "Build the world enough to support the story before drafting"
+  workingStyleCharacterDepth: "Character depth"
+  workingStyleCharacterDepth_framework: "Framework"
+  workingStyleCharacterDepth_framework_desc: "Core desire + identity frame; details grow while writing"
+  workingStyleCharacterDepth_full: "Full"
+  workingStyleCharacterDepth_full_desc: "Fill character cards before drafting"
+  workingStylePostWriteDepth: Post-write memory sync
+  workingStylePostWriteDepth_full: Full 5-axis
+  workingStylePostWriteDepth_full_desc: Always runs full 5-axis extraction after every chapter without stepping down
+  workingStylePostWriteDepth_adaptive: Smart adaptive
+  workingStylePostWriteDepth_adaptive_desc: Full 5-axis by default; uses compact sync for low-change transition chapters with identical persistence targets
+  workingStyleNote: "Notes"
+  workingStyleNotePlaceholder: "Other working-style requirements (free-form notes recorded when the AI asks)"
+  # ── E9.4 genre taxonomy axis labels (GENRE_TAXONOMY five axes; values are content terms, not i18n'd) ──
+  genreAxisDomain: "Genre domain"
+  genreAxisOrientation: "Pairing"
+  genreAxisCreation: "Work origin"
+  genreAxisTrope: "Trope"
+  genreAxisStyle: "Style emphasis"
+  contractCommitmentTypePlaceholder: "Type (e.g. Pacing, Tone, Emotion)"
+  contractCommitmentContentPlaceholder: "Commitment details"
+  contractCommitmentAdd: "Add commitment"
+  contractCommitmentRemove: "Remove commitment"
+  untitledBook: Current project
+  deepInquiryLeaderBtn: Fill story gaps with Closure
+  livingGapTreeBtn: "Story Gap Overview"
+  deepInquiryLeaderPrompt: Review the current outline, lore cards, and worldbuilding of "{book}", and guide me through resolving the key gaps and open loops in the Living Gap Tree one by one.
+  philosophy:
+    title: "Story Philosophy & Opening Anchor"
+    subtitle: "Lock in creative archetypes, opening pacing, controlling idea, climax target, and emotional redlines across planning and drafting."
+    expand: "Expand"
+    collapse: "Collapse"
+    clearSelection: "Clear"
+    archetypesLabel: "Creative Archetypes (mixable)"
+    archetypesCount: "{count}/{max} selected"
+    nonExclusiveHint: "These 6 creative philosophies are non-exclusive (mix up to 3) and distinct from genre tags; any volume, episode, or scene can switch its active lens locally."
+    operationalHintsLabel: "Active philosophy cues"
+    archetype_plot_drive: "Plot-Driven"
+    archetype_plot_drive_desc: "Drive engagement via information asymmetry, tactical edge, action, and causal payoff."
+    archetype_plot_drive_ops: "Plot-Driven: Deliver payoffs through leverage, causal turns, and status shifts rather than padded emotional monologues."
+    archetype_emotion_drive: "Emotion-Driven"
+    archetype_emotion_drive_desc: "Set the compression-to-catharsis arc and redlines first, then back-solve the conflict."
+    archetype_emotion_drive_ops: "Emotion-Driven: Build full pressure before release and guard emotional redlines; keep lore subordinate to tension."
+    archetype_target_climax: "Target-Climax"
+    archetype_target_climax_desc: "Fix the signature climax set-piece first, then expand outward one step at a time."
+    archetype_target_climax_ops: "Target-Climax: Work outward from the beat immediately before and after the climax; give setup props and cast multi-duty payoff."
+    archetype_setting_collision: "Setting-Collision"
+    archetype_setting_collision_desc: "Drop characters into extreme rules or alien worlds so multi-pole rule collisions spark drama."
+    archetype_setting_collision_ops: "Setting-Collision: Let multiple poles collide early before enforcing neat coherence; trim excess rules at revision and solve one question per stage."
+    archetype_character_study: "Character Journey"
+    archetype_character_study_desc: "Track a protagonist's inner state across wave-and-turn inflection points."
+    archetype_character_study_ops: "Character Journey: Favor 1 or 3 major turns per wave (avoid flat 2-turn symmetry or 4+ turn fatigue); nest multiple waves in long serials."
+    archetype_theme_academy: "Theme / Academy"
+    archetype_theme_academy_desc: "Anchor ensemble threads around a razor-short theme phrase realized through vivid craft."
+    archetype_theme_academy_ops: "Theme / Academy: Keep the theme brief (one word to one line) and carry its weight through rich drama and taste—never preaching or formula."
+    archetype_immersion_exp: "Immersion / Slice"
+    archetype_immersion_exp_desc: "Anchor engagement in lived-in world texture, craft detail, and progression."
+    archetype_idea_theme: "Idea / Theme"
+    archetype_idea_theme_desc: "Lead with a central premise, rule marvel, or thought experiment."
+    openingModeLabel: "Opening Pacing Strategy"
+    openingMode_newbie_contract: "High-Hook Opening"
+    openingMode_newbie_contract_desc: "Front-load conflict, hook, and stakes in the first three chapters for serial retention."
+    openingMode_commercial_general: "Balanced Commercial"
+    openingMode_commercial_general_desc: "Balance world grounding with steady conflict escalation for standard serialization."
+    openingMode_literary_freeform: "Literary / Freeform"
+    openingMode_literary_freeform_desc: "Exempt from forced cliffhangers; prioritize atmosphere, voice, and organic buildup."
+    themePhraseLabel: "Core Theme Phrase (Concise)"
+    themePhrasePlaceholder: "1 word to 1 crisp line (e.g., Dignity, Cost, Forgiveness)—distinct from the causal thesis below…"
+    controllingIdeaLabel: "Controlling Idea"
+    controllingIdeaPlaceholder: "The core causal thesis or value-plus-cause proposition tested across the story…"
+    targetClimaxAnchorLabel: "Target Climax Anchor"
+    targetClimaxAnchorPlaceholder: "The signature climax, reveal, or confrontation everything builds toward…"
+    emotionalRedlineLabel: "Emotional Redline"
+    emotionalRedlinePlaceholder: "Hard reader-trust boundaries never to cross…"
+    expressionLightSourceLabel: "Expression Light Direction"
+    volumeMixNotesLabel: "Volume Mix Notes"
+    volumeMixNotesPlaceholder: "How emphasis shifts across volumes (e.g., Vol 1 hook-driven, Vol 2 ensemble immersion)…"
+    seedTriageTitle: "Raw Colloquial Seed & 3-Question Triage"
+    seedTriageFilledBadge: "{count} filled"
+    seedTriageHint: "Jot down 3–5 unpolished spoken sentences before rigid outlining, then check your immutable origin, favorite spark, and natural drafting strength."
+    rawColloquialSeedLabel: "Raw Colloquial Seed"
+    rawColloquialSeedPlaceholder: "3–5 plain spoken sentences capturing the raw initial impulse without outline jargon…"
+    triageOriginLabel: "Origin (Immutable Core)"
+    triageOriginPlaceholder: "The untouchable seed—change this and it becomes a different story…"
+    triageEnjoysLabel: "What I Enjoy"
+    triageEnjoysPlaceholder: "The part of planning or conceiving this story that excites you most…"
+    triageExcelsLabel: "What I Excel At"
+    triageExcelsPlaceholder: "The drafting texture, scenes, or rhythm that come most naturally when writing…"
+    coreProseRubricsLabel: "Core Craft Rubrics"
+    proseScaleSummaryTitle: "Expression Light & Core Prose Rulers (Synced from Writing Rules)"
+    proseScaleSummaryHint: "Edited exclusively in the Prose Scale Calibration section of Writing Rules; shown here live in read-only mode."
+    proseScaleOpenBtn: "Edit in Writing Rules"
+    proseScaleUnset: "Not configured in Writing Rules yet"
+    proseScaleLegacyBadge: "Legacy Summary"
+    proseScaleGuardrailPrefix: "Guardrail: {ruler}"
+outline:
+  characters: "Characters"
+  charactersPlaceholder: "Describe main characters' backgrounds, personalities, motivations..."
+  arcDesignNotes: "Arc Design Notes"
+  arcDesignNotesPlaceholder: "Free-form draft notes: where characters start, how they turn, where they end..."
+  centralConflict: "Central Conflict"
+  centralConflictPlaceholder: "Describe the central conflict..."
+  endingDirection: "Ending Direction"
+  endingDirectionPlaceholder: "Describe how the story ends..."
+  pacingDesignNotes: "Pacing Design Notes"
+  pacingDesignNotesPlaceholder: "Free-form draft notes: early ideas on tension and rhythm..."
+  turningPoints: "Major Turning Points (Anchors)"
+  turningPointPlaceholder: "Anchor label, e.g.: Shaolin Showdown"
+  turningPointType: "Type"
+  turningPointTypeCore: "Core (multi-line convergence)"
+  turningPointTypeSecondary: "Secondary (2-3 lines)"
+  turningPointTypeFork: "Fork (IF branch)"
+  turningPointDescriptionPlaceholder: "Add a note (optional)..."
+  constraints: "Constraints"
+  constraintPlaceholder: "Add a constraint..."
+  storyType: "Story Type"
+  storyTypePlaceholder: "e.g.: urban fantasy, sci-fi, thriller..."
+  writingStyle: "Writing Style"
+  writingStylePlaceholder: "e.g.: witty, dark realism..."
+  mainGoal: "Main Goal"
+  mainGoalPlaceholder: "Protagonist's ultimate goal..."
+  storyCore: "Story Core"
+  phases: "Phases"
+  newPhase: "New Phase"
+  addPhase: "Add Phase"
+  removePhase: "Remove phase"
+  phaseTitle: "Phase Title"
+  phaseGoal: "Phase Goal"
+  phaseAntagonist: "Phase Antagonist"
+  phaseClimax: "Phase Climax"
+  phaseHook: "Phase Hook"
+  estimatedChapters: "Estimated Chapters"
+  # 08-26: surface the draft-slot boundary (quick notes vs formal setting cards).
+  auxiliaryHint: "These are quick draft notes tied to the outline — not indexed or fed to the writing AI. Build formal setting cards for characters, places, etc.; cards enter knowledge-base retrieval and supply the writer."
+  # ── dogfood R2 batch C (outline panel upgrade: OE-1 status bar / OE-2 episodes /
+  #     OE-3 volume anchor nav / semantic polish entries) ──
+  aiPolish: "Polish with AI"
+  polishFieldMessage: "Please polish the outline field \"{field}\": its current value is \"{value}\". Propose a sharper, more forceful phrasing and persist it via outline_update."
+  actualScenes: "{count} scenes"
+  phaseEpisodes: "Episodes in this volume"
+  episodeCount: "{count} eps"
+  episodesEmpty: "No episode outlines in this volume yet — let the episode planner refine it."
+  refineEpisodes: "Refine episodes with AI"
+  refineEpisodesMessage: "Please dispatch the episode planner to refine the episode outlines for the volume \"{phase}\", keeping the settled events of existing episodes unchanged."
+  editEpisode: "Edit"
+  episodeFormClose: "Close"
+  episodePurpose: "Purpose"
+  episodeSummary: "Summary"
+  episodeCoreEvent: "Core Event"
+  episodeHook: "Hook"
+  # ── dogfood R2 CR fixes (batch C completion: CR-9 lock states / CR-26 turning point
+  #     anchors / CR-27 episode add-remove / CR-29 active volume) ──
+  episodeTitle: "Title"
+  addEpisode: "Add episode"
+  newEpisodeTitle: "New episode"
+  removeEpisode: "Remove episode"
+  lockedAiHint: "The outline field is locked — AI output would be skipped. Unlock it in the status bar first."
+  episodesLockedHint: "The episode outline field is locked — editing, add/remove and AI refinement are disabled. Unlock it first."
+  tpAnchorChip: "⟶ {id}"
+  tpAnchorChipTitle: "Anchored to scene {id} — click to locate it on the timeline"
+  tpUnanchored: "No anchor scene"
+  tpGoTimeline: "Anchor on timeline"
+  tpGoTimelineTitle: "Not anchored to any scene yet: mark a scene as this anchor type on the timeline (right-click a scene cell → mark as anchor)"
+  # ── F6 (09-27-fluent2-outline-structure slice A): drag-alternative move menu /
+  #     real empty state / episode status badges ──
+  moveAbove: "Move above \"{target}\""
+  moveBelow: "Move below \"{target}\""
+  moveUpOne: "Move up one"
+  moveDownOne: "Move down one"
+  moveAtTop: "Already first"
+  moveAtEnd: "Already last"
+  moveItemAria: "Move \"{title}\""
+  addItemAria: "Add"
+  emptyPhasesTitle: "No phase plan yet"
+  emptyPhasesBody: "Phases are the volume skeleton of your outline — add the first one, then fill in goals and episode outlines."
+  episodeStatusPlanned: "Planned"
+  episodeStatusDrafted: "Drafted"
+  episodeStatusRevised: "Revised"
+  episodeStatusLocked: "Locked"
+  # ── CR-9 (F6 three-layer CR 2026-09-28, §7.3 "in the selected chapter's context"):
+  #     episode-row context actions — "View in structure" rides the existing one-shot
+  #     focusIssueTargets channel (disabled with an honest hint when the chapter has no
+  #     scenes to locate); "Discuss in workbench" rides the existing sendAgentMessage
+  #     prefill channel (mirror of the empty-state chips). No new channels.──
+  epContextAria: "Actions for \"{title}\""
+  epViewStructure: "View in structure"
+  epViewStructureUnavailable: "No scenes in this chapter yet — nothing to locate"
+  epDiscuss: "Discuss in workbench"
+  discussEpisodeMessage: "Let's discuss the episode outline of chapter {index}, \"{title}\" — analyze this chapter's role in the overall structure and suggest improvements."
+creative:
+  coverSaveFailed: "Failed to save cover image"
+  tabs:
+    overview: "Overview"
+    creative_brief: "Brief"
+    world_setting: "World"
+    asset_cards: "Assets"
+    relationship_graph: "Relations"
+    outline: "Outline"
+    episode_outlines: "Episodes"
+    growth_curve: "Growth"
+    pacing_curve: "Pacing"
+    emotion_curve: "Emotion"
+    promise_registry: "Promise Ledger"
+    info_release_map: "Info Release"
+    scene_graph: "Scene Graph"
+    story_decisions: "Story Decisions"
+    chapter_candidate: "Chapter Draft"
+    # Story 8.2 arc beats (added during the 8.6 check — arc_ledger_update envelopes
+    # flow through PatchReview; a missing key rendered the raw key string).
+    arc_registry: "Arc Beats"
+    # Story 8.6 working-style preferences (creative_preferences_update envelopes
+    # flow through PatchReview).
+    creative_preferences: "Working Style"
+  field:
+    version: "v{v}"
+    stale: "Needs regeneration"
+    locked: "Locked"
+    unlocked: "Unlocked"
+    lock: "Lock field"
+    unlock: "Unlock field"
+    lastModified: "Last edit: {source}"
+    sourceUser: "User edit"
+    sourceAgent: "AI applied"
+    sourceImported: "Imported"
+    sourceSync: "Synced"
+    syncFailed: "Failed to save \"{field}\": {reason}"
+  patch:
+    nativeActionFailed: "Suggestion needs attention: {reason}"
+    newValue: "New"
+    # ── dogfood R2 batch D1: structured diff card for outline / episode_outlines
+    #    patches (OutlinePatchDiff). ──
+    outlineDiff:
+      statsPhases: "+{count} vols"
+      statsTurningPoints: "+{count} turning points"
+      statsRewrites: "{count} field rewrites"
+      statsEpisodesAdded: "+{count} episodes"
+      statsEpisodesChanged: "{count} changed"
+      statsEpisodesRemoved: "-{count} episodes"
+      addedTag: "New"
+      rewriteTag: "Rewritten"
+      removedTag: "Removed"
+novelChapter:
+  acceptFailed: "Accept failed"
+  unnamed: "(Untitled {id})"
+  createFirstChapter: "Create First Chapter"
+  createFirstFailed: "Failed to create chapter"
+editor:
+  startWriting: "Start writing..."
+  bold: "Bold"
+  italic: "Italic"
+  strikethrough: "Strikethrough"
+  codeBlock: "Code Block"
+  quote: "Quote"
+  bulletList: "Bullet List"
+  orderedList: "Ordered List"
+  heading: "Heading {level}"
+  cut: "Cut"
+  copy: "Copy"
+  paste: "Paste"
+  selectAll: "Select All"
+  findReplace: "Find & Replace"
+  aiContinue: "AI Continue"
+  aiContinueTooltip: "Continue writing with AI at cursor or end of chapter (no selection needed)"
+  nextBeatsBtn: Next Beats
+  nextBeatsTooltip: Generate 3–5 candidate next-beat plot directions grounded in current context and story state
+  nextBeatsTitle: AI Next-Beat Direction Cards
+  nextBeatsLoading: Drafting next-beat direction cards…
+  nextBeatsEmpty: No next-beat directions returned yet. You can continue directly with AI Continue or retry shortly.
+  nextBeatsNeedProject: Open a non-showcase novel project first to generate next-beat cards.
+  nextBeatsUnavailable: Next-beat generation is unavailable in this desktop bridge; use AI Continue instead.
+  nextBeatsBasePrompt: Propose 3–5 natural, high-tension next-beat directions grounded in the current context, active cast, and open hooks.
+  nextBeatsHookBadge: "Hook: {hook}"
+  nextBeatsHookLinked: "Foreshadowing hook"
+  nextBeatsUnknownCharsWarn: "May introduce new cast: {chars}"
+  nextBeatsPacingWarn: "Pacing note: fast plot advance"
+  nextBeatsContinueAction: Continue With Beat
+  nextBeatsScenarioPivotAction: 3-Scene Compare
+  nextBeatsContinueInstruction: 'Continue the prose closely following this chosen beat — "{title}": {summary} (Emotion shift: {emotion})'
+  aiRewrite: "AI Rewrite"
+  aiExpand: "AI Expand"
+  aiPolish: "AI Polish"
+  aiCustom: "Custom"
+  aiCustomPlaceholder: "Describe how to edit, e.g.: tighten pacing…"
+  aiCustomApply: "Run"
+  aiReview: "AI Review"
+  addToAgent: "Add to Agent"
+  aiReviewPrompt: "Review the following passage"
+  aiPreviewRewriteTitle: "AI Rewrite Preview"
+  aiPreviewExpandTitle: "AI Expansion Preview"
+  aiPreviewPolishTitle: "AI Polish Preview"
+  aiPreviewContinueTitle: "AI Continuation Preview"
+  aiPreviewCustomTitle: "AI Custom Edit Preview"
+  aiGenerating: "Generating inline AI preview…"
+  aiAccept: "Accept & Apply"
+  aiReject: "Reject & Discard"
+  aiCancel: "Cancel"
+  aiSendToChat: "Send to Chat"
+  aiErrorUnavailable: "No available model configured. Configure a model or send to chat."
+  aiErrorFailed: "AI generation failed: {reason}"
+  aiErrorEmpty: "Model returned empty output; manuscript left unchanged."
+  aiAnchorDrift: "Selected text changed before apply; preview discarded to avoid misplacement."
+  unsaved: "Unsaved changes"
+  closeTab: "Close {name}"
+  openFiles: "Open files"
+
+# ── deepCreative ──
+# MR-6 R2 Deep Creative (workbench activity view + Last Order/Sister conversations;
+# task m6-r2-activity). Vocabulary frozen by the shared owner (UI leaf does not edit
+# i18n); keys map 1:1 to researchActivity.ts DTO enums. Last Order / Sister are
+# author-designated role proper nouns and stay verbatim (approved design 2026-10-05).
+deepCreative:
+  entry:
+    label: "Deep Creative"
+    waitingAuthorBadge: "{count} awaiting you"
+    activeCountBadge: "{count} active or needing attention"
+  cardStatus:
+    pending: "Pending"
+    running: "Running"
+    retrying: "Retrying"
+    completed: "Completed"
+    interrupted: "Interrupted"
+    aborted: "Aborted"
+    failed: "Failed"
+    error: "Error"
+    stopped: "Stopped"
+    cancelled: "Cancelled"
+    quarantined: "Quarantined"
+    superseded: "Superseded"
+  view:
+    refresh: "Refresh"
+    loading: "Loading…"
+    noProject: "Open a project to start deep creative work."
+    loadFailed: "Failed to load activities"
+  controls:
+    cancel: "Cancel"
+  # ── R5 exact author application panel ──
+  author:
+    title: "Proposal application"
+    producerNote: "Producer round: the published report drives a coordinator turn that writes substantively different LONG candidate bodies (immutable host artifacts, sha-verified). Stage them as proposals, then load one from the list below; approve/apply are real user decisions minted host-side — the renderer has no passthrough field."
+    unavailable: "The host research lane is not assembled (native gate off); proposals cannot be read."
+    loadRejected: "Proposal load rejected: {reason}"
+    load: "Load"
+    loading: "Loading…"
+    versionNote: "Proposal {id} · version v{version} · {kind} · manifest {hash}…"
+    staleNote: "Sources changed relative to this proposal version: {findings} — a new proposal and approval are required before apply (apply refuses honestly)."
+    selectHint: "Select the targets to apply (executed against the proposal's frozen exact baseline; changing version or selection requires re-approval)."
+    reject: "Reject"
+    approveSelected: "Approve selected ({count})"
+    apply: "Apply to work"
+    staleApprovalNote: "An approval exists for an older version — it does not carry over; approve the current version again."
+    decideRejected: "Decision rejected: {reason}"
+    decisionVersion: "v{version}"
+    decision:
+      approved: "approved"
+      rejected: "rejected"
+    decisionsTitle: "Decisions"
+    receiptsTitle: "Apply receipts"
+    noReceipts: "No apply receipts yet (approve, then “Apply to work”)."
+    outcome:
+      applied: "applied"
+      "rejected-conflict": "conflict rejected"
+      waiting: "reconciliation waiting"
+    applyResultTitle: "Latest apply result"
+    applyAgg:
+      applied: "All targets applied (per-target receipts below)."
+      partially_applied: "Partially applied — successful canon receipts are retained; only unresolved targets need a new proposal/approval."
+      waiting: "Unresolved occurrence(s): {reason}"
+      rejected: "Rejected: {reason}"
+    replayedNote: "(idempotent replay of the committed result — zero new effects)"
+    waitingNote: "Unresolved occurrences stay in reconciliation waiting: no replay of append/insert/merge, no clearing unknown claims, no fresh occurrence."
+    repairIndex: "Rebuild index only"
+    repairDone: "Derived index rebuilt for {targetId} (separate truth from the file write)."
+    repairRejected: "Index repair rejected: {reason}"
+    targetKind:
+      "creative-field": "creative field"
+      "asset-cards": "asset cards"
+      "setting-md": "setting MD"
+      "chapter-candidate": "chapter candidate"
+      "story-decision": "story decision"
+      "overview": "project overview"
+    baseline:
+      field: "baseline v{version} · {hash}{locked}"
+      locked: " · locked"
+      absent: "baseline: file absent (create)"
+      fileHash: "baseline {hash}…"
+      yamlMeta: "YAML meta v{version}"
+      mdAbsent: "MD absent (create)"
+    outputVersion: "output v{version}"
+    toggleDetail: "Toggle operation detail"
+    chapterContent: "Chapter content"
+    storyDecisions: "Appended story decisions"
+    existingProposals: "Existing proposals for this activity"
+    noProposals: "No proposals for this activity yet — produce a round from the published report."
+    overviewLabel: "Project overview"
+    overviewSubset: "Declared overview subset (exact-baseline six keys)"
+  v2:
+    modeInquiry: "Deep Inquiry"
+    modeRead: "Deep Read"
+    modeLegacyArchive: "Archived Activities"
+    tabsStrip:
+      ariaLabel: "Open Deep Creation sessions"
+      closeTabAria: "Close tab \"{title}\""
+      newTabBtn: "New"
+      shadowSlots: "Branches {used}/{max}"
+      shadowSlotsTooltip: "Active shadow branch slots: {used}/{max}. Merge or discard finished branches when full, or switch to read-only research mode."
+    lampAwaitingAuthor: "Awaiting Your Call"
+    lampRunning: "Experts Collaborating"
+    lampRunningPartialError: "Running · {failed}/{total} failed"
+    lampRetrying: "Auto-retrying ({count})"
+    lampRetryingWithAttempt: "Auto-retrying ({attempt}/{max} · {seconds}s)"
+    lampRetryingImmediate: "Auto-retrying ({attempt}/{max} · retrying now)"
+    lampInterrupted: "Connection interrupted / unresponsive"
+    lampUnread: "Unread Findings"
+    lampSettled: "Settled"
+    lampPaused: "Paused"
+    lampStopped: "Stopped"
+    lampError: "Run Error"
+    partialErrorBanner: "{failed}/{total} expert stream(s) hit an error: {reason}"
+    jumpToErrorCardBtn: "Inspect failed expert"
+    leaseUnhealthyBanner: "The inquiry connection was interrupted or became unresponsive. Click Resume to recover unfinished experts."
+    awaitingBanner:
+      disposeBody: "Inquiry paused at Step ⑤: {count} key tension(s) need your ruling before generating route options and the final report."
+      disposeAction: "Rule Now"
+      disposeLocateAction: "Jump to Pending"
+      divergenceBody: "Inquiry paused at Step ⑥: {count} route option(s) are ready. Pick a direction to generate the final report."
+      divergenceAction: "Choose Route"
+      planBody: "The inquiry plan is ready. Approve it to dispatch the expert team in parallel."
+      planAction: "Approve Plan & Dispatch"
+      planApprovingAction: "Approving Plan…"
+      genericBody: "Inquiry paused: {count} decision item(s) await your confirmation to continue."
+    newInquiryBtn: "New Inquiry"
+    runListTitle: "Inquiry Runs"
+    backToLauncher: "Back to Scenarios"
+    backToRunList: "Back to Inquiry Runs"
+    refreshBtn: "Refresh"
+    runActions:
+      open: "Open Inquiry"
+      archive: "Archive"
+      unarchive: "Restore from Archive"
+      delete: "Delete"
+      deleteConfirmTitle: "Delete Inquiry Run"
+      deleteConfirmMessage: "Delete inquiry \"{title}\"? Its working documents and run records will be cleaned up (artifact files will be moved to the system Recycle Bin/Trash). Content already adopted into your project settings will not be affected."
+      deleteConfirmBtn: "Delete Permanently"
+      deleting: "Deleting…"
+    archive:
+      runsSectionTitle: "Archived Inquiries ({count})"
+      emptyTitle: "No Archived Inquiry Runs"
+      emptyDescription: "Archive completed or inactive runs from the Deep Inquiry list to keep them here for reference or restoration."
+    tabs:
+      dag: "Inquiry Graph"
+      sisters: "Expert Streams"
+      contradictions: "Contradiction Triage"
+      divergence: "Route Decision"
+      report: "Dual-Style Report & Apply"
+      pendingRulingBadge: "Pending {count}"
+      pendingRouteBadge: "Choose Route"
+    scenarios:
+      sectionTitle: "Pick a Creative Scenario to Assemble Your Expert Team"
+      sectionSubtitle: "Select a scenario to prefill expert formation, guiding prompts, and dynamic lease guardrails"
+      worldbuildingTitle: "Build / Expand Worldbuilding"
+      worldbuildingDesc: "Derive rule costs, faction stakes, and lived-in daily textures from a core seed"
+      psychologyTitle: "Character Psychology & Subtext"
+      psychologyDesc: "Dual-track analysis of defense mechanisms and unspoken subtext without misjudging OOC"
+      nicheLoreTitle: "Niche IP & Hard Lore Research"
+      nicheLoreDesc: "Keyless multi-wiki research for ACGN, history, or sci-fi lore with verified filing"
+      nicheLoreKeylessChip: "Keyless Multi-Wiki Archivist + Auto Material Filing Enabled"
+      plotForkTitle: "Plot Forks & Butterfly Effects"
+      plotForkDesc: "Compare dramatic tension, payoff cost, and multi-volume ripple effects across branches"
+      branchALabel: "Branch A Premise"
+      branchAPlaceholder: "e.g. Lin Xue exposes the disguise immediately, triggering sect rupture…"
+      branchBLabel: "Branch B Premise"
+      branchBPlaceholder: "e.g. Lin Xue quietly gathers proof for a tournament reversal…"
+      deepReadTitle: "Deep Reading & Craft Study"
+      deepReadDesc: "8-step page-anchored close reading of reference books and lore bibles"
+      deepReadPickerHint: "Pick project materials to enter the split-pane 8-action reading workspace"
+      mineruReadyBadge: "PageIndex Ready"
+      continuityTitle: "Continuity & Anti-Plot-Hole Audit"
+      continuityDesc: "Scan true continuity slips by chapter & POV while protecting dramatic tension"
+      worldSandboxTitle: "World Sandbox Multi-Faction Wargame"
+      worldSandboxDesc: "3–5 active players deliberate across 2–4 rounds under strict knowledge blind spots to produce adoptable undercurrent plans"
+      continuityWholeBook: "Whole-Book Audit"
+      continuityScoped: "Up to Chapter · POV Spoiler Guard"
+      asOfEpisodeLabel: "Up to Episode ID"
+      asOfEpisodePlaceholder: "e.g. ep-12"
+      povCharacterLabel: "POV Character"
+      povCharacterPlaceholder: "e.g. Lin Xue (check only what this character knows)"
+      charALabel: "Primary Character A"
+      charAPlaceholder: "Select or enter Character A…"
+      charBLabel: "Counterpart Character B"
+      charBPlaceholder: "Select or enter Counterpart B…"
+      radarRulesAndCost: "Core Rules & Costs"
+      radarFactionsAndStakes: "Factions & Stakes"
+      radarDailyTexture: "Geography & Daily Texture"
+      radarHistoryAndTaboos: "History & Taboos"
+      radarNarrativeHooks: "Narrative Hook Density"
+    launcher:
+      titleLabel: "Inquiry Title (Optional)"
+      titlePlaceholder: "Auto-summarized from your core question if left blank…"
+      questionLabel: "Creative Question to Solve"
+      questionPlaceholder: "Describe the lore mechanics, character tension, or plot fork you want the team to investigate…"
+      materialsLabel: "Linked Reference Chapters / Materials"
+      materialsScopeProject: "Project Materials"
+      materialsScopeGlobal: "Global Library"
+      materialsEmptyHint: "No files in materials/ yet (you can still run directly on your story outline & settings)"
+      scaleLabel: "Inquiry Scale"
+      scaleLightDesc: "Depth 1 · 2 parallel experts · dynamic lease with no hard lock"
+      scaleStandardDesc: "Depth 2 · 3 parallel experts + independent review · dynamic lease"
+      scaleDeepDesc: "Depth 3 · 4 parallel experts + dual-loop audit · author plan approval"
+      advancedTitle: "Advanced Formation & Lease Guardrails"
+      depthLabel: "Graph Depth (1–3)"
+      sisterParallelLabel: "Max Parallel Experts (1–6)"
+      planApprovalLabel: "Pause for my approval after planning before dispatching cards"
+      unlimitedLeaseLabel: "Dynamic On-Demand Lease (no hard ceiling lock, eliminates 240k deadlock)"
+      unlimitedLeaseHint: "Settles actual completed requests without failing upfront on static window reservations"
+      softCeilingTokensLabel: "Soft Guardrail Threshold (Tokens)"
+      roleModelsTitle: "Per-Role Model & CLI Ally Overrides (blank = global routing)"
+      roleCoordinator: "Lead Coordinator"
+      roleResearch: "Research Expert"
+      roleSynthesis: "Synthesis Expert"
+      roleReview: "Independent Reviewer"
+      allyCliLabel: "External CLI Ally Protocol"
+      allyCliNone: "No external CLI ally"
+      startBtn: "Launch Deep Inquiry"
+      startingBtn: "Assembling Expert Team…"
+      needQuestionError: "Please enter the core creative question you want to explore."
+    scaleLight: "Quick Scout"
+    scaleStandard: "Standard Inquiry (Recommended)"
+    scaleDeep: "Full-Book Audit"
+    leaseBarUsage: "Settled {tokens} Tokens · Loop {round} · {sisters} experts active"
+    leaseHotTuneBtn: "Tune Lease / Unlimited Run"
+    leaseHealthy: "Flowing Smoothly"
+    leaseDeepReading: "Deep Document Reading"
+    leaseNearCeiling: "Near Soft Guardrail"
+    leasePopoverTitle: "Live Lease Guardrail Tuning (preserves all in-flight work)"
+    leaseAdd200k: "+200K Soft Cap"
+    leaseSwitchUnlimited: "Switch to Unlimited Until Settled"
+    leaseSettleAfterRound: "Pause Safely After Current Round (partial.md)"
+    leaseCurrentUnlimited: "Current: Dynamic Unlimited Lease"
+    leaseCurrentSoftCap: "Current Soft Cap: {tokens} Tokens"
+    controls:
+      pause: "Pause"
+      resume: "Resume"
+      stop: "Stop & Settle"
+      retryNode: "Retry Node"
+    viewDag: "Topology Graph"
+    viewList: "Structured List"
+    dag:
+      phasePlan: "① Plan"
+      phaseCards: "② Parallel Analysis"
+      phaseConclusion: "③ Synthesis Check"
+      phaseRedTeam: "④ Independent Review"
+      phaseDispose: "⑤ Issue Disposition"
+      phaseDivergence: "⑥ Route Options"
+      phaseDecision: "⑥ Author Decision"
+      phaseReport: "⑦ Final Report"
+      edgeDependsOn: "Depends on"
+      edgeFork: "Fork Branch"
+      edgeJoin: "Join Merge"
+      edgeRefutes: "Review Follow-Up"
+      coverageVerified: "✓ Backed by {count} verified card(s)"
+      coverageSupplementing: "↻ Supplementing ({count})"
+      coverageGap: "⚠ Evidence gap pending"
+      emptyNodes: "Assembling inquiry graph…"
+      nodeDepthBadge: "L{depth}"
+      nodeBlockedBadge: "Awaiting Call · Review"
+      nodeClickJumpHint: "Click to open: {target}"
+      nodeErrorBadge: "Error · {reason}"
+      nodePartialErrorBadge: "{failed} failed · {reason}"
+      nodeTitleJoinMerge: "Expert findings merge"
+      nodeTitleCoverageAudit: "Evidence coverage check"
+      nodeQuestionCoverageAudit: "Verify that every sub-question is backed by complete, reliable expert evidence"
+    splitSingle: "Single Focus"
+    splitTwoUp: "2-Up Expert Split"
+    sisters:
+      emptyCards: "No expert cards dispatched on this node yet."
+      nodeNoCardsFallback: "This node has no standalone expert cards; showing all expert findings."
+      selectSecondCard: "Compare card"
+      sealBadge: "Sealed · {sha}"
+      sealTooltip: "SHA-256: {sha} · Path: {path}"
+      locateInTree: "Locate File"
+      toolTraceTitle: "Retrieval & Verification Trace"
+      readonlyBanner: "Settled Snapshot Protected (Read-Only)"
+      steerLabel: "Live Mid-Run Steer"
+      steerPlaceholder: "Send hidden lore or steer direction to this expert (applied automatically at the next step)…"
+      steerSend: "Send Steer"
+      steerDisabledStopped: "This expert has stopped running and can no longer accept mid-run steering."
+      intentFollowUp: "+ Follow-Up Detail"
+      intentHiddenLore: "+ Add Hidden Lore"
+      intentCourseCorrect: "↺ Course Correct"
+      intentUpdatePremise: "Update Global Premise"
+      receiptQueued: "Queued (applied at next step)"
+      receiptInjected: "Expert read into context"
+      receiptAcknowledged: "✓ Addressed in latest reasoning"
+      receiptUndeliveredStopped: "Expert stopped — not delivered"
+      consultPlaceholder: "Ask a read-only follow-up using this expert's cached reading context…"
+      consultSend: "Consult"
+      consultSending: "Consulting…"
+      consultPromotedBadge: "Promoted to Fork Node #{nodeId}"
+    toolTrace:
+      novelContext: "Story context"
+      novelContextWithCount: "Story context · {count}"
+      searchCraft: "Craft guide"
+      searchCraftWithCount: "Craft guide · {count}"
+      webSearch: "Web search"
+      webSearchWithCount: "Web search · {count}"
+      wikiSearch: "Wiki lookup"
+      wikiSearchWithCount: "Wiki lookup · {count}"
+      worldState: "World canon"
+      worldStateWithCount: "World canon · {count}"
+      recallStory: "Story recall"
+      recallStoryWithCount: "Story recall · {count}"
+      readChapters: "Chapter reading"
+      readChaptersWithCount: "Chapter reading · {count}"
+      inspectPlot: "Plot check"
+      inspectPlotWithCount: "Plot check · {count}"
+      inspectAtlas: "Atlas check"
+      inspectAtlasWithCount: "Atlas check · {count}"
+      materials: "Material lookup"
+      materialsWithCount: "Material lookup · {count}"
+      docFind: "Local material search"
+      docFindWithCount: "Local material search · {count}"
+      visualCheck: "Visual figure check"
+      visualCheckWithCount: "Visual figure check · {count}"
+      cardSchema: "Setting card lookup"
+      cardSchemaWithCount: "Setting card lookup · {count}"
+      worldTables: "World table lookup"
+      worldTablesWithCount: "World table lookup · {count}"
+      webWikiDeepResearch: "Web & wiki deep research"
+      webWikiDeepResearchWithCount: "Web & wiki deep research · {hits}"
+      webWikiDeepResearchWithDeepRead: "Web & wiki deep research · {hits} ({deepRead} read)"
+      requestHelp: "Collaboration help"
+      requestHelpWithCount: "Collaboration help · {count}"
+      genericWithCount: "{label} · {count}"
+    consultTitle: "Follow-Up Consultation (R40 immutable fork—original card stays untouched)"
+    consultPromoteFork: "Promote Finding to Graph Fork Node (Fork)"
+    contradiction:
+      sectionTitle: "Red-Team 4-Way Contradiction Triage"
+      emptyHint: "No contradictions requiring author ruling were flagged in this round."
+      filterAll: "All ({count})"
+      claimALabel: "Canon / Earlier Passage A"
+      claimBLabel: "New Finding / Passage B"
+      rulingRecorded: "Ruled: {disposition}"
+      rulingNotePlaceholder: "Optional ruling note…"
+      factError: "Factual Continuity Error · Fix"
+      dramaticTension: "Dramatic Tension Fuel · Protect"
+      subjectiveCognition: "Subjective POV / Unreliable Subtext"
+      poeticAmbiguity: "Poetic Ambiguity / Open Mystery"
+      actionRevise: "Revise Canon to New Plan"
+      actionReviseDesc: "Treat as a continuity conflict, align it in the report, and produce a revision proposal"
+      actionSupplement: "Send Expert to Re-Check"
+      actionSupplementDesc: "Dispatch a follow-up check on this disagreement (recorded in report if round cap reached)"
+      actionProtectTension: "Keep Conflict as Dramatic Hook"
+      actionProtectTensionDesc: "Preserve as-is in the tension protection list so chapters and reports never flatten it"
+      actionPartitionPov: "Mark as Character Misbelief / Subtext"
+      actionPartitionPovDesc: "Keep objective canon intact while separating what the character believes from hidden truth"
+      actionKeepBlank: "Keep as Open Mystery"
+      actionKeepBlankDesc: "Leave intentionally unexplained for future foreshadowing and layered readings"
+      actionEscalate: "Defer & Continue Inquiry"
+      actionEscalateDesc: "Unblock subsequent steps and leave the final call for full-volume revision"
+      blockingGroupTitle: "Needs Your Call ({count})"
+      blockingGroupGuide: "The inquiry paused on {count} key trade-off(s) below. Pick how to handle each and confirm to resume."
+      blockingBadge: "Blocking · Your Call"
+      autoGroupHeader: "Handled by Default ({count}) · Skip if fine, or expand to override"
+      autoProposedBadge: "AI Default: {disposition}"
+      stagedOverrideBadge: "Staged: {disposition}"
+      expandOrOverrideBtn: "Details / Override"
+      collapseDetailBtn: "Collapse"
+      cancelOverrideBtn: "Reset"
+      ruledGroupHeader: "Already Ruled ({count})"
+      editRulingBtn: "Edit"
+      commonChoiceTag: "Common Choice"
+      aiProposedTag: "AI Default"
+      secondaryActionsLabel: "Other Options"
+      confirmBarProgress: "{resolved}/{total} blocking item(s) selected"
+      confirmBarProgressWithOverrides: "{resolved}/{total} blocking selected · {overrides} override(s)"
+      confirmBarStagedOverrides: "{count} ruling change(s) staged"
+      confirmAndContinueBtn: "Confirm Rulings & Continue"
+      confirmingAndContinuingBtn: "Submitting Rulings & Resuming…"
+      saveAndRefreshReportBtn: "Save Changes & Refresh Report"
+      saveRulingChangesBtn: "Save Ruling Changes"
+      savingRulingsBtn: "Saving Rulings…"
+      submitFailedError: "Failed to submit rulings: {reason}"
+      domainPublicCanon: "Public Canon"
+      domainCharacterBelief: "Character Belief"
+      domainUnspokenSubtext: "Unspoken Subtext"
+      domainAuthorHiddenTruth: "Author Hidden Truth"
+    divergence:
+      sectionTitle: "Plot & Lore Divergence Ruling"
+      emptyTitle: "No Route Options Yet"
+      emptyHint: "No open route forks require a ruling right now."
+      blockedByContradictionsTitle: "Resolve Blocking Contradictions First"
+      blockedByContradictionsDesc: "Complete the {count} pending ruling(s) in Step ⑤ so the system can generate route options automatically."
+      goToContradictionsBtn: "Go to Contradiction Triage"
+      runningEmptyTitle: "Route Options Not Generated Yet"
+      runningEmptyDesc: "The inquiry is still running. Route options will appear here once analysis and contradiction checks finish."
+      recommendedBadge: "Recommended"
+      affectedChapters: "Affected scope: {hint}"
+      notePlaceholder: "Add synthesis instructions or ruling notes (optional)…"
+      submitDecisionBtn: "Confirm Selected Route ({count})"
+      submittingDecisionBtn: "Submitting Ruling…"
+    report:
+      styleStoryBible: "Story Bible (Craft-Ready)"
+      styleAuditDossier: "Audit Dossier (Evidence Ledger)"
+      emptyReport: "The dual-style report will assemble once the dual-loop verification settles."
+      sourcesTableTitle: "SOURCES.md Mechanical PageIndex Verification"
+      stageApplyBtn: "Stage Asset Candidates for Manuscript"
+      stagingApplyBtn: "Staging Candidates…"
+      stagedSuccessToast: "Staged {count} asset change candidate(s)—review diffs below before applying."
+      casSafeHint: "2-step CAS safety: checks file baselines before writing and never overwrites manual edits silently."
+      verifyOnPage: "✓ Verified on Page (Phys p.{phys} / Print p.{printed})"
+      verifyElsewhere: "↪ Found Elsewhere · Corrected to Phys p.{phys}"
+      verifyNotFound: "✗ Quote Not Found in Source (Possible Hallucination)"
+      verifyNoDoc: "○ Local Source Pending Import"
+      openSourcePage: "Open Page in Deep Read"
+      dualPageMeta: "PDF Physical p.{phys} · Printed p.{printed}"
+      notFoundWarning: "Scanned the full document without matching this quote—treat as unverified model recall."
+      noDocHint: "Cited from external summary or a reference work not yet imported into materials/."
+      applicationBridgeTitle: "6-Target CAS Diff Manuscript Application"
+      stageOutcomeSuccess: "Applied {applied} item(s) and staged {staged} candidate(s) for review."
+      stageOutcomePartial: "Completed with {errorCount} error(s) ({applied} applied, {staged} staged). Review details below."
+      stageOutcomeFailed: "Failed to stage or apply changes. Review actual backend errors below."
+      stageAppliedHeading: "Applied Targets ({count})"
+      stageStagedHeading: "Staged Candidates ({count})"
+      stageErrorsHeading: "Errors & Blocked Reasons ({count})"
+      stageEmptyOutcome: "No applicable targets or candidates were returned (0 changes)."
+      stageUnknownFailure: "Did not receive a valid execution receipt from backend."
+      approvedAppliedBadge: "Approved & Applied · Execution Report"
+      landingReportToggleShow: "Show Execution Report"
+      landingReportToggleHide: "Hide Execution Report"
+      landingReportSnapshotLabel: "Snapshot ID"
+      landingReportAppliedAtLabel: "Applied At"
+      landingReportLockPolicyLabel: "Lock Policy"
+      landingReportFilePathLabel: "Archived Setting Path"
+      landingReportDecisionIdLabel: "Story Decision ID"
+      landingReportDomainsHeading: "Applied Authoritative Domains ({count})"
+      landingReportDiffHeading: "Diff Summary"
+      landingReportSkippedHeading: "Skipped Locked Items ({count})"
+      landingReportErrorsHeading: "Execution Errors ({count})"
+    trackScopeLabel: "Execution Track"
+    trackScopePublic: "Public Mainline Track"
+    trackScopeAdult: "Unlocked Bonus Track"
+    readActions:
+      overview: "Overview"
+      reconstruct: "Reconstruct"
+      presuppose: "Presuppose"
+      transform: "Transform"
+      compare: "Compare"
+      translate: "Translate Terms"
+      reread: "Slow Reread"
+      generate: "Distill Cards"
+      promoteToInquiry: "Promote Note to Deep Inquiry"
+    readWorkspace:
+      sessionListTitle: "Reading Sessions"
+      newSessionTitle: "Start Deep Reading"
+      selectDocsLabel: "Select Material Documents"
+      noMaterialsHint: "No files in materials/ yet—you can also enter a document ID directly."
+      focusPromptPlaceholder: "Optional focus: narrative craft, pacing, or lore questions to study…"
+      startReadingBtn: "Start Split-Pane Deep Read"
+      startingReadingBtn: "Loading Source & PageIndex…"
+      deleteSessionTitle: "Delete Deep Reading Session"
+      deleteSessionMessage: "Delete reading session \"{title}\" and its generated notes? Items are moved to Trash; original source materials are untouched."
+      deleteSessionAria: "Delete reading session \"{title}\""
+      tabSource: "Source Page"
+      tabNotes: "Reading Notes"
+      outlinePlaceholder: "Jump to chapter…"
+      physicalPageLabel: "Phys p.{page}"
+      printedPageLabel: "Print p.{page}"
+      jumpBtn: "Go"
+      compareDocPlaceholder: "Optional second document to compare…"
+      emptyPageText: "Select a reading session or jump to a page to inspect the source passage."
+      emptyTurnsHint: "Click any of the 8 close-reading actions above to generate page-anchored notes."
+      runningActionHint: "Reading passage & verifying page citations…"
+      promotedBadge: "Promoted to Inquiry #{runId}"
+    spatial:
+      header: "🗺️ Attach World Atlas & Chokepoint Routes"
+      attachToggle: "Include world-atlas topology and chokepoints in this inquiry"
+      handoffBanner: "Loaded spatial route context from World Atlas. You can adjust it before launching."
+      mapLabel: "Focus map / region"
+      mapAll: "All maps"
+      fromLabel: "Start location (optional)"
+      toLabel: "Destination (optional)"
+      locationNone: "Any"
+      templatesLabel: "Spatial analysis templates"
+      templateSiege: "⚔️ Siege & Envelopment"
+      templateChase: "🏃 Escape & Pursuit Route"
+      templateLockedRoom: "🔍 Locked-Room Movement Audit"
+      selectedNodesSummary: "Selected map locations: {names}"
+      contextBlockTitle: "[Attached World Atlas & Chokepoint Context]"
+      contextTemplateLine: "Template: {template}"
+      contextMapLine: "Focus region: {mapName}"
+      contextRouteLine: "Route: {from} → {to}"
+      contextNodesLine: "Key locations: {names}"
+      reportRouteLabel: "Referenced map route: {route}"
+      reportPreviewBtn: "🗺️ Preview Route on Atlas"
+      reportIncomingHandoff: "New spatial route inquiry received from World Atlas. Return to the launcher to apply it."
+      reportReturnToLauncher: "Go to Launcher"
+    sandbox:
+      sectionTitle: "⚔️ Active Players & Hard Constraints"
+      actorPickerLabel: "Pick 3–5 S/A Active Players ({count}/5 selected)"
+      quickPickBtn: "Quick-Pick S/A Players"
+      includeBTierToggle: "Allow B-Tier supporting cast"
+      noActorsHint: "No S/A active players found yet — promote key characters in Settings or enable B-Tier cast above."
+      needMoreActorsHint: "Select between 3 and 5 active players to produce genuine multi-party leverage and cross-purposes."
+      needThreeActorsError: "Please select 3 to 5 active players for a multi-faction sandbox wargame."
+      constraintsLabel: "Hard World Constraints"
+      cognitiveIsolationToggle: "Enforce strict character knowledge blind spots (each side acts only on what it knows)"
+      atlasTopologyToggle: "Attach World Atlas terrain, travel distances, and chokepoints"
+      customTablesToggle: "Attach custom world system tables and rules"
+      customTablesPickerLabel: "Select system tables to enforce (leave unselected for all)"
+      customTablesEmptyHint: "No custom world tables configured yet."
+      roundsLabel: "Wargame Rounds (2–4)"
+      roundOption: "{rounds} Rounds"
+      roundOptionDefault: "{rounds} Rounds (Recommended)"
+      questionPlaceholder: "e.g. After the protagonist disrupts the black-market auction, how will the sect elder, guild broker, and rival spy move over the next three weeks?"
+      startBtn: "Launch Multi-Faction Wargame"
+      reportTitle: "⚔️ Multi-Faction Wargame Breakthrough Branches"
+      reportSubtitle: "Produced from isolated multi-actor deliberation. Adopting routes directly into your next-phase undercurrent plan without touching written chapters."
+      recommendedBadge: "Recommended"
+      branchProsLabel: "Narrative Payoff & Leverage"
+      branchConsLabel: "Undercurrent Cost & Fallout"
+      branchScopeHint: "Expected scope: {scope}"
+      branchStats: "{actors} player moves · {factions} faction clocks · {ripples} delayed ripples"
+      adoptBtn: "Adopt as Next-Phase Undercurrent Plan"
+      adoptingBtn: "Adopting into Undercurrent Plan…"
+      adoptedBadge: "Adopted into Next-Phase Undercurrent Plan (0 manuscript edits)"
+      adoptedToast: "Adopted \"{title}\" into your next-phase undercurrent plan (0 manuscript edits)."
+      adoptFailedToast: "Could not adopt undercurrent plan: {reason}"
+      openUndercurrentBtn: "View in Undercurrent Clock"

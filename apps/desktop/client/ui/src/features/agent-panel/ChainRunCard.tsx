@@ -1,8 +1,16 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { Badge, Button, FluentIcon, ProgressBar } from '../../shared/components/fluent';
+import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
+import { SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { CHAIN_NODE_ORDER, chainNodeLabel, type ChainRunState } from '../../shared/store/chainStreamBuffer';
+import {
+  resolveChainNodeOrder,
+  resolveObservedChainPostWriteMode,
+  type ChainRunState,
+} from '../../shared/store/chainStreamBuffer';
+import { nodeDisplayName } from '../writing/chainTimelineView';
 // 09-12 子2：模型切换行的显示名单源（与通知条/终态徽标同一查表）。
 import { modelDisplayName } from '../../shared/model/modelDisplay';
 // dogfood T1 CR-T1-047（decision 1A）：draft-writer 阶段二产物是 JSON 信封
@@ -11,6 +19,9 @@ import { modelDisplayName } from '../../shared/model/modelDisplay';
 import { extractChainDraftView } from './chainEnvelope';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+// F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { AgentFluentIcon } from './fluentAgentIcons';
+import { humanizeChainNodeId } from './interruptedWorkFormat';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // dogfood T1 Stage 6（design §4 / §7.5，r1）：写章链运行卡。
@@ -31,6 +42,7 @@ import DOMPurify from 'dompurify';
 
 type Props = {
   run: ChainRunState;
+  sessionId?: string;
   onRetry?: () => void;
   /**
    * dogfood T1 CR-T1-048（decision 2A）：paused 态的 resume 入口——dogfood 链车道 pause 无
@@ -38,6 +50,8 @@ type Props = {
    * 路径 pausedReview 在时 caller 不传（面板承载三动作，design §7.5「不叠加」）。
    */
   onResume?: () => void;
+  onContinueFromCheckpoint?: () => void;
+  onAbortChain?: () => void;
 };
 
 function renderMarkdown(content: string): string {
@@ -46,48 +60,127 @@ function renderMarkdown(content: string): string {
   return DOMPurify.sanitize(html);
 }
 
-export function ChainRunCard({ run, onRetry, onResume }: Props) {
-  const { resolvedLocale, modelConfigForCard } = useAppStore(useShallow((s) => ({
-    resolvedLocale: s.resolvedLocale,
-    // 09-12 子2：模型切换行的显示名查表源。
-    modelConfigForCard: s.modelConfig as import('@orison/shared-contracts').ModelConfig | undefined,
-  })));
+export function ChainRunCard({
+  run,
+  sessionId,
+  onRetry,
+  onResume,
+  onContinueFromCheckpoint,
+  onAbortChain,
+}: Props) {
+  const {
+    resolvedLocale,
+    modelConfigForCard,
+    activeSessionId,
+    reviewContinue,
+    reviewAbort,
+    resumeBusy,
+    resumeError,
+  } = useAppStore(
+    useShallow((s) => {
+      const targetSid = sessionId ?? s.agentSessionId ?? run.sessionId ?? undefined;
+      return {
+        resolvedLocale: s.resolvedLocale,
+        // 09-12 子2：模型切换行的显示名查表源。
+        modelConfigForCard: s.modelConfig as
+          | import('@closure/shared-contracts').ModelConfig
+          | undefined,
+        activeSessionId: s.agentSessionId ?? undefined,
+        reviewContinue: s.reviewContinue,
+        reviewAbort: s.reviewAbort,
+        resumeBusy: Boolean(targetSid && s.reviewResumingBySession?.[targetSid]),
+        resumeError: targetSid ? s.reviewResumeErrorBySession?.[targetSid] : undefined,
+      };
+    }),
+  );
   const { t } = useI18n(resolvedLocale);
+  const targetSessionId = sessionId ?? activeSessionId ?? run.sessionId;
 
+  const [open, setOpen] = useState(false);
+  const stepsId = useId();
   const compact = run.status === 'paused';
-  const interrupted = run.status === 'aborted';
+  const interrupted = run.status === 'aborted' || run.status === 'interrupted';
   const failed = run.status === 'error';
+  const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
+  const canContinueFromCheckpoint =
+    run.resumable === true ||
+    (run.resumable !== false &&
+      (completedStepCount > 0 ||
+        run.partialDraftSaved === true ||
+        Boolean(run.draftText) ||
+        Boolean(run.streamText)));
+  const nextStepIndex = completedStepCount + 1;
 
-  // 步进条：已知节点 = CHAIN_NODE_ORDER 权威序；事件里出现但不在序表中的节点（未来加节点 /
-  // 哨兵除外）追加在尾部防丢步。
+  // 步进条：按观测到的写后模式解析权威节点序（精简链 11 步 / 全量五轴 23 步）；事件里出现但
+  // 不在序表中的节点（未来加节点 / 哨兵除外）追加在尾部防丢步。兼容持久化快照缺省
+  // currentNodeId / errorNodeId（undefined）与 failedNodeId。
+  const completedNodesList = run.completedNodes ?? [];
+  const effectiveCurrentNodeId = run.currentNodeId ?? null;
+  const effectiveErrorNodeId = run.errorNodeId ?? run.failedNodeId ?? null;
+  const baseNodeOrder = useMemo(
+    () =>
+      resolveChainNodeOrder(
+        [...completedNodesList, effectiveCurrentNodeId, effectiveErrorNodeId, run.streamNodeId],
+        run.totalNodeCount,
+      ),
+    [
+      completedNodesList,
+      effectiveCurrentNodeId,
+      effectiveErrorNodeId,
+      run.streamNodeId,
+      run.totalNodeCount,
+    ],
+  );
   const orderedNodes = useMemo(() => {
-    const known = new Set(CHAIN_NODE_ORDER);
-    const extra = [...run.completedNodes, run.currentNodeId, run.errorNodeId]
-      .filter((id): id is string => id !== null && !known.has(id));
-    return [...CHAIN_NODE_ORDER, ...extra];
-  }, [run.completedNodes, run.currentNodeId, run.errorNodeId]);
+    const known = new Set(baseNodeOrder);
+    const extra = Array.from(
+      new Set(
+        [...completedNodesList, effectiveCurrentNodeId, effectiveErrorNodeId].filter(
+          (id): id is string => typeof id === 'string' && id.length > 0 && !known.has(id),
+        ),
+      ),
+    );
+    return [...baseNodeOrder, ...extra];
+  }, [baseNodeOrder, completedNodesList, effectiveCurrentNodeId, effectiveErrorNodeId]);
+  const syncMode = useMemo(
+    () =>
+      resolveObservedChainPostWriteMode(
+        [...completedNodesList, effectiveCurrentNodeId, effectiveErrorNodeId, run.streamNodeId],
+        run.totalNodeCount,
+      ),
+    [
+      completedNodesList,
+      effectiveCurrentNodeId,
+      effectiveErrorNodeId,
+      run.streamNodeId,
+      run.totalNodeCount,
+    ],
+  );
+
+  const doneCount = Math.max(completedNodesList.length, completedStepCount);
+  const totalCount = Math.max(orderedNodes.length, run.totalNodeCount ?? 0);
+  const progressRatio = totalCount > 0 ? Math.min(1, doneCount / totalCount) : 0;
 
   // 正文 MD 快照：store flush 即节流（250/500ms），此处只按 flush 节奏解析（mirror
   // AgentMessageItem streaming 轨——本组件无 typewriter，直出终态与流式同路径零跳变）。
   // dogfood T1 CR-T1-047：streamText 是**原始累积**（含 JSON 信封/转义/尾部标记）——先经
   // extractChainDraftView 解出 text 值（锚点前与 text 闭合后的 wordCount/<DRAFT_READY>
-  // 一概不渲；转义流前 unescape；非信封形态 fallback 原样）再渲染。
+  // 一概不渲；转义流前 unescape；非信封形态 fallback 原样）再渲染；持久化快照兼容 draftText。
+  const rawChainDraft = run.streamText || run.draftText || '';
   const draftText = useMemo(
-    () => (run.streamText ? extractChainDraftView(run.streamText).text : ''),
-    [run.streamText],
+    () => (rawChainDraft ? extractChainDraftView(rawChainDraft).text : ''),
+    [rawChainDraft],
   );
-  const bodyHtml = useMemo(
-    () => (draftText ? renderMarkdown(draftText) : null),
-    [draftText],
-  );
+  const bodyHtml = useMemo(() => (draftText ? renderMarkdown(draftText) : null), [draftText]);
 
-  const currentLabel = run.currentNodeId ? chainNodeLabel(run.currentNodeId) : null;
-  const streamLabel = run.streamNodeId ? chainNodeLabel(run.streamNodeId) : null;
+  const currentLabel = effectiveCurrentNodeId ? nodeDisplayName(effectiveCurrentNodeId, t) : null;
+  const streamLabel = run.streamNodeId ? nodeDisplayName(run.streamNodeId, t) : null;
 
-  // dogfood R2 #105 缝③（2026-08-30）：终态占位符节点——aborted/error 兜底 errorNodeId（失败
+  // dogfood R2 #105 缝③（2026-08-30）：终态占位符节点——aborted/error 兜底 errorNodeId / failedNodeId（失败
   // 定位节点；哨兵前最后一帧 node-done 未必到达，currentNodeId 可为 null）。
-  const terminalNode = run.currentNodeId ?? run.errorNodeId;
-  const terminalLabel = terminalNode ? chainNodeLabel(terminalNode) : null;
+  const terminalNode = effectiveCurrentNodeId ?? effectiveErrorNodeId;
+  const terminalLabel = terminalNode ? nodeDisplayName(terminalNode, t) : null;
+  const summaryNodeLabel = currentLabel ?? (interrupted || failed ? terminalLabel : null);
   // 占位符文案按 run.status 分流（loading 三点 :151 已分 status，文案漏了同款门——中断/失败
   // 态显「正在进行：{node}」与头部「已中断/失败」tag 同卡矛盾）。paused 不渲染正文区（compact
   // 现状）、completed 不渲染卡（挂载门现状），均不进此分流。
@@ -104,115 +197,213 @@ export function ChainRunCard({ run, onRetry, onResume }: Props) {
     <div
       className={[
         'chain-run-card',
+        open ? 'is-open' : '',
         compact ? 'chain-run-card--compact' : '',
         interrupted ? 'chain-run-card--interrupted' : '',
         failed ? 'chain-run-card--failed' : '',
-      ].filter(Boolean).join(' ')}
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-status={run.status}
     >
       <div className="chain-run-card-header">
-        <span className="material-symbols-outlined chain-run-card-icon" aria-hidden="true">
-          account_tree
-        </span>
-        <span className="chain-run-card-title">{t('agent.chainRunTitle')}</span>
-        {interrupted && <span className="chain-run-card-tag chain-run-card-tag--warning">{t('agent.chainInterrupted')}</span>}
-        {failed && <span className="chain-run-card-tag chain-run-card-tag--error">{t('agent.chainFailed')}</span>}
-        {run.status === 'running' && (
-          <span className="chain-run-card-running" aria-label={t('agent.generating')}>
-            <span className="agent-loading-dot" />
-            <span className="agent-loading-dot" />
-            <span className="agent-loading-dot" />
+        <button
+          type="button"
+          className="chain-run-card-toggle"
+          aria-expanded={open}
+          aria-controls={stepsId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <FluentIcon name="chevronRight" className="chain-run-card-chevron" />
+          <AgentFluentIcon name="account_tree" className="chain-run-card-icon" />
+          <span className="chain-run-card-title">{t('agent.chainRunTitle')}</span>
+          {syncMode !== null && (
+            <Badge
+              appearance="tint"
+              color={syncMode === 'compact' ? 'informative' : 'brand'}
+              size="small"
+              shape="rounded"
+              className="chain-run-card-mode-badge"
+              data-chain-sync-mode={syncMode}
+            >
+              {t(
+                syncMode === 'compact' ? 'writing.run.syncModeCompact' : 'writing.run.syncModeFull',
+              )}
+            </Badge>
+          )}
+          <span className="chain-run-card-summary">
+            {summaryNodeLabel ? `${summaryNodeLabel} · ` : ''}
+            {doneCount}/{totalCount}
           </span>
+          {interrupted && (
+            <span className="chain-run-card-tag chain-run-card-tag--warning">
+              {t('agent.chainInterrupted')}
+            </span>
+          )}
+          {failed && (
+            <span className="chain-run-card-tag chain-run-card-tag--error">
+              {t('agent.chainFailed')}
+            </span>
+          )}
+          {run.status === 'running' && (
+            <StatusIndicator
+              status="running"
+              className="chain-run-card-running"
+              aria-label={t('agent.generating')}
+            />
+          )}
+        </button>
+        {run.status === 'running' && (
+          <ProgressBar
+            className="chain-run-card-progress"
+            thickness="medium"
+            value={progressRatio}
+            max={1}
+          />
         )}
       </div>
-      <div className="chain-run-card-steps" role="list">
-        {orderedNodes.map((nodeId) => {
-          const done = run.completedNodes.includes(nodeId);
-          const current = !done && nodeId === run.currentNodeId;
-          const errored = nodeId === run.errorNodeId;
-          return (
-            <span key={nodeId} className="chain-run-card-step" role="listitem">
-              <span
-                className={[
-                  'chain-run-card-step-dot',
-                  errored ? 'chain-run-card-step-dot--error' : '',
-                  done ? 'chain-run-card-step-dot--done' : '',
-                  current ? 'chain-run-card-step-dot--current' : '',
-                ].filter(Boolean).join(' ')}
-              />
-              <span
-                className={[
-                  'chain-run-card-step-label',
-                  current || errored ? 'chain-run-card-step-label--current' : '',
-                ].filter(Boolean).join(' ')}
-              >
-                {chainNodeLabel(nodeId)}
+      <SpringCollapse open={open} keepMounted id={stepsId} className="agent-collapse-host">
+        <div className="chain-run-card-steps" role="list">
+          {orderedNodes.map((nodeId) => {
+            const done = completedNodesList.includes(nodeId);
+            const current = !done && nodeId === effectiveCurrentNodeId;
+            const errored = nodeId === effectiveErrorNodeId;
+            return (
+              <span key={nodeId} className="chain-run-card-step" role="listitem">
+                <StatusIndicator
+                  status={errored ? 'error' : done ? 'success' : current ? 'running' : 'idle'}
+                  static
+                  className={[
+                    'chain-run-card-step-status',
+                    errored ? 'chain-run-card-step-dot--error' : '',
+                    done ? 'chain-run-card-step-dot--done' : '',
+                    current ? 'chain-run-card-step-dot--current' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                />
+                <span
+                  className={[
+                    'chain-run-card-step-label',
+                    current || errored ? 'chain-run-card-step-label--current' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  {nodeDisplayName(nodeId, t)}
+                </span>
               </span>
-            </span>
-          );
-        })}
-      </div>
-      {/* 09-12 子2（design §8⑤）：链内模型切换行——writer 循环/核实子循环回退时
-          （model-fallback 事件带 nodeId）呈现「{节点}：{from} 失败 → 已切换 {to}」；
-          未发生回退不渲染（主指派模型在跑，配置面已可见）。 */}
-      {run.modelSwitch ? (
-        <div className="chain-run-card-model-switch" role="status">
-          <span className="material-symbols-outlined" aria-hidden="true">swap_horiz</span>
-          <span>
-            {t('agent.chainModelSwitch', {
-              node: run.modelSwitch.nodeLabel,
-              from: modelDisplayName(modelConfigForCard, run.modelSwitch.from),
-              to: modelDisplayName(modelConfigForCard, run.modelSwitch.to),
-            })}
-          </span>
+            );
+          })}
         </div>
+      </SpringCollapse>
+      {run.modelSwitch ? (
+        <InlineNotice
+          intent="info"
+          compact
+          className="chain-run-card-model-switch"
+          iconName="refresh"
+        >
+          {t('agent.chainModelSwitch', {
+            node: run.modelSwitch.nodeId
+              ? humanizeChainNodeId(run.modelSwitch.nodeId, t)
+              : run.modelSwitch.nodeLabel,
+            from: modelDisplayName(modelConfigForCard, run.modelSwitch.from),
+            to: modelDisplayName(modelConfigForCard, run.modelSwitch.to),
+          })}
+        </InlineNotice>
       ) : null}
       {!compact && (
         <div className="chain-run-card-body">
-          {/* dogfood T1 CR-T1-050：正文区只在「流仍在途」或「中断/失败保留态」显已流出的文本
-              （streaming 由 node-done 收口——此前 draft-writer done 后整个 JSON 节点尾期正文区
-              恒流式假活 + caret 残留，且 bodyHtml 非空自洽令「节点名 + 三点」占位永不可见，
-              SEAM-2 弱变体）。running 非流式 = JSON 节点期 → 占位（design §7.5「JSON 节点期间
-              正文区显示节点名 + 三点 loading，不流 JSON」）。 */}
           {bodyHtml && (run.streaming || interrupted || failed) ? (
             <div
               className={`agent-msg-md${run.streaming ? ' agent-msg-md--streaming' : ''}`}
               dangerouslySetInnerHTML={{ __html: bodyHtml }}
             />
           ) : (
-            // JSON 节点期间：正文区显示当前节点名 + 三点 loading（不流 JSON——design §7.5）。
-            // R2.3 #105 缝③：终态（aborted/error）改「已中断于/失败于 {node}」——不再残留
-            //「正在进行」假活文案。
             <div className="chain-run-card-placeholder">
-              <span className="chain-run-card-placeholder-label">{placeholderText}</span>
               {run.status === 'running' && (
-                <span className="chain-run-card-running" aria-hidden="true">
-                  <span className="agent-loading-dot" />
-                  <span className="agent-loading-dot" />
-                  <span className="agent-loading-dot" />
-                </span>
+                <StatusIndicator status="running" static className="chain-run-card-running" />
               )}
+              <span className="chain-run-card-placeholder-label">{placeholderText}</span>
             </div>
           )}
           {streamLabel && bodyHtml && run.streaming && (
-            <div className="chain-run-card-stream-meta">{t('agent.chainStreaming', { node: streamLabel })}</div>
-          )}
-          {(interrupted || failed) && onRetry && (
-            <div className="chain-run-card-actions">
-              <button type="button" className="agent-message-error-retry" onClick={onRetry}>
-                {t('agent.retry')}
-              </button>
+            <div className="chain-run-card-stream-meta">
+              {t('agent.chainStreaming', { node: streamLabel })}
             </div>
+          )}
+          {(interrupted || failed) && (canContinueFromCheckpoint || onRetry) && (
+            <div className="chain-run-card-actions">
+              {canContinueFromCheckpoint && (
+                <>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    className="chain-run-card__continue-btn"
+                    icon={<AgentFluentIcon name="play_arrow" />}
+                    disabled={resumeBusy}
+                    aria-busy={resumeBusy || undefined}
+                    onClick={() => {
+                      if (onContinueFromCheckpoint) {
+                        onContinueFromCheckpoint();
+                      } else {
+                        void reviewContinue(targetSessionId);
+                      }
+                    }}
+                  >
+                    {resumeBusy
+                      ? t('agent.reviewResuming')
+                      : completedStepCount > 0
+                        ? t('agent.chainCard.continueFromStep', { step: nextStepIndex })
+                        : t('agent.chainCard.continueChapter')}
+                  </Button>
+                  <Button
+                    appearance="subtle"
+                    size="small"
+                    className="chain-run-card__abort-btn"
+                    disabled={resumeBusy}
+                    onClick={() => {
+                      if (onAbortChain) {
+                        onAbortChain();
+                      } else {
+                        void reviewAbort(targetSessionId);
+                      }
+                    }}
+                  >
+                    {t('agent.chainCard.abortChapter')}
+                  </Button>
+                </>
+              )}
+              {onRetry && (
+                <Button
+                  appearance="secondary"
+                  size="small"
+                  className="agent-message-error-retry"
+                  onClick={onRetry}
+                >
+                  {t('agent.retry')}
+                </Button>
+              )}
+            </div>
+          )}
+          {(interrupted || failed) && resumeError?.message && (
+            <AlertBanner intent="error" compact className="chain-run-card-feedback">
+              {resumeError.message}
+            </AlertBanner>
           )}
         </div>
       )}
-      {/* dogfood T1 CR-T1-048：paused 精简态的动作行——resume 入口（compact 让位的是正文区非
-          动作面；leader 路径 pausedReview 在时 caller 不传 onResume）。 */}
       {compact && onResume && (
         <div className="chain-run-card-actions">
-          <button type="button" className="agent-message-error-retry" onClick={onResume}>
+          <Button
+            appearance="primary"
+            size="small"
+            className="agent-message-error-retry"
+            onClick={onResume}
+          >
             {t('agent.chainResume')}
-          </button>
+          </Button>
         </div>
       )}
     </div>

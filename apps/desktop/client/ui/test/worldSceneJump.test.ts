@@ -12,7 +12,10 @@
  * index 非数 / spans 烂条目 / sections 烂条目）不抛、静默降级。
  */
 import { describe, expect, it } from 'vitest';
-import { makeSceneJumpResolver, resolveSceneChapterTarget } from '../src/features/world-state/worldSceneJump';
+import {
+  makeSceneJumpResolver,
+  resolveSceneChapterTarget,
+} from '../src/features/world-state/worldSceneJump';
 
 /** 轻量章（WorldChapterLike + sections 形态——面板传 NovelChapterMeta，此处结构子集）。 */
 function chapter(id: string, sortOrder: number, contentFile?: string) {
@@ -31,16 +34,33 @@ const CHAPTERS = [
 
 describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
   it('单章场：episodeId → episode.index → chapter.sortOrder 命中，目标 = 携正文文件的章元数据', () => {
-    const graph = { nodes: [{ id: 's3', episodeId: 'ep1-13', storyTime: 3 }], lines: [], edges: [] };
+    const graph = {
+      nodes: [{ id: 's3', episodeId: 'ep1-13', storyTime: 3 }],
+      lines: [],
+      edges: [],
+    };
     const episodes = [{ id: 'ep1-13', index: 12 }];
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 's3' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's3',
+      }),
     ).toEqual({ chapter: CHAPTERS[1] });
   });
 
   it('跨章场（presentationSpans 多项）取 episode.index 最小的章（首次出现）', () => {
     const graph = {
-      nodes: [{ id: 's1', presentationSpans: [{ episodeId: 'ep1-05', pos: 0 }, { episodeId: 'ep1-01', pos: 0 }] }],
+      nodes: [
+        {
+          id: 's1',
+          presentationSpans: [
+            { episodeId: 'ep1-05', pos: 0 },
+            { episodeId: 'ep1-01', pos: 0 },
+          ],
+        },
+      ],
       lines: [],
       edges: [],
     };
@@ -49,7 +69,12 @@ describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
       { id: 'ep1-05', index: 4 },
     ];
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 's1' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's1',
+      }),
     ).toEqual({ chapter: CHAPTERS[0] });
   });
 
@@ -60,7 +85,12 @@ describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
       edges: [],
     };
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: [], chapters: CHAPTERS, sceneId: 'sX' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: [],
+        chapters: CHAPTERS,
+        sceneId: 'sX',
+      }),
     ).toEqual({ chapter: CHAPTERS[0] });
   });
 
@@ -69,7 +99,12 @@ describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
     const episodes = [{ id: 'ep1-20', index: 19 }];
     // ch-20 章 row 在、但 sections 空（章未建文件）。
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 's20' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's20',
+      }),
     ).toBeNull();
     // sections 首节非对象 / contentFile 非串 / 空串——元素级守卫全降级 null。
     for (const bad of [
@@ -94,11 +129,21 @@ describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
 
     // 场不存在。
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 'nope' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 'nope',
+      }),
     ).toBeNull();
     // episode_outlines 缺该 id（章未排）。
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: [], chapters: CHAPTERS, sceneId: 's3' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: [],
+        chapters: CHAPTERS,
+        sceneId: 's3',
+      }),
     ).toBeNull();
     // 章列表里没有对应 sortOrder（章未建）。
     expect(
@@ -111,27 +156,53 @@ describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
     ).toBeNull();
     // scene_graph 整体非形态（unknown seam 畸形注入）。
     expect(
-      resolveSceneChapterTarget({ sceneGraph: { nodes: 'x' }, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 's3' }),
+      resolveSceneChapterTarget({
+        sceneGraph: { nodes: 'x' },
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's3',
+      }),
     ).toBeNull();
     expect(
-      resolveSceneChapterTarget({ sceneGraph: null, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 's3' }),
+      resolveSceneChapterTarget({
+        sceneGraph: null,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's3',
+      }),
     ).toBeNull();
   });
 
   it('元素级守卫：节点/集纲/章的畸形条目跳过不抛', () => {
     const graph = {
-      nodes: [null, 42, { id: 7 }, { id: 's3', episodeId: 'ep1-13' }, { id: 's4', presentationSpans: [null, { episodeId: 3 }, { episodeId: 'ep1-20' }] }],
+      nodes: [
+        null,
+        42,
+        { id: 7 },
+        { id: 's3', episodeId: 'ep1-13' },
+        { id: 's4', presentationSpans: [null, { episodeId: 3 }, { episodeId: 'ep1-20' }] },
+      ],
       lines: [],
       edges: [],
     };
     const episodes = [null, 'bad', { id: 'ep1-13', index: 'x' }, { id: 'ep1-20', index: 19 }];
     // s3：episodeId 命中但 ep1-13 的 index 非数 → 断链 → null。
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 's3' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's3',
+      }),
     ).toBeNull();
     // s4：spans 烂条目跳过，合法条目 ep1-20 命中——但 ch-20 无正文文件 → 置灰 null。
     expect(
-      resolveSceneChapterTarget({ sceneGraph: graph, episodeOutlines: episodes, chapters: CHAPTERS, sceneId: 's4' }),
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's4',
+      }),
     ).toBeNull();
     // 同链路换有正文的章列表 → 命中。
     expect(
@@ -141,15 +212,32 @@ describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
         chapters: [chapter('ch-20b', 19, 'chapters/ch-20b.md')],
         sceneId: 's4',
       }),
-    ).toEqual({ chapter: { id: 'ch-20b', sortOrder: 19, sections: [{ id: 'ch-20b-s', sortOrder: 0, contentFile: 'chapters/ch-20b.md' }] } });
+    ).toEqual({
+      chapter: {
+        id: 'ch-20b',
+        sortOrder: 19,
+        sections: [{ id: 'ch-20b-s', sortOrder: 0, contentFile: 'chapters/ch-20b.md' }],
+      },
+    });
   });
 });
 
 describe('makeSceneJumpResolver（按 sceneId 记忆化）', () => {
   it('同 sceneId 二次解析走缓存；不同 sceneId 独立结果', () => {
-    const graph = { nodes: [{ id: 'a', episodeId: 'ep1-13' }, { id: 'b', episodeId: 'nope' }], lines: [], edges: [] };
+    const graph = {
+      nodes: [
+        { id: 'a', episodeId: 'ep1-13' },
+        { id: 'b', episodeId: 'nope' },
+      ],
+      lines: [],
+      edges: [],
+    };
     const episodes = [{ id: 'ep1-13', index: 12 }];
-    const resolve = makeSceneJumpResolver({ sceneGraph: graph, episodeOutlines: episodes, chapters: CHAPTERS });
+    const resolve = makeSceneJumpResolver({
+      sceneGraph: graph,
+      episodeOutlines: episodes,
+      chapters: CHAPTERS,
+    });
 
     expect(resolve('a')).toEqual({ chapter: CHAPTERS[1] });
     expect(resolve('a')).toEqual({ chapter: CHAPTERS[1] });

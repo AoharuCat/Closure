@@ -10,7 +10,5 @@
     "paths": {}
   },
   "include": ["src/**/*.ts"],
-  "references": [
-    { "path": "../shared-contracts/tsconfig.build.json" }
-  ]
+  "references": [{ "path": "../shared-contracts/tsconfig.build.json" }]
 }

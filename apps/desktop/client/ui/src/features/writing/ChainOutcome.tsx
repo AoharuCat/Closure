@@ -1,9 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { DocumentRegular, FlagRegular, GlobeRegular, InfoRegular } from '@fluentui/react-icons';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { getSessionProject } from '../../shared/store/agentEvents';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { Button, FluentIcon } from '../../shared/components/fluent';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import { lastRetryableUserMessage } from '../agent-panel/messageGrouping';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import type { ChainTimelineState } from '../../shared/store/chainTimeline';
 import { openWriting } from '../editor/openWriting';
@@ -15,24 +19,20 @@ import {
   projectOutcomeRows,
   projectTimelineFeedMeta,
 } from './chainTimelineView';
+import {
+  buildOutcomeDiagnosticText,
+  humanizeOutcomeErrorLine,
+  isAuthorityRevokedErrorLine,
+} from './chainOutcomeProjection';
 
-/**
- * 09-13 子3 W6（design §1.3/§6.2）：终态产物区——钉在运行相位时间线底部，卡随 run 终态三选。
- *
- * - **completed**：落盘清单卡（正文路径 + 世界事件/伏笔计数 + 章摘要/弧节拍/反哺/反馈台账行——
- *   E 段 artifact 帧投影，**按实际获得字段投影缺不造数**）+ 跳转（打开稿件 openWriting /
- *   世界面板 setActiveSidebarPanel / 设定卡审阅→对话栏）+ children 槽（W4 的 chapter_candidate
- *   待落盘审阅挂载——产物区顶部，行为不变仅迁位）。
- * - **error**：失败卡（errorNodeId 定位 + 通用终态行明细 + 复制诊断 navigator.clipboard）+
- *   回对话栏重发起引导。**无断点重跑承诺**（链 error 后 snapshot 存活性未核实——恢复主通道 =
- *   章卡重提取〔正文已落时〕/ 对话栏重发起）。
- * - **aborted**：中断卡（用户放弃/被动中断**无可靠数据面区分**——neutral 文案如实覆盖两态，
- *   不造判定）+ 已产出保留说明 + 重发起引导。
- *
- * 非终态（running/paused）：只渲染 children 槽（待落盘审阅在链仍在跑的窗口也可见——W4
- * 挂载位行为保全）；无 children → null。
- */
-export function ChainOutcome({ sessionId, run, timeline, children }: {
+/** Writing chain terminal outcome zone (completed / error / aborted) + pending candidate slot. */
+
+export function ChainOutcome({
+  sessionId,
+  run,
+  timeline,
+  children,
+}: {
   sessionId: string;
   run: ChainRunState;
   timeline: ChainTimelineState | undefined;
@@ -47,27 +47,112 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
     resolvedLocale,
     setActiveSidebarPanel,
     setAgentPanelOpen,
-  } = useAppStore(useShallow((s) => ({
-    pausedReviewBySession: s.pausedReviewBySession,
-    pendingPatchBySession: s.pendingPatchBySession,
-    novelChapters: s.novelChapters,
-    projectPath: s.currentProject?.path,
-    resolvedLocale: s.resolvedLocale,
-    setActiveSidebarPanel: s.setActiveSidebarPanel,
-    setAgentPanelOpen: s.setAgentPanelOpen,
-  })));
+    reviewContinue,
+    reviewAbort,
+    resumeBusy,
+    resumeError,
+    agentSessionId,
+    agentMessages,
+    activeSessionRunning,
+    sessionSwitching,
+    agentViewReadonly,
+    sendAgentMessage,
+  } = useAppStore(
+    useShallow((s) => ({
+      pausedReviewBySession: s.pausedReviewBySession,
+      pendingPatchBySession: s.pendingPatchBySession,
+      novelChapters: s.novelChapters,
+      projectPath: s.currentProject?.path,
+      resolvedLocale: s.resolvedLocale,
+      setActiveSidebarPanel: s.setActiveSidebarPanel,
+      setAgentPanelOpen: s.setAgentPanelOpen,
+      reviewContinue: s.reviewContinue,
+      reviewAbort: s.reviewAbort,
+      resumeBusy: Boolean(s.reviewResumingBySession?.[sessionId]),
+      resumeError: s.reviewResumeErrorBySession?.[sessionId],
+      agentSessionId: s.agentSessionId,
+      agentMessages: s.agentMessages,
+      activeSessionRunning: s.activeSessionRunning,
+      sessionSwitching: s.sessionSwitching,
+      agentViewReadonly: s.agentViewReadonly,
+      sendAgentMessage: s.sendAgentMessage,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
   const [copied, setCopied] = useState(false);
 
-  // 稳定引用（timeline?.entries ?? [] 字面量每次渲染换 identity——entries 依赖的 useMemo 族防线，
-  // ChainTimelineFeed EMPTY_TIMELINE_ENTRIES 同款问题）。
   const entries = useMemo(() => timeline?.entries ?? [], [timeline]);
-  const terminal = run.status === 'completed' || run.status === 'error' || run.status === 'aborted';
+  const terminal =
+    run.status === 'completed' ||
+    run.status === 'error' ||
+    run.status === 'aborted' ||
+    run.status === 'interrupted';
+  const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
+  const rawErrorLines = useMemo(
+    () => (terminal && run.status !== 'completed' ? projectOutcomeErrorLines(entries) : []),
+    [terminal, run.status, entries],
+  );
+  const authorityRevoked = useMemo(
+    () => rawErrorLines.some(isAuthorityRevokedErrorLine),
+    [rawErrorLines],
+  );
+  const errorLines = useMemo(
+    () => rawErrorLines.map((line) => humanizeOutcomeErrorLine(line, t)),
+    [rawErrorLines, t],
+  );
+  const canContinueFromCheckpoint =
+    !authorityRevoked &&
+    (run.resumable === true ||
+      (run.status !== 'error' &&
+        run.resumable !== false &&
+        (completedStepCount > 0 ||
+          run.partialDraftSaved === true ||
+          Boolean(run.draftText) ||
+          Boolean(run.streamText))));
+  const nextStepIndex = completedStepCount + 1;
+  const retryableFirstStepMessage = useMemo(() => {
+    if (
+      canContinueFromCheckpoint ||
+      authorityRevoked ||
+      run.status !== 'error' ||
+      !projectPath ||
+      agentSessionId !== sessionId
+    )
+      return null;
+    return lastRetryableUserMessage(agentMessages);
+  }, [
+    canContinueFromCheckpoint,
+    authorityRevoked,
+    run.status,
+    projectPath,
+    agentSessionId,
+    sessionId,
+    agentMessages,
+  ]);
+  const canRetryFirstStep = Boolean(
+    !canContinueFromCheckpoint &&
+      !authorityRevoked &&
+      run.status === 'error' &&
+      projectPath &&
+      (retryableFirstStepMessage || (run.runId && run.resumable !== false)),
+  );
+  const firstStepRetryDisabled =
+    resumeBusy || activeSessionRunning || sessionSwitching || agentViewReadonly;
+  const handleRetryFirstStep = () => {
+    if (!projectPath || firstStepRetryDisabled) return;
+    if (retryableFirstStepMessage) {
+      void sendAgentMessage(retryableFirstStepMessage.content, {
+        projectPath,
+        sessionId,
+        messageId: retryableFirstStepMessage.id,
+      });
+      return;
+    }
+    if (run.runId && run.resumable !== false) {
+      void reviewContinue(sessionId);
+    }
+  };
 
-  // 正文行 chapterId 源：chapter_accept envelope（pendingPatch 链产物，accept completed 后典型
-  // 在场）优先 → pausedReview（leader 路径 pause 记录，accept 后被清——次选）。
-  // CR-2（09-18 CR 批 B）：扫描加项目归属过滤 + 观察链关联优先——他项目/他链 envelope 的
-  // chapterId 不得串进本链产物区（关联可判 = 挂载键/patch.runId = 观察链 sid；否则项目内唯一）。
   const pendingChapterCandidateChapterId = useMemo(() => {
     const envelopes = projectChapterCandidateEnvelopes({
       pendingPatchBySession,
@@ -79,37 +164,30 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
   }, [pendingPatchBySession, projectPath, sessionId]);
 
   const rows = useMemo(
-    () => projectOutcomeRows({
-      entries,
-      pendingChapterCandidateChapterId,
-      pausedChapterId: pausedReviewBySession[sessionId]?.chapterId,
-      novelChapters,
-    }),
+    () =>
+      projectOutcomeRows({
+        entries,
+        pendingChapterCandidateChapterId,
+        pausedChapterId: pausedReviewBySession[sessionId]?.chapterId,
+        novelChapters,
+      }),
     [entries, pendingChapterCandidateChapterId, pausedReviewBySession, sessionId, novelChapters],
   );
 
-  const errorLines = useMemo(
-    () => (run.status === 'error' ? projectOutcomeErrorLines(entries) : []),
-    [run.status, entries],
-  );
-
   if (!terminal) {
-    return children !== undefined ? <div className="writing-outcome writing-outcome--pending">{children}</div> : null;
+    return children !== undefined ? (
+      <div className="writing-outcome writing-outcome--pending">{children}</div>
+    ) : null;
   }
 
   const meta = projectTimelineFeedMeta(entries);
-  const durationLabel = meta.startedAt !== null ? formatElapsed(Math.max(0, run.updatedAt - meta.startedAt)) : null;
-  const proseChapter = rows.prose !== null ? novelChapters.find((ch) => ch.id === rows.prose!.chapterId) : undefined;
+  const durationLabel =
+    meta.startedAt !== null ? formatElapsed(Math.max(0, run.updatedAt - meta.startedAt)) : null;
+  const proseChapter =
+    rows.prose !== null ? novelChapters.find((ch) => ch.id === rows.prose!.chapterId) : undefined;
 
   const handleCopyDiagnostics = () => {
-    const errorNodeId = run.errorNodeId ?? run.currentNodeId;
-    const diagnostic = [
-      `chain session: ${sessionId}`,
-      `status: ${run.status}`,
-      `errorNode: ${errorNodeId ?? 'unknown'}`,
-      `completedNodes: ${run.completedNodes.join(', ') || '(none)'}`,
-      ...errorLines.map((line) => `error: ${line}`),
-    ].join('\n');
+    const diagnostic = buildOutcomeDiagnosticText(sessionId, run, rawErrorLines);
     const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
     if (clipboard?.writeText === undefined) {
       useToastStore.getState().showToast(t('writing.outcome.copyFailed'), 'error');
@@ -128,26 +206,38 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
 
   if (run.status === 'completed') {
     return (
-      <section className="writing-outcome writing-outcome--completed" data-outcome-kind="completed" aria-label={t('writing.outcome.completedTitle')}>
+      <section
+        className="writing-outcome writing-outcome--completed closure-card"
+        data-outcome-kind="completed"
+        aria-label={t('writing.outcome.completedTitle')}
+      >
         {children}
         <h4 className="writing-outcome-title">
-          <span className="writing-outcome-ic" aria-hidden="true">✓</span>
+          <FluentIcon name="check" className="writing-outcome-ic" />
           {t('writing.outcome.completedTitle')}
-          {durationLabel ? <span className="writing-outcome-dur">{t('writing.outcome.duration', { d: durationLabel })}</span> : null}
+          {durationLabel ? (
+            <span className="writing-outcome-dur">
+              {t('writing.outcome.duration', { d: durationLabel })}
+            </span>
+          ) : null}
         </h4>
         <p className="writing-outcome-sub">{t('writing.outcome.completedSub')}</p>
         {rows.prose || rows.counts.length > 0 || rows.notes.length > 0 ? (
           <ul className="writing-disk-list">
             {rows.prose ? (
               <li className="writing-disk-item" data-disk-metric="prose">
-                <span className="writing-disk-ic" aria-hidden="true">📄</span>
+                <span className="writing-disk-ic" aria-hidden="true">
+                  <DocumentRegular />
+                </span>
                 <span className="writing-disk-name">{rows.prose.path}</span>
                 <span className="writing-disk-grow" />
                 {proseChapter ? (
                   <button
                     type="button"
                     className="writing-disk-link"
-                    onClick={() => { void openWriting(proseChapter); }}
+                    onClick={() => {
+                      void openWriting(proseChapter);
+                    }}
                   >
                     {t('writing.outcome.openProse')}
                   </button>
@@ -156,16 +246,25 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
             ) : null}
             {rows.counts.map((row) => (
               <li className="writing-disk-item" key={row.metric} data-disk-metric={row.metric}>
-                <span className="writing-disk-ic" aria-hidden="true">{row.metric === 'worldEvents' ? '🌍' : '🧵'}</span>
+                <span className="writing-disk-ic" aria-hidden="true">
+                  {row.metric === 'worldEvents' ? <GlobeRegular /> : <FlagRegular />}
+                </span>
                 <span className="writing-disk-name">{t(`writing.outcome.${row.metric}`)}</span>
                 <span className="writing-disk-grow" />
                 <span className="writing-disk-cnt">
-                  <b>{row.count}</b> {t(row.metric === 'worldEvents' ? 'writing.outcome.unitEvents' : 'writing.outcome.unitItems')}
+                  <b>{row.count}</b>{' '}
+                  {t(
+                    row.metric === 'worldEvents'
+                      ? 'writing.outcome.unitEvents'
+                      : 'writing.outcome.unitItems',
+                  )}
                   {row.metric === 'worldEvents' ? (
                     <button
                       type="button"
                       className="writing-disk-link"
-                      onClick={() => { setActiveSidebarPanel('world'); }}
+                      onClick={() => {
+                        setActiveSidebarPanel('world');
+                      }}
                     >
                       {t('writing.outcome.openWorld')}
                     </button>
@@ -174,14 +273,39 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
               </li>
             ))}
             {rows.notes.map((row) => (
-              <li className="writing-disk-item writing-disk-item--note" key={row.metric} data-disk-metric={row.metric}>
-                <span className="writing-disk-ic" aria-hidden="true">◈</span>
-                <span className="writing-disk-note-line">{row.line}</span>
+              <li
+                className="writing-disk-item writing-disk-item--note"
+                key={row.metric}
+                data-disk-metric={row.metric}
+              >
+                <span className="writing-disk-ic" aria-hidden="true">
+                  {row.metric === 'compactExtract' ? (
+                    <FluentIcon name="globe" />
+                  ) : row.metric === 'compactSettle' ? (
+                    <FluentIcon name="merge" />
+                  ) : (
+                    <InfoRegular />
+                  )}
+                </span>
+                {row.metric === 'compactExtract' || row.metric === 'compactSettle' ? (
+                  <span className="writing-disk-name">
+                    {t(
+                      row.metric === 'compactExtract'
+                        ? 'writing.outcome.compactExtract'
+                        : 'writing.outcome.compactSettle',
+                    )}
+                  </span>
+                ) : null}
+                <span className="writing-disk-note-line" title={row.line}>
+                  {row.line}
+                </span>
                 {row.metric === 'storySync' ? (
                   <button
                     type="button"
                     className="writing-disk-link"
-                    onClick={() => { setAgentPanelOpen(true); }}
+                    onClick={() => {
+                      setAgentPanelOpen(true);
+                    }}
                   >
                     {t('writing.outcome.openChat')}
                   </button>
@@ -200,10 +324,14 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
     const errorNodeId = run.errorNodeId ?? run.currentNodeId;
     const errorNodeLabel = errorNodeId !== null ? nodeDisplayName(errorNodeId, t) : null;
     return (
-      <section className="writing-outcome writing-outcome--error" data-outcome-kind="error" aria-label={t('writing.outcome.errorTitle')}>
+      <section
+        className="writing-outcome writing-outcome--error closure-card"
+        data-outcome-kind="error"
+        aria-label={t('writing.outcome.errorTitle')}
+      >
         {children}
         <h4 className="writing-outcome-title">
-          <span className="writing-outcome-ic writing-outcome-ic--error" aria-hidden="true">✗</span>
+          <FluentIcon name="error" className="writing-outcome-ic writing-outcome-ic--error" />
           {t('writing.outcome.errorTitle')}
         </h4>
         <p className="writing-outcome-sub">
@@ -214,18 +342,77 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
         {errorLines.length > 0 ? (
           <ul className="writing-outcome-errors">
             {errorLines.map((line, i) => (
-              <li className="writing-outcome-errline" key={`${i}-${line.slice(0, 24)}`}>{line}</li>
+              <li className="writing-outcome-errline" key={`${i}-${line.slice(0, 24)}`}>
+                {line}
+              </li>
             ))}
           </ul>
         ) : (
           <p className="writing-outcome-norows">{t('writing.outcome.noErrorDetail')}</p>
         )}
-        <p className="writing-outcome-hint">{t('writing.outcome.retryHint')}</p>
+        <p className="writing-outcome-hint">
+          {canContinueFromCheckpoint
+            ? t('writing.outcome.resumableHint')
+            : t('writing.outcome.retryHint')}
+        </p>
+        {resumeError?.message ? (
+          <p className="writing-outcome-hint" role="alert">
+            {renderAgentErrorMessage(resumeError.message, t)}
+          </p>
+        ) : null}
         <div className="writing-outcome-actions">
+          {canContinueFromCheckpoint && (
+            <>
+              <button
+                type="button"
+                className="writing-final-btn writing-final-btn--primary"
+                disabled={resumeBusy}
+                aria-busy={resumeBusy || undefined}
+                onClick={() => {
+                  void reviewContinue(sessionId);
+                }}
+              >
+                {resumeBusy
+                  ? t('agent.reviewResuming')
+                  : completedStepCount > 0
+                    ? t('writing.outcome.continueFromStep', { step: nextStepIndex })
+                    : t('writing.outcome.continueChapter')}
+              </button>
+              <button
+                type="button"
+                className="writing-final-btn"
+                disabled={resumeBusy}
+                onClick={() => {
+                  void reviewAbort(sessionId);
+                }}
+              >
+                {t('writing.outcome.abortChapter')}
+              </button>
+            </>
+          )}
+          {canRetryFirstStep && (
+            <Button
+              type="button"
+              size="small"
+              appearance="primary"
+              icon={<FluentIcon name="refresh" />}
+              disabled={firstStepRetryDisabled}
+              data-testid="writing-outcome-retry-btn"
+              onClick={handleRetryFirstStep}
+            >
+              {t('agent.retry')}
+            </Button>
+          )}
           <button type="button" className="writing-final-btn" onClick={handleCopyDiagnostics}>
             {copied ? t('writing.outcome.copied') : t('writing.outcome.copyDiagnostics')}
           </button>
-          <button type="button" className="writing-final-btn writing-final-btn--primary" onClick={() => { setAgentPanelOpen(true); }}>
+          <button
+            type="button"
+            className={`writing-final-btn${!canContinueFromCheckpoint ? ' writing-final-btn--primary' : ''}`}
+            onClick={() => {
+              setAgentPanelOpen(true);
+            }}
+          >
             {t('writing.outcome.backToChat')}
           </button>
         </div>
@@ -234,18 +421,70 @@ export function ChainOutcome({ sessionId, run, timeline, children }: {
   }
 
   return (
-    <section className="writing-outcome writing-outcome--aborted" data-outcome-kind="aborted" aria-label={t('writing.outcome.abortedTitle')}>
+    <section
+      className="writing-outcome writing-outcome--aborted closure-card"
+      data-outcome-kind="aborted"
+      aria-label={t('writing.outcome.abortedTitle')}
+    >
       {children}
       <h4 className="writing-outcome-title">
-        <span className="writing-outcome-ic writing-outcome-ic--muted" aria-hidden="true">⏸</span>
+        <FluentIcon name="stop" className="writing-outcome-ic writing-outcome-ic--muted" />
         {t('writing.outcome.abortedTitle')}
-        {durationLabel ? <span className="writing-outcome-dur">{t('writing.outcome.duration', { d: durationLabel })}</span> : null}
+        {durationLabel ? (
+          <span className="writing-outcome-dur">
+            {t('writing.outcome.duration', { d: durationLabel })}
+          </span>
+        ) : null}
       </h4>
       <p className="writing-outcome-sub">{t('writing.outcome.abortedBody')}</p>
       <p className="writing-outcome-hint">{t('writing.outcome.abortedKept')}</p>
-      <p className="writing-outcome-hint">{t('writing.outcome.retryHint')}</p>
+      <p className="writing-outcome-hint">
+        {canContinueFromCheckpoint
+          ? t('writing.outcome.resumableHint')
+          : t('writing.outcome.retryHint')}
+      </p>
+      {resumeError?.message ? (
+        <p className="writing-outcome-hint" role="alert">
+          {resumeError.message}
+        </p>
+      ) : null}
       <div className="writing-outcome-actions">
-        <button type="button" className="writing-final-btn writing-final-btn--primary" onClick={() => { setAgentPanelOpen(true); }}>
+        {canContinueFromCheckpoint && (
+          <>
+            <button
+              type="button"
+              className="writing-final-btn writing-final-btn--primary"
+              disabled={resumeBusy}
+              aria-busy={resumeBusy || undefined}
+              onClick={() => {
+                void reviewContinue(sessionId);
+              }}
+            >
+              {resumeBusy
+                ? t('agent.reviewResuming')
+                : completedStepCount > 0
+                  ? t('writing.outcome.continueFromStep', { step: nextStepIndex })
+                  : t('writing.outcome.continueChapter')}
+            </button>
+            <button
+              type="button"
+              className="writing-final-btn"
+              disabled={resumeBusy}
+              onClick={() => {
+                void reviewAbort(sessionId);
+              }}
+            >
+              {t('writing.outcome.abortChapter')}
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className={`writing-final-btn${!canContinueFromCheckpoint ? ' writing-final-btn--primary' : ''}`}
+          onClick={() => {
+            setAgentPanelOpen(true);
+          }}
+        >
           {t('writing.outcome.backToChat')}
         </button>
       </div>

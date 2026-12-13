@@ -6,6 +6,7 @@ import {
   buildChapterAccept,
   countChaptersAtSortOrder,
   describeAcceptSkip,
+  isAuthenticityFindingLocator,
   planAutoCreateChapter,
   preserveChapterFrontmatter,
   resolveChapterIdForEpisode,
@@ -26,7 +27,9 @@ import type { StoryDecision } from '../src/contracts/story-decision';
 
 const NOW_ISO = '2026-08-01T00:00:00.000Z';
 
-function makeProject(overrides: Partial<ChapterIntegrationProject> = {}): ChapterIntegrationProject {
+function makeProject(
+  overrides: Partial<ChapterIntegrationProject> = {},
+): ChapterIntegrationProject {
   return {
     novel: {
       chapters: [
@@ -53,6 +56,33 @@ function makeProject(overrides: Partial<ChapterIntegrationProject> = {}): Chapte
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// isAuthenticityFindingLocator（Story 9.6 / 09-25 CR 批 CR-2+CR-10 单源判据）
+// ════════════════════════════════════════════════════════════════════════════
+
+describe('isAuthenticityFindingLocator — authenticity 维归属双条件（trim+lowercase 归一单源）', () => {
+  it('subClass 前缀路：Authenticity.* / 小写 authenticity.* / 带空白均命中；其他前缀不命中', () => {
+    expect(isAuthenticityFindingLocator('consistency', 'Authenticity.medical')).toBe(true);
+    expect(isAuthenticityFindingLocator('真实性', 'authenticity.medical')).toBe(true); // 小写（CR-2）
+    expect(isAuthenticityFindingLocator('一致性', ' Authenticity.history ')).toBe(true); // 带空白
+    expect(isAuthenticityFindingLocator('真实性', 'Authenticity.')).toBe(true); // 空前缀族也属该维
+    expect(isAuthenticityFindingLocator('consistency', 'Characterization.memory')).toBe(false);
+    expect(isAuthenticityFindingLocator('consistency', 'fake-authenticity.x')).toBe(false); // 前缀须在词头
+  });
+
+  it('dim name 兜底路：authenticity / 大写 / 带空白命中（subClass 缺省也命中）', () => {
+    expect(isAuthenticityFindingLocator('authenticity', undefined)).toBe(true);
+    expect(isAuthenticityFindingLocator(' AUTHENTICITY ', undefined)).toBe(true); // trim+lowercase（CR-2）
+    expect(isAuthenticityFindingLocator('narrative-feature', undefined)).toBe(false);
+    expect(isAuthenticityFindingLocator('叙事真实性', undefined)).toBe(false); // 中文名不兜底（S9 dim 钉英文名）
+  });
+
+  it('非串输入（unknown 防御）：不命中不炸', () => {
+    expect(isAuthenticityFindingLocator(42, null)).toBe(false);
+    expect(isAuthenticityFindingLocator(undefined, { bad: true })).toBe(false);
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
 // acceptChapterCandidateCore
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -63,7 +93,12 @@ describe('acceptChapterCandidateCore — 项目 mutation 纯逻辑（不写盘�
       project,
       chapterId: 'ch_001',
       runId: 'run_accept1',
-      candidate: { title: '第1章 新标题', content: '夜幕降临。', summary: '新摘要。', wordCount: 42 },
+      candidate: {
+        title: '第1章 新标题',
+        content: '夜幕降临。',
+        summary: '新摘要。',
+        wordCount: 42,
+      },
       nowISO: NOW_ISO,
     });
 
@@ -208,7 +243,9 @@ describe('resolveChapterIdForEpisode — episodeId → chapterId 映射', () => 
   it('directChapterId 优先（绕过映射推断）', () => {
     expect(resolveChapterIdForEpisode(episodes, chapters, 'ep_1', 'ch_002')).toBe('ch_002');
     // 即使 episodeId 不存在，directChapterId 仍优先返回
-    expect(resolveChapterIdForEpisode(episodes, chapters, 'ep_nonexistent', 'ch_custom')).toBe('ch_custom');
+    expect(resolveChapterIdForEpisode(episodes, chapters, 'ep_nonexistent', 'ch_custom')).toBe(
+      'ch_custom',
+    );
   });
 
   it('episode 不存在 → undefined', () => {
@@ -239,6 +276,153 @@ describe('resolveChapterIdForEpisode — episodeId → chapterId 映射', () => 
 });
 
 // ════════════════════════════════════════════════════════════════════════════
+// Regression: legal 1-based/gapped episode indices are ordering keys, not disk ranks.
+// Complete-list validation must precede any ordinal projection.
+describe('episode order → chapter ordinal', () => {
+  const chapters = [
+    { id: 'first', sort_order: 0 },
+    { id: 'second', sort_order: 1 },
+  ];
+
+  it.each([
+    [{ id: 'ep-first', index: 0 }],
+    [{ id: 'ep-first', index: 1 }],
+    [
+      { id: 'ep-first', index: 0 },
+      { id: 'ep-second', index: 2 },
+    ],
+    [
+      { id: 'ep-second', index: 11 },
+      { id: 'ep-first', index: 1 },
+    ],
+  ])('uses the complete sorted order without mutating %j', (...episodes) => {
+    const input = Object.freeze(episodes.map((episode) => Object.freeze({ ...episode })));
+    const before = JSON.stringify(input);
+    const orderedIds = [...episodes].sort((a, b) => a.index - b.index).map((ep) => ep.id);
+    orderedIds.forEach((id, ordinal) => {
+      expect(resolveChapterIdForEpisode(input, chapters, id)).toBe(chapters[ordinal].id);
+      expect(resolveEpisodeIdForChapter(input, chapters, chapters[ordinal].id)).toBe(id);
+    });
+    expect(JSON.stringify(input)).toBe(before);
+  });
+
+  const invalidLists: Array<{ name: string; value: unknown }> = [
+    {
+      name: 'duplicate episode id',
+      value: [
+        { id: 'ep-first', index: 0 },
+        { id: 'ep-first', index: 2 },
+      ],
+    },
+    {
+      name: 'duplicate episode index',
+      value: [
+        { id: 'ep-first', index: 0 },
+        { id: 'other', index: 0 },
+      ],
+    },
+    {
+      name: 'unrelated duplicate index',
+      value: [
+        { id: 'ep-first', index: 0 },
+        { id: 'b', index: 2 },
+        { id: 'c', index: 2 },
+      ],
+    },
+    ...[
+      null,
+      [],
+      {},
+      { id: '', index: 1 },
+      { id: 'bad', index: -1 },
+      { id: 'bad', index: 1.5 },
+      { id: 'bad', index: '1' },
+      { id: 'bad', index: NaN },
+      { id: 'bad', index: Infinity },
+    ].map((bad, index) => ({
+      name: `malformed entry ${index}`,
+      value: [{ id: 'ep-first', index: 0 }, bad],
+    })),
+    { name: 'non-array', value: {} },
+  ];
+
+  it.each(invalidLists)(
+    'refuses $name rather than filtering or choosing the first',
+    ({ value }) => {
+      const input = value as Parameters<typeof resolveChapterIdForEpisode>[0];
+      expect(resolveChapterIdForEpisode(input, chapters, 'ep-first')).toBeUndefined();
+      expect(resolveEpisodeIdForChapter(input, chapters, 'first')).toBeUndefined();
+      expect(
+        planAutoCreateChapter({ episodeOutlines: input, episodeId: 'ep-first' }),
+      ).toBeUndefined();
+      // Explicit author-selected IDs retain the existing priority contract.
+      expect(resolveChapterIdForEpisode(input, chapters, 'missing', 'explicit')).toBe('explicit');
+    },
+  );
+
+  it('rejects missing targets, duplicate chapter ids, duplicate positions and invalid reverse positions', () => {
+    const episodes = [
+      { id: 'ep-first', index: 1 },
+      { id: 'ep-second', index: 5 },
+    ];
+    expect(resolveChapterIdForEpisode(episodes, chapters, 'missing')).toBeUndefined();
+    for (const ambiguous of [
+      [
+        { id: 'same', sort_order: 0 },
+        { id: 'same', sort_order: 1 },
+      ],
+      [
+        { id: 'a', sort_order: 0 },
+        { id: 'b', sort_order: 0 },
+      ],
+    ]) {
+      expect(resolveChapterIdForEpisode(episodes, ambiguous, 'ep-first')).toBeUndefined();
+      expect(resolveEpisodeIdForChapter(episodes, ambiguous, ambiguous[0].id)).toBeUndefined();
+    }
+    for (const sort_order of [-1, 0.5, NaN, Infinity]) {
+      expect(
+        resolveEpisodeIdForChapter(episodes, [{ id: 'bad', sort_order }], 'bad'),
+      ).toBeUndefined();
+    }
+  });
+
+  it('uses the same ordinal for auto-created name, frontmatter, registration and both mapping directions', () => {
+    const episodes = [
+      { id: 'ep-later', index: 9 },
+      { id: 'ep-first', index: 1 },
+    ];
+    const first = planAutoCreateChapter({
+      episodeOutlines: episodes,
+      episodeId: 'ep-first',
+      title: '首集',
+    })!;
+    expect(first).toEqual({ stem: '第01章-首集', episodeIndex: 0, title: '首集' });
+    expect(autoCreatedChapterFileContent(first)).toContain('order: 0\n');
+    const registered = [{ id: first.stem, sort_order: first.episodeIndex }];
+    expect(resolveChapterIdForEpisode(episodes, registered, 'ep-first')).toBe(first.stem);
+    expect(resolveEpisodeIdForChapter(episodes, registered, first.stem)).toBe('ep-first');
+    const second = planAutoCreateChapter({
+      episodeOutlines: episodes,
+      novelChapters: registered,
+      episodeId: 'ep-later',
+    })!;
+    expect(second.episodeIndex).toBe(1);
+    expect(second.stem).toBe('第02章');
+    expect(autoCreatedChapterFileContent(second)).toContain('order: 1\n');
+    expect(
+      planAutoCreateChapter({ episodeOutlines: episodes, episodeId: 'ep-later' }),
+    ).toBeUndefined();
+    expect(
+      planAutoCreateChapter({
+        episodeOutlines: episodes,
+        episodeId: 'ep-first',
+        directChapterId: 'explicit',
+      }),
+    ).toBeUndefined();
+    expect(episodes.map((episode) => episode.index)).toEqual([9, 1]);
+  });
+});
+
 // countChaptersAtSortOrder（dogfood R2 #107 / R1.1：入口层 0 命中 vs 多命中区分）
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -378,7 +562,8 @@ describe('buildChapterAccept — 链段 accept 分支产 chapter_accept artifact
   function expectArtifact(r: ChapterAcceptResult): ChapterAcceptArtifact {
     expect(r).toBeDefined();
     expect(r && 'chapterId' in r).toBe(true);
-    if (!r || !('chapterId' in r)) throw new Error('expected ChapterAcceptArtifact, got ChapterAcceptSkip');
+    if (!r || !('chapterId' in r))
+      throw new Error('expected ChapterAcceptArtifact, got ChapterAcceptSkip');
     return r;
   }
 
@@ -388,14 +573,16 @@ describe('buildChapterAccept — 链段 accept 分支产 chapter_accept artifact
   it('draft + accept + 无 deviation → chapter_accept（无 storyDecisions）', () => {
     const snapshot = makeSnapshot({
       'draft.initial': { title: '第1章', text: '正文内容。', wordCount: 100 },
-      'route_decision': { decision: 'accept_as_truth', reason: '正文升级', deviation: false },
+      route_decision: { decision: 'accept_as_truth', reason: '正文升级', deviation: false },
     });
-    const artifact = expectArtifact(buildChapterAccept(snapshot, {
-      nowISO: NOW_ISO,
-      episodeId: 'ep_1',
-      episodeOutlines: episodes,
-      novelChapters: chapters,
-    }));
+    const artifact = expectArtifact(
+      buildChapterAccept(snapshot, {
+        nowISO: NOW_ISO,
+        episodeId: 'ep_1',
+        episodeOutlines: episodes,
+        novelChapters: chapters,
+      }),
+    );
     expect(artifact.chapterId).toBe('ch_001');
     expect(artifact.candidate).toEqual({ title: '第1章', content: '正文内容。', wordCount: 100 });
     expect(artifact.storyDecisions).toBeUndefined(); // 无偏离 → 不登记
@@ -405,14 +592,16 @@ describe('buildChapterAccept — 链段 accept 分支产 chapter_accept artifact
   it('deviation=true → 建 decided StoryDecision（source=accept_as_truth, relatedEpisodeId, createdAt=nowISO）', () => {
     const snapshot = makeSnapshot({
       'draft.initial': { text: '正文。' },
-      'route_decision': { decision: 'accept_as_truth', reason: '角色突然硬气', deviation: true },
+      route_decision: { decision: 'accept_as_truth', reason: '角色突然硬气', deviation: true },
     });
-    const artifact = expectArtifact(buildChapterAccept(snapshot, {
-      nowISO: NOW_ISO,
-      episodeId: 'ep_1',
-      episodeOutlines: episodes,
-      novelChapters: chapters,
-    }));
+    const artifact = expectArtifact(
+      buildChapterAccept(snapshot, {
+        nowISO: NOW_ISO,
+        episodeId: 'ep_1',
+        episodeOutlines: episodes,
+        novelChapters: chapters,
+      }),
+    );
     expect(artifact.storyDecisions).toHaveLength(1);
     const decision = artifact.storyDecisions![0];
     expect(decision.status).toBe('decided');
@@ -426,14 +615,20 @@ describe('buildChapterAccept — 链段 accept 分支产 chapter_accept artifact
   it('deviation=true + route=escalate_user -> source=escalate_accepted（2.6 CR-Edge-4：保留 escalation 上下文）', () => {
     const snapshot = makeSnapshot({
       'draft.initial': { text: '正文。' },
-      'route_decision': { decision: 'escalate_user', reason: '灰区：正文比计划激进，上发裁决', deviation: true },
+      route_decision: {
+        decision: 'escalate_user',
+        reason: '灰区：正文比计划激进，上发裁决',
+        deviation: true,
+      },
     });
-    const artifact = expectArtifact(buildChapterAccept(snapshot, {
-      nowISO: NOW_ISO,
-      episodeId: 'ep_1',
-      episodeOutlines: episodes,
-      novelChapters: chapters,
-    }));
+    const artifact = expectArtifact(
+      buildChapterAccept(snapshot, {
+        nowISO: NOW_ISO,
+        episodeId: 'ep_1',
+        episodeOutlines: episodes,
+        novelChapters: chapters,
+      }),
+    );
     expect(artifact.storyDecisions).toHaveLength(1);
     const decision = artifact.storyDecisions![0];
     expect(decision.status).toBe('decided');
@@ -445,21 +640,23 @@ describe('buildChapterAccept — 链段 accept 分支产 chapter_accept artifact
   it('deviation 缺省（route 未输出） → 不登记 StoryDecision', () => {
     const snapshot = makeSnapshot({
       'draft.initial': { text: '正文。' },
-      'route_decision': { decision: 'accept_as_truth', reason: '通过' },
+      route_decision: { decision: 'accept_as_truth', reason: '通过' },
     });
-    const artifact = expectArtifact(buildChapterAccept(snapshot, {
-      nowISO: NOW_ISO,
-      episodeId: 'ep_1',
-      episodeOutlines: episodes,
-      novelChapters: chapters,
-    }));
+    const artifact = expectArtifact(
+      buildChapterAccept(snapshot, {
+        nowISO: NOW_ISO,
+        episodeId: 'ep_1',
+        episodeOutlines: episodes,
+        novelChapters: chapters,
+      }),
+    );
     expect(artifact.storyDecisions).toBeUndefined();
   });
 
   it('CR-4.1-08：chapterId 映射失败（章未注册） → {skipReason:"no-chapter"}（区分失败模式，非旧 undefined）', () => {
     const snapshot = makeSnapshot({
       'draft.initial': { text: '正文。' },
-      'route_decision': { decision: 'accept_as_truth', reason: '通过' },
+      route_decision: { decision: 'accept_as_truth', reason: '通过' },
     });
     const result = buildChapterAccept(snapshot, {
       nowISO: NOW_ISO,
@@ -473,19 +670,21 @@ describe('buildChapterAccept — 链段 accept 分支产 chapter_accept artifact
   it('directChapterId 优先（绕过映射）', () => {
     const snapshot = makeSnapshot({
       'draft.initial': { text: '正文。' },
-      'route_decision': { decision: 'accept_as_truth', reason: '通过' },
+      route_decision: { decision: 'accept_as_truth', reason: '通过' },
     });
-    const artifact = expectArtifact(buildChapterAccept(snapshot, {
-      nowISO: NOW_ISO,
-      episodeId: 'ep_1',
-      novelChapters: chapters,
-      directChapterId: 'ch_custom',
-    }));
+    const artifact = expectArtifact(
+      buildChapterAccept(snapshot, {
+        nowISO: NOW_ISO,
+        episodeId: 'ep_1',
+        novelChapters: chapters,
+        directChapterId: 'ch_custom',
+      }),
+    );
     expect(artifact.chapterId).toBe('ch_custom');
   });
 
   it('CR-4.1-08：draft.initial 缺 / 无 text → {skipReason:"no-draft"}（区分失败模式，非旧 undefined）', () => {
-    const snapshot = makeSnapshot({ 'route_decision': { decision: 'accept_as_truth' } });
+    const snapshot = makeSnapshot({ route_decision: { decision: 'accept_as_truth' } });
     const result = buildChapterAccept(snapshot, {
       nowISO: NOW_ISO,
       episodeId: 'ep_1',
@@ -498,7 +697,7 @@ describe('buildChapterAccept — 链段 accept 分支产 chapter_accept artifact
   it('CR-4.1-09：nowISO 缺（空串） → {skipReason:"no-nowiso"}（不产 invalid createdAt 违 z.string().min(1)）', () => {
     const snapshot = makeSnapshot({
       'draft.initial': { text: '正文。' },
-      'route_decision': { decision: 'accept_as_truth', reason: '正文升级', deviation: true },
+      route_decision: { decision: 'accept_as_truth', reason: '正文升级', deviation: true },
     });
     const result = buildChapterAccept(snapshot, {
       nowISO: '',
@@ -547,9 +746,30 @@ describe('buildAcceptStoryDecisions — accept 登记 StoryDecision 单源构造
   });
 
   it('deviation 缺省 / false / routeDecision 缺 → undefined（无偏离不登记，不静默产空记录）', () => {
-    expect(buildAcceptStoryDecisions({ routeDecision: undefined, episodeId: 'e', runId: 'r', nowISO: NOW_ISO })).toBeUndefined();
-    expect(buildAcceptStoryDecisions({ routeDecision: { decision: 'accept_as_truth' }, episodeId: 'e', runId: 'r', nowISO: NOW_ISO })).toBeUndefined();
-    expect(buildAcceptStoryDecisions({ routeDecision: { decision: 'accept_as_truth', deviation: false }, episodeId: 'e', runId: 'r', nowISO: NOW_ISO })).toBeUndefined();
+    expect(
+      buildAcceptStoryDecisions({
+        routeDecision: undefined,
+        episodeId: 'e',
+        runId: 'r',
+        nowISO: NOW_ISO,
+      }),
+    ).toBeUndefined();
+    expect(
+      buildAcceptStoryDecisions({
+        routeDecision: { decision: 'accept_as_truth' },
+        episodeId: 'e',
+        runId: 'r',
+        nowISO: NOW_ISO,
+      }),
+    ).toBeUndefined();
+    expect(
+      buildAcceptStoryDecisions({
+        routeDecision: { decision: 'accept_as_truth', deviation: false },
+        episodeId: 'e',
+        runId: 'r',
+        nowISO: NOW_ISO,
+      }),
+    ).toBeUndefined();
   });
 
   it('reason 缺省/空 → fallback 文案（mirror 提取前 buildChapterAccept 内联兜底）', () => {
@@ -567,7 +787,7 @@ describe('buildAcceptStoryDecisions — accept 登记 StoryDecision 单源构造
       runId: 'run_equiv',
       artifacts: {
         'draft.initial': { text: '正文。' },
-        'route_decision': { decision: 'escalate_user', reason: '灰区上发', deviation: true },
+        route_decision: { decision: 'escalate_user', reason: '灰区上发', deviation: true },
       },
     };
     const artifact = buildChapterAccept(snapshot, {
@@ -667,11 +887,13 @@ describe('planAutoCreateChapter — #107 no-chapter 自动建章判定', () => {
   });
 
   it('显式 directChapterId → undefined（用户意图，不自动建）', () => {
-    expect(planAutoCreateChapter({
-      episodeOutlines: episodes,
-      episodeId: 'ep_1',
-      directChapterId: 'ch_custom',
-    })).toBeUndefined();
+    expect(
+      planAutoCreateChapter({
+        episodeOutlines: episodes,
+        episodeId: 'ep_1',
+        directChapterId: 'ch_custom',
+      }),
+    ).toBeUndefined();
   });
 
   it('episode 不存在 / episodeOutlines 缺 → undefined', () => {
@@ -680,31 +902,37 @@ describe('planAutoCreateChapter — #107 no-chapter 自动建章判定', () => {
   });
 
   it('多命中（sort_order 重复歧义）→ undefined（自动建章救不了映射歧义，维持报错）', () => {
-    expect(planAutoCreateChapter({
-      episodeOutlines: episodes,
-      novelChapters: [
-        { id: 'ch_a', sort_order: 0 },
-        { id: 'ch_b', sort_order: 0 },
-      ],
-      episodeId: 'ep_1',
-    })).toBeUndefined();
+    expect(
+      planAutoCreateChapter({
+        episodeOutlines: episodes,
+        novelChapters: [
+          { id: 'ch_a', sort_order: 0 },
+          { id: 'ch_b', sort_order: 0 },
+        ],
+        episodeId: 'ep_1',
+      }),
+    ).toBeUndefined();
   });
 
   it('1 命中（章已注册）→ undefined（走正常路径，无空位可补）', () => {
-    expect(planAutoCreateChapter({
-      episodeOutlines: episodes,
-      novelChapters: [{ id: 'ch_001', sort_order: 0 }],
-      episodeId: 'ep_1',
-    })).toBeUndefined();
+    expect(
+      planAutoCreateChapter({
+        episodeOutlines: episodes,
+        novelChapters: [{ id: 'ch_001', sort_order: 0 }],
+        episodeId: 'ep_1',
+      }),
+    ).toBeUndefined();
   });
 
   it('R1.1d 落位守卫不过（yaml 有洞：位置 0 空、既有章 sort_order=2，插 order:1 落位 0≠1）→ undefined', () => {
     // diskSim 近似下：existing=[order 2]，new order:1 → 排序 [1,2] → 落位 0 ≠ target 1 → 守卫拒。
-    expect(planAutoCreateChapter({
-      episodeOutlines: episodes,
-      novelChapters: [{ id: 'ch_jump', sort_order: 2 }],
-      episodeId: 'ep_2',
-    })).toBeUndefined();
+    expect(
+      planAutoCreateChapter({
+        episodeOutlines: episodes,
+        novelChapters: [{ id: 'ch_jump', sort_order: 2 }],
+        episodeId: 'ep_2',
+      }),
+    ).toBeUndefined();
   });
 
   it('守卫边界：既有章缺 sort_order（模拟「无序垫底」）+ 首章位 → plan（首章零近似误差）', () => {
@@ -770,8 +998,9 @@ describe('preserveChapterFrontmatter — 覆写保序（#107 check 批）', () =
   const FM = '---\norder: 3\n---\n\n';
 
   it('旧有 frontmatter + 新内容无 → 旧块回拼在前（order 不丢；块含单个尾换行，mirror ui splitFrontmatter）', () => {
-    expect(preserveChapterFrontmatter(`${FM}# 旧标题\n\n旧正文`, '# 新标题\n\n新正文'))
-      .toBe('---\norder: 3\n---\n# 新标题\n\n新正文');
+    expect(preserveChapterFrontmatter(`${FM}# 旧标题\n\n旧正文`, '# 新标题\n\n新正文')).toBe(
+      '---\norder: 3\n---\n# 新标题\n\n新正文',
+    );
   });
 
   it('新内容自带 frontmatter（#107 全形态候选）→ 原样，不双拼', () => {
@@ -780,8 +1009,9 @@ describe('preserveChapterFrontmatter — 覆写保序（#107 check 批）', () =
   });
 
   it('旧文件无 frontmatter（历史 body-only 章）→ 新内容原样（零行为变化）', () => {
-    expect(preserveChapterFrontmatter('# 旧标题\n\n旧正文', '# 新标题\n\n新正文'))
-      .toBe('# 新标题\n\n新正文');
+    expect(preserveChapterFrontmatter('# 旧标题\n\n旧正文', '# 新标题\n\n新正文')).toBe(
+      '# 新标题\n\n新正文',
+    );
   });
 
   it('新建文件（existing null / undefined）→ 原样', () => {
@@ -799,8 +1029,9 @@ describe('preserveChapterFrontmatter — 覆写保序（#107 check 批）', () =
 
   it('EOF 收尾无换行的旧块 → 回拼时补一个行分隔（closing --- 保持行首稳定）', () => {
     // 无正文章文件（骨架+全被删）：'---\norder: 1\n---'（EOF 无换行）+ 非空 body。
-    expect(preserveChapterFrontmatter('---\norder: 1\n---', '新正文'))
-      .toBe('---\norder: 1\n---\n新正文');
+    expect(preserveChapterFrontmatter('---\norder: 1\n---', '新正文')).toBe(
+      '---\norder: 1\n---\n新正文',
+    );
   });
 
   it('旧块 EOF 无换行 + 新内容空串 → 原样（无需补分隔）', () => {
@@ -819,7 +1050,9 @@ describe('preserveChapterFrontmatter — 覆写保序（#107 check 批）', () =
 describe('stripChapterFrontmatter — 正文剥离（W4 链外重提取）', () => {
   it('frontmatter + 正文 → 剥块返正文（块尾单个换行随块走，其余按落盘原样含前导空行）', () => {
     // mirror preserve 测试 1 的输入形状：块匹配含 closing --- 后单个 \n，正文从第二空行起原样保留。
-    expect(stripChapterFrontmatter('---\norder: 3\n---\n\n# 标题\n\n正文')).toBe('\n# 标题\n\n正文');
+    expect(stripChapterFrontmatter('---\norder: 3\n---\n\n# 标题\n\n正文')).toBe(
+      '\n# 标题\n\n正文',
+    );
   });
 
   it('无 frontmatter（历史 body-only 章）→ 原样返回（零行为变化）', () => {

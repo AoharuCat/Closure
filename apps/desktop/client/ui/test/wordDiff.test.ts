@@ -66,7 +66,11 @@ describe('tokenize — CJK 整串切', () => {
   it('lossless：拼接 token.text 恢复原文本', () => {
     const cases = ['她死死盯着window', 'Hello, 世界！ 123', 'a  b\n  c', '。！？…', ''];
     for (const text of cases) {
-      expect(tokenize(text).map((t) => t.text).join('')).toBe(text);
+      expect(
+        tokenize(text)
+          .map((t) => t.text)
+          .join(''),
+      ).toBe(text);
     }
   });
 
@@ -77,7 +81,11 @@ describe('tokenize — CJK 整串切', () => {
     expect(tokens[0].text).toBe('😀');
     // lossless 验证（含 emoji 的混合串）。
     const mixed = '她笑了😀';
-    expect(tokenize(mixed).map((t) => t.text).join('')).toBe(mixed);
+    expect(
+      tokenize(mixed)
+        .map((t) => t.text)
+        .join(''),
+    ).toBe(mixed);
   });
 
   it('CJK 扩展区（非 BMP Han）作一个 cjk token（含代理对，BMad CR Edge-005 订正）', () => {
@@ -119,8 +127,18 @@ describe('diffLineWords — 行内词级 LCS', () => {
     expect(kinds).toContain('remove');
     expect(kinds).toContain('add');
     // remove 的文本是 cat，add 的是 dog
-    expect(diff.filter((d) => d.kind === 'remove').map((d) => d.token.text).join('')).toBe('cat');
-    expect(diff.filter((d) => d.kind === 'add').map((d) => d.token.text).join('')).toBe('dog');
+    expect(
+      diff
+        .filter((d) => d.kind === 'remove')
+        .map((d) => d.token.text)
+        .join(''),
+    ).toBe('cat');
+    expect(
+      diff
+        .filter((d) => d.kind === 'add')
+        .map((d) => d.token.text)
+        .join(''),
+    ).toBe('dog');
   });
 
   it('纯新增（old 空）→ 全 add', () => {
@@ -154,8 +172,18 @@ describe('diffTokens — LCS 对齐正确性', () => {
     const kinds = diff.map((d) => d.kind);
     // equal(a) equal(space) remove(b) add(x) equal(space) equal(c)
     expect(kinds).toEqual(['equal', 'equal', 'remove', 'add', 'equal', 'equal']);
-    expect(diff.filter((d) => d.kind === 'remove').map((d) => d.token.text).join('')).toBe('b');
-    expect(diff.filter((d) => d.kind === 'add').map((d) => d.token.text).join('')).toBe('x');
+    expect(
+      diff
+        .filter((d) => d.kind === 'remove')
+        .map((d) => d.token.text)
+        .join(''),
+    ).toBe('b');
+    expect(
+      diff
+        .filter((d) => d.kind === 'add')
+        .map((d) => d.token.text)
+        .join(''),
+    ).toBe('x');
   });
 
   it('顺序保持：按文本顺序输出，不乱序', () => {
@@ -170,22 +198,40 @@ describe('refineCjkPairs — CJK 成对块字符级细化（两种 diff 顺序�
     const oldTok = { text: '她死死盯着', kind: 'cjk' as const };
     const newTok = { text: '她紧紧盯着', kind: 'cjk' as const };
     return order === 'remove-add'
-      ? [{ kind: 'remove', token: oldTok }, { kind: 'add', token: newTok }]
-      : [{ kind: 'add', token: newTok }, { kind: 'remove', token: oldTok }];
+      ? [
+          { kind: 'remove', token: oldTok },
+          { kind: 'add', token: newTok },
+        ]
+      : [
+          { kind: 'add', token: newTok },
+          { kind: 'remove', token: oldTok },
+        ];
   }
 
   it('remove+add 顺序：remove 段含死死（旧）、add 段含紧紧（新）', () => {
     const refined = refineCjkPairs(makePair('remove-add'));
-    const removes = refined.filter((d) => d.kind === 'remove').map((d) => d.token.text).join('');
-    const adds = refined.filter((d) => d.kind === 'add').map((d) => d.token.text).join('');
+    const removes = refined
+      .filter((d) => d.kind === 'remove')
+      .map((d) => d.token.text)
+      .join('');
+    const adds = refined
+      .filter((d) => d.kind === 'add')
+      .map((d) => d.token.text)
+      .join('');
     expect(removes).toBe('死死');
     expect(adds).toBe('紧紧');
   });
 
   it('add+remove 顺序：仍 remove=死死（旧）、add=紧紧（新），顺序不反转语义', () => {
     const refined = refineCjkPairs(makePair('add-remove'));
-    const removes = refined.filter((d) => d.kind === 'remove').map((d) => d.token.text).join('');
-    const adds = refined.filter((d) => d.kind === 'add').map((d) => d.token.text).join('');
+    const removes = refined
+      .filter((d) => d.kind === 'remove')
+      .map((d) => d.token.text)
+      .join('');
+    const adds = refined
+      .filter((d) => d.kind === 'add')
+      .map((d) => d.token.text)
+      .join('');
     expect(removes).toBe('死死');
     expect(adds).toBe('紧紧');
   });

@@ -25,11 +25,7 @@ const band = (phaseId: string | null, fromCol: number, toCol: number): VolumeBan
 
 function renderTint(bands: VolumeBand[], colOffsets: number[]) {
   return render(
-    <VolumeBandTint
-      bands={bands}
-      phases={[phase('p1'), phase('p2')]}
-      colOffsets={colOffsets}
-    />
+    <VolumeBandTint bands={bands} phases={[phase('p1'), phase('p2')]} colOffsets={colOffsets} />,
   );
 }
 
@@ -68,9 +64,11 @@ describe('VolumeBandTint out-of-range segment guard (CR 组1 edge-3)', () => {
     const { container } = renderTint(
       // offsets 表右缘 index = 2 ⇒ 合法 band 的 toCol ≤ 1；p2 段整体越界跳过。
       [band(null, 0, 0), band('p2', 7, 8), band('p1', 1, 1)],
-      [0, 100, 260]
+      [0, 100, 260],
     );
-    const segs = Array.from(container.querySelectorAll('.volume-band-tint-segment')) as HTMLElement[];
+    const segs = Array.from(
+      container.querySelectorAll('.volume-band-tint-segment'),
+    ) as HTMLElement[];
     expect(segs).toHaveLength(2);
     expect(segs[0]!.style.left).toBe(`${TIMELINE_GEOMETRY.laneLabelWidth}px`);
     expect(segs[0]!.style.width).toBe('100px');

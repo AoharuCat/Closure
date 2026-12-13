@@ -7,7 +7,8 @@
  * 覆盖：触发面（原件白名单 / .derived .md 重索引路由〔AC4〕/ 非白名单忽略 / null filename
  * 保守 backfill）/ **F-12 双事件用例**（原件 + 自写派生 .md 同窗 → register 一次 + reindex
  * 一次，不循环）/ debounce 合并 / stop 生命周期 / **CR-013 dot 首段通用过滤**（.orison/
- * history 快照、.git、编辑器锁文件零入队）。
+ * history 快照、.git、编辑器锁文件零入队）/ **S7 删除补偿 sweep**（start() 顶扫 delete-pending
+ * 行——补偿接线 + deleted 广播 + 未完成零广播；真 db 锚定在 materialDeleteCompensation.test.ts）。
  */
 import os from 'node:os';
 import path from 'node:path';
@@ -31,14 +32,34 @@ const {
   listMaterialRowsForLane,
   backfillGlobalMaterials,
   backfillProjectMaterials,
+  completePendingMaterialDeletion,
 } = vi.hoisted(() => ({
-  registerMaterial: vi.fn(
-    async (_lane: unknown, _rel: string) => ({ outcome: 'registered', materialId: 'mat-registered' }),
-  ),
+  registerMaterial: vi.fn(async (_lane: unknown, _rel: string) => ({
+    outcome: 'registered',
+    materialId: 'mat-registered',
+  })),
   reindexMaterial: vi.fn(async (_materialId: string) => ({ outcome: 'written', chunkCount: 1 })),
-  listMaterialRowsForLane: vi.fn((_lane: unknown) => [] as Array<{ materialId: string; provenance: { sourcePath: string } }>),
+  listMaterialRowsForLane: vi.fn(
+    (_lane: unknown) => [] as Array<{ materialId: string; provenance: { sourcePath: string } }>,
+  ),
   backfillGlobalMaterials: vi.fn(async () => ({ registered: 0, skipped: 0, orphaned: 0 })),
-  backfillProjectMaterials: vi.fn(async (_projectDir: string) => ({ registered: 0, skipped: 0, orphaned: 0 })),
+  backfillProjectMaterials: vi.fn(async (_projectDir: string) => ({
+    registered: 0,
+    skipped: 0,
+    orphaned: 0,
+  })),
+  // S7 sweep 面（materialDeleteCompensation.test.ts 持真 db 锚定；本文件钉 watcher 接线）。
+  // 返 null（未挂起/无行）或完成度对象——真签名联合（mockImplementation 才能挂非 null 值）。
+  completePendingMaterialDeletion: vi.fn(
+    (
+      _materialId: string,
+    ): {
+      completed: boolean;
+      materialId: string;
+      sourceRemoved: boolean;
+      derivedRemoved: boolean;
+    } | null => null,
+  ),
 }));
 
 // materialNotify mock（Wave D 收尾接线断言面）：sendMaterialChanged spy。
@@ -53,6 +74,7 @@ vi.mock('../main/db/materialIndexer', () => ({
   listMaterialRowsForLane,
   backfillGlobalMaterials,
   backfillProjectMaterials,
+  completePendingMaterialDeletion,
   getGlobalMaterialsRoot: () => path.join(tmpBox.dir, 'materials'),
   resolveMaterialLane: (lane: { scope: string; projectDir?: string }) =>
     lane.scope === 'global'
@@ -70,6 +92,8 @@ vi.mock('../main/db/materialIndexer', () => ({
     return dir === '' ? `.derived/${base}.md` : `.derived/${dir}/${base}.md`;
   },
   // 以下导出本测试不消费，mock 完整性（import 面存在即可）。
+  assertGlobalMaterialResourceAdmissionOpen: vi.fn(),
+  withMaterialResourceAdmission: vi.fn((_lane: unknown, fn: () => unknown) => fn()),
   getMaterialRow: vi.fn(),
   listMaterialRows: vi.fn(),
   upsertMaterialRow: vi.fn(),
@@ -171,8 +195,14 @@ describe('materialWatcher（Story 10.1 Wave C，双车道）', () => {
     emitWatchEvent(TMP, 'materials/novel.txt');
     emitWatchEvent(TMP, 'materials/sub/depth.pdf');
     await waitForCalls(registerMaterial, 2);
-    expect(registerMaterial).toHaveBeenCalledWith({ scope: 'project', projectDir: TMP }, 'novel.txt');
-    expect(registerMaterial).toHaveBeenCalledWith({ scope: 'project', projectDir: TMP }, 'sub/depth.pdf');
+    expect(registerMaterial).toHaveBeenCalledWith(
+      { scope: 'project', projectDir: TMP },
+      'novel.txt',
+    );
+    expect(registerMaterial).toHaveBeenCalledWith(
+      { scope: 'project', projectDir: TMP },
+      'sub/depth.pdf',
+    );
   });
 
   it('全局车道原件事件 → registerMaterial(global lane, rel)', async () => {
@@ -198,7 +228,9 @@ describe('materialWatcher（Story 10.1 Wave C，双车道）', () => {
   it('F-12 双事件用例：原件 + 自写派生 .md 同窗 → register 一次 + reindex 一次（收敛不循环）', async () => {
     // registerMaterial 落登记后，派生 .md 写盘事件随之而来（同 debounce 窗）。
     registerMaterial.mockImplementation(async () => {
-      listMaterialRowsForLane.mockReturnValue([row('mat-cccccccccccc', 'materials/foo.txt')] as never);
+      listMaterialRowsForLane.mockReturnValue([
+        row('mat-cccccccccccc', 'materials/foo.txt'),
+      ] as never);
       return { outcome: 'registered', materialId: 'mat-cccccccccccc' };
     });
     startProjectMaterialWatcher(TMP);
@@ -216,9 +248,16 @@ describe('materialWatcher（Story 10.1 Wave C，双车道）', () => {
 
   it('F-23 收尾接线：watcher 变更广播 material:changed（register→reingested / derived 重索引→reindexed）', async () => {
     // 自持实现（F-12 用例的 mockImplementation 跨测存续——clearAllMocks 只清调用记录）。
-    registerMaterial.mockImplementation(async () => ({ outcome: 'registered', materialId: 'mat-registered' }));
+    registerMaterial.mockImplementation(async () => ({
+      outcome: 'registered',
+      materialId: 'mat-registered',
+    }));
     listMaterialRowsForLane.mockReturnValue([
-      { ...row('mat-aaaaaaaaaaaa', 'materials/novel.txt'), scope: 'project', projectId: 'proj-test' },
+      {
+        ...row('mat-aaaaaaaaaaaa', 'materials/novel.txt'),
+        scope: 'project',
+        projectId: 'proj-test',
+      },
     ] as never);
     startProjectMaterialWatcher(TMP);
     // ① 原件事件 → register 成功（hoisted 默认 outcome=registered/mat-registered）→ 广播 reingested。
@@ -304,7 +343,7 @@ describe('materialWatcher（Story 10.1 Wave C，双车道）', () => {
     await tick(250); // debounce 窗内：尚未 flush
     expect(registerMaterial).not.toHaveBeenCalled();
     await waitForCalls(registerMaterial, 3);
-    const rels = registerMaterial.mock.calls.map((c) => (c[1] as string)).sort();
+    const rels = registerMaterial.mock.calls.map((c) => c[1] as string).sort();
     expect(rels).toEqual(['a.txt', 'b.docx', 'c.md']);
   });
 
@@ -318,7 +357,10 @@ describe('materialWatcher（Story 10.1 Wave C，双车道）', () => {
     emitWatchEvent(projectA, 'materials/x.txt');
     emitWatchEvent(projectB, 'materials/y.txt');
     await waitForCalls(registerMaterial, 1);
-    expect(registerMaterial).toHaveBeenCalledWith({ scope: 'project', projectDir: projectB }, 'y.txt');
+    expect(registerMaterial).toHaveBeenCalledWith(
+      { scope: 'project', projectDir: projectB },
+      'y.txt',
+    );
     expect(registerMaterial.mock.calls.map((c) => c[1])).not.toContain('x.txt');
 
     stopProjectMaterialWatcher();
@@ -334,5 +376,51 @@ describe('materialWatcher（Story 10.1 Wave C，双车道）', () => {
     emitWatchEvent(globalRoot, 'later.txt');
     await tick(900);
     expect(registerMaterial).not.toHaveBeenCalled();
+  });
+
+  it('S7 删除补偿 sweep：start() 先扫 delete-pending 行——完成 → 补偿 + deleted 广播；未完成 → 不广播', () => {
+    listMaterialRowsForLane.mockReturnValue([
+      { materialId: 'mat-pending000001', status: 'delete-pending' },
+      { materialId: 'mat-ready0000001', status: 'ready' },
+    ] as never);
+    completePendingMaterialDeletion.mockImplementation((_id: string) =>
+      _id === 'mat-pending000001'
+        ? { completed: true, materialId: _id, sourceRemoved: true, derivedRemoved: true }
+        : null,
+    );
+    startProjectMaterialWatcher(TMP);
+    // 只对 delete-pending 行调补偿（ready 行不触碰）。
+    expect(completePendingMaterialDeletion).toHaveBeenCalledTimes(1);
+    expect(completePendingMaterialDeletion).toHaveBeenCalledWith('mat-pending000001');
+    // 完成的补发单条 'deleted'（pending 期间 materials:delete 零广播，此处是唯一完成通知点）。
+    expect(sendMaterialChanged).toHaveBeenCalledWith({
+      scope: 'project',
+      projectId: 'proj-test',
+      materialId: 'mat-pending000001',
+      reason: 'deleted',
+    });
+  });
+
+  it('S7 sweep：补偿未完成（文件仍被占用）→ 零广播，行留待下一入口', () => {
+    listMaterialRowsForLane.mockReturnValue([
+      { materialId: 'mat-pending000002', status: 'delete-pending' },
+    ] as never);
+    completePendingMaterialDeletion.mockReturnValue({
+      completed: false,
+      materialId: 'mat-pending000002',
+      sourceRemoved: false,
+      derivedRemoved: false,
+    });
+    startProjectMaterialWatcher(TMP);
+    expect(completePendingMaterialDeletion).toHaveBeenCalledWith('mat-pending000002');
+    expect(sendMaterialChanged).not.toHaveBeenCalled();
+  });
+
+  it('S7 sweep：无 delete-pending 行 → start 零补偿调用（常态零开销）', () => {
+    listMaterialRowsForLane.mockReturnValue([
+      { materialId: 'mat-ready0000002', status: 'ready' },
+    ] as never);
+    startProjectMaterialWatcher(TMP);
+    expect(completePendingMaterialDeletion).not.toHaveBeenCalled();
   });
 });

@@ -11,10 +11,12 @@ import {
   arcLedgerUpdateRequestSchema,
   arcRegistrySchema,
   detectArcStagnation,
+  detectUnitClosure,
   detectVolumeClosure,
   deriveArcSpan,
   queryArcRequestSchema,
   queryArcSummaryRequestSchema,
+  recordArcAuditRequestSchema,
   type ArcBeat,
   type ArcRegistry,
 } from '../src';
@@ -25,7 +27,10 @@ import {
 // 范式红线（creative-vs-mechanical）：三纯函数全机械判定（集合查询/计数/min-max），测试只断言机械事实。
 // ─────────────────────────────────────────────────────────────────────────────
 
-function mkBeat(over: Partial<ArcBeat> & Pick<ArcBeat, 'arcRef' | 'arcKind' | 'action' | 'episodeId' | 'episodeIndex'>): ArcBeat {
+function mkBeat(
+  over: Partial<ArcBeat> &
+    Pick<ArcBeat, 'arcRef' | 'arcKind' | 'action' | 'episodeId' | 'episodeIndex'>,
+): ArcBeat {
   return arcBeatSchema.parse({
     id: `b-${over.arcRef}-${over.episodeId}-${over.action}`,
     ...over,
@@ -54,7 +59,9 @@ describe('arc schemas — round-trip（design §3 原样）', () => {
   it('arcBeatSchema：非法 arcKind / action / 负 episodeIndex reject', () => {
     const base = { id: 'b1', episodeId: 'e', arcRef: 'a', action: 'advance' as const };
     expect(() => arcBeatSchema.parse({ ...base, episodeIndex: 0, arcKind: 'thread' })).toThrow();
-    expect(() => arcBeatSchema.parse({ ...base, episodeIndex: 0, arcKind: 'line', action: 'reopen' })).toThrow();
+    expect(() =>
+      arcBeatSchema.parse({ ...base, episodeIndex: 0, arcKind: 'line', action: 'reopen' }),
+    ).toThrow();
     expect(() => arcBeatSchema.parse({ ...base, episodeIndex: -1, arcKind: 'line' })).toThrow();
   });
 
@@ -176,10 +183,34 @@ describe('arc schemas — round-trip（design §3 原样）', () => {
 
 describe('detectVolumeClosure — 关口判定（纯函数）', () => {
   const beats = [
-    mkBeat({ arcRef: 'phase-1', arcKind: 'volume', action: 'advance', episodeId: 'ep-1', episodeIndex: 1 }),
-    mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'close', episodeId: 'ep-2', episodeIndex: 2 }),
-    mkBeat({ arcRef: 'phase-1', arcKind: 'volume', action: 'close', episodeId: 'ep-12', episodeIndex: 12 }),
-    mkBeat({ arcRef: 'growth:erina', arcKind: 'growth', action: 'advance', episodeId: 'ep-12', episodeIndex: 12 }),
+    mkBeat({
+      arcRef: 'phase-1',
+      arcKind: 'volume',
+      action: 'advance',
+      episodeId: 'ep-1',
+      episodeIndex: 1,
+    }),
+    mkBeat({
+      arcRef: 'line-a',
+      arcKind: 'line',
+      action: 'close',
+      episodeId: 'ep-2',
+      episodeIndex: 2,
+    }),
+    mkBeat({
+      arcRef: 'phase-1',
+      arcKind: 'volume',
+      action: 'close',
+      episodeId: 'ep-12',
+      episodeIndex: 12,
+    }),
+    mkBeat({
+      arcRef: 'growth:erina',
+      arcKind: 'growth',
+      action: 'advance',
+      episodeId: 'ep-12',
+      episodeIndex: 12,
+    }),
   ];
 
   it('本章有卷弧 close beat → 返回该 beat', () => {
@@ -205,12 +236,42 @@ describe('detectVolumeClosure — 关口判定（纯函数）', () => {
 
 describe('deriveArcSpan — 弧首末 beat index 区间（纯函数）', () => {
   const beats = [
-    mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'advance', episodeId: 'e2', episodeIndex: 2 }),
-    mkBeat({ arcRef: 'phase-1', arcKind: 'volume', action: 'advance', episodeId: 'e0', episodeIndex: 0 }),
-    mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'advance', episodeId: 'e5', episodeIndex: 5 }),
-    mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'close', episodeId: 'e9', episodeIndex: 9 }),
+    mkBeat({
+      arcRef: 'line-a',
+      arcKind: 'line',
+      action: 'advance',
+      episodeId: 'e2',
+      episodeIndex: 2,
+    }),
+    mkBeat({
+      arcRef: 'phase-1',
+      arcKind: 'volume',
+      action: 'advance',
+      episodeId: 'e0',
+      episodeIndex: 0,
+    }),
+    mkBeat({
+      arcRef: 'line-a',
+      arcKind: 'line',
+      action: 'advance',
+      episodeId: 'e5',
+      episodeIndex: 5,
+    }),
+    mkBeat({
+      arcRef: 'line-a',
+      arcKind: 'line',
+      action: 'close',
+      episodeId: 'e9',
+      episodeIndex: 9,
+    }),
     // 跨弧混传：line-b 的 beats 不污染 line-a 区间。
-    mkBeat({ arcRef: 'line-b', arcKind: 'line', action: 'advance', episodeId: 'e30', episodeIndex: 30 }),
+    mkBeat({
+      arcRef: 'line-b',
+      arcKind: 'line',
+      action: 'advance',
+      episodeId: 'e30',
+      episodeIndex: 30,
+    }),
   ];
 
   it('跨弧混传安全：按 arcRef 过滤后取 min/max（乱序 beats 亦然）', () => {
@@ -228,19 +289,34 @@ describe('deriveArcSpan — 弧首末 beat index 区间（纯函数）', () => {
 // ── detectArcStagnation（停滞检测）──
 
 describe('detectArcStagnation — 停滞检测（纯函数）', () => {
-  function staleBeats(arcRef: string, arcKind: 'line' | 'growth', lastEpisodeIndex: number): ArcBeat[] {
+  function staleBeats(
+    arcRef: string,
+    arcKind: 'line' | 'growth',
+    lastEpisodeIndex: number,
+  ): ArcBeat[] {
     return [
       mkBeat({ arcRef, arcKind, action: 'advance', episodeId: 'e0', episodeIndex: 0 }),
-      mkBeat({ arcRef, arcKind, action: 'advance', episodeId: `e${lastEpisodeIndex}`, episodeIndex: lastEpisodeIndex }),
+      mkBeat({
+        arcRef,
+        arcKind,
+        action: 'advance',
+        episodeId: `e${lastEpisodeIndex}`,
+        episodeIndex: lastEpisodeIndex,
+      }),
     ];
   }
 
   it(`N 界：最后 beat 距今 ${ARC_STAGNATION_CHAPTERS} 章不算停滞；超过才算`, () => {
     const last = 10;
     // current = last + 10 → gap = 10 = n → 不停滞（须严格超过）。
-    expect(detectArcStagnation(staleBeats('line-a', 'line', last), last + ARC_STAGNATION_CHAPTERS)).toEqual([]);
+    expect(
+      detectArcStagnation(staleBeats('line-a', 'line', last), last + ARC_STAGNATION_CHAPTERS),
+    ).toEqual([]);
     // current = last + 11 → gap = 11 > n → 停滞。
-    const stagnant = detectArcStagnation(staleBeats('line-a', 'line', last), last + ARC_STAGNATION_CHAPTERS + 1);
+    const stagnant = detectArcStagnation(
+      staleBeats('line-a', 'line', last),
+      last + ARC_STAGNATION_CHAPTERS + 1,
+    );
     expect(stagnant).toHaveLength(1);
     expect(stagnant[0]).toMatchObject({
       arcRef: 'line-a',
@@ -263,7 +339,13 @@ describe('detectArcStagnation — 停滞检测（纯函数）', () => {
 
   it('只对 line + growth：volume 弧长跨度不误报（同 gap 不停滞）', () => {
     const volumeStale = [
-      mkBeat({ arcRef: 'phase-1', arcKind: 'volume', action: 'advance', episodeId: 'e1', episodeIndex: 1 }),
+      mkBeat({
+        arcRef: 'phase-1',
+        arcKind: 'volume',
+        action: 'advance',
+        episodeId: 'e1',
+        episodeIndex: 1,
+      }),
     ];
     expect(detectArcStagnation(volumeStale, 1 + ARC_STAGNATION_CHAPTERS + 5)).toEqual([]);
     // line + growth 同 gap 均停滞。
@@ -278,8 +360,20 @@ describe('detectArcStagnation — 停滞检测（纯函数）', () => {
 
   it('已闭合弧（有 close beat）不审停滞——终态', () => {
     const closed = [
-      mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'advance', episodeId: 'e1', episodeIndex: 1 }),
-      mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'close', episodeId: 'e2', episodeIndex: 2 }),
+      mkBeat({
+        arcRef: 'line-a',
+        arcKind: 'line',
+        action: 'advance',
+        episodeId: 'e1',
+        episodeIndex: 1,
+      }),
+      mkBeat({
+        arcRef: 'line-a',
+        arcKind: 'line',
+        action: 'close',
+        episodeId: 'e2',
+        episodeIndex: 2,
+      }),
     ];
     expect(detectArcStagnation(closed, 2 + ARC_STAGNATION_CHAPTERS + 5)).toEqual([]);
   });
@@ -332,7 +426,14 @@ describe('applyArcLedgerActions — bounded action 投影（纯函数，mirror a
   it('幂等：同 (arcRef, episodeId, action) 自然键覆盖 note/grounding，保留既有 id，不累积', () => {
     const seeded: ArcRegistry = arcRegistrySchema.parse({
       beats: [
-        mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'advance', episodeId: 'ep-3', episodeIndex: 3, note: '旧推进' }),
+        mkBeat({
+          arcRef: 'line-a',
+          arcKind: 'line',
+          action: 'advance',
+          episodeId: 'ep-3',
+          episodeIndex: 3,
+          note: '旧推进',
+        }),
       ],
     });
     const next = applyArcLedgerActions(seeded, [
@@ -361,11 +462,25 @@ describe('applyArcLedgerActions — bounded action 投影（纯函数，mirror a
     const actions = [
       {
         type: 'add_beat',
-        beat: { episodeId: 'ep-10', episodeIndex: 10, arcRef: 'phase-1', arcKind: 'volume', action: 'advance', note: '审判日开庭' },
+        beat: {
+          episodeId: 'ep-10',
+          episodeIndex: 10,
+          arcRef: 'phase-1',
+          arcKind: 'volume',
+          action: 'advance',
+          note: '审判日开庭',
+        },
       },
       {
         type: 'add_beat',
-        beat: { episodeId: 'ep-10', episodeIndex: 10, arcRef: 'phase-1', arcKind: 'volume', action: 'close', grounding: '「判决生效。」' },
+        beat: {
+          episodeId: 'ep-10',
+          episodeIndex: 10,
+          arcRef: 'phase-1',
+          arcKind: 'volume',
+          action: 'close',
+          grounding: '「判决生效。」',
+        },
       },
     ] as const;
     const first = applyArcLedgerActions(emptyRegistry, [...actions]);
@@ -379,7 +494,13 @@ describe('applyArcLedgerActions — bounded action 投影（纯函数，mirror a
     const next = applyArcLedgerActions(emptyRegistry, [
       {
         type: 'add_beat',
-        beat: { episodeId: 'ep-12', episodeIndex: 12, arcRef: 'phase-1', arcKind: 'volume', action: 'advance' },
+        beat: {
+          episodeId: 'ep-12',
+          episodeIndex: 12,
+          arcRef: 'phase-1',
+          arcKind: 'volume',
+          action: 'advance',
+        },
       },
       {
         type: 'add_beat',
@@ -401,14 +522,28 @@ describe('applyArcLedgerActions — bounded action 投影（纯函数，mirror a
     expect(() =>
       arcLedgerActionSchema.parse({
         type: 'add_beat',
-        beat: { episodeId: 'e1', episodeIndex: 1, arcRef: 'p1', arcKind: 'volume', action: 'close' },
+        beat: {
+          episodeId: 'e1',
+          episodeIndex: 1,
+          arcRef: 'p1',
+          arcKind: 'volume',
+          action: 'close',
+        },
       }),
     ).toThrow(/grounding/);
   });
 
   it('空 actions → 原样 registry（beats 引用不变语义）', () => {
     const seeded: ArcRegistry = arcRegistrySchema.parse({
-      beats: [mkBeat({ arcRef: 'line-a', arcKind: 'line', action: 'advance', episodeId: 'e1', episodeIndex: 1 })],
+      beats: [
+        mkBeat({
+          arcRef: 'line-a',
+          arcKind: 'line',
+          action: 'advance',
+          episodeId: 'e1',
+          episodeIndex: 1,
+        }),
+      ],
     });
     const next = applyArcLedgerActions(seeded, []);
     expect(next.beats).toHaveLength(1);
@@ -434,7 +569,13 @@ describe('Story 8.2 IPC request schemas', () => {
         actions: [
           {
             type: 'add_beat',
-            beat: { episodeId: 'e1', episodeIndex: 1, arcRef: 'p1', arcKind: 'line', action: 'advance' },
+            beat: {
+              episodeId: 'e1',
+              episodeIndex: 1,
+              arcRef: 'p1',
+              arcKind: 'line',
+              action: 'advance',
+            },
           },
         ],
         autoApply: true,
@@ -451,5 +592,97 @@ describe('Story 8.2 IPC request schemas', () => {
 
   it(`ARC_QUERY_BEAT_WINDOW = ${ARC_QUERY_BEAT_WINDOW}（读侧最近窗防倾倒常量在位）`, () => {
     expect(ARC_QUERY_BEAT_WINDOW).toBe(200);
+  });
+});
+
+describe('Wave 7 M8：unit 弧与 remove_beat / remove_arc 投影', () => {
+  it('arcBeatSchema 接纳 arcKind="unit" 且 detectUnitClosure 正确过滤闭合节拍', () => {
+    const unitAdvance = mkBeat({
+      arcRef: 'unit-inn-mystery',
+      arcKind: 'unit',
+      action: 'advance',
+      episodeId: 'ep-1',
+      episodeIndex: 0,
+    });
+    const unitClose = mkBeat({
+      arcRef: 'unit-inn-mystery',
+      arcKind: 'unit',
+      action: 'close',
+      episodeId: 'ep-3',
+      episodeIndex: 2,
+      grounding: '真凶在客栈地下室留下血印，单元案水落石出。',
+    });
+    expect(detectUnitClosure([unitAdvance, unitClose], 'ep-1')).toBeUndefined();
+    expect(detectUnitClosure([unitAdvance, unitClose], 'ep-3')?.id).toBe(unitClose.id);
+    expect(detectUnitClosure([unitAdvance, unitClose], 'ep-3', 'unit-other')).toBeUndefined();
+
+    // Wave 8 P0-08：arcAuditResultSchema 补齐 'unit' 枚举，确保 detectUnitClosure 审计产物通过 Schema 校验
+    const unitAudit = arcAuditResultSchema.parse({
+      arcRef: 'unit-inn-mystery',
+      arcKind: 'unit',
+      span: { fromEpisodeIndex: 0, toEpisodeIndex: 2 },
+      arcSummary: { synopsis: '客栈迷案单元完整闭环。' },
+      findings: [],
+      degraded: false,
+    });
+    expect(unitAudit.arcKind).toBe('unit');
+    expect(
+      recordArcAuditRequestSchema.parse({
+        auditKind: 'closure',
+        result: unitAudit,
+      }).result.arcKind,
+    ).toBe('unit');
+    expect(() =>
+      arcAuditResultSchema.parse({
+        arcRef: 'unit-inn-mystery',
+        arcKind: 'bogus',
+        span: { fromEpisodeIndex: 0, toEpisodeIndex: 2 },
+        findings: [],
+        degraded: false,
+      }),
+    ).toThrow();
+  });
+
+  it('applyArcLedgerActions 支持 bounded remove_beat 与 remove_arc（含 type / op 双形态）', () => {
+    const b1 = mkBeat({
+      id: 'beat-1',
+      arcRef: 'line-a',
+      arcKind: 'line',
+      action: 'advance',
+      episodeId: 'e1',
+      episodeIndex: 0,
+    });
+    const b2 = mkBeat({
+      id: 'beat-2',
+      arcRef: 'line-a',
+      arcKind: 'line',
+      action: 'close',
+      episodeId: 'e2',
+      episodeIndex: 1,
+      grounding: '线A闭合句。',
+    });
+    const b3 = mkBeat({
+      id: 'beat-3',
+      arcRef: 'unit-b',
+      arcKind: 'unit',
+      action: 'advance',
+      episodeId: 'e2',
+      episodeIndex: 1,
+    });
+    const seeded: ArcRegistry = arcRegistrySchema.parse({ beats: [b1, b2, b3] });
+
+    const afterRemoveBeat = applyArcLedgerActions(seeded, [
+      { type: 'remove_beat', beatId: 'beat-1' },
+      { op: 'remove_beat', beatId: 'nonexistent-beat' },
+    ]);
+    expect(afterRemoveBeat.beats.map((b) => b.id)).toEqual(['beat-2', 'beat-3']);
+
+    const afterRemoveArc = applyArcLedgerActions(afterRemoveBeat, [
+      { op: 'remove_arc', arcRef: 'line-a' },
+    ]);
+    expect(afterRemoveArc.beats.map((b) => b.id)).toEqual(['beat-3']);
+
+    expect(() => arcLedgerActionSchema.parse({ type: 'remove_beat', beatId: '' })).toThrow();
+    expect(() => arcLedgerActionSchema.parse({ type: 'remove_arc', arcRef: '' })).toThrow();
   });
 });

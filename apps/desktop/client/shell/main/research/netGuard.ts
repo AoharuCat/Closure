@@ -1,34 +1,22 @@
 /**
- * Research network guard + throttling (Story 3.6 WP2, R3 / design D7).
+ * Research network protocol guard + throttling (Story 3.6 WP2, R3 / design D7).
  *
- * Pure Node (no electron import) so the whole matrix is table-testable under
- * plain vitest with an injected DNS lookup fn — zero network dependency.
+ * Pure Node (no electron import).
  *
- * SSRF policy (D7), fail-closed throughout:
- *   - scheme whitelist http/https (file:, ftp:, data:, … are blocked);
- *   - DNS resolve-then-check: for hostnames, EVERY resolved address must be
- *     public (blocks multi-A records that smuggle one private hit); resolution
- *     failure or an empty answer blocks (cannot verify → block);
- *   - literal-IP hostnames are checked synchronously (no DNS round-trip);
- *   - `allowlist` = ORIGIN-level entries that bypass the check (`host` entry =
- *     any port on that host; `host:port` entry = that origin ONLY, P9) — the
- *     user-configured SearXNG / doc-parser endpoints + auto-probed localhost
- *     hits.
- *
- * Redirect re-validation is the CALLER's duty (WP5 web_fetch/render_page
- * handlers re-run this guard per hop) — a single pre-flight check cannot see
- * where a public URL redirects to.
+ * Outbound protocol policy (2026-11-29 operator-authorized simplification):
+ *   - Enforces strict `http:` / `https:` scheme whitelist (blocks `file:`,
+ *     `javascript:`, `data:`, `ftp:`, etc.) and valid URL syntax.
+ *   - Private IP / loopback / local suffix / OS DNS SSRF blocking was removed
+ *     to eliminate proxy / Steam++ / TUN Fake-IP false positives on desktop.
  *
  * Throttling (D9): `LruTtlCache` (same-query search results, TTL 10min, LRU
  * cap 50) + `EngineGate` (min 500ms between calls to the same engine host).
  * Both take an injectable `now` for deterministic tests.
  */
-import { lookup as dnsLookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 
-// ── SSRF guard ──
+// ── Protocol guard ──
 
-/** Why a URL was blocked. `dns-failed` exists because the policy is fail-closed. */
+/** Why a URL was blocked. Kept union-compatible for downstream error handling. */
 export type SsrfBlockReason = 'invalid-url' | 'scheme' | 'private-ip' | 'dns-failed';
 
 /** Thrown by {@link assertPublicHttpUrl}; handlers catch and degrade friendly (R8). */
@@ -44,15 +32,13 @@ export class SsrfBlockedError extends Error {
   }
 }
 
-/** Resolves a hostname to ALL of its addresses (A + AAAA). Injectable for tests. */
+/** Legacy DNS lookup type kept for signature compatibility with downstream callers. */
 export type DnsLookupFn = (hostname: string) => Promise<string[]>;
 
 /**
- * Origin string for allowlist matching (P9, CR 2026-08-15): `host` when the
- * URL carries no explicit port, `host:port` when it does. IPv6 literals get
- * brackets back when a port is present (`[::1]:8888`). An allowlist entry
- * WITH a port only matches that exact origin; a bare-host entry matches the
- * host on ANY port.
+ * Origin string helper (P9, CR 2026-08-15): `host` when the URL carries no
+ * explicit port, `host:port` when it does. IPv6 literals get brackets back
+ * when a port is present (`[::1]:8888`).
  */
 export function urlOrigin(url: URL): string {
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
@@ -61,10 +47,9 @@ export function urlOrigin(url: URL): string {
 }
 
 /**
- * Origin-level allowlist match (P9): an entry equals the request's origin
+ * Origin-level entry match (P9): an entry equals the request's origin
  * (`host:port` — port-exact) OR the entry is a BARE host that equals the
- * request hostname (any port). The reverse holds too — allowlisting
- * `127.0.0.1:8888` does NOT open `127.0.0.1:9999`.
+ * request hostname (any port).
  */
 export function allowlistMatchesOrigin(entry: string, url: URL): boolean {
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
@@ -72,127 +57,19 @@ export function allowlistMatchesOrigin(entry: string, url: URL): boolean {
   return e === urlOrigin(url) || e === host;
 }
 
-async function defaultDnsLookup(hostname: string): Promise<string[]> {
-  const result = await dnsLookup(hostname, { all: true });
-  return result.map((r) => r.address);
-}
-
-/** Parse a dotted-quad into 4 octets, or null. Leading-zero octets are rejected. */
-export function parseIpv4Octets(ip: string): number[] | null {
-  const parts = ip.split('.');
-  if (parts.length !== 4) return null;
-  const octets: number[] = [];
-  for (const p of parts) {
-    if (!/^(0|[1-9]\d{0,2})$/.test(p)) return null;
-    const n = Number(p);
-    if (n > 255) return null;
-    octets.push(n);
-  }
-  return octets;
-}
-
 /**
- * Parse an IPv6 literal into 16 bytes, or null. Handles `::` compression,
- * embedded IPv4 tails (`::ffff:127.0.0.1`), and rejects malformed forms
- * (double `::`, empty groups, out-of-range groups).
- */
-export function parseIpv6Bytes(ip: string): number[] | null {
-  let s = ip.toLowerCase();
-  // Embedded IPv4 tail → rewrite as two hex groups so the rest is uniform.
-  const lastColon = s.lastIndexOf(':');
-  if (lastColon !== -1 && s.slice(lastColon + 1).includes('.')) {
-    const v4 = parseIpv4Octets(s.slice(lastColon + 1));
-    if (!v4) return null;
-    const hi = ((v4[0] << 8) | v4[1]).toString(16);
-    const lo = ((v4[2] << 8) | v4[3]).toString(16);
-    s = `${s.slice(0, lastColon + 1)}${hi}:${lo}`;
-  }
-
-  const dbl = s.indexOf('::');
-  const hasDbl = dbl !== -1;
-  if (hasDbl && s.indexOf('::', dbl + 1) !== -1) return null;
-
-  let head: string[];
-  let tail: string[] = [];
-  if (hasDbl) {
-    const headStr = s.slice(0, dbl);
-    const tailStr = s.slice(dbl + 2);
-    // Reject ':1::2' / '1::2:' shapes — only the bare '::' may sit at an end.
-    if (headStr.endsWith(':') || tailStr.startsWith(':')) return null;
-    head = headStr === '' ? [] : headStr.split(':');
-    tail = tailStr === '' ? [] : tailStr.split(':');
-  } else {
-    head = s.split(':');
-    if (head.some((g) => g === '')) return null;
-  }
-  if (head.length + tail.length > 8) return null;
-  for (const g of [...head, ...tail]) {
-    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
-  }
-  const fill = 8 - head.length - tail.length;
-  if (hasDbl ? fill < 1 : fill !== 0) return null;
-
-  const groups = [...head, ...Array.from({ length: hasDbl ? fill : 0 }, () => '0'), ...tail];
-  const bytes: number[] = [];
-  for (const g of groups) {
-    const v = parseInt(g, 16);
-    bytes.push((v >> 8) & 0xff, v & 0xff);
-  }
-  return bytes;
-}
-
-function isPrivateIpv4(o: number[]): boolean {
-  const [a, b] = o;
-  if (a === 0) return true; // 0.0.0.0/8 "this network" (incl. 0.0.0.0)
-  if (a === 10) return true; // 10/8 private
-  if (a === 127) return true; // 127/8 loopback
-  if (a === 169 && b === 254) return true; // 169.254/16 link-local
-  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16/12 private
-  if (a === 192 && b === 168) return true; // 192.168/16 private
-  return false;
-}
-
-function isPrivateIpv6(bytes: number[]): boolean {
-  const allZeroExcept = (idx: number, value: number) =>
-    bytes.every((b, i) => (i === idx ? b === value : b === 0));
-  if (bytes.every((b) => b === 0)) return true; // :: unspecified
-  if (allZeroExcept(15, 1)) return true; // ::1 loopback
-  if ((bytes[0] & 0xfe) === 0xfc) return true; // fc00::/7 unique-local
-  if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return true; // fe80::/10 link-local
-  // IPv4-mapped ::ffff:a.b.c.d — check the embedded v4 or the mapping smuggles
-  // loopback/private v4 past the guard.
-  if (bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff) {
-    return isPrivateIpv4(bytes.slice(12));
-  }
-  return false;
-}
-
-/**
- * Whether an IP literal is private/loopback/link-local/unspecified (must NOT be
- * fetched). Unparseable input returns TRUE — a guard fails closed, never open.
- */
-export function isPrivateAddress(ip: string): boolean {
-  const v4 = parseIpv4Octets(ip);
-  if (v4) return isPrivateIpv4(v4);
-  const v6 = parseIpv6Bytes(ip);
-  if (v6) return isPrivateIpv6(v6);
-  return true;
-}
-
-/**
- * Assert a research URL points at a public http(s) target. Resolves when the
- * URL is allowed; throws {@link SsrfBlockedError} otherwise (never a bare
- * Error, so callers can branch on `blockReason` for the friendly message).
- *
- * Fast path: literal-IP hostnames and allowlisted hosts decide synchronously
- * (no DNS). Hostnames resolve via `lookup` (injectable) and EVERY address must
- * be public.
+ * Assert a research URL is a valid `http:` or `https:` URL.
+ * Resolves when allowed; throws {@link SsrfBlockedError} on invalid syntax or
+ * disallowed protocol (`file:`, `javascript:`, `data:`, `ftp:`, etc.).
+ * Signature kept backward-compatible with downstream callers.
  */
 export async function assertPublicHttpUrl(
   url: string,
-  allowlist: readonly string[] = [],
-  resolveHost: DnsLookupFn = defaultDnsLookup,
+  _allowlist: readonly string[] = [],
+  _resolveHost?: DnsLookupFn,
+  signal?: AbortSignal,
 ): Promise<void> {
+  signal?.throwIfAborted();
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -200,37 +77,11 @@ export async function assertPublicHttpUrl(
     throw new SsrfBlockedError(url, 'invalid-url', `URL 格式非法：${url}`);
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new SsrfBlockedError(url, 'scheme', `非 http/https 协议已拦截（${parsed.protocol}）：${url}`);
-  }
-  // URL#hostname keeps brackets on IPv6 literals — strip for matching.
-  const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-
-  if (allowlist.some((entry) => allowlistMatchesOrigin(entry, parsed))) return;
-
-  if (isIP(hostname) !== 0) {
-    if (isPrivateAddress(hostname)) {
-      throw new SsrfBlockedError(url, 'private-ip', `目标 IP ${hostname} 是私网/环回/链路本地地址，已拦截：${url}`);
-    }
-    return;
-  }
-
-  let addresses: string[];
-  try {
-    addresses = await resolveHost(hostname);
-  } catch (err) {
     throw new SsrfBlockedError(
       url,
-      'dns-failed',
-      `域名 ${hostname} DNS 解析失败（fail-closed 拦截）：${err instanceof Error ? err.message : String(err)}`,
+      'scheme',
+      `非 http/https 协议已拦截（${parsed.protocol}）：${url}`,
     );
-  }
-  if (addresses.length === 0) {
-    throw new SsrfBlockedError(url, 'dns-failed', `域名 ${hostname} DNS 解析结果为空（fail-closed 拦截）：${url}`);
-  }
-  for (const addr of addresses) {
-    if (isPrivateAddress(addr)) {
-      throw new SsrfBlockedError(url, 'private-ip', `域名 ${hostname} 解析到私网地址 ${addr}，已拦截：${url}`);
-    }
   }
 }
 

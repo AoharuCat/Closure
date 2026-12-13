@@ -38,7 +38,7 @@ import { rmBestEffort } from './rmBestEffort';
  * 不同 seed 产出零重叠文本（跨 seed 5-gram 命中率 ~0）。
  */
 function lcgText(n: number, seed: number): string {
-  let state = (seed >>> 0) || 1;
+  let state = seed >>> 0 || 1;
   let out = '';
   for (let i = 0; i < n; i += 1) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -137,7 +137,9 @@ describe('findExactEntry / findSimilarEntry', () => {
 
 describe('parseAttachmentMetaJson', () => {
   it('合法 JSON 完整 roundtrip', () => {
-    const meta = { entries: [entry(), entry({ derivedOf: null, description: '', generatedAt: 0 })] };
+    const meta = {
+      entries: [entry(), entry({ derivedOf: null, description: '', generatedAt: 0 })],
+    };
     const parsed = parseAttachmentMetaJson(JSON.stringify(meta));
     expect(parsed).toEqual(meta);
   });
@@ -175,12 +177,12 @@ describe('parseAttachmentMetaJson', () => {
 // ── 薄 IO ──
 
 describe('loadAttachmentMeta / saveAttachmentMeta', () => {
-  it('无文件 → 空表；落盘自动建 .orison/ 并 roundtrip', () => {
+  it('无文件 → 空表；落盘自动建 .closure/ 并 roundtrip', () => {
     expect(loadAttachmentMeta(projectDir)).toEqual({ entries: [] });
     expect(saveAttachmentMeta(projectDir, { entries: [entry()] })).toBe(true);
 
     const p = attachmentMetaPath(projectDir);
-    expect(p).toBe(path.join(projectDir, '.orison', 'attachment-meta.json'));
+    expect(p).toBe(path.join(projectDir, '.closure', 'attachment-meta.json'));
     const loaded = loadAttachmentMeta(projectDir);
     expect(loaded.entries).toHaveLength(1);
     expect(loaded.entries[0]).toEqual(entry());
@@ -242,7 +244,9 @@ describe('withAttachmentMetaLock（sidecar 读-改-写串行化）', () => {
         withAttachmentMetaLock(projectDir, async () => {
           const meta = loadAttachmentMeta(projectDir);
           await new Promise((r) => setTimeout(r, 1)); // 模拟临界区内的异步缝
-          meta.entries.push(entry({ contentHash: `sha256:${i}`, lastSeenPath: `inbox/${i}.md`, derivedOf: null }));
+          meta.entries.push(
+            entry({ contentHash: `sha256:${i}`, lastSeenPath: `inbox/${i}.md`, derivedOf: null }),
+          );
           saveAttachmentMeta(projectDir, meta);
         }),
       ),

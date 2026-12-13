@@ -19,6 +19,7 @@ const LOGS_DIR = vi.hoisted(() => {
   process.env.ORISON_LOG_DIR = dir;
   return dir;
 });
+const PROFILE_DIR = vi.hoisted(() => process.cwd() + '/test-tmp-registry-startup-profile');
 
 const { getDbMock, showErrorBoxMock, exitMock } = vi.hoisted(() => ({
   getDbMock: vi.fn(),
@@ -30,6 +31,9 @@ vi.mock('electron', () => ({
   app: {
     // 打包态：跳过模块级 CDP 口配置块（dev 分支会摸 app.commandLine + getLogger）。
     isPackaged: true,
+    requestSingleInstanceLock: () => false,
+    getPath: () => PROFILE_DIR,
+    getVersion: () => '0.5.0',
     // whenReady 永不 settle → 启动回调永不触发（本套只直测被抽出的 initProjectRegistryOrExit，
     // 不真跑启动序列）。
     whenReady: () => new Promise<never>(() => {}),
@@ -53,9 +57,12 @@ vi.mock('../main/db', () => ({ getDb: getDbMock, closeDb: vi.fn() }));
 
 import { initProjectRegistryOrExit } from '../main/index';
 import { getLogsDirPath } from '../main/logger';
+import { existsSync, readFileSync } from 'node:fs';
+import { startupSummaryPath } from '../main/observability/startup';
 
 afterAll(() => {
   rmBestEffort(LOGS_DIR);
+  rmBestEffort(PROFILE_DIR);
 });
 
 describe('initProjectRegistryOrExit（#101①：注册库失败不再无窗静默死）', () => {
@@ -63,6 +70,7 @@ describe('initProjectRegistryOrExit（#101①：注册库失败不再无窗静�
     getDbMock.mockReset();
     showErrorBoxMock.mockClear();
     exitMock.mockClear();
+    rmBestEffort(PROFILE_DIR);
   });
 
   it('getDb 抛 ERR_DLOPEN_FAILED → showErrorBox（code+详情+日志目录+rebuild 指引）+ exit(1)，返回 false', () => {
@@ -83,8 +91,16 @@ describe('initProjectRegistryOrExit（#101①：注册库失败不再无窗静�
     expect(content).toContain('ERR_DLOPEN_FAILED');
     expect(content).toContain('NODE_MODULE_VERSION');
     expect(content).toContain(getLogsDirPath());
-    expect(content).toContain('pnpm rebuild:native');
+    expect(content).toContain('pnpm install --force');
     expect(exitMock).toHaveBeenCalledWith(1);
+    const summary = readFileSync(startupSummaryPath(PROFILE_DIR), 'utf8');
+    expect(JSON.parse(summary)).toMatchObject({
+      code: 'storage_failed',
+      source: 'storage',
+      release: '0.5.0',
+    });
+    expect(summary).not.toContain('better_sqlite3.node');
+    expect(summary).not.toContain('NODE_MODULE_VERSION');
   });
 
   it('成功路径：getDb 不抛 → 返回 true，不弹窗不退出', () => {
@@ -93,6 +109,7 @@ describe('initProjectRegistryOrExit（#101①：注册库失败不再无窗静�
     expect(ok).toBe(true);
     expect(showErrorBoxMock).not.toHaveBeenCalled();
     expect(exitMock).not.toHaveBeenCalled();
+    expect(existsSync(startupSummaryPath(PROFILE_DIR))).toBe(false);
   });
 
   it('非 Error 抛出物（字符串）也不炸——detail 走 String() 分支', () => {

@@ -32,12 +32,16 @@ import {
   type DeconReportRow,
   type DeconReviewCheckpoint,
   type DeconReviewRow,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getDb } from './index';
+import { getLogger } from '../logger';
 import {
   deleteDeconCanonEntriesByJob,
   deleteDeconCanonEntriesByMaterial,
+  isJsonAdultOnly,
+  matchesDeconJobAndScopeFilter,
   replaceDeconCanonEntries,
+  resolveDeconJobScopeMap,
 } from './closure-canon';
 
 // ── E10.3a（task 09-05）W1：拆解管线表族 repository（job/断点 + 材料级事实层三表）──
@@ -78,13 +82,21 @@ interface DeconJobSqlRow {
   updated_at: string;
 }
 
-function parseJsonSafe(raw: string): Record<string, unknown> | null {
+function parseJsonSafe(
+  raw: string,
+  jobId: string,
+  column: 'budget_json' | 'cost_json',
+): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(raw) as unknown;
     return parsed !== null && typeof parsed === 'object'
       ? (parsed as Record<string, unknown>)
       : null;
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_job', jobId, column, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -100,13 +112,17 @@ function costToJson(job: DeconJob): string {
 
 function rowToJob(r: DeconJobSqlRow): DeconJob | null {
   // tolerant（mirror rowToLedger）：坏 JSON/坏行跳过不崩调用方。
-  const budget = parseJsonSafe(r.budget_json);
-  const cost = parseJsonSafe(r.cost_json);
+  const budget = parseJsonSafe(r.budget_json, r.job_id, 'budget_json');
+  const cost = parseJsonSafe(r.cost_json, r.job_id, 'cost_json');
   if (budget === null || cost === null) return null;
   let dimensions: unknown;
   try {
     dimensions = JSON.parse(r.dimensions_json);
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_job', jobId: r.job_id, column: 'dimensions_json', err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
   try {
@@ -124,7 +140,11 @@ function rowToJob(r: DeconJobSqlRow): DeconJob | null {
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_job', jobId: r.job_id, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -168,7 +188,8 @@ export function upsertDeconJob(job: DeconJob): void {
 /** 取 job 行（无/坏行 → null）。 */
 export function getDeconJob(jobId: string): DeconJob | null {
   const row = getDb().prepare('SELECT * FROM closure_decon_job WHERE job_id=?').get(jobId) as
-    DeconJobSqlRow | undefined;
+    | DeconJobSqlRow
+    | undefined;
   return row === undefined ? null : rowToJob(row);
 }
 
@@ -271,7 +292,11 @@ function rowToPassState(r: DeconPassStateSqlRow): DeconPassState | null {
       outputHash: r.output_hash,
       updatedAt: r.updated_at,
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_pass_state', jobId: r.job_id, pass: r.pass, unit: r.unit, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -347,7 +372,9 @@ function illegalAllFailedPassWhereSql(): string {
   if (ILLEGAL_ALL_PASS_PREFIXES.length > 0) {
     const prefixSql = ILLEGAL_ALL_PASS_PREFIXES.map((p) => `pass LIKE '${p}%'`).join(' OR ');
     const exceptions = DECON_LEGAL_ALL_UNIT_PASSES.map((p) => `'${p}'`).join(',');
-    clauses.push(`(${prefixSql}${exceptions.length > 0 ? ` AND pass NOT IN (${exceptions})` : ''})`);
+    clauses.push(
+      `(${prefixSql}${exceptions.length > 0 ? ` AND pass NOT IN (${exceptions})` : ''})`,
+    );
   }
   return clauses.length > 0 ? ` AND (${clauses.join(' OR ')})` : '';
 }
@@ -379,7 +406,16 @@ function rowToFacts(r: DeconFactsSqlRow): DeconChapterFacts | null {
       chapterIndex: r.chapter_index,
       facts: JSON.parse(r.facts_json),
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      {
+        table: 'closure_decon_facts',
+        materialRef: r.material_ref,
+        chapterIndex: r.chapter_index,
+        err,
+      },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -449,7 +485,11 @@ function rowToEntity(r: DeconEntitySqlRow): DeconEntity | null {
       mentions: JSON.parse(r.mentions_json),
       audit: JSON.parse(r.audit_json),
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_entity', materialRef: r.material_ref, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -516,7 +556,11 @@ function rowToDictionary(r: DeconDictionarySqlRow): DeconDictionary | null {
       derivedHash: r.derived_hash,
       entries: JSON.parse(r.entries_json),
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_dictionary', materialRef: r.material_ref, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -619,7 +663,18 @@ function rowToProduct(r: DeconProductSqlRow): DeconProductRow | null {
   let payload: unknown;
   try {
     payload = JSON.parse(r.payload_json);
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      {
+        table: 'closure_decon_product',
+        jobId: r.job_id,
+        pass: r.pass,
+        unit: r.unit,
+        column: 'payload_json',
+        err,
+      },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
   try {
@@ -630,7 +685,11 @@ function rowToProduct(r: DeconProductSqlRow): DeconProductRow | null {
       payload,
       updatedAt: r.updated_at,
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_product', jobId: r.job_id, pass: r.pass, unit: r.unit, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -705,7 +764,18 @@ function rowToReport(r: DeconReportSqlRow): DeconReportRow | null {
   let anchors: unknown;
   try {
     anchors = JSON.parse(r.anchors_json);
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      {
+        table: 'closure_decon_report',
+        jobId: r.job_id,
+        kind: r.kind,
+        unit: r.unit,
+        column: 'anchors_json',
+        err,
+      },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
   try {
@@ -718,7 +788,11 @@ function rowToReport(r: DeconReportSqlRow): DeconReportRow | null {
       dimension: r.dimension,
       updatedAt: r.updated_at,
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_report', jobId: r.job_id, kind: r.kind, unit: r.unit, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -800,7 +874,11 @@ function rowToReview(r: DeconReviewSqlRow): DeconReviewRow | null {
       note: r.note,
       updatedAt: r.updated_at,
     });
-  } catch {
+  } catch (err) {
+    getLogger().warn(
+      { table: 'closure_decon_review', jobId: r.job_id, checkpoint: r.checkpoint, err },
+      'closure-decon: malformed row skipped on read',
+    );
     return null;
   }
 }
@@ -936,4 +1014,144 @@ export function deleteDeconProductsByMaterial(materialId: string): void {
     );
     deleteDeconCanonEntriesByMaterial(materialId);
   })();
+}
+
+export interface DeconReportQueryOptions {
+  projectId?: string;
+  allowedProjectId?: string | null;
+  scope?: 'global' | 'project' | 'all';
+  sourceId?: string;
+  jobId?: string;
+  kinds?: readonly DeconReportKind[];
+  query?: string;
+  includeContent?: boolean;
+  allowAdult?: boolean;
+  limit?: number;
+}
+
+export interface DeconReportSummaryItem {
+  jobId: string;
+  materialRef?: string;
+  projectId?: string;
+  kind: DeconReportKind;
+  unit: string;
+  dimension: string | null;
+  summary: string;
+  contentMd?: string;
+  anchors: unknown[];
+  updatedAt: string;
+}
+
+export interface DeconReportQueryResult {
+  reports: DeconReportSummaryItem[];
+  totalMatched: number;
+  allowAdult: boolean;
+}
+
+function summarizeReportMarkdown(md: string, maxChars = 300): string {
+  const cleaned = md
+    .replace(/^---[\s\S]*?---\s*/m, '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length <= maxChars) return cleaned;
+  return `${cleaned.slice(0, maxChars)}…`;
+}
+
+/**
+ * 查询 SQLite `closure_decon_report`（`book_reading` / `chapter_review` / `scene_annotation` / `style_report`）摘要，
+ * 支持 `projectId` / `sourceId` / `kinds` / 关键词检索与严格 `rating_scope` 隔离。
+ */
+export function queryDeconReportSummaries(
+  options: DeconReportQueryOptions = {},
+): DeconReportQueryResult {
+  const db = getDb();
+  const allowAdult = options.allowAdult === true;
+  const includeContent = options.includeContent === true;
+  const limit = Math.max(1, Math.min(100, Math.floor(options.limit ?? 30)));
+  const normalizedQuery = options.query?.trim().toLowerCase() ?? '';
+
+  let hasRatingCol = false;
+  try {
+    const cols = db.pragma('table_info(closure_decon_report)') as Array<{ name?: string }>;
+    if (cols.length === 0) return { reports: [], totalMatched: 0, allowAdult };
+    hasRatingCol = cols.some((c) => c.name === 'rating_scope');
+  } catch {
+    return { reports: [], totalMatched: 0, allowAdult };
+  }
+
+  const selectCols = hasRatingCol
+    ? 'job_id, kind, unit, content_md, anchors_json, dimension, updated_at, rating_scope'
+    : 'job_id, kind, unit, content_md, anchors_json, dimension, updated_at';
+
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  if (options.jobId !== undefined) {
+    clauses.push('job_id = ?');
+    params.push(options.jobId);
+  }
+  if (options.kinds && options.kinds.length > 0) {
+    clauses.push(`kind IN (${options.kinds.map(() => '?').join(',')})`);
+    params.push(...options.kinds);
+  }
+  const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+  const rows = db
+    .prepare(
+      `SELECT ${selectCols} FROM closure_decon_report ${whereSql} ORDER BY updated_at DESC, job_id ASC, kind ASC, unit ASC`,
+    )
+    .all(...params) as Array<DeconReportSqlRow & { rating_scope?: string | null }>;
+
+  const scopeMap = resolveDeconJobScopeMap(db);
+  const matched: DeconReportSummaryItem[] = [];
+  for (const r of rows) {
+    if (!(DECON_REPORT_KINDS as readonly string[]).includes(r.kind)) continue;
+    const scopeMeta = scopeMap.get(r.job_id);
+    const rowAdult =
+      r.rating_scope === 'adult_only' ||
+      /^r18-/i.test(r.job_id) ||
+      /rating_scope\s*:\s*['"]?adult_only['"]?/i.test(r.content_md) ||
+      isJsonAdultOnly(r.anchors_json);
+
+    const ok = matchesDeconJobAndScopeFilter(scopeMeta, r.job_id, {
+      projectId: options.projectId,
+      allowedProjectId: options.allowedProjectId,
+      scope: options.scope,
+      sourceId: options.sourceId,
+      jobId: options.jobId,
+      allowAdult,
+      rowIsAdultOnly: rowAdult,
+    });
+    if (!ok) continue;
+    if (normalizedQuery) {
+      const hay = `${r.kind}\n${r.unit}\n${r.dimension ?? ''}\n${r.content_md}`.toLowerCase();
+      if (!hay.includes(normalizedQuery)) continue;
+    }
+
+    let parsedAnchors: unknown[] = [];
+    try {
+      const a = JSON.parse(r.anchors_json) as unknown;
+      if (Array.isArray(a)) parsedAnchors = a;
+    } catch {
+      parsedAnchors = [];
+    }
+
+    matched.push({
+      jobId: r.job_id,
+      ...(scopeMeta?.materialRef ? { materialRef: scopeMeta.materialRef } : {}),
+      ...(scopeMeta?.projectId ? { projectId: scopeMeta.projectId } : {}),
+      kind: r.kind as DeconReportKind,
+      unit: r.unit,
+      dimension: r.dimension,
+      summary: summarizeReportMarkdown(r.content_md),
+      ...(includeContent ? { contentMd: r.content_md } : {}),
+      anchors: parsedAnchors,
+      updatedAt: r.updated_at,
+    });
+  }
+
+  return {
+    reports: matched.slice(0, limit),
+    totalMatched: matched.length,
+    allowAdult,
+  };
 }

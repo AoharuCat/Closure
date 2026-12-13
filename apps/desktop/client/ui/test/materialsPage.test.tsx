@@ -36,7 +36,7 @@ import { MaterialRow } from '../src/features/materials/MaterialRow';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import type { Material, MaterialSummary } from '@orison/shared-contracts';
+import type { Material, MaterialSummary } from '@closure/shared-contracts';
 
 // ── fixtures ──
 
@@ -111,23 +111,32 @@ const getMaterialSpy = vi.fn(async () => ({
   derivedAbsPath: 'C:/proj-1/materials/.derived/novel.md',
   sourceAbsPath: 'C:/proj-1/materials/novel.txt',
 }));
-const deleteMaterialSpy = vi.fn(async () => ({ ok: true, removedSourceFile: true, removedDerivedFile: true }));
+const deleteMaterialSpy = vi.fn(async () => ({
+  ok: true,
+  removedSourceFile: true,
+  removedDerivedFile: true,
+}));
 const updateProvenanceSpy = vi.fn(async () => ({ ok: true, material: materialFixture() }));
 const readFileSpy = vi.fn(async () => null);
 const pathForFileSpy = vi.fn(() => '');
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    listMaterials: listMaterialsSpy,
-    getMaterial: getMaterialSpy,
-    deleteMaterial: deleteMaterialSpy,
-    reingestMaterial: vi.fn(async () => ({ ok: true, outcome: 'reused', materialId: 'mat-aaaaaaaaaaaa' })),
-    importMaterials: vi.fn(),
-    updateMaterialProvenance: updateProvenanceSpy,
-    onMaterialChanged: () => () => {},
-    pathForFile: pathForFileSpy,
-    readFile: readFileSpy,
-    showItemInFolder: vi.fn(),
+  (window as any).closureDesktop = {
+    assets: {
+      listMaterials: listMaterialsSpy,
+      getMaterial: getMaterialSpy,
+      deleteMaterial: deleteMaterialSpy,
+      reingestMaterial: vi.fn(async () => ({
+        ok: true,
+        outcome: 'reused',
+        materialId: 'mat-aaaaaaaaaaaa',
+      })),
+      importMaterials: vi.fn(),
+      updateMaterialProvenance: updateProvenanceSpy,
+      onMaterialChanged: () => () => {},
+    },
+    fs: { pathForFile: pathForFileSpy, readFile: readFileSpy },
+    system: { showItemInFolder: vi.fn() },
   };
 }
 
@@ -168,7 +177,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
 });
 
 describe('材料页渲染（徽章 / scope / 导入回报）', () => {
@@ -201,8 +210,11 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
     const lowBadge = container.querySelector('[data-low-confidence="true"]');
     expect(lowBadge).not.toBeNull();
     expect(lowBadge!.textContent).toContain('materials.chapter.lowConfidenceBadge');
-    // 高置信行呈现 method·confidence 组合（无琥珀徽章）。
-    expect(container.textContent).toContain('materials.chapter.method.regex');
+    // 健康高置信行隐藏工程分章串与「质量正常」绿标，仅保留真实章数与字数。
+    const healthyRow = container.querySelector('[data-material-id="mat-aaaaaaaaaaaa"]')!;
+    expect(healthyRow.querySelector('[data-chapter-count="4"]')).not.toBeNull();
+    expect(healthyRow.textContent).not.toContain('materials.chapter.method.regex');
+    expect(healthyRow.textContent).not.toContain('materials.quality.ok');
   });
 
   it('method=none 伪章：中性「未分章」chip 不挂琥珀徽章；status=low-confidence 仍挂（CR-015）', () => {
@@ -258,11 +270,12 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
     expect(notesAnchor!.getAttribute('data-quality-notes')).toContain('PDF 端点探活失败');
   });
 
-  it('parseNotes 空的质量行无锚（tooltip 缺席不打扰）', () => {
+  it('健康无异常行静默：无质量报平安绿标且无 parseNotes 锚', () => {
     seedState({ materialsList: [summaryFixture()] });
     const { container } = render(<MaterialsPage />);
     expect(container.querySelector('[data-quality-notes]')).toBeNull();
-    expect(container.textContent).toContain('materials.quality.ok');
+    expect(container.textContent).not.toContain('materials.quality.ok');
+    expect(container.textContent).not.toContain('materials.chapter.method.regex');
   });
 
   it('scope tabs：切换写 store + data 锚；无项目时 project tab 禁用 + 提示', () => {
@@ -288,7 +301,17 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
     expect(input).not.toBeNull();
     const accept = (input!.getAttribute('accept') ?? '').split(',').map((s) => s.trim());
     // 既有五格式 + 字幕三扩展全在（缺项 = UI 过滤面落后 shell 白名单——用户拖不进新格式）。
-    for (const ext of ['.txt', '.md', '.markdown', '.docx', '.pdf', '.epub', '.srt', '.ass', '.vtt']) {
+    for (const ext of [
+      '.txt',
+      '.md',
+      '.markdown',
+      '.docx',
+      '.pdf',
+      '.epub',
+      '.srt',
+      '.ass',
+      '.vtt',
+    ]) {
       expect(accept).toContain(ext);
     }
   });
@@ -298,7 +321,12 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
       materialsImportFeedback: {
         ok: true as const,
         imported: [
-          { name: 'a.txt', relPath: 'a.txt', materialId: 'mat-aaaaaaaaaaaa', outcome: 'registered' as const },
+          {
+            name: 'a.txt',
+            relPath: 'a.txt',
+            materialId: 'mat-aaaaaaaaaaaa',
+            outcome: 'registered' as const,
+          },
         ],
         rejected: [
           { name: 'b.mp4', kind: 'unsupported-format' as const },
@@ -337,14 +365,25 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
     expect(progress!.textContent).toContain('materials.import.progress');
   });
 
-  it('拖入零可解析路径 → pathUnavailable 警告；零文件空拖静默（CR-026）', () => {
+  it('拖入不可读条目 → pathUnavailable 警告；零文件空拖静默（CR-026 / Round 11 buffers 契约）', async () => {
     seedState({ materialsList: [] });
-    pathForFileSpy.mockReturnValue('');
     const { container } = render(<MaterialsPage />);
     const dropzone = container.querySelector('[data-materials-dropzone="true"]')!;
-    // 拖了文件但一条绝对路径都没解析到 → toast 警告（此前静默无反馈）。
-    fireEvent.drop(dropzone, { dataTransfer: { files: [new File(['x'], 'a.txt', { type: 'text/plain' })] } });
-    expect(useToastStore.getState().toasts[0]?.message).toContain('materials.toast.pathUnavailable');
+    // 拖入不可读条目（如目录/权限拒绝导致 arrayBuffer() 拒）→ toast 警告且零 IPC。
+    const unreadable = new File(['x'], 'folder-entry', { type: '' });
+    Object.defineProperty(unreadable, 'arrayBuffer', {
+      value: vi.fn(async () => {
+        throw new DOMException('Not readable', 'NotReadableError');
+      }),
+    });
+    fireEvent.drop(dropzone, { dataTransfer: { files: [unreadable] } });
+    await waitFor(() => {
+      expect(useToastStore.getState().toasts[0]?.message).toContain(
+        'materials.toast.pathUnavailable',
+      );
+    });
+    expect(pathForFileSpy).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.assets.importMaterials).not.toHaveBeenCalled();
     // 零文件 drop（jsdom 误触发形态）不打扰。
     fireEvent.drop(dropzone, { dataTransfer: { files: [] } });
     expect(useToastStore.getState().toasts).toHaveLength(1);
@@ -352,6 +391,162 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
 });
 
 describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
+  it.each([
+    [false, true],
+    [true, false],
+    [false, false],
+  ])('删除仅部分完成(%s/%s)不展示已删除', async (removedSourceFile, removedDerivedFile) => {
+    deleteMaterialSpy.mockResolvedValueOnce({ ok: true, removedSourceFile, removedDerivedFile });
+    seedState({ materialsList: [summaryFixture()] });
+    render(<MaterialsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(true);
+    });
+    await waitFor(() =>
+      expect(useToastStore.getState().toasts[0]?.message).toContain(
+        'materials.toast.deletePending',
+      ),
+    );
+    expect(
+      useToastStore
+        .getState()
+        .toasts.some((toast) => toast.message.includes('materials.toast.deleted')),
+    ).toBe(false);
+  });
+
+  it('真实待删状态有独立标记，重摄取与蒸馏禁用，重新删除需要新的确认', () => {
+    seedState({ materialsList: [summaryFixture({ status: 'delete-pending' })] });
+    const { container } = render(<MaterialsPage />);
+    expect(container.querySelector('[data-delete-pending="true"]')).toHaveTextContent(
+      'materials.action.deletePending',
+    );
+    expect(screen.getByRole('button', { name: 'materials.action.deleteAgain' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'materials.action.reingest' })).toBeDisabled();
+    expect(container.querySelector('[data-distill-run="true"]')).toBeDisabled();
+    expect(deleteMaterialSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('待删材料明确重新确认(%s)，确认前不提交', async (confirmed) => {
+    seedState({ materialsList: [summaryFixture({ status: 'delete-pending' })] });
+    render(<MaterialsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'materials.action.deleteAgain' }));
+    expect(useConfirmStore.getState().confirmOptions).toMatchObject({
+      title: 'materials.action.deleteAgainTitle',
+      message: 'materials.action.deleteAgainMessage',
+      confirmLabel: 'materials.action.deleteAgain',
+      preserveLineBreaks: true,
+      variant: 'danger',
+    });
+    expect(deleteMaterialSpy).not.toHaveBeenCalled();
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(confirmed);
+    });
+    expect(deleteMaterialSpy).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+  });
+
+  it.each(['project', 'scope', 'path', 'status', 'removed'] as const)(
+    '确认期间%s改变后恢复也不复用旧确认',
+    async (kind) => {
+      seedState({ materialsList: [summaryFixture({ status: 'delete-pending' })] });
+      render(<MaterialsPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'materials.action.deleteAgain' }));
+      const original = useAppStore.getState();
+      act(() => {
+        if (kind === 'project') {
+          useAppStore.setState({
+            currentProject: { ...original.currentProject!, projectId: '00002', path: '/proj-2' },
+          });
+          useAppStore.setState({ currentProject: original.currentProject });
+        } else if (kind === 'scope') {
+          useAppStore.setState({ materialsScope: 'global' });
+          useAppStore.setState({ materialsScope: original.materialsScope });
+        } else {
+          useAppStore.setState({
+            materialsList:
+              kind === 'removed'
+                ? []
+                : [
+                    summaryFixture({
+                      status: kind === 'status' ? 'ready' : 'delete-pending',
+                      sourcePath:
+                        kind === 'path' ? 'materials/replacement.txt' : 'materials/novel.txt',
+                    }),
+                  ],
+          });
+        }
+        useAppStore.setState({ materialsList: original.materialsList });
+      });
+      await act(async () => {
+        useConfirmStore.getState().resolveConfirm(true);
+      });
+      expect(deleteMaterialSpy).not.toHaveBeenCalled();
+      expect(useToastStore.getState().toasts).toHaveLength(0);
+    },
+  );
+
+  it('确认期间卸载，不在新页面继续删除', async () => {
+    seedState({ materialsList: [summaryFixture()] });
+    const view = render(<MaterialsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    view.unmount();
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(true);
+    });
+    expect(deleteMaterialSpy).not.toHaveBeenCalled();
+  });
+
+  it('同一确认等待期间点击另一个材料，不替换确认或重复提交', async () => {
+    seedState({
+      materialsList: [
+        summaryFixture(),
+        summaryFixture({ materialId: 'mat-bbbbbbbbbbbb', name: 'second' }),
+      ],
+    });
+    render(<MaterialsPage />);
+    const buttons = screen.getAllByRole('button', { name: 'materials.action.delete' });
+    fireEvent.click(buttons[0]!);
+    const resolve = useConfirmStore.getState().confirmResolve;
+    fireEvent.click(buttons[1]!);
+    expect(useConfirmStore.getState().confirmResolve).toBe(resolve);
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(true);
+    });
+    expect(deleteMaterialSpy).toHaveBeenCalledTimes(1);
+    expect(deleteMaterialSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa' });
+  });
+
+  it('提交后切换作品，不把旧删除结果显示到新作品，也不自动重发', async () => {
+    let settle!: (result: {
+      ok: boolean;
+      removedSourceFile: boolean;
+      removedDerivedFile: boolean;
+    }) => void;
+    deleteMaterialSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    );
+    seedState({ materialsList: [summaryFixture()] });
+    render(<MaterialsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(true);
+    });
+    expect(deleteMaterialSpy).toHaveBeenCalledTimes(1);
+    act(() => {
+      useAppStore.setState({
+        currentProject: { projectId: '00002', name: 'P2', path: '/proj-2', type: 'novel' },
+      });
+    });
+    await act(async () => {
+      settle({ ok: true, removedSourceFile: true, removedDerivedFile: true });
+    });
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+    expect(deleteMaterialSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('删除钮 → 全局确认 → 确认 → 桥 deleteMaterial + 成功 toast', async () => {
     seedState({ materialsList: [summaryFixture()] });
     render(<MaterialsPage />);
@@ -388,7 +583,9 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
 
     // 表单装载（getMaterial 桥回 detail）——author 服务器值入输入框。
     const authorInput = await waitFor(() => {
-      const el = container.querySelector('[data-provenance-field="author"]') as HTMLInputElement | null;
+      const el = container.querySelector(
+        '[data-provenance-field="author"]',
+      ) as HTMLInputElement | null;
       expect(el).not.toBeNull();
       return el!;
     });
@@ -424,7 +621,9 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
     const { container } = render(<MaterialsPage />);
     fireEvent.click(screen.getByRole('button', { name: 'materials.action.editProvenance' }));
     const select = await waitFor(() => {
-      const el = container.querySelector('[data-provenance-field="medium"]') as HTMLSelectElement | null;
+      const el = container.querySelector(
+        '[data-provenance-field="medium"]',
+      ) as HTMLSelectElement | null;
       expect(el).not.toBeNull();
       return el!;
     });
@@ -432,7 +631,16 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
       expect(select.value).toBe('novel_text');
     });
     // 词表含 V1 六值 + R1 预留五值。
-    for (const m of ['novel_text', 'lecture', 'interview', 'criticism', 'wiki', 'other', 'game_files', 'video']) {
+    for (const m of [
+      'novel_text',
+      'lecture',
+      'interview',
+      'criticism',
+      'wiki',
+      'other',
+      'game_files',
+      'video',
+    ]) {
       expect(container.textContent).toContain(`materials.medium.${m}`);
     }
     fireEvent.change(select, { target: { value: 'lecture' } });
@@ -447,7 +655,12 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
 
 describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库走 update-provenance）', () => {
   function feedbackFixture(
-    imported: Array<{ name: string; relPath: string; materialId: string | null; outcome: 'registered' | 'reused' | 'orphaned' }>,
+    imported: Array<{
+      name: string;
+      relPath: string;
+      materialId: string | null;
+      outcome: 'registered' | 'reused' | 'orphaned';
+    }>,
   ) {
     return { ok: true as const, imported, rejected: [], failed: [] };
   }
@@ -460,7 +673,9 @@ describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库�
       ]),
     });
     const { container } = render(<MaterialsPage />);
-    expect(container.querySelector('[data-import-source-medium="mat-aaaaaaaaaaaa"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-import-source-medium="mat-aaaaaaaaaaaa"]'),
+    ).not.toBeNull();
     expect(container.querySelector('[data-import-source-tier="mat-aaaaaaaaaaaa"]')).not.toBeNull();
     // orphaned 项无 materialId 可 patch——零行渲染（反馈摘要已计其数）。
     const rows = container.querySelectorAll('[data-import-source-row]');
@@ -485,7 +700,9 @@ describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库�
       ]),
     });
     const { container } = render(<MaterialsPage />);
-    const select = container.querySelector('[data-import-source-medium="mat-aaaaaaaaaaaa"]') as HTMLSelectElement;
+    const select = container.querySelector(
+      '[data-import-source-medium="mat-aaaaaaaaaaaa"]',
+    ) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'lecture' } });
     await waitFor(() => {
       expect(updateProvenanceSpy).toHaveBeenCalledWith({
@@ -495,7 +712,9 @@ describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库�
     });
     // 保存成功回执 → 「已保存」标记可见。
     await waitFor(() => {
-      expect(container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]')).not.toBeNull();
+      expect(
+        container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]'),
+      ).not.toBeNull();
     });
   });
 
@@ -506,7 +725,9 @@ describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库�
       ]),
     });
     const { container } = render(<MaterialsPage />);
-    const select = container.querySelector('[data-import-source-tier="mat-aaaaaaaaaaaa"]') as HTMLSelectElement;
+    const select = container.querySelector(
+      '[data-import-source-tier="mat-aaaaaaaaaaaa"]',
+    ) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'original' } });
     await waitFor(() => {
       expect(updateProvenanceSpy).toHaveBeenCalledWith({
@@ -527,17 +748,25 @@ describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库�
   });
 
   it('patch 失败 → 错误 toast + 选择回跳「跳过」占位（下拉不谎报已存值）', async () => {
-    updateProvenanceSpy.mockImplementationOnce(async () => ({ ok: false, error: 'invalid-input', message: '坏值' }));
+    updateProvenanceSpy.mockImplementationOnce(async () => ({
+      ok: false,
+      error: 'invalid-input',
+      message: '坏值',
+    }));
     seedState({
       materialsImportFeedback: feedbackFixture([
         { name: 'a.txt', relPath: 'a.txt', materialId: 'mat-aaaaaaaaaaaa', outcome: 'registered' },
       ]),
     });
     const { container } = render(<MaterialsPage />);
-    const select = container.querySelector('[data-import-source-medium="mat-aaaaaaaaaaaa"]') as HTMLSelectElement;
+    const select = container.querySelector(
+      '[data-import-source-medium="mat-aaaaaaaaaaaa"]',
+    ) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'lecture' } });
     await waitFor(() => {
-      expect(useToastStore.getState().toasts[0]?.message).toContain('materials.import.sourceSaveFailed');
+      expect(useToastStore.getState().toasts[0]?.message).toContain(
+        'materials.import.sourceSaveFailed',
+      );
     });
     await waitFor(() => {
       expect(select.value).toBe('');
@@ -552,11 +781,18 @@ describe('F1 belt：busy 行分章列冻结预 busy 值（dogfood R3）', () => 
     seedState({ materialsList: [summaryFixture()] });
     // 重摄取挂起（busy 窗口敞开——deferred 控 resolve）。
     let resolveReingest: (v: unknown) => void = () => {};
-    (window as any).orisonDesktop.reingestMaterial = () =>
-      new Promise((resolve) => { resolveReingest = resolve; });
+    (window as any).closureDesktop.assets.reingestMaterial = () =>
+      new Promise((resolve) => {
+        resolveReingest = resolve;
+      });
     // busy 结束后终局重拉回 0 章新值（断言「解冻回鲜」用）。
     listMaterialsSpy.mockImplementation(async () => [
-      summaryFixture({ chapterCount: 0, chapterMethod: 'none', chapterConfidence: 'low', status: 'low-confidence' }),
+      summaryFixture({
+        chapterCount: 0,
+        chapterMethod: 'none',
+        chapterConfidence: 'low',
+        status: 'low-confidence',
+      }),
     ]);
     const { container } = render(<MaterialsPage />);
     fireEvent.click(screen.getByRole('button', { name: 'materials.action.reingest' }));
@@ -565,25 +801,29 @@ describe('F1 belt：busy 行分章列冻结预 busy 值（dogfood R3）', () => 
     act(() => {
       useAppStore.setState({
         materialsList: [
-          summaryFixture({ chapterCount: 0, chapterMethod: 'none', chapterConfidence: 'low', status: 'low-confidence' }),
+          summaryFixture({
+            chapterCount: 0,
+            chapterMethod: 'none',
+            chapterConfidence: 'low',
+            status: 'low-confidence',
+          }),
         ],
       } as any);
     });
     const busyRow = container.querySelector('[data-material-id="mat-aaaaaaaaaaaa"]')!;
-    // 分章列仍显预 busy 值（regex chip 在场、非「未分章」、无琥珀徽章）。
-    expect(busyRow.textContent).toContain('materials.chapter.method.regex');
+    // 分章列仍显预 busy 值（4 章在场、无琥珀徽章、不闪 0 章）。
+    expect(busyRow.querySelector('[data-chapter-count="4"]')).not.toBeNull();
     expect(busyRow.textContent).not.toContain('materials.chapter.method.none');
     expect(busyRow.querySelector('[data-low-confidence="true"]')).toBeNull();
 
-    // busy 结束：冻结解除，清新鲜值呈现（琥珀徽章出现、预 busy regex chip 消失——
-    // low-confidence 行的分章位由琥珀徽章替代 method chip，见 MaterialRow 渲染分支）。
+    // busy 结束：冻结解除，清新鲜值呈现（0 章 + 琥珀徽章出现）。
     await act(async () => {
       resolveReingest({ ok: true, outcome: 'reused', materialId: 'mat-aaaaaaaaaaaa' });
     });
     await waitFor(() => {
       const fresh = container.querySelector('[data-material-id="mat-aaaaaaaaaaaa"]')!;
       expect(fresh.querySelector('[data-low-confidence="true"]')).not.toBeNull();
-      expect(fresh.textContent).not.toContain('materials.chapter.method.regex');
+      expect(fresh.querySelector('[data-chapter-count="0"]')).not.toBeNull();
     });
   });
 });
@@ -613,36 +853,41 @@ describe('F1 belt seenIdle 守卫（CR-20——挂载即 busy 不冻结中间态
   }
 
   it('挂载即 busy（scope 切换/页面重进重挂）：如实呈现实时行，不冻结挂载瞬间的 0 章快照', () => {
-    // busy 窗内挂载——行本身已是中间态（0 章/low-confidence 挂起：琥珀徽章替代 method chip）。
+    // busy 窗内挂载——行本身已是中间态（0 章/low-confidence 挂起）。
     const view = render(rowEl(zeroChapter, true));
     expect(view.container.querySelector('[data-low-confidence="true"]')).not.toBeNull();
-    expect(view.container.textContent).not.toContain('materials.chapter.method.regex');
+    expect(view.container.querySelector('[data-chapter-count="0"]')).not.toBeNull();
 
-    // busy 未断，清单已收敛回健康值——无 idle 瞬照可冻结 → 实时呈现新值。
+    // busy 未断，清单已收敛回健康值——无 idle 瞬照可冻结 → 实时呈现新值（4 章且无琥珀徽章）。
     view.rerender(rowEl(healthy, true));
-    expect(view.container.textContent).toContain('materials.chapter.method.regex');
+    expect(view.container.querySelector('[data-chapter-count="4"]')).not.toBeNull();
     expect(view.container.querySelector('[data-low-confidence="true"]')).toBeNull();
   });
 
   it('busy 前有 idle 瞬照：冻结生效（belt 语义不变——预 busy 值扛中间态重拉）', () => {
     const view = render(rowEl(healthy, false));
-    expect(view.container.textContent).toContain('materials.chapter.method.regex');
+    expect(view.container.querySelector('[data-chapter-count="4"]')).not.toBeNull();
 
-    // 进入 busy + 清单重拉读到 0 章中间态——冻结预 busy 值（regex chip 在场、无琥珀徽章）。
+    // 进入 busy + 清单重拉读到 0 章中间态——冻结预 busy 值（4 章在场、无琥珀徽章）。
     view.rerender(rowEl(zeroChapter, true));
-    expect(view.container.textContent).toContain('materials.chapter.method.regex');
+    expect(view.container.querySelector('[data-chapter-count="4"]')).not.toBeNull();
     expect(view.container.querySelector('[data-low-confidence="true"]')).toBeNull();
 
     // busy 结束回实时（解冻——中间态形状如实呈现）。
     view.rerender(rowEl(zeroChapter, false));
     expect(view.container.querySelector('[data-low-confidence="true"]')).not.toBeNull();
-    expect(view.container.textContent).not.toContain('materials.chapter.method.regex');
+    expect(view.container.querySelector('[data-chapter-count="0"]')).not.toBeNull();
   });
 });
 
 describe('导入来源引导批次语义（CR-13——新导入批重置 + 已保存可回跳）', () => {
   function feedbackFixture(
-    imported: Array<{ name: string; relPath: string; materialId: string | null; outcome: 'registered' | 'reused' | 'orphaned' }>,
+    imported: Array<{
+      name: string;
+      relPath: string;
+      materialId: string | null;
+      outcome: 'registered' | 'reused' | 'orphaned';
+    }>,
   ) {
     return { ok: true as const, imported, rejected: [], failed: [] };
   }
@@ -654,10 +899,14 @@ describe('导入来源引导批次语义（CR-13——新导入批重置 + 已�
       ]),
     });
     const { container } = render(<MaterialsPage />);
-    const select = container.querySelector('[data-import-source-medium="mat-aaaaaaaaaaaa"]') as HTMLSelectElement;
+    const select = container.querySelector(
+      '[data-import-source-medium="mat-aaaaaaaaaaaa"]',
+    ) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'lecture' } });
     await waitFor(() => {
-      expect(container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]')).not.toBeNull();
+      expect(
+        container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]'),
+      ).not.toBeNull();
     });
     expect(select.value).toBe('lecture');
 
@@ -669,7 +918,9 @@ describe('导入来源引导批次语义（CR-13——新导入批重置 + 已�
         ]),
       } as any);
     });
-    const fresh = container.querySelector('[data-import-source-medium="mat-aaaaaaaaaaaa"]') as HTMLSelectElement;
+    const fresh = container.querySelector(
+      '[data-import-source-medium="mat-aaaaaaaaaaaa"]',
+    ) as HTMLSelectElement;
     expect(fresh.value).toBe(''); // 回跳过占位，不显上一批的旧草稿
     expect(container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]')).toBeNull();
   });
@@ -681,10 +932,14 @@ describe('导入来源引导批次语义（CR-13——新导入批重置 + 已�
       ]),
     });
     const { container } = render(<MaterialsPage />);
-    const select = container.querySelector('[data-import-source-medium="mat-aaaaaaaaaaaa"]') as HTMLSelectElement;
+    const select = container.querySelector(
+      '[data-import-source-medium="mat-aaaaaaaaaaaa"]',
+    ) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'lecture' } });
     await waitFor(() => {
-      expect(container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]')).not.toBeNull();
+      expect(
+        container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]'),
+      ).not.toBeNull();
     });
 
     // 回跳占位（option 不再禁用）：'' 不触发 patch（非合法 medium 值——纯 UI 复位）。
@@ -695,5 +950,108 @@ describe('导入来源引导批次语义（CR-13——新导入批重置 + 已�
     expect(updateProvenanceSpy).toHaveBeenCalledTimes(1); // 只有 lecture 那一次
     // 落库值未撤销——「已保存」标记仍在。
     expect(container.querySelector('[data-import-source-saved="mat-aaaaaaaaaaaa"]')).not.toBeNull();
+  });
+});
+
+describe('F8 材料 → 拆书 预填入口（deconSlice 意图 + 页内切换；§7.11 按材料类型启用并解释）', () => {
+  function seedDeconView() {
+    // deconSlice 无项目 reset（机器级）——本 describe 逐测显式归零防跨测意图泄漏。
+    useAppStore.setState({ deconWizardOpen: false, deconMaterialIntent: null } as any);
+    useAppStore.setState({ activePage: 'materials' } as any);
+  }
+
+  beforeEach(seedDeconView);
+
+  it('合格材料：拆书钮可点 → 意图携带 materialId/scope/projectId + 向导开 + activePage 切 decon', async () => {
+    seedState({ materialsList: [summaryFixture()] }); // ready · 4 章 · high → 合格
+    render(<MaterialsPage />);
+    const btn = screen.getByRole('button', { name: 'materials.action.decon' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    const state = useAppStore.getState();
+    expect(state.deconWizardOpen).toBe(true);
+    expect(state.activePage).toBe('decon');
+    expect(state.deconMaterialIntent).toEqual({
+      materialId: 'mat-aaaaaaaaaaaa',
+      scope: 'project',
+      projectId: '00001',
+    });
+  });
+
+  it('不合格材料（low-confidence 挂起）：拆书钮禁用（deconView 资格单源客户端前置）', () => {
+    seedState({
+      materialsList: [
+        summaryFixture({
+          status: 'low-confidence',
+          chapterConfidence: 'low',
+          chapterCount: 0,
+          chapterMethod: 'none',
+        }),
+      ],
+    });
+    render(<MaterialsPage />);
+    const btn = screen.getByRole('button', { name: 'materials.action.decon' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    // 禁用态仍点击（jsdom 不触发 handler 语义守卫）→ 零意图零导航。
+    expect(useAppStore.getState().deconMaterialIntent).toBeNull();
+    expect(useAppStore.getState().activePage).toBe('materials');
+  });
+
+  it('不合格材料（pending 未就绪）：拆书钮禁用', () => {
+    seedState({ materialsList: [summaryFixture({ status: 'pending' })] });
+    render(<MaterialsPage />);
+    const btn = screen.getByRole('button', { name: 'materials.action.decon' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+  });
+});
+
+describe('F8 导入组键盘路径（check 回归——组内按钮 Enter/Space 不串触 dropzone 文件选择）', () => {
+  it('在线导入钮上的 Enter 只走按钮自身动作——不冒泡触发 dropzone 文件选择；dropzone 本体 Enter 仍可达', () => {
+    seedState({ materialsList: [] });
+    const { container } = render(<MaterialsPage />);
+    const dropzone = container.querySelector('[data-materials-dropzone="true"]') as HTMLElement;
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const clickSpy = vi.spyOn(fileInput, 'click').mockImplementation(() => {});
+    const onlineBtn = container.querySelector(
+      '[data-materials-online-import="true"]',
+    ) as HTMLElement;
+    // 组内钮按键：keydown 冒泡被 actions 容器拦截——文件选择不得双开（在线弹窗另走 click）。
+    fireEvent.keyDown(onlineBtn, { key: 'Enter' });
+    fireEvent.keyDown(onlineBtn, { key: ' ' });
+    expect(clickSpy).not.toHaveBeenCalled();
+    // dropzone 本体 Enter 仍开文件选择（键盘可达性不回退）。
+    fireEvent.keyDown(dropzone, { key: 'Enter' });
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    clickSpy.mockRestore();
+  });
+});
+
+describe('WP-6 统一库页面外壳与 Master-Detail 右栏（PanelShell + Fluent TabList + DetailPane）', () => {
+  it('PanelHeader 计数与主导入按钮 + Fluent TabList 单行工具栏 + 右侧 DetailPane 与左列列表并存', async () => {
+    seedState({ materialsList: [summaryFixture()] });
+    const { container } = render(<MaterialsPage />);
+    expect(container.querySelector('.closure-panel.materials-page--shell')).not.toBeNull();
+    expect(
+      container.querySelector('.closure-panel__header [data-materials-import-btn="true"]'),
+    ).not.toBeNull();
+    expect(container.querySelector('.closure-panel__count')?.textContent).toBe('1');
+    expect(container.querySelector('.closure-panel__toolbar .fui-TabList')).not.toBeNull();
+
+    // 打开出处编辑 → 右侧 DetailPane 挂载，同时左列材料列表保持可见（不再拆断表格行或挤走列表）。
+    fireEvent.click(screen.getByRole('button', { name: 'materials.action.editProvenance' }));
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-materials-detail-pane="mat-aaaaaaaaaaaa"]'),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('.closure-detail-pane [data-material-form="mat-aaaaaaaaaaaa"]'),
+      ).not.toBeNull();
+    });
+    expect(container.querySelector('[data-material-id="mat-aaaaaaaaaaaa"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'materials.detail.close' }));
+    await waitFor(() => {
+      expect(container.querySelector('[data-materials-detail-pane]')).toBeNull();
+    });
   });
 });

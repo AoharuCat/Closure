@@ -129,4 +129,71 @@ describe('git 首节点语义（CR-28）', () => {
     expect(result).toEqual({ committed: false });
     expect(await commitMessages(dir)).toEqual([]);
   });
+
+  it('commitProjectCreateNode 遵循新建项目 .gitignore：忽略 .closure / *.tmp / *.corrupt-* / .env 等缓存与敏感文件，仅入库有效初始文件', async () => {
+    const dir = freshDir('with-gitignore');
+    await initRepo(dir);
+    writeFileSync(
+      path.join(dir, '.gitignore'),
+      '.orison/\n.closure/\n*.tmp\n*.corrupt-*\n*.pre-nwm-*\n.env\n.env.*\n',
+      'utf8',
+    );
+    mkdirSync(path.join(dir, '.closure'), { recursive: true });
+    writeFileSync(path.join(dir, '.closure', 'history.db'), 'sqlite-cache', 'utf8');
+    writeFileSync(path.join(dir, 'scratch.tmp'), 'temp', 'utf8');
+    writeFileSync(path.join(dir, 'project.yaml.corrupt-123'), 'corrupt', 'utf8');
+    writeFileSync(path.join(dir, 'project.yaml.pre-nwm-456'), 'pre-nwm', 'utf8');
+    writeFileSync(path.join(dir, '.env'), 'SECRET=1', 'utf8');
+    writeFileSync(path.join(dir, '.env.local'), 'SECRET=2', 'utf8');
+    writeFileSync(path.join(dir, 'project.yaml'), 'meta:\n  name: 干净快照\n', 'utf8');
+
+    const result = await commitProjectCreateNode(dir);
+    expect(result).toEqual({ committed: true });
+
+    const log = await git.log({ fs, dir, depth: 1 });
+    const oid = log[0].oid;
+    await expect(git.readBlob({ fs, dir, oid, filepath: 'project.yaml' })).resolves.toBeDefined();
+    await expect(git.readBlob({ fs, dir, oid, filepath: '.gitignore' })).resolves.toBeDefined();
+    await expect(git.readBlob({ fs, dir, oid, filepath: 'scratch.tmp' })).rejects.toThrow();
+    await expect(
+      git.readBlob({ fs, dir, oid, filepath: 'project.yaml.corrupt-123' }),
+    ).rejects.toThrow();
+    await expect(
+      git.readBlob({ fs, dir, oid, filepath: 'project.yaml.pre-nwm-456' }),
+    ).rejects.toThrow();
+    await expect(git.readBlob({ fs, dir, oid, filepath: '.env' })).rejects.toThrow();
+    await expect(git.readBlob({ fs, dir, oid, filepath: '.env.local' })).rejects.toThrow();
+    await expect(git.readBlob({ fs, dir, oid, filepath: '.closure/history.db' })).rejects.toThrow();
+  });
+
+  it('initRepo 存量非空目录先写默认 .gitignore 再暂存：不把 .env / *.tmp / *.bak / *.corrupt-* / materials/.derived/* 提交进首节点 (P1M3-R1-#3)', async () => {
+    const dir = freshDir('opt-in-gitignore-first');
+    mkdirSync(path.join(dir, 'materials', '.derived'), { recursive: true });
+    writeFileSync(path.join(dir, 'project.yaml'), 'meta:\n  name: 存量导入\n', 'utf8');
+    writeFileSync(path.join(dir, '.env'), 'API_KEY=super-secret', 'utf8');
+    writeFileSync(path.join(dir, '.env.local'), 'TOKEN=super-secret-2', 'utf8');
+    writeFileSync(path.join(dir, 'draft.tmp'), 'tmp', 'utf8');
+    writeFileSync(path.join(dir, 'old.bak'), 'bak', 'utf8');
+    writeFileSync(path.join(dir, 'project.yaml.corrupt-999'), 'corrupt', 'utf8');
+    writeFileSync(path.join(dir, 'materials', '.derived', 'cache.json'), '{}', 'utf8');
+
+    const result = await initRepo(dir);
+    expect(result).toEqual({ initialized: true });
+    expect(await commitMessages(dir)).toEqual(['开启版本管理']);
+
+    const log = await git.log({ fs, dir, depth: 1 });
+    const oid = log[0]!.oid;
+    await expect(git.readBlob({ fs, dir, oid, filepath: 'project.yaml' })).resolves.toBeDefined();
+    await expect(git.readBlob({ fs, dir, oid, filepath: '.gitignore' })).resolves.toBeDefined();
+    await expect(git.readBlob({ fs, dir, oid, filepath: '.env' })).rejects.toThrow();
+    await expect(git.readBlob({ fs, dir, oid, filepath: '.env.local' })).rejects.toThrow();
+    await expect(git.readBlob({ fs, dir, oid, filepath: 'draft.tmp' })).rejects.toThrow();
+    await expect(git.readBlob({ fs, dir, oid, filepath: 'old.bak' })).rejects.toThrow();
+    await expect(
+      git.readBlob({ fs, dir, oid, filepath: 'project.yaml.corrupt-999' }),
+    ).rejects.toThrow();
+    await expect(
+      git.readBlob({ fs, dir, oid, filepath: 'materials/.derived/cache.json' }),
+    ).rejects.toThrow();
+  });
 });

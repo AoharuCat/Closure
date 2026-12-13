@@ -47,23 +47,43 @@ function validBrief(): ResearchBrief {
       {
         ref: 'promise_sword',
         kind: 'promise',
-        key_facts: [{ fact: '墙上古剑未兑现，deadline 迫近', source: 'promise_registry:promise_sword' }],
+        key_facts: [
+          { fact: '墙上古剑未兑现，deadline 迫近', source: 'promise_registry:promise_sword' },
+        ],
       },
       {
         ref: 'arc_summary_main',
         kind: 'summary',
         key_facts: [{ fact: '主角弧处于停滞期', source: '弧摘要:arc_main' }],
       },
+      // E9.6 W2：craft 参考条目（query_craft 检回——考据过的真实细节；source = craft 条目名）。
+      {
+        ref: 'kaogu_trauma_care',
+        kind: 'craft',
+        key_facts: [
+          {
+            fact: '失血性休克患者面色苍白、四肢湿冷，不是满脸通红',
+            source: '考据条目「创伤急救的医疗细节」',
+          },
+        ],
+      },
     ],
-    issues: [
-      { desc: '任务卡点名「当铺密谈」但 scene_graph 无此场', severity: 'warn' },
-    ],
+    issues: [{ desc: '任务卡点名「当铺密谈」但 scene_graph 无此场', severity: 'warn' }],
     execution_plan: [
-      { scene_ref: 'sc_41', beat_coverage: 'promise_sword advance（假剑出手）', notes: '短句推进，掌柜视角压轴' },
+      {
+        scene_ref: 'sc_41',
+        beat_coverage: 'promise_sword advance（假剑出手）',
+        notes: '短句推进，掌柜视角压轴',
+      },
       { scene_ref: 'sc_42', beat_coverage: '无节拍（过场）' },
     ],
     deviations: [
-      { scene_ref: 'sc_41', plan_says: '当场识破', brief_says: '延迟两场再揭穿', reason: '识破太早泄信息差张力' },
+      {
+        scene_ref: 'sc_41',
+        plan_says: '当场识破',
+        brief_says: '延迟两场再揭穿',
+        reason: '识破太早泄信息差张力',
+      },
     ],
     plan: '本章以假剑流转推进伏笔，掌柜的沉默制造信息差压强。',
   };
@@ -75,11 +95,20 @@ describe('researchBriefSchema（正例 round-trip）', () => {
     expect(researchBriefSchema.parse(brief)).toEqual(brief);
   });
 
-  it('entries 五种 kind 全合法（asset/chapter/scene/promise/summary）', () => {
+  it('entries 六种 kind 全合法（asset/chapter/scene/promise/summary/craft——E9.6 W2 加 craft）', () => {
     const brief = validBrief();
     const kinds = brief.entries.map((e) => e.kind);
-    expect(kinds).toEqual(['asset', 'chapter', 'scene', 'promise', 'summary']);
-    expect(researchBriefSchema.parse(brief).entries).toHaveLength(5);
+    expect(kinds).toEqual(['asset', 'chapter', 'scene', 'promise', 'summary', 'craft']);
+    expect(researchBriefSchema.parse(brief).entries).toHaveLength(6);
+  });
+
+  it('craft 条目出处锚定同受红线：key_facts[].source 空串 → reject（出处强制对 craft 来源同样生效）', () => {
+    expect(() =>
+      researchBriefSchema.parse({
+        ...validBrief(),
+        entries: [{ ref: 'kaogu_x', kind: 'craft', key_facts: [{ fact: 'f', source: '' }] }],
+      }),
+    ).toThrow();
   });
 
   it('issues / deviations / execution_plan 空 [] 合法（查无可记 / 无偏离 / 无规划的结构态）', () => {
@@ -112,9 +141,7 @@ describe('researchBriefSchema（出处锚定强制——红线 ①）', () => {
   });
 
   it('key_facts[].source 纯空白 → reject（trim 后 ≥1 字符）', () => {
-    expect(() =>
-      researchBriefKeyFactSchema.parse({ fact: 'f', source: '   ' }),
-    ).toThrow();
+    expect(() => researchBriefKeyFactSchema.parse({ fact: 'f', source: '   ' })).toThrow();
   });
 
   it('key_facts[].source 缺失 → reject（强制字段）', () => {
@@ -126,7 +153,9 @@ describe('researchBriefSchema（出处锚定强制——红线 ①）', () => {
   });
 
   it('key_facts 空数组 → reject（entry 存在即须携带事实——零事实条目是噪音）', () => {
-    expect(() => researchBriefEntrySchema.parse({ ref: 'x', kind: 'asset', key_facts: [] })).toThrow();
+    expect(() =>
+      researchBriefEntrySchema.parse({ ref: 'x', kind: 'asset', key_facts: [] }),
+    ).toThrow();
   });
 
   it('source 前后空白被 trim 归一（出处锚定可复核）', () => {
@@ -169,7 +198,9 @@ describe('researchBriefSchema（执行案零大纲正文——红线 ②）', ()
   });
 
   it('scene_ref 空串 → reject（引用场 id 强制——对拍大纲的 join 键）', () => {
-    expect(() => researchBriefExecutionPlanSchema.parse({ scene_ref: '', beat_coverage: 'b' })).toThrow();
+    expect(() =>
+      researchBriefExecutionPlanSchema.parse({ scene_ref: '', beat_coverage: 'b' }),
+    ).toThrow();
   });
 
   it('scene_ref 缺失 → reject；notes optional', () => {
@@ -223,21 +254,36 @@ describe('researchBriefSchema（必填字段反例）', () => {
 
 /** 四判定全过 fixture（pass=true 基线）。 */
 function allPassChecklist() {
-  return { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true };
+  return {
+    entities_checked: true,
+    sources_grounded: true,
+    gaps_cleared: true,
+    contradictions_zero: true,
+  };
 }
 
 /** 合法完整 verdict fixture。 */
 function validVerdict(): VerificationVerdict {
   return {
-    checklist: { entities_checked: false, sources_grounded: true, gaps_cleared: false, contradictions_zero: true },
+    checklist: {
+      entities_checked: false,
+      sources_grounded: true,
+      gaps_cleared: false,
+      contradictions_zero: true,
+    },
     pass: false,
     gaps: [
-      { desc: '任务卡点名「当铺密谈」但简报无该场核查记录', source_hint: 'scene_graph 本章 episode 场清单 + query_story「当铺」' },
+      {
+        desc: '任务卡点名「当铺密谈」但简报无该场核查记录',
+        source_hint: 'scene_graph 本章 episode 场清单 + query_story「当铺」',
+      },
     ],
     suggestions: [
       { text: '让 15 章未出场的少女 C 背景露一面', basis: '出场间隔统计：少女 C 距上次出场 15 章' },
     ],
-    archive_issues: [{ card_ref: 'asset_cards:pawn_shop', problem: '当铺设定卡仍写「原掌柜在任」，正文已换人' }],
+    archive_issues: [
+      { card_ref: 'asset_cards:pawn_shop', problem: '当铺设定卡仍写「原掌柜在任」，正文已换人' },
+    ],
     escalate: false,
   };
 }
@@ -290,7 +336,12 @@ describe('verificationVerdictSchema（许可=清单全过 refine 钉死——非
   it('checklist 任一 false 但 pass=true → reject（越权放水）', () => {
     expect(() =>
       verificationVerdictSchema.parse({
-        checklist: { entities_checked: false, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+        checklist: {
+          entities_checked: false,
+          sources_grounded: true,
+          gaps_cleared: true,
+          contradictions_zero: true,
+        },
         pass: true,
         gaps: [],
         suggestions: [],
@@ -316,7 +367,12 @@ describe('verificationVerdictSchema（许可=清单全过 refine 钉死——非
   it('pass=false + gaps=[] → reject（未过许可必须给出缺什么——空清单让补查回合无从下手）', () => {
     expect(() =>
       verificationVerdictSchema.parse({
-        checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: false, contradictions_zero: true },
+        checklist: {
+          entities_checked: true,
+          sources_grounded: true,
+          gaps_cleared: false,
+          contradictions_zero: true,
+        },
         pass: false,
         gaps: [],
         suggestions: [],
@@ -328,7 +384,12 @@ describe('verificationVerdictSchema（许可=清单全过 refine 钉死——非
   it('pass=false + gaps=[] 且 escalate=true（矛盾升级形态）→ 同 reject（escalate 不豁免反向红线）', () => {
     expect(() =>
       verificationVerdictSchema.parse({
-        checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: false },
+        checklist: {
+          entities_checked: true,
+          sources_grounded: true,
+          gaps_cleared: true,
+          contradictions_zero: false,
+        },
         pass: false,
         gaps: [],
         suggestions: [],
@@ -340,7 +401,12 @@ describe('verificationVerdictSchema（许可=清单全过 refine 钉死——非
 
   it('pass=false + gaps 非空（checklist 一致）→ 合法（补查回合的正路形态）', () => {
     const r = verificationVerdictSchema.parse({
-      checklist: { entities_checked: false, sources_grounded: true, gaps_cleared: false, contradictions_zero: true },
+      checklist: {
+        entities_checked: false,
+        sources_grounded: true,
+        gaps_cleared: false,
+        contradictions_zero: true,
+      },
       pass: false,
       gaps: [{ desc: '未核查配角王五的行踪', source_hint: 'query_story 搜「王五」' }],
       suggestions: [],
@@ -354,12 +420,18 @@ describe('verificationVerdictSchema（许可=清单全过 refine 钉死——非
 describe('verificationVerdictSchema（字段级验证）', () => {
   it('checklist 四布尔缺一 → reject', () => {
     expect(() =>
-      verificationChecklistSchema.parse({ entities_checked: true, sources_grounded: true, gaps_cleared: true }),
+      verificationChecklistSchema.parse({
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+      }),
     ).toThrow();
   });
 
   it('gaps 缺 desc / 缺 source_hint → reject（缺漏只给「缺什么+出处线索」，两件都强制）', () => {
-    expect(() => verificationVerdictSchema.parse({ ...validVerdict(), gaps: [{ desc: 'd' }] })).toThrow();
+    expect(() =>
+      verificationVerdictSchema.parse({ ...validVerdict(), gaps: [{ desc: 'd' }] }),
+    ).toThrow();
     expect(() =>
       verificationVerdictSchema.parse({ ...validVerdict(), gaps: [{ source_hint: 'h' }] }),
     ).toThrow();
@@ -367,13 +439,19 @@ describe('verificationVerdictSchema（字段级验证）', () => {
 
   it('gaps source_hint 空串 → reject', () => {
     expect(() =>
-      verificationVerdictSchema.parse({ ...validVerdict(), gaps: [{ desc: 'd', source_hint: '' }] }),
+      verificationVerdictSchema.parse({
+        ...validVerdict(),
+        gaps: [{ desc: 'd', source_hint: '' }],
+      }),
     ).toThrow();
   });
 
   it('suggestions 缺 basis → reject（建议必带机械弹药依据——不进 pass 但结构强制）', () => {
     expect(() =>
-      verificationVerdictSchema.parse({ ...validVerdict(), suggestions: [{ text: '让少女 C 露面' }] }),
+      verificationVerdictSchema.parse({
+        ...validVerdict(),
+        suggestions: [{ text: '让少女 C 露面' }],
+      }),
     ).toThrow();
   });
 
@@ -388,7 +466,12 @@ describe('verificationVerdictSchema（字段级验证）', () => {
 
   it('escalate optional：缺失合法（默认无升级）', () => {
     const r = verificationVerdictSchema.parse({
-      checklist: { entities_checked: false, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: false,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: false,
       gaps: [{ desc: 'd', source_hint: 'h' }],
       suggestions: [],
@@ -444,27 +527,46 @@ describe('compileReportSchema（正例 round-trip）', () => {
 
 describe('compileReportSchema（结构约束）', () => {
   it('segments 空 [] → reject（报告存在即有段——空报告无意义）', () => {
-    expect(() => compileReportSchema.parse({ segments: [], total: 0, overloaded: false })).toThrow();
+    expect(() =>
+      compileReportSchema.parse({ segments: [], total: 0, overloaded: false }),
+    ).toThrow();
   });
 
   it('degraded 空 [] → reject（二态：缺失=未降级 / ≥1=有降级，[] 第三态拒收）', () => {
     expect(() =>
-      compileReportSchema.parse({ segments: [{ name: 'a', token_estimate: 1 }], total: 1, degraded: [], overloaded: false }),
+      compileReportSchema.parse({
+        segments: [{ name: 'a', token_estimate: 1 }],
+        total: 1,
+        degraded: [],
+        overloaded: false,
+      }),
     ).toThrow();
   });
 
   it('token_estimate 负数 / 非整数 → reject', () => {
     expect(() =>
-      compileReportSchema.parse({ segments: [{ name: 'a', token_estimate: -1 }], total: 0, overloaded: false }),
+      compileReportSchema.parse({
+        segments: [{ name: 'a', token_estimate: -1 }],
+        total: 0,
+        overloaded: false,
+      }),
     ).toThrow();
     expect(() =>
-      compileReportSchema.parse({ segments: [{ name: 'a', token_estimate: 1.5 }], total: 1, overloaded: false }),
+      compileReportSchema.parse({
+        segments: [{ name: 'a', token_estimate: 1.5 }],
+        total: 1,
+        overloaded: false,
+      }),
     ).toThrow();
   });
 
   it('total 负数 → reject；overloaded 缺失 → reject（必填）', () => {
     expect(() =>
-      compileReportSchema.parse({ segments: [{ name: 'a', token_estimate: 1 }], total: -5, overloaded: false }),
+      compileReportSchema.parse({
+        segments: [{ name: 'a', token_estimate: 1 }],
+        total: -5,
+        overloaded: false,
+      }),
     ).toThrow();
     expect(() =>
       compileReportSchema.parse({ segments: [{ name: 'a', token_estimate: 1 }], total: 1 }),
@@ -515,10 +617,18 @@ describe('researchSuspensionSchema（Story 8.4 Step 4 挂起载荷）', () => {
 
   it('kind 封闭枚举（bogus reject）+ rounds 非法（负数/非整数 reject）+ gaps 条目缺 source_hint reject', () => {
     expect(() => researchSuspensionSchema.parse({ kind: 'bogus', rounds: 1 })).toThrow();
-    expect(() => researchSuspensionSchema.parse({ kind: 'verify_exhausted', rounds: -1 })).toThrow();
-    expect(() => researchSuspensionSchema.parse({ kind: 'verify_exhausted', rounds: 1.5 })).toThrow();
     expect(() =>
-      researchSuspensionSchema.parse({ kind: 'verify_exhausted', rounds: 1, gaps: [{ desc: 'x' }] }),
+      researchSuspensionSchema.parse({ kind: 'verify_exhausted', rounds: -1 }),
+    ).toThrow();
+    expect(() =>
+      researchSuspensionSchema.parse({ kind: 'verify_exhausted', rounds: 1.5 }),
+    ).toThrow();
+    expect(() =>
+      researchSuspensionSchema.parse({
+        kind: 'verify_exhausted',
+        rounds: 1,
+        gaps: [{ desc: 'x' }],
+      }),
     ).toThrow();
   });
 });

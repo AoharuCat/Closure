@@ -15,7 +15,11 @@
  */
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { episodeOutlinesSchema, sceneGraphSchema, type SceneGraph } from '@orison/shared-contracts';
+import {
+  episodeOutlinesSchema,
+  sceneGraphSchema,
+  type SceneGraph,
+} from '@closure/shared-contracts';
 import { applyLineHover, resolveHoverLine } from '../src/features/structure/lineHover';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { useAppStore } from '../src/shared/store/appStore';
@@ -32,8 +36,22 @@ function twoLineGraph(): SceneGraph {
       { id: 'l_b', name: '乙线', topology_role: 'side' },
     ],
     nodes: [
-      { id: 's_a', lineTags: ['l_a'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 }, title: '甲场景' },
-      { id: 's_b', lineTags: ['l_b'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 1 }, title: '乙场景' },
+      {
+        id: 's_a',
+        lineTags: ['l_a'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+        title: '甲场景',
+      },
+      {
+        id: 's_b',
+        lineTags: ['l_b'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 1 },
+        title: '乙场景',
+      },
     ],
     edges: [{ id: 'e_ab', from: 's_a', to: 's_b', type: 'CAUSAL' }],
   });
@@ -136,7 +154,13 @@ describe('line hover via StructurePage (delegated mouseover)', () => {
         scene_graph: twoLineGraph(),
         episode_outlines: episodeOutlinesSchema.parse([{ id: 'e0', index: 0, title: '第一章' }]),
       },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
     } as any);
@@ -147,8 +171,12 @@ describe('line hover via StructurePage (delegated mouseover)', () => {
     const { container } = render(<StructurePage />);
     // T17：默认零弧（hover∨selected 是唯一显示门）。
     expect(container.querySelectorAll('.assoc-link')).toHaveLength(0);
-    const cardA = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_a"]') as HTMLElement;
-    const cardB = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_b"]') as HTMLElement;
+    const cardA = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_a"]',
+    ) as HTMLElement;
+    const cardB = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_b"]',
+    ) as HTMLElement;
     const chipA = container.querySelector('.workbench-chip[data-line-id="l_a"]') as HTMLElement;
     const chipB = container.querySelector('.workbench-chip[data-line-id="l_b"]') as HTMLElement;
     expect(cardA && cardB && chipA && chipB).toBeTruthy();
@@ -172,7 +200,9 @@ describe('line hover via StructurePage (delegated mouseover)', () => {
     const { container } = render(<StructurePage />);
     const chipB = container.querySelector('.workbench-chip[data-line-id="l_b"]') as HTMLElement;
     fireEvent.mouseOver(chipB);
-    const cardA = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_a"]') as HTMLElement;
+    const cardA = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_a"]',
+    ) as HTMLElement;
     expect(cardA.classList.contains('structure-hover-dim')).toBe(true);
     // chip 侧悬停同 nodeId：该场景的弧渲染（任一端命中即可）。
     const assocB = container.querySelector('.assoc-link[data-node-id="s_b"]') as SVGElement;
@@ -182,24 +212,34 @@ describe('line hover via StructurePage (delegated mouseover)', () => {
 
   it('hovering a lane label participates (两侧泳道标签都是聚焦入口)', () => {
     const { container } = render(<StructurePage />);
-    const laneA = container.querySelector('[data-skeleton="causal"] [data-lane-id="l_a"]') as HTMLElement;
+    const laneA = container.querySelector(
+      '[data-skeleton="causal"] [data-lane-id="l_a"]',
+    ) as HTMLElement;
     fireEvent.mouseOver(laneA);
-    const cardB = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_b"]') as HTMLElement;
+    const cardB = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_b"]',
+    ) as HTMLElement;
     expect(cardB.classList.contains('structure-hover-dim')).toBe(true);
   });
 
   it('moving to a non-line area falls back (dims cleared, arc unmounts)', () => {
     const { container } = render(<StructurePage />);
-    const cardA = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_a"]') as HTMLElement;
+    const cardA = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_a"]',
+    ) as HTMLElement;
     fireEvent.mouseOver(cardA);
-    const cardB = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_b"]') as HTMLElement;
+    const cardB = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_b"]',
+    ) as HTMLElement;
     expect(cardB.classList.contains('structure-hover-dim')).toBe(true);
     expect(container.querySelectorAll('.assoc-link')).toHaveLength(1);
     // 双通道回落（T25 起两通道异源）：弧通道 = 载体 leave（SceneCard/chip 的
     // onMouseLeave 发布清键——真实浏览器里移向空白必途经卡面 mouseout）；
     // dim 通道 = lineHover 页级 mouseover 委托（空白命中清 dim）。
     fireEvent.mouseOut(cardA);
-    const blank = container.querySelector('[data-skeleton="causal"] .narrative-timeline-scroll') as HTMLElement;
+    const blank = container.querySelector(
+      '[data-skeleton="causal"] .narrative-timeline-scroll',
+    ) as HTMLElement;
     fireEvent.mouseOver(blank);
     expect(cardB.classList.contains('structure-hover-dim')).toBe(false);
     expect(container.querySelectorAll('.assoc-link')).toHaveLength(0);
@@ -209,8 +249,12 @@ describe('line hover via StructurePage (delegated mouseover)', () => {
 
   it('hovering PAGE-LEVEL chrome (zoombar) clears the focus (delegation root upgraded; no stale dim)', () => {
     const { container } = render(<StructurePage />);
-    const cardA = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_a"]') as HTMLElement;
-    const cardB = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_b"]') as HTMLElement;
+    const cardA = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_a"]',
+    ) as HTMLElement;
+    const cardB = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_b"]',
+    ) as HTMLElement;
     fireEvent.mouseOver(cardA);
     expect(cardB.classList.contains('structure-hover-dim')).toBe(true);
     // 指针移进页级 chrome（旧 canvas 根收不到 mouseover 的盲区——降透明曾滞留）。
@@ -221,8 +265,12 @@ describe('line hover via StructurePage (delegated mouseover)', () => {
   it('relatedTarget outside the page (crossing into an out-of-window surface) clears via the escape exit', () => {
     const { container } = render(<StructurePage />);
     const page = container.querySelector('.structure-page') as HTMLElement;
-    const cardA = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_a"]') as HTMLElement;
-    const cardB = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_b"]') as HTMLElement;
+    const cardA = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_a"]',
+    ) as HTMLElement;
+    const cardB = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_b"]',
+    ) as HTMLElement;
     fireEvent.mouseOver(cardA);
     expect(cardB.classList.contains('structure-hover-dim')).toBe(true);
     // relatedTarget = 根外的真实 Node（body——page 的祖先非后代 → contains false）。
@@ -236,8 +284,12 @@ describe('line hover via StructurePage (delegated mouseover)', () => {
   it('mouseleave of the whole page clears the focus', () => {
     const { container } = render(<StructurePage />);
     const page = container.querySelector('.structure-page') as HTMLElement;
-    const cardA = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_a"]') as HTMLElement;
-    const cardB = container.querySelector('[data-skeleton="causal"] .scene-card[data-line-id="l_b"]') as HTMLElement;
+    const cardA = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_a"]',
+    ) as HTMLElement;
+    const cardB = container.querySelector(
+      '[data-skeleton="causal"] .scene-card[data-line-id="l_b"]',
+    ) as HTMLElement;
     fireEvent.mouseOver(cardA);
     expect(cardB.classList.contains('structure-hover-dim')).toBe(true);
     fireEvent.mouseLeave(page);

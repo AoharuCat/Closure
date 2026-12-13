@@ -1,137 +1,63 @@
-import { useState, useRef, useCallback, useEffect, type ReactElement, cloneElement, isValidElement } from 'react';
-import { createPortal } from 'react-dom';
-
-/* ── Types ── */
-
-type Placement = 'top' | 'right' | 'bottom' | 'left';
+import { isValidElement, type ReactNode } from 'react';
+import { Tooltip as FluentTooltip, makeStyles, mergeClasses } from '@fluentui/react-components';
 
 type TooltipProps = {
   label: string;
-  placement?: Placement;
+  placement?: 'top' | 'right' | 'bottom' | 'left';
   delay?: number;
-  /** 多行说明形态（pre-line + 限宽）——档位/模式解释等长文案用（dogfood 2026-08-21）。 */
   multiline?: boolean;
-  children: ReactElement;
+  children: ReactNode;
 };
 
-/* ── Constants ── */
+const useStyles = makeStyles({
+  portal: { zIndex: 'var(--z-tooltip)' },
+  content: {
+    zIndex: 'var(--z-tooltip)',
+    overflowWrap: 'anywhere',
+    maxWidth: 'min(360px, calc(100vw - 16px))',
+  },
+  multiline: { whiteSpace: 'pre-line' },
+});
 
-const TOOLTIP_GAP = 6;
-const VIEWPORT_PADDING = 4;
+const TOOLTIP_SURFACE_CLASS = 'closure-tooltip closure-acrylic';
 
-/* ── Helpers ── */
-
-type ChildProps = Record<string, unknown>;
-
-function calcPos(
-  rect: DOMRect,
-  placement: Placement,
-  bubbleW: number,
-  bubbleH: number,
-) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  let x = 0;
-  let y = 0;
-
-  switch (placement) {
-    case 'right':
-      x = rect.right + TOOLTIP_GAP;
-      y = rect.top + (rect.height - bubbleH) / 2;
-      break;
-    case 'left':
-      x = rect.left - TOOLTIP_GAP - bubbleW;
-      y = rect.top + (rect.height - bubbleH) / 2;
-      break;
-    case 'top':
-      x = rect.left + (rect.width - bubbleW) / 2;
-      y = rect.top - TOOLTIP_GAP - bubbleH;
-      break;
-    case 'bottom':
-      x = rect.left + (rect.width - bubbleW) / 2;
-      y = rect.bottom + TOOLTIP_GAP;
-      break;
-  }
-
-  // Clamp to viewport
-  if (bubbleW > 0) {
-    if (x + bubbleW > vw - VIEWPORT_PADDING) x = vw - bubbleW - VIEWPORT_PADDING;
-    if (x < VIEWPORT_PADDING) x = VIEWPORT_PADDING;
-  }
-  if (bubbleH > 0) {
-    if (y + bubbleH > vh - VIEWPORT_PADDING) y = vh - bubbleH - VIEWPORT_PADDING;
-    if (y < VIEWPORT_PADDING) y = VIEWPORT_PADDING;
-  }
-
-  return { x, y };
-}
-
-/* ── Component ── */
-
-export function Tooltip({ label, placement = 'right', delay = 380, multiline = false, children }: TooltipProps) {
-  const [visible, setVisible] = useState(false);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const bubbleRef = useRef<HTMLDivElement>(null);
-
-  // Clean up pending timer on unmount
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-
-  const show = useCallback((e: React.MouseEvent) => {
-    const target = e.currentTarget as HTMLElement;
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      const rect = target.getBoundingClientRect();
-      setPos(calcPos(rect, placement, 0, 0));
-      setVisible(true);
-      // Refine position once bubble is rendered and measurable
-      requestAnimationFrame(() => {
-        const bubble = bubbleRef.current;
-        if (!bubble) return;
-        setPos(calcPos(rect, placement, bubble.offsetWidth, bubble.offsetHeight));
-      });
-    }, delay);
-  }, [placement, delay]);
-
-  const hide = useCallback(() => {
-    clearTimeout(timerRef.current);
-    setVisible(false);
-  }, []);
-
-  if (!isValidElement(children)) return children;
-
-  const childProps = (children as ReactElement<ChildProps>).props;
-
-  const child = cloneElement(children as ReactElement<ChildProps>, {
-    onMouseEnter: (e: React.MouseEvent) => {
-      show(e);
-      if (typeof childProps.onMouseEnter === 'function') {
-        (childProps.onMouseEnter as (e: React.MouseEvent) => void)(e);
-      }
-    },
-    onMouseLeave: (e: React.MouseEvent) => {
-      hide();
-      if (typeof childProps.onMouseLeave === 'function') {
-        (childProps.onMouseLeave as (e: React.MouseEvent) => void)(e);
-      }
-    },
-  });
-
+/**
+ * Compatibility props; Fluent owns hover, focus, dismissal and viewport positioning.
+ *
+ * W7b（R5.7）：内容面挂共享亚克力 `closure-acrylic`（materials.css 统一 8px 圆角 + 细描边），
+ * 进场由 `closure-tooltip` 做 100ms 纯淡入（notifications.css 浮层段——只动 opacity，
+ * 因为 Fluent 定位把 transform 写在同一元素上）；减少动态下即时。
+ */
+export function Tooltip({
+  label,
+  placement = 'top',
+  delay = 400,
+  multiline,
+  children,
+}: TooltipProps) {
+  const styles = useStyles();
+  const position = { top: 'above', bottom: 'below', left: 'before', right: 'after' } as const;
+  if (!isValidElement(children)) return <>{children}</>;
   return (
-    <>
-      {child}
-      {visible &&
-        createPortal(
-          <div
-            ref={bubbleRef}
-            className={`tooltip-bubble${multiline ? ' tooltip-bubble--multiline' : ''}`}
-            style={{ left: pos.x, top: pos.y }}
-            role="tooltip"
-          >
-            {label}
-          </div>,
-          document.body,
-        )}
-    </>
+    <FluentTooltip
+      relationship="description"
+      positioning={{
+        position: position[placement],
+        overflowBoundaryPadding: { top: 44, end: 8, bottom: 8, start: 8 },
+        ...(placement === 'top' ? { fallbackPositions: ['below', 'before', 'after'] } : {}),
+      }}
+      showDelay={delay}
+      mountNode={{ className: styles.portal }}
+      content={{
+        children: label,
+        className: mergeClasses(
+          styles.content,
+          TOOLTIP_SURFACE_CLASS,
+          multiline && styles.multiline,
+        ),
+      }}
+    >
+      {children}
+    </FluentTooltip>
   );
 }

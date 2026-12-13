@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { backfillWorldState, type BackfillInput, type BackfillDeps } from '../src/nodes/world-state-backfill';
+import {
+  backfillWorldState,
+  backfillWorldStateGaps,
+  type BackfillInput,
+  type BackfillDeps,
+} from '../src/nodes/world-state-backfill';
+import type { WorldGenerationPublisher } from '../src/nodes/world-extractor-node';
 import type { GenerateFn } from '../src/nodes/llm-node';
-import type { WriteWorldStateRequest, WorldPatchAxis } from '@orison/shared-contracts';
+import type { WriteWorldStateRequest, WorldPatchAxis } from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 3.4（C-A1）：旧章 world-state 补提取入口测试。
@@ -42,7 +48,14 @@ function makeGenerate(storyTime = 5): GenerateFn {
       title: 'backfill-extract',
       subjects: [{ id: 'erina', type: 'character', name: '艾莉娜', sourceCardId: 'char_erina' }],
       patches: [
-        { subjectId: 'erina', path: '/hp', op: 'increment', value: -10, summary: '受伤', axis: 'physical' },
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'increment',
+          value: -10,
+          summary: '受伤',
+          axis: 'physical',
+        },
       ],
     });
     return { content, toolCalls: [], usage: null };
@@ -165,10 +178,150 @@ describe('backfillWorldState (Story 3.4 C-A1)', () => {
         { episodeId: 'ep-c', prose: '第三章正文。' },
       ],
     };
-    const result = await backfillWorldState(input, { generate, writeWorldEvents: writer.writeWorldEvents });
+    const result = await backfillWorldState(input, {
+      generate,
+      writeWorldEvents: writer.writeWorldEvents,
+    });
     expect(result.episodesProcessed).toBe(3);
     expect(result.totalWrites).toBe(3);
     expect(writer.calls.map((c) => c.slice.id)).toEqual(['ep-a:9', 'ep-b:9', 'ep-c:9']);
     expect(result.episodes.map((e) => e.episodeId)).toEqual(['ep-a', 'ep-b', 'ep-c']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// task2 S6（ACS5/F3）：durable 缺口驱动的有界 batch 补提取（backfillWorldStateGaps）。
+//
+// 端口全注入（plan/read/prose/publish），测驱动编排语义：
+// 1. 计划缺口 → 只对缺口章跑 LLM + 发布（complete 章零调用——「已完成前 20 章不重复调用」）。
+// 2. 正文不可读/空白 → 诚实 skip 名单，不空跑 LLM。
+// 3. 计划空 → 零执行。
+// ─────────────────────────────────────────────────────────────────────────────
+describe('backfillWorldStateGaps (task2 S6 durable gap driver)', () => {
+  function makePublisherSpy() {
+    const calls: Array<{ generation: { episodeId: string } }> = [];
+    const publishWorldGeneration = vi
+      .fn()
+      .mockImplementation(async (req: { generation: { episodeId: string } }) => {
+        calls.push(req);
+        return {
+          published: true,
+          generation: calls.length,
+          generationStatus: 'published' as const,
+        };
+      });
+    return {
+      publishWorldGeneration: publishWorldGeneration as unknown as WorldGenerationPublisher,
+      calls,
+    };
+  }
+
+  function makePlan(
+    gaps: Array<{
+      episodeId: string;
+      reason: 'never-extracted' | 'attempt-failed' | 'source-changed' | 'unproved-basis';
+    }>,
+  ) {
+    return vi.fn().mockResolvedValue({
+      scannedEpisodes: 45,
+      completeCount: 20,
+      unverifiedCount: 0,
+      limit: 20,
+      gaps,
+    });
+  }
+
+  function makeProseReader(available: Record<string, string>) {
+    return vi.fn().mockImplementation(async (_projectPath: string, episodeId: string) => {
+      const prose = available[episodeId];
+      if (prose === undefined) return undefined;
+      return { episodeId, chapterId: `ch-${episodeId}`, prose };
+    });
+  }
+
+  it('只对计划缺口章跑提取 + 发布（complete 章零 LLM 调用）；unproved-basis 缺口可行动（显式恢复）', async () => {
+    const generate = makeGenerate(5);
+    const publisher = makePublisherSpy();
+    const plan = makePlan([
+      { episodeId: 'ep-2', reason: 'source-changed' },
+      { episodeId: 'ep-4', reason: 'never-extracted' },
+      { episodeId: 'ep-5', reason: 'never-extracted' },
+      // producer-proof（root 2026-10-21）：legacy 无证明代入计划即显式用户缺口恢复的行动项
+      // ——执行器照常提取重证（计划层 truthful reason 已指明，不自动重放在计划外发生）。
+      { episodeId: 'ep-6', reason: 'unproved-basis' },
+    ]);
+    const readEpisodeProse = makeProseReader({
+      'ep-2': '第二章改稿后的正文。',
+      'ep-4': '第四章正文。',
+      'ep-5': '第五章正文。',
+      'ep-6': '第六章（legacy 未证明代）正文。',
+    });
+    const result = await backfillWorldStateGaps(
+      { projectPath: '/proj/gap' },
+      {
+        generate,
+        publishWorldGeneration: publisher.publishWorldGeneration,
+        planWorldBackfill: plan,
+        readEpisodeProse,
+      },
+    );
+
+    expect(plan).toHaveBeenCalledWith('/proj/gap', { limit: undefined });
+    // 4 缺口章 × 5 轴 = 20 次 generate；complete 章（计划外的 20 章）零调用。
+    expect(generate).toHaveBeenCalledTimes(20);
+    expect(publisher.calls.map((c) => c.generation.episodeId)).toEqual([
+      'ep-2',
+      'ep-4',
+      'ep-5',
+      'ep-6',
+    ]);
+    expect(result.unreadableEpisodes).toEqual([]);
+    expect(result.backfill?.episodesProcessed).toBe(4);
+    expect(result.plan.scannedEpisodes).toBe(45);
+  });
+
+  it('正文不可读/空白 → 诚实 skip 名单，不空跑 LLM', async () => {
+    const generate = makeGenerate(5);
+    const publisher = makePublisherSpy();
+    const plan = makePlan([
+      { episodeId: 'ep-7', reason: 'never-extracted' }, // 映射失败 → undefined
+      { episodeId: 'ep-8', reason: 'never-extracted' }, // 空白正文
+      { episodeId: 'ep-9', reason: 'attempt-failed' }, // 正常可读
+    ]);
+    const readEpisodeProse = makeProseReader({ 'ep-8': '   \n  ', 'ep-9': '第九章正文。' });
+    const result = await backfillWorldStateGaps(
+      { projectPath: '/proj/gap' },
+      {
+        generate,
+        publishWorldGeneration: publisher.publishWorldGeneration,
+        planWorldBackfill: plan,
+        readEpisodeProse,
+      },
+    );
+
+    expect(result.unreadableEpisodes).toEqual(['ep-7', 'ep-8']);
+    // 只有 ep-9 跑 LLM（5 轴）+ 发布；skip 章零调用。
+    expect(generate).toHaveBeenCalledTimes(5);
+    expect(publisher.calls.map((c) => c.generation.episodeId)).toEqual(['ep-9']);
+  });
+
+  it('计划空（全部 complete）→ 零执行零 LLM', async () => {
+    const generate = makeGenerate(5);
+    const publisher = makePublisherSpy();
+    const plan = makePlan([]);
+    const readEpisodeProse = makeProseReader({});
+    const result = await backfillWorldStateGaps(
+      { projectPath: '/proj/gap' },
+      {
+        generate,
+        publishWorldGeneration: publisher.publishWorldGeneration,
+        planWorldBackfill: plan,
+        readEpisodeProse,
+      },
+    );
+    expect(result.backfill).toBeUndefined();
+    expect(result.unreadableEpisodes).toEqual([]);
+    expect(generate).not.toHaveBeenCalled();
+    expect(readEpisodeProse).not.toHaveBeenCalled();
   });
 });

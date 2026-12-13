@@ -16,7 +16,20 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { handle, safeStorage, setProxy, reindexAll, reindexAllCraft, reindexAssetCards, reindexAllSettingMd, getProjectById, getProject, getDb, warn, info } = vi.hoisted(() => ({
+const {
+  handle,
+  safeStorage,
+  setProxy,
+  reindexAll,
+  reindexAllCraft,
+  reindexAssetCards,
+  reindexAllSettingMd,
+  getProjectById,
+  getProject,
+  getDb,
+  warn,
+  info,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => false),
@@ -52,10 +65,17 @@ vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
 vi.mock('../main/db/index', () => ({ getDb }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import type { SearchConfig } from '@orison/shared-contracts';
+import type { SearchConfig } from '@closure/shared-contracts';
 import { SsrfBlockedError } from '../main/research/netGuard';
 import { ResearchNetworkError } from '../main/research/netFetch';
-import type { CaptureRenderedPageOptions, RenderCaptureOutcome } from '../main/research/renderCapture';
+import {
+  SearchBoostPageError,
+  createSearchBoostPageCache,
+} from '../main/research/searchBoostPageService';
+import type {
+  CaptureRenderedPageOptions,
+  RenderCaptureOutcome,
+} from '../main/research/renderCapture';
 import {
   WEB_FETCH_DEFAULT_MAX_CHARS,
   WEB_FETCH_MAX_CHARS_LIMIT,
@@ -90,17 +110,24 @@ function pageFixture(overrides: Partial<FetchedPage> = {}): FetchedPage {
 }
 
 function ctx(params: Record<string, unknown>) {
-  return { params, projectDir: '/proj/alpha', sessionId: 's1', abort: new AbortController().signal };
+  return {
+    params,
+    projectDir: '/proj/alpha',
+    sessionId: 's1',
+    abort: new AbortController().signal,
+  };
 }
 
-function fetchHandler(overrides: {
-  fetchPage?: PageFetcher;
-  guard?: (url: string, allowlist: readonly string[]) => Promise<void>;
-  config?: SearchConfig;
-} = {}) {
+function fetchHandler(
+  overrides: {
+    fetchPage?: PageFetcher;
+    guard?: (url: string, allowlist: readonly string[]) => Promise<void>;
+    config?: SearchConfig;
+  } = {},
+) {
   return createWebFetchHandler({
     fetchPage: overrides.fetchPage ?? (async () => pageFixture()),
-    loadConfig: () => overrides.config ?? { searxngLocalhostProbe: true },
+    loadConfig: () => overrides.config ?? {},
     guard: overrides.guard ?? (async () => {}),
   });
 }
@@ -112,21 +139,29 @@ beforeEach(() => {
 // ── Pure helpers ──
 
 describe('coerceFetchParams', () => {
-  it('trims url, rejects blanks/non-strings, clamps maxChars into [1, 32000]', () => {
+  it('trims url, rejects blanks/non-strings, clamps maxChars into [1, 500000]', () => {
     expect(coerceFetchParams({ url: ` ${URL_A} ` })).toEqual({ url: URL_A, maxChars: undefined });
     expect(coerceFetchParams({ url: '   ' }).url).toBeUndefined();
     expect(coerceFetchParams({ url: 42 }).url).toBeUndefined();
-    expect(coerceFetchParams({ url: 'x', maxChars: 99_999 }).maxChars).toBe(WEB_FETCH_MAX_CHARS_LIMIT);
+    expect(coerceFetchParams({ url: 'x', maxChars: 999_999 }).maxChars).toBe(
+      WEB_FETCH_MAX_CHARS_LIMIT,
+    );
     expect(coerceFetchParams({ url: 'x', maxChars: 0 }).maxChars).toBe(1);
     expect(coerceFetchParams({ url: 'x', maxChars: 1_234.6 }).maxChars).toBe(1235);
-    expect(WEB_FETCH_DEFAULT_MAX_CHARS).toBe(16_000);
+    expect(WEB_FETCH_DEFAULT_MAX_CHARS).toBe(64_000);
   });
 });
 
 describe('coerceRenderParams', () => {
   it('defaults expandCollapsibles=false / includeText=true', () => {
-    expect(coerceRenderParams({ url: URL_A })).toEqual({ url: URL_A, expandCollapsibles: false, includeText: true });
-    expect(coerceRenderParams({ url: URL_A, expandCollapsibles: true, includeText: false })).toEqual({
+    expect(coerceRenderParams({ url: URL_A })).toEqual({
+      url: URL_A,
+      expandCollapsibles: false,
+      includeText: true,
+    });
+    expect(
+      coerceRenderParams({ url: URL_A, expandCollapsibles: true, includeText: false }),
+    ).toEqual({
       url: URL_A,
       expandCollapsibles: true,
       includeText: false,
@@ -188,13 +223,12 @@ describe('capFetchedText', () => {
 });
 
 describe('researchFetchAllowlist (SSRF exemptions, P9 origin-level)', () => {
-  it('extracts searxng URL ORIGINS (port included when configured), skips malformed entries', () => {
+  it('extracts legacy searxng URL ORIGINS (port included when configured), skips malformed entries', () => {
     expect(
       researchFetchAllowlist(
         {
-          searxngLocalhostProbe: true,
           searxngUrls: ['http://localhost:8888', 'https://searx.example.com/search', 'not a url'],
-        },
+        } as unknown as SearchConfig,
         // Hermetic: explicit unconfigured docParser — an omitted param reads
         // the machine's real doc-parser.yaml sidecar and would leak host state.
         {},
@@ -203,25 +237,22 @@ describe('researchFetchAllowlist (SSRF exemptions, P9 origin-level)', () => {
   });
 
   it('no configured URLs → empty allowlist (guard stays fail-closed)', () => {
-    expect(researchFetchAllowlist({ searxngLocalhostProbe: true }, {})).toEqual([]);
+    expect(researchFetchAllowlist({}, {})).toEqual([]);
   });
 
   // ── WP6 seam: the docParser endpoint origin joins the allowlist ──
 
   it('docParser baseUrl ORIGIN is exempted port-exact (P9: 8000 opens 8000 only)', () => {
     expect(
-      researchFetchAllowlist(
-        { searxngLocalhostProbe: true },
-        { type: 'mineru', baseUrl: 'http://127.0.0.1:8000/' },
-      ),
+      researchFetchAllowlist({}, { type: 'mineru', baseUrl: 'http://127.0.0.1:8000/' }),
     ).toEqual(['127.0.0.1:8000']);
   });
 
   it('unconfigured docParser adds nothing; malformed baseUrl is skipped', () => {
-    expect(researchFetchAllowlist({ searxngLocalhostProbe: true }, {})).toEqual([]);
+    expect(researchFetchAllowlist({}, {})).toEqual([]);
     expect(
       researchFetchAllowlist(
-        { searxngLocalhostProbe: true, searxngUrls: ['http://localhost:8888'] },
+        { searxngUrls: ['http://localhost:8888'] } as unknown as SearchConfig,
         { type: 'custom', baseUrl: '::not a url::' },
       ),
     ).toEqual(['localhost:8888']);
@@ -229,10 +260,10 @@ describe('researchFetchAllowlist (SSRF exemptions, P9 origin-level)', () => {
 
   it('P9: same host on DIFFERENT ports yields two distinct origins (no port-squashing dedupe)', () => {
     expect(
-      researchFetchAllowlist(
-        { searxngLocalhostProbe: true, searxngUrls: ['http://my.host:8888'] },
-        { type: 'docling', baseUrl: 'http://my.host:5001' },
-      ),
+      researchFetchAllowlist({ searxngUrls: ['http://my.host:8888'] } as unknown as SearchConfig, {
+        type: 'docling',
+        baseUrl: 'http://my.host:5001',
+      }),
     ).toEqual(['my.host:8888', 'my.host:5001']);
   });
 });
@@ -253,7 +284,11 @@ describe('web_fetch handler', () => {
     const handler = fetchHandler({
       fetchPage,
       guard: async () => {
-        throw new SsrfBlockedError('http://192.168.1.4/x', 'private-ip', '目标 IP 192.168.1.4 是私网地址');
+        throw new SsrfBlockedError(
+          'http://192.168.1.4/x',
+          'private-ip',
+          '目标 IP 192.168.1.4 是私网地址',
+        );
       },
     });
     const result = await handler(ctx({ url: 'http://192.168.1.4/x' }));
@@ -374,7 +409,8 @@ describe('web_fetch handler', () => {
 
   it('maxChars caps the returned content with the 截断 tail', async () => {
     const result = await fetchHandler({
-      fetchPage: async () => pageFixture({ body: '<html><body><p>' + '长'.repeat(500) + '</p></body></html>' }),
+      fetchPage: async () =>
+        pageFixture({ body: '<html><body><p>' + '长'.repeat(500) + '</p></body></html>' }),
     })(ctx({ url: URL_A, maxChars: 50 }));
     expect(result.metadata).toMatchObject({ truncated: true });
     expect(result.output).toContain('已截断');
@@ -397,7 +433,10 @@ describe('render_page handler', () => {
   const okOutcome: Extract<RenderCaptureOutcome, { ok: true }> = {
     ok: true,
     text: '渲染后的页面全文',
-    images: ['/proj/alpha/.orison/research-media/render-1-0.png', '/proj/alpha/.orison/research-media/render-1-1.png'],
+    images: [
+      '/proj/alpha/.orison/research-media/render-1-0.png',
+      '/proj/alpha/.orison/research-media/render-1-1.png',
+    ],
     notes: ['已注入 CSS 强制展开折叠块后提取/截图。'],
   };
 
@@ -412,7 +451,11 @@ describe('render_page handler', () => {
     const result = await createRenderPageHandler({ capture })(ctx({ url: URL_A }));
 
     expect(calls[0]).toMatchObject({ url: URL_A });
-    expect(calls[0].options).toMatchObject({ projectDir: '/proj/alpha', expandCollapsibles: false, includeText: true });
+    expect(calls[0].options).toMatchObject({
+      projectDir: '/proj/alpha',
+      expandCollapsibles: false,
+      includeText: true,
+    });
     expect(result.output).toContain('渲染后的页面全文');
     expect(result.output).toContain('截图:');
     expect(result.output).toContain('- /proj/alpha/.orison/research-media/render-1-0.png');
@@ -421,33 +464,44 @@ describe('render_page handler', () => {
     expect(result.output).toContain('备注: 已注入 CSS');
     expect(result.output).toContain(`来源: ${URL_A}`);
     expect(result.output).toMatch(/检索日期: \d{4}-\d{2}-\d{2}/);
-    expect(result.metadata).toMatchObject({ url: URL_A, images: okOutcome.images, includeText: true });
+    expect(result.metadata).toMatchObject({
+      url: URL_A,
+      images: okOutcome.images,
+      includeText: true,
+    });
   });
 
   it('expandCollapsibles passthrough + empty-text page gets the 纯视觉页 hint', async () => {
     const { capture, calls } = captureStub({ ok: true, text: '', images: ['/p/x.png'], notes: [] });
-    const result = await createRenderPageHandler({ capture })(ctx({ url: URL_A, expandCollapsibles: true }));
+    const result = await createRenderPageHandler({ capture })(
+      ctx({ url: URL_A, expandCollapsibles: true }),
+    );
     expect(calls[0].options).toMatchObject({ expandCollapsibles: true });
     expect(result.output).toContain('无可提取文本');
   });
 
   it('includeText:false → no text section, screenshots still listed; metadata chars 0', async () => {
     const { capture } = captureStub(okOutcome);
-    const result = await createRenderPageHandler({ capture })(ctx({ url: URL_A, includeText: false }));
+    const result = await createRenderPageHandler({ capture })(
+      ctx({ url: URL_A, includeText: false }),
+    );
     expect(result.output).not.toContain('渲染后的页面全文');
     expect(result.output).toContain('- /proj/alpha/.orison/research-media/render-1-0.png');
     expect(result.metadata).toMatchObject({ includeText: false, chars: 0 });
   });
 
-  it('text channel is capped at 16K', async () => {
-    const { capture } = captureStub({ ok: true, text: '字'.repeat(30_000), images: [], notes: [] });
+  it('text channel is capped at 64K by default', async () => {
+    const { capture } = captureStub({ ok: true, text: '字'.repeat(70_000), images: [], notes: [] });
     const result = await createRenderPageHandler({ capture })(ctx({ url: URL_A }));
     expect(result.output).toContain('已截断');
-    expect(result.output.length).toBeLessThan(20_000);
+    expect(result.output.length).toBeLessThan(68_000);
   });
 
   it('capture failure → friendly error + web_fetch advice', async () => {
-    const { capture } = captureStub({ ok: false, error: '渲染捕获失败（https://x/）：ERR_TIMED_OUT' });
+    const { capture } = captureStub({
+      ok: false,
+      error: '渲染捕获失败（https://x/）：ERR_TIMED_OUT',
+    });
     const result = await createRenderPageHandler({ capture })(ctx({ url: URL_A }));
     expect(result.output).toContain('ERR_TIMED_OUT');
     expect(result.output).toContain('web_fetch');
@@ -466,5 +520,153 @@ describe('render_page handler', () => {
   it('the default exports are wired handler functions', () => {
     expect(typeof webFetchHandler).toBe('function');
     expect(typeof renderPageHandler).toBe('function');
+  });
+});
+
+// ── 10-11 fetch child: page-service path (focus / offset / window / reader) ──
+
+describe('web_fetch handler — shared page service path (10-11 fetch child)', () => {
+  function serviceDeps(overrides: Record<string, unknown> = {}) {
+    const cache = createSearchBoostPageCache();
+    return {
+      pageDeps: { cache, hasSessionCookies: async () => false, guard: async () => {} },
+      ...overrides,
+    };
+  }
+
+  function readStub(overrides: Record<string, unknown> = {}) {
+    return async () => ({
+      requestedUrl: 'https://example.com/page',
+      finalUrl: 'https://example.com/page',
+      via: 'origin',
+      kind: 'html',
+      contentType: 'text/html',
+      content: '第一段正文。\n\n第二段 closure 相关。',
+      wordCount: 5,
+      totalChars: 1000,
+      sourceTotalChars: 1200,
+      filteredByFocus: true,
+      focusMiss: false,
+      offset: 0,
+      nextOffset: 500,
+      windowNote: '第 0–10 字符（共 1000）；带 offset=500 再次调用可续读。',
+      truncated: true,
+      cacheHit: false,
+      compatibilityRetry: false,
+      fetchedAt: '2026-10-19T00:00:00.000Z',
+      tookMs: 12,
+      ...overrides,
+    });
+  }
+
+  it('window + focus metadata surface in output and metadata (nextOffset 续读契约)', async () => {
+    const handler = createWebFetchHandler({
+      readPage: readStub() as never,
+      ...serviceDeps(),
+    });
+    const result = await handler({
+      params: { url: 'https://example.com/page', focus: 'closure' },
+      projectDir: '/p',
+      sessionId: 's',
+      abort: new AbortController().signal,
+    });
+    expect(result.output).toContain('第一段正文。');
+    expect(result.output).toContain('offset=500');
+    expect(result.output).toContain('focus 已筛选正文');
+    expect(result.output).toContain('来源: https://example.com/page');
+    expect(result.metadata).toMatchObject({
+      kind: 'html',
+      via: 'origin',
+      nextOffset: 500,
+      sourceTotalChars: 1200,
+      filteredByFocus: true,
+      focusMiss: false,
+      truncated: true,
+    });
+  });
+
+  it('focusMiss renders the honest miss note (never a silent full text)', async () => {
+    const handler = createWebFetchHandler({
+      readPage: readStub({
+        content: '',
+        focusMiss: true,
+        filteredByFocus: false,
+        nextOffset: null,
+        truncated: false,
+        windowNote: null,
+      }) as never,
+      ...serviceDeps(),
+    });
+    const result = await handler({
+      params: { url: 'https://example.com/page', focus: 'zzz' },
+      projectDir: '/p',
+      sessionId: 's',
+      abort: new AbortController().signal,
+    });
+    expect(result.output).toContain('未找到匹配 focus 的段落');
+    expect(result.metadata).toMatchObject({ focusMiss: true, chars: 0 });
+  });
+
+  it('reader provenance + limitation ride the output when via=reader', async () => {
+    const handler = createWebFetchHandler({
+      readPage: readStub({
+        via: 'reader',
+        readerEndpoint: 'https://r.jina.ai/https%3A%2F%2Fexample.com%2Fpage',
+        readerReportedSourceUrl: 'https://example.com/page',
+        limitation: { kind: 'reader', message: '原站不可读，正文来自备用读取器。' },
+      }) as never,
+      ...serviceDeps(),
+    });
+    const result = await handler({
+      params: { url: 'https://example.com/page' },
+      projectDir: '/p',
+      sessionId: 's',
+      abort: new AbortController().signal,
+    });
+    expect(result.output).toContain('Jina Reader');
+    expect(result.output).toContain('限制：原站不可读');
+    expect(result.metadata).toMatchObject({
+      via: 'reader',
+      readerEndpoint: 'https://r.jina.ai/https%3A%2F%2Fexample.com%2Fpage',
+    });
+  });
+
+  it('typed service errors degrade friendly: blocked/abort/oversize never throw', async () => {
+    for (const [kind, message] of [
+      ['blocked', '目标地址被安全策略拦截'],
+      ['abort', '读取已取消'],
+      ['oversize', '页面过大'],
+    ] as const) {
+      const handler = createWebFetchHandler({
+        readPage: async () => {
+          throw new SearchBoostPageError(kind, message, true);
+        },
+        ...serviceDeps(),
+      });
+      const result = await handler({
+        params: { url: 'https://example.com/page' },
+        projectDir: '/p',
+        sessionId: 's',
+        abort: new AbortController().signal,
+      });
+      expect(result.output).toContain(message);
+      if (kind === 'abort') expect(result.metadata).toMatchObject({ cancelled: true });
+      else if (kind === 'blocked') expect(result.metadata).toMatchObject({ blocked: true });
+      else expect(result.metadata).toMatchObject({ error: 'body-too-large' });
+    }
+  });
+
+  it('coerceFetchParams accepts focus/offset (trim, non-negative int) and keeps maxChars clamp', () => {
+    expect(
+      coerceFetchParams({ url: 'https://a', focus: '  关键词  ', offset: 3.9, maxChars: 99 }),
+    ).toEqual({
+      url: 'https://a',
+      focus: '关键词',
+      offset: 3,
+      maxChars: 99,
+    });
+    expect(coerceFetchParams({ url: 'https://a', focus: '   ', offset: -5 })).toEqual({
+      url: 'https://a',
+    });
   });
 });

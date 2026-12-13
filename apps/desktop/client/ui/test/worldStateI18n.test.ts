@@ -11,9 +11,9 @@
  * 只能按点路径探测缺键（probe 式），结构性守卫用源头数据。
  */
 import { describe, expect, it } from 'vitest';
-import yaml from 'js-yaml';
-import zhRaw from '../src/shared/i18n/zh-CN/worldState.yaml?raw';
-import enRaw from '../src/shared/i18n/en-US/worldState.yaml?raw';
+import { parse as loadYaml } from 'yaml';
+import zhRaw from '../src/shared/i18n/zh-CN/world.yaml?raw';
+import enRaw from '../src/shared/i18n/en-US/world.yaml?raw';
 
 function flattenKeys(node: unknown, prefix: string, out: Set<string>): void {
   if (node && typeof node === 'object') {
@@ -34,8 +34,8 @@ function collectValues(node: unknown, out: string[]): void {
   }
 }
 
-const zhDoc = yaml.load(zhRaw) as Record<string, unknown>;
-const enDoc = yaml.load(enRaw) as Record<string, unknown>;
+const zhDoc = loadYaml(zhRaw) as Record<string, unknown>;
+const enDoc = loadYaml(enRaw) as Record<string, unknown>;
 
 describe('worldState i18n 齐平（zh/en）', () => {
   it('两 locale 键集完全相等（加键漏一侧即红）', () => {
@@ -48,7 +48,10 @@ describe('worldState i18n 齐平（zh/en）', () => {
   });
 
   it('所有键两侧均为非空字符串值', () => {
-    for (const [locale, doc] of [['zh-CN', zhDoc], ['en-US', enDoc]] as const) {
+    for (const [locale, doc] of [
+      ['zh-CN', zhDoc],
+      ['en-US', enDoc],
+    ] as const) {
       const values: string[] = [];
       collectValues(doc.worldState, values);
       expect(values.length).toBeGreaterThan(0);

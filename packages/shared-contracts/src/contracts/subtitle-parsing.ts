@@ -189,8 +189,10 @@ function decodeVttEntities(text: string): string {
 }
 
 function vttTimeParts(h: string | undefined, m: string, s: string, frac: string): number {
-  return ((h ? Number(h) : 0) * 3600 + Number(m) * 60 + Number(s)) * 1000
-    + Number.parseInt(frac.padEnd(3, '0'), 10);
+  return (
+    ((h ? Number(h) : 0) * 3600 + Number(m) * 60 + Number(s)) * 1000 +
+    Number.parseInt(frac.padEnd(3, '0'), 10)
+  );
 }
 
 function parseVtt(content: string): SubtitleParseResult {
@@ -312,7 +314,8 @@ function cleanAssText(raw: string): string {
 
 function parseAss(content: string): SubtitleParseResult {
   const notes: string[] = [];
-  const raw: Array<{ startMs: number; endMs: number; text: string; layer: number; style: string }> = [];
+  const raw: Array<{ startMs: number; endMs: number; text: string; layer: number; style: string }> =
+    [];
   let inEvents = false;
   let formatCols = ASS_DEFAULT_FORMAT;
   let badLines = 0;
@@ -324,7 +327,10 @@ function parseAss(content: string): SubtitleParseResult {
     }
     if (!inEvents) continue; // Script Info / V4+ Styles 等段忽略
     if (/^Format:\s*/i.test(trimmed)) {
-      formatCols = trimmed.replace(/^Format:\s*/i, '').split(',').map((col) => col.trim());
+      formatCols = trimmed
+        .replace(/^Format:\s*/i, '')
+        .split(',')
+        .map((col) => col.trim());
       continue;
     }
     if (!/^Dialogue:\s*/i.test(trimmed)) continue; // Comment: 等其余行忽略
@@ -431,7 +437,10 @@ export const SUBTITLE_PARAGRAPH_GAP_MS = 1500;
  * - 段时间范围：startMs = 段首 cue 起点，endMs = 段内 cue 终点最大值（R3 分段整理对齐段界）。
  * - 空 cues / 空文本 cue 不产段、不占段界。
  */
-export function joinSubtitleCues(cues: SubtitleCue[], opts: { gapMs?: number } = {}): SubtitleParagraph[] {
+export function joinSubtitleCues(
+  cues: SubtitleCue[],
+  opts: { gapMs?: number } = {},
+): SubtitleParagraph[] {
   const gapMs = opts.gapMs ?? SUBTITLE_PARAGRAPH_GAP_MS;
   const paragraphs: SubtitleParagraph[] = [];
   let current: SubtitleParagraph | null = null;

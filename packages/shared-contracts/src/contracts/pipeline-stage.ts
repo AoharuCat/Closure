@@ -197,7 +197,8 @@ function countAssetCards(cards: readonly unknown[]): { character: number; world:
  * worldSettingSchema 字段即 string/array 两型；纯结构存在性，不判「世界铺得够不够」（归 leader）。
  */
 function worldSettingHasContent(worldSetting: unknown): boolean {
-  if (!worldSetting || typeof worldSetting !== 'object' || Array.isArray(worldSetting)) return false;
+  if (!worldSetting || typeof worldSetting !== 'object' || Array.isArray(worldSetting))
+    return false;
   for (const value of Object.values(worldSetting as Record<string, unknown>)) {
     if (typeof value === 'string' && value.trim().length > 0) return true;
     if (Array.isArray(value) && value.length > 0) return true;

@@ -13,17 +13,19 @@ import { parseChainDirectiveJson } from '../src/features/agent-panel/ChainDirect
 import { useAppStore } from '../src/shared/store/appStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 
-function msg(partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] }): AgentMessage {
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
   return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
 }
 
 /** #81 实拍形态：导演五段契约 JSON（紧凑样本——含中文 directive 值）。 */
 const DIRECTOR_JSON =
-  '{"entries":[{"sceneRef":"s1","directive":{"mode":"reveal_first","actions":["plant"],'
-  + '"forbiddenMoves":["提前揭露守门人身份"],"target":"地图残片"}}],'
-  + '"emotionPoints":[{"refId":"s1","sceneMood":"压抑","sceneVad":{"v":-0.6,"a":0.3,"d":-0.4}}],'
-  + '"emotionTarget":{"emotion":"恐惧","steer":"先压抑后爆发"},'
-  + '"atomicEditProposals":[],"storyDecisions":[]}';
+  '{"entries":[{"sceneRef":"s1","directive":{"mode":"reveal_first","actions":["plant"],' +
+  '"forbiddenMoves":["提前揭露守门人身份"],"target":"地图残片"}}],' +
+  '"emotionPoints":[{"refId":"s1","sceneMood":"压抑","sceneVad":{"v":-0.6,"a":0.3,"d":-0.4}}],' +
+  '"emotionTarget":{"emotion":"恐惧","steer":"先压抑后爆发"},' +
+  '"atomicEditProposals":[],"storyDecisions":[]}';
 
 const DIRECTOR_TAG = '[subagent:director-agent]';
 
@@ -104,7 +106,9 @@ describe('渲染拦截（AgentMessageItem assistant 分支，R2 #81）', () => {
     // 默认折叠：机器产出非交付物，人读价值在「已产出 · N 条」事实（对照 DispatchDraftCard 默认展开）。
     expect(container.querySelector('.agent-chain-directive-body')).toBeNull();
     // 标题计数 = entries 1 + emotionPoints 1 = 2 条。
-    expect(container.querySelector('.agent-chain-directive-title')?.textContent).toBe('已产出情感/信息差指令 · 2 条');
+    expect(container.querySelector('.agent-chain-directive-title')?.textContent).toBe(
+      '已产出情感/信息差指令 · 2 条',
+    );
     // 不进正文通道：裸 JSON 不在任何正文节点里。
     expect(container.textContent).not.toContain('sceneRef');
     expect(container.querySelector('.agent-msg-md')).toBeNull();
@@ -115,7 +119,9 @@ describe('渲染拦截（AgentMessageItem assistant 分支，R2 #81）', () => {
   it('展开可见原始 JSON（verbatim 原文——保真机器通道，不重序列化）', () => {
     const { container } = render(
       <AgentMessages
-        messages={[msg({ id: 'a1', role: 'assistant', content: `${DIRECTOR_TAG} ${DIRECTOR_JSON}` })]}
+        messages={[
+          msg({ id: 'a1', role: 'assistant', content: `${DIRECTOR_TAG} ${DIRECTOR_JSON}` }),
+        ]}
         loading={false}
         error={null}
       />,
@@ -132,7 +138,12 @@ describe('渲染拦截（AgentMessageItem assistant 分支，R2 #81）', () => {
       <AgentMessages
         messages={[
           // settledHistory：不走打字机动画（否则首帧 displayLen=0，正文断言不确定）。
-          msg({ id: 'a1', role: 'assistant', settledHistory: true, content: `${DIRECTOR_TAG} 本章的情绪规划已完成，重点场次已定。` }),
+          msg({
+            id: 'a1',
+            role: 'assistant',
+            settledHistory: true,
+            content: `${DIRECTOR_TAG} 本章的情绪规划已完成，重点场次已定。`,
+          }),
         ]}
         loading={false}
         error={null}
@@ -145,7 +156,14 @@ describe('渲染拦截（AgentMessageItem assistant 分支，R2 #81）', () => {
   it('键族外 JSON 的 child 消息不拦截（零误伤）', () => {
     const { container } = render(
       <AgentMessages
-        messages={[msg({ id: 'a1', role: 'assistant', settledHistory: true, content: `${DIRECTOR_TAG} {"foo":"bar"}` })]}
+        messages={[
+          msg({
+            id: 'a1',
+            role: 'assistant',
+            settledHistory: true,
+            content: `${DIRECTOR_TAG} {"foo":"bar"}`,
+          }),
+        ]}
         loading={false}
         error={null}
       />,
@@ -157,7 +175,9 @@ describe('渲染拦截（AgentMessageItem assistant 分支，R2 #81）', () => {
   it('leader（无 child 标签）消息整体 JSON 也不拦截——拦截面只挂 child 通道', () => {
     const { container } = render(
       <AgentMessages
-        messages={[msg({ id: 'a1', role: 'assistant', settledHistory: true, content: DIRECTOR_JSON })]}
+        messages={[
+          msg({ id: 'a1', role: 'assistant', settledHistory: true, content: DIRECTOR_JSON }),
+        ]}
         loading={false}
         error={null}
       />,

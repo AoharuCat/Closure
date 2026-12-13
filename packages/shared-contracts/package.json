@@ -1,15 +1,101 @@
 {
-  "name": "@orison/shared-contracts",
+  "name": "@closure/shared-contracts",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./contracts/native-cue-artifact": {
+      "types": "./src/contracts/native-cue-artifact.ts",
+      "import": "./src/contracts/native-cue-artifact.ts",
+      "default": "./src/contracts/native-cue-artifact.ts"
+    },
+    "./contracts/media-evidence": {
+      "types": "./src/contracts/media-evidence.ts",
+      "import": "./src/contracts/media-evidence.ts",
+      "default": "./src/contracts/media-evidence.ts"
+    },
+    "./contracts/browser-research-ui": {
+      "types": "./src/contracts/browser-research-ui.ts",
+      "import": "./src/contracts/browser-research-ui.ts",
+      "default": "./src/contracts/browser-research-ui.ts"
+    },
+    "./contracts/browser-research": {
+      "types": "./src/contracts/browser-research.ts",
+      "import": "./src/contracts/browser-research.ts",
+      "default": "./src/contracts/browser-research.ts"
+    },
+    "./logging/recentRecords": {
+      "types": "./src/logging/recentRecords.ts",
+      "import": "./src/logging/recentRecords.ts",
+      "default": "./src/logging/recentRecords.ts"
+    },
+    "./logging/eventNames": {
+      "types": "./src/logging/eventNames.ts",
+      "import": "./src/logging/eventNames.ts",
+      "default": "./src/logging/eventNames.ts"
+    },
+    "./logging/sanitize": {
+      "types": "./src/logging/sanitize.ts",
+      "import": "./src/logging/sanitize.ts",
+      "default": "./src/logging/sanitize.ts"
+    },
+    "./contracts/atlas-workspace": {
+      "types": "./src/contracts/atlas-workspace.ts",
+      "import": "./src/contracts/atlas-workspace.ts",
+      "default": "./src/contracts/atlas-workspace.ts"
+    },
+    "./contracts/source-lifecycle": {
+      "types": "./src/contracts/source-lifecycle.ts",
+      "import": "./src/contracts/source-lifecycle.ts",
+      "default": "./src/contracts/source-lifecycle.ts"
+    },
+    "./atlas": {
+      "types": "./src/atlas/index.ts",
+      "import": "./src/atlas/index.ts",
+      "default": "./src/atlas/index.ts"
+    },
+    "./contracts/promise-author-workspace": {
+      "types": "./src/contracts/promise-author-workspace.ts",
+      "import": "./src/contracts/promise-author-workspace.ts",
+      "default": "./src/contracts/promise-author-workspace.ts"
+    },
+    "./contracts/character-graph": {
+      "types": "./src/contracts/character-graph.ts",
+      "import": "./src/contracts/character-graph.ts",
+      "default": "./src/contracts/character-graph.ts"
+    },
+    "./contracts/character-graph-bridge": {
+      "types": "./src/contracts/character-graph-bridge.ts",
+      "import": "./src/contracts/character-graph-bridge.ts",
+      "default": "./src/contracts/character-graph-bridge.ts"
+    },
+    "./contracts/chatgpt": {
+      "types": "./src/contracts/chatgpt.ts",
+      "import": "./src/contracts/chatgpt.ts",
+      "default": "./src/contracts/chatgpt.ts"
+    },
     ".": {
       "types": "./src/index.ts",
+      "browser": "./src/browser-index.ts",
       "import": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./renderer": {
+      "types": "./src/renderer.ts",
+      "import": "./src/renderer.ts",
+      "default": "./src/renderer.ts"
+    },
+    "./story-domain": {
+      "types": "./src/story-domain.ts",
+      "import": "./src/story-domain.ts",
+      "default": "./src/story-domain.ts"
+    },
+    "./utils/text": {
+      "types": "./src/utils/text.ts",
+      "import": "./src/utils/text.ts",
+      "default": "./src/utils/text.ts"
     },
     "./fs/atomicWrite": {
       "types": "./src/fs/atomicWrite.ts",
@@ -26,22 +112,168 @@
       "import": "./src/fs/naming.ts",
       "default": "./src/fs/naming.ts"
     },
+    "./contracts/world-field-evidence": {
+      "types": "./src/contracts/world-field-evidence.ts",
+      "import": "./src/contracts/world-field-evidence.ts",
+      "default": "./src/contracts/world-field-evidence.ts"
+    },
     "./contracts/channels": {
       "types": "./src/contracts/channels.ts",
       "import": "./src/contracts/channels.ts",
       "default": "./src/contracts/channels.ts"
+    },
+    "./ipc/channelRegistry": {
+      "types": "./src/ipc/channelRegistry.ts",
+      "import": "./src/ipc/channelRegistry.ts",
+      "default": "./src/ipc/channelRegistry.ts"
+    },
+    "./contracts/deepInquiry": {
+      "types": "./src/contracts/deepInquiry.ts",
+      "import": "./src/contracts/deepInquiry.ts",
+      "default": "./src/contracts/deepInquiry.ts"
+    },
+    "./contracts/image-studio": {
+      "types": "./src/contracts/image-studio.ts",
+      "import": "./src/contracts/image-studio.ts",
+      "default": "./src/contracts/image-studio.ts"
+    },
+    "./contracts/image-operation": {
+      "types": "./src/contracts/image-operation.ts",
+      "import": "./src/contracts/image-operation.ts",
+      "default": "./src/contracts/image-operation.ts"
+    },
+    "./contracts/namespace-env": {
+      "types": "./src/contracts/namespace-env.ts",
+      "import": "./src/contracts/namespace-env.ts",
+      "default": "./src/contracts/namespace-env.ts"
+    },
+    "./contracts/openrouter": {
+      "types": "./src/contracts/openrouter.ts",
+      "import": "./src/contracts/openrouter.ts",
+      "default": "./src/contracts/openrouter.ts"
+    },
+    "./contracts/local-llama-resources": {
+      "types": "./src/contracts/local-llama-resources.ts",
+      "import": "./src/contracts/local-llama-resources.ts",
+      "default": "./src/contracts/local-llama-resources.ts"
+    },
+    "./contracts/decisionRouting": {
+      "types": "./src/contracts/decisionRouting.ts",
+      "import": "./src/contracts/decisionRouting.ts",
+      "default": "./src/contracts/decisionRouting.ts"
+    },
+    "./contracts/visual-operation": {
+      "types": "./src/contracts/visual-operation.ts",
+      "import": "./src/contracts/visual-operation.ts",
+      "default": "./src/contracts/visual-operation.ts"
+    },
+    "./contracts/visual-recipe": {
+      "types": "./src/contracts/visual-recipe.ts",
+      "import": "./src/contracts/visual-recipe.ts",
+      "default": "./src/contracts/visual-recipe.ts"
+    },
+    "./contracts/canon-evidence": {
+      "types": "./src/contracts/canon-evidence.ts",
+      "import": "./src/contracts/canon-evidence.ts",
+      "default": "./src/contracts/canon-evidence.ts"
+    },
+    "./contracts/prompt-codex": {
+      "types": "./src/contracts/prompt-codex.ts",
+      "import": "./src/contracts/prompt-codex.ts",
+      "default": "./src/contracts/prompt-codex.ts"
+    },
+    "./contracts/publish": {
+      "types": "./src/contracts/publish.ts",
+      "import": "./src/contracts/publish.ts",
+      "default": "./src/contracts/publish.ts"
+    },
+    "./contracts/visual-director": {
+      "types": "./src/contracts/visual-director.ts",
+      "import": "./src/contracts/visual-director.ts",
+      "default": "./src/contracts/visual-director.ts"
+    },
+    "./contracts/visual-asset-policy": {
+      "types": "./src/contracts/visual-asset-policy.ts",
+      "import": "./src/contracts/visual-asset-policy.ts",
+      "default": "./src/contracts/visual-asset-policy.ts"
+    },
+    "./contracts/writing-rules-presets": {
+      "types": "./src/contracts/writing-rules-presets.ts",
+      "import": "./src/contracts/writing-rules-presets.ts",
+      "default": "./src/contracts/writing-rules-presets.ts"
+    },
+    "./contracts/world-sim-presets": {
+      "types": "./src/contracts/world-sim-presets.ts",
+      "import": "./src/contracts/world-sim-presets.ts",
+      "default": "./src/contracts/world-sim-presets.ts"
+    },
+    "./contracts/genre-bundles": {
+      "types": "./src/contracts/genre-bundles.ts",
+      "import": "./src/contracts/genre-bundles.ts",
+      "default": "./src/contracts/genre-bundles.ts"
+    },
+    "./contracts/preset-hub": {
+      "types": "./src/contracts/preset-hub.ts",
+      "import": "./src/contracts/preset-hub.ts",
+      "default": "./src/contracts/preset-hub.ts"
+    },
+    "./atlas/genre-presets": {
+      "types": "./src/atlas/genre-presets.ts",
+      "import": "./src/atlas/genre-presets.ts",
+      "default": "./src/atlas/genre-presets.ts"
+    },
+    "./utils/novelAiStealthPng": {
+      "types": "./src/utils/novelAiStealthPng.ts",
+      "import": "./src/utils/novelAiStealthPng.ts",
+      "default": "./src/utils/novelAiStealthPng.ts"
+    },
+    "./utils/pureHelpers": {
+      "types": "./src/utils/pureHelpers.ts",
+      "import": "./src/utils/pureHelpers.ts",
+      "default": "./src/utils/pureHelpers.ts"
+    },
+    "./server": {
+      "types": "./src/server.ts",
+      "import": "./src/server.ts",
+      "default": "./src/server.ts"
+    },
+    "./agent-tools": {
+      "types": "./src/agent-tools.ts",
+      "import": "./src/agent-tools.ts",
+      "default": "./src/agent-tools.ts"
+    },
+    "./contracts/project": {
+      "types": "./src/contracts/project.ts",
+      "import": "./src/contracts/project.ts",
+      "default": "./src/contracts/project.ts"
+    },
+    "./contracts/project-meta": {
+      "types": "./src/contracts/project-meta.ts",
+      "import": "./src/contracts/project-meta.ts",
+      "default": "./src/contracts/project-meta.ts"
+    },
+    "./contracts/user-preferences": {
+      "types": "./src/contracts/user-preferences.ts",
+      "import": "./src/contracts/user-preferences.ts",
+      "default": "./src/contracts/user-preferences.ts"
+    },
+    "./contracts/visual-studio-constants": {
+      "types": "./src/contracts/visual-studio-constants.ts",
+      "import": "./src/contracts/visual-studio-constants.ts",
+      "default": "./src/contracts/visual-studio-constants.ts"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest --run",
-    "lint": "echo shared-contracts lint placeholder",
+    "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "zod": "^3.24.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "vitest": "^4.1.11"
-  }
+    "vitest": "^5.1.2"
+  },
+  "sideEffects": false
 }

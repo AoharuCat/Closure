@@ -5,11 +5,15 @@
  * 用法：npx tsx src/real-input.ts <scene> —— scene 见 switch。
  */
 import { chromium } from '@playwright/test';
+import { resolveCdpEndpoint } from './ports.js';
 
 async function main(): Promise<void> {
   const scene = process.argv[2] ?? 'help';
-  const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 8000 });
-  const pages = browser.contexts().flatMap((c) => c.pages()).filter((p) => !p.url().startsWith('devtools://'));
+  const browser = await chromium.connectOverCDP(resolveCdpEndpoint(), { timeout: 8000 });
+  const pages = browser
+    .contexts()
+    .flatMap((c) => c.pages())
+    .filter((p) => !p.url().startsWith('devtools://'));
   if (pages.length !== 1) throw new Error(`expected 1 page, got ${pages.length}`);
   const page = pages[0]!;
   const mouse = page.mouse;
@@ -40,15 +44,23 @@ async function main(): Promise<void> {
 
   if (scene === 'resize-s4') {
     // 真鼠标右把手拉宽：s4（单章 ch3）右缘拖 2 格。
-    const handle = await center('.workbench-chip[data-node-id="s4"][data-line-id="line-main"] .workbench-chip-handle--right');
+    const handle = await center(
+      '.workbench-chip[data-node-id="s4"][data-line-id="line-main"] .workbench-chip-handle--right',
+    );
     const t5 = await center('.workbench-slot[data-chapter="5"][data-slot-line="line-main"]');
     await mouse.move(handle.x, handle.y);
     await mouse.down();
     await mouse.move(t5.x, handle.y, { steps: 12 });
     await page.waitForTimeout(250);
     const mid = await page.evaluate(() => {
-      const c = document.querySelector<HTMLElement>('.workbench-chip[data-node-id="s4"][data-line-id="line-main"]');
-      return { resizing: c?.className.includes('--resizing'), w: c?.style.width, re: c?.getAttribute('data-resize-end') };
+      const c = document.querySelector<HTMLElement>(
+        '.workbench-chip[data-node-id="s4"][data-line-id="line-main"]',
+      );
+      return {
+        resizing: c?.className.includes('--resizing'),
+        w: c?.style.width,
+        re: c?.getAttribute('data-resize-end'),
+      };
     });
     await mouse.up();
     await page.waitForTimeout(600);
@@ -77,7 +89,10 @@ async function main(): Promise<void> {
     await page.waitForTimeout(200);
     const over = await page.evaluate((pt) => {
       const els = document.elementsFromPoint(pt.x, pt.y);
-      return { top: els[0]?.getAttribute('class') ?? els[0]?.tagName, isSlot: !!els[0]?.closest?.('.workbench-slot') };
+      return {
+        top: els[0]?.getAttribute('class') ?? els[0]?.tagName,
+        isSlot: !!els[0]?.closest?.('.workbench-slot'),
+      };
     }, target);
     await mouse.up();
     await page.waitForTimeout(600);
@@ -99,8 +114,14 @@ async function main(): Promise<void> {
     await mouse.up();
     await page.waitForTimeout(700);
     const s10 = await page.evaluate(() => {
-      const c = document.querySelector('.workbench-chip[data-node-id="s10"][data-line-id="line-main"]');
-      return { ch: c?.closest('.workbench-slot')?.getAttribute('data-chapter'), w: c ? Math.round(c.getBoundingClientRect().width) : null, span: c?.className.includes('--span') };
+      const c = document.querySelector(
+        '.workbench-chip[data-node-id="s10"][data-line-id="line-main"]',
+      );
+      return {
+        ch: c?.closest('.workbench-slot')?.getAttribute('data-chapter'),
+        w: c ? Math.round(c.getBoundingClientRect().width) : null,
+        span: c?.className.includes('--span'),
+      };
     });
     console.log(JSON.stringify({ scene, s10, after: await readState() }));
     return;
@@ -111,10 +132,14 @@ async function main(): Promise<void> {
     // hold=保持手势存活供截图；release=在目标列抬手（真提交）；shrink=拖回 col5
     // 抬手（归单章）。
     const targetCol = Number(process.argv[3] ?? '6');
-    const handle = await center('.workbench-chip[data-node-id="s6"][data-line-id="line-main"] .workbench-chip-handle--right');
-    const t = await center(scene === 'resize-shrink-s6'
-      ? '.workbench-slot[data-chapter="5"][data-slot-line="line-main"]'
-      : `.workbench-slot[data-chapter="${targetCol}"][data-slot-line="line-main"]`);
+    const handle = await center(
+      '.workbench-chip[data-node-id="s6"][data-line-id="line-main"] .workbench-chip-handle--right',
+    );
+    const t = await center(
+      scene === 'resize-shrink-s6'
+        ? '.workbench-slot[data-chapter="5"][data-slot-line="line-main"]'
+        : `.workbench-slot[data-chapter="${targetCol}"][data-slot-line="line-main"]`,
+    );
     if (scene === 'resize-shrink-s6') {
       // shrink 起点：先按住（此时 s6 已是 [5..6] 宽卡）
       await mouse.move(handle.x, handle.y);
@@ -124,8 +149,14 @@ async function main(): Promise<void> {
       await mouse.up();
       await page.waitForTimeout(600);
       const s6 = await page.evaluate(() => {
-        const c = document.querySelector('.workbench-chip[data-node-id="s6"][data-line-id="line-main"]');
-        return { ch: c?.closest('.workbench-slot')?.getAttribute('data-chapter'), span: c?.className.includes('--span'), w: c ? Math.round(c.getBoundingClientRect().width) : null };
+        const c = document.querySelector(
+          '.workbench-chip[data-node-id="s6"][data-line-id="line-main"]',
+        );
+        return {
+          ch: c?.closest('.workbench-slot')?.getAttribute('data-chapter'),
+          span: c?.className.includes('--span'),
+          w: c ? Math.round(c.getBoundingClientRect().width) : null,
+        };
       });
       console.log(JSON.stringify({ scene, s6 }));
       return;
@@ -135,8 +166,14 @@ async function main(): Promise<void> {
     await mouse.move(t.x, handle.y, { steps: 12 });
     await page.waitForTimeout(300);
     const mid = await page.evaluate(() => {
-      const c = document.querySelector<HTMLElement>('.workbench-chip[data-node-id="s6"][data-line-id="line-main"]');
-      return { resizing: c?.className.includes('--resizing'), w: c?.style.width, de: c?.getAttribute('data-resize-end') };
+      const c = document.querySelector<HTMLElement>(
+        '.workbench-chip[data-node-id="s6"][data-line-id="line-main"]',
+      );
+      return {
+        resizing: c?.className.includes('--resizing'),
+        w: c?.style.width,
+        de: c?.getAttribute('data-resize-end'),
+      };
     });
     if (scene === 'resize-hold-s6') {
       console.log(JSON.stringify({ scene, mid }));
@@ -145,8 +182,15 @@ async function main(): Promise<void> {
     await mouse.up();
     await page.waitForTimeout(600);
     const after = await page.evaluate(() => {
-      const c = document.querySelector<HTMLElement>('.workbench-chip[data-node-id="s6"][data-line-id="line-main"]');
-      return { resizing: c?.className.includes('--resizing'), span: c?.className.includes('--span'), w: c ? Math.round(c.getBoundingClientRect().width) : null, inline: c?.style.width };
+      const c = document.querySelector<HTMLElement>(
+        '.workbench-chip[data-node-id="s6"][data-line-id="line-main"]',
+      );
+      return {
+        resizing: c?.className.includes('--resizing'),
+        span: c?.className.includes('--span'),
+        w: c ? Math.round(c.getBoundingClientRect().width) : null,
+        inline: c?.style.width,
+      };
     });
     console.log(JSON.stringify({ scene, mid, after }));
     return;
@@ -157,7 +201,9 @@ async function main(): Promise<void> {
     const on = await center('.workbench-chip[data-node-id="s5"][data-line-id="line-main"]');
     await mouse.move(on.x, on.y);
     await page.waitForTimeout(400);
-    const arcs = await page.evaluate(() => document.querySelectorAll('.assoc-layer path, .assoc-layer line').length);
+    const arcs = await page.evaluate(
+      () => document.querySelectorAll('.assoc-layer path, .assoc-layer line').length,
+    );
     console.log(JSON.stringify({ scene, arcs }));
     await page.waitForTimeout(1500); // 截图窗口
     await mouse.move(on.x + 400, on.y + 200);
@@ -177,8 +223,13 @@ async function main(): Promise<void> {
     await mouse.up();
     await page.waitForTimeout(700);
     const s10 = await page.evaluate(() => {
-      const c = document.querySelector('.workbench-chip[data-node-id="s10"][data-line-id="line-main"]');
-      return { ch: c?.closest('.workbench-slot')?.getAttribute('data-chapter'), w: c ? Math.round(c.getBoundingClientRect().width) : null };
+      const c = document.querySelector(
+        '.workbench-chip[data-node-id="s10"][data-line-id="line-main"]',
+      );
+      return {
+        ch: c?.closest('.workbench-slot')?.getAttribute('data-chapter'),
+        w: c ? Math.round(c.getBoundingClientRect().width) : null,
+      };
     });
     console.log(JSON.stringify({ scene, s10 }));
     return;
@@ -189,10 +240,14 @@ async function main(): Promise<void> {
     const on = await center('.workbench-chip[data-node-id="s5"][data-line-id="line-main"]');
     await mouse.move(on.x, on.y);
     await page.waitForTimeout(400);
-    const during = await page.evaluate(() => document.querySelectorAll('.assoc-layer path, .assoc-layer line').length);
+    const during = await page.evaluate(
+      () => document.querySelectorAll('.assoc-layer path, .assoc-layer line').length,
+    );
     await mouse.move(on.x + 400, on.y + 200);
     await page.waitForTimeout(300);
-    const afterOff = await page.evaluate(() => document.querySelectorAll('.assoc-layer path, .assoc-layer line').length);
+    const afterOff = await page.evaluate(
+      () => document.querySelectorAll('.assoc-layer path, .assoc-layer line').length,
+    );
     console.log(JSON.stringify({ scene, arcsDuringHover: during, arcsAfterMoveAway: afterOff }));
     return;
   }

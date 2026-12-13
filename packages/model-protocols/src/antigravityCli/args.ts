@@ -1,4 +1,4 @@
-import type { GenerationLane, ThinkingControl } from '@orison/shared-contracts';
+import type { GenerationLane, ThinkingControl } from '@closure/shared-contracts';
 
 // ── Antigravity CLI 参数面（09-12 agy provider，design §3.3）──
 //
@@ -41,7 +41,9 @@ export function printTimeoutForLane(lane: GenerationLane | undefined): { arg: st
  * auto/off/max/custom/缺席 → 不传（Gemini 族 effort 编码在 slug 后缀里——用户选 slug
  * 即选档；实测校准留真机验收）。常量表 + 单测锁定。
  */
-export function effortArgForThinking(thinking: ThinkingControl | undefined): 'low' | 'medium' | 'high' | undefined {
+export function effortArgForThinking(
+  thinking: ThinkingControl | undefined,
+): 'low' | 'medium' | 'high' | undefined {
   const level = thinking?.level;
   if (level === 'low' || level === 'medium' || level === 'high') return level;
   return undefined;
@@ -65,7 +67,7 @@ export interface CliArgsInput {
   model: string;
   lane?: GenerationLane;
   thinking?: ThinkingControl;
-  /** 覆盖 print-timeout（桥 turn 传 BRIDGE_PRINT_TIMEOUT）；缺省 = lane 映射。 */
+  /** Legacy observational timeout value; generation no longer forwards an internal deadline. */
   printTimeout?: { arg: string; ms: number };
   /**
    * 声明式 agent 激活值（09-19 白名单 W1；取 agents.ts 布局常量 `agentName`）。缺省/
@@ -76,13 +78,14 @@ export interface CliArgsInput {
 
 /** 组装 spawn 参数数组（纯函数；无 `-p` 形态——见文件头）。 */
 export function buildCliArgs(input: CliArgsInput): string[] {
-  const printTimeout = input.printTimeout ?? printTimeoutForLane(input.lane);
   const args: string[] = [
-    '--input-format', 'stream-json',
-    '--output-format', 'stream-json',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
     '--disable-slash-commands',
-    '--model', input.model,
-    '--print-timeout', printTimeout.arg,
+    '--model',
+    input.model,
   ];
   const effort = effortArgForThinking(input.thinking);
   if (effort !== undefined) {

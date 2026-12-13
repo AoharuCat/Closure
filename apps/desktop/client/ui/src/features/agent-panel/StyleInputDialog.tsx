@@ -1,11 +1,23 @@
 import { useCallback, useRef, useState } from 'react';
-import { buildStyleInputMessage } from '@orison/shared-contracts';
-import { useDialogA11y } from '../../shared/hooks/useDialogA11y';
+import { buildStyleInputMessage } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { GlidingTextareaOverlay } from '../../shared/components/motion';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+} from '../../shared/components/fluent';
+import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 
 /**
- * 风格片段对话框（风格卡片 MVP，08-28 C 路）。
+ * 风格片段对话框（风格卡片 MVP，08-28 C 路；F5 09-27-fluent2 迁 Fluent Dialog）。
  *
  * leader `request_style_input` 工具 → tool:event `style_input_requested` →
  * useToolEvents → styleInputSlice.pendingStyleInput → App 层条件挂载本组件。
@@ -22,9 +34,9 @@ import { useAppStore } from '../../shared/store/appStore';
  *   占用 / 会话创建失败）→ 对话框保持打开、草稿保留，不静默丢（占用 toast 由 send 侧既有
  *   面呈现）。发送确认成功（true）才关对话框清草稿。
  *
- * 形态 mirror ImageEditDialog：overlay 点击取消 / Esc 取消（useDialogA11y）/ 对话框
- * stopPropagation。handleCancel 用 useCallback 钉稳身份——useDialogA11y 的 effect 以
- * onClose 为依赖，每次渲染变身份会在打字时反复 el.focus() 抢走 textarea 焦点。
+ * F5（09-27-fluent2-writing-reviews D2）：旧自制 overlay/useDialogA11y/Esc 收口退役，
+ * Fluent Dialog 承载初始焦点/焦点回收/Escape/遮罩轻关闭（F1 契约）；一切关闭路径
+ * （Esc/遮罩/X/取消钮）收敛到 handleCancel——只隐藏不清草稿语义不变。
  */
 
 /**
@@ -41,8 +53,10 @@ import { useAppStore } from '../../shared/store/appStore';
 export const STYLE_INPUT_MIN_CHARS = 300;
 
 export function StyleInputDialog() {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const [markerError, setMarkerError] = useState(false);
+  const fragmentRef = useRef<HTMLTextAreaElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const motion = useDialogMotion();
 
   const pending = useAppStore((s) => s.pendingStyleInput);
   const draft = useAppStore((s) => s.styleInputDraft);
@@ -57,7 +71,8 @@ export function StyleInputDialog() {
     // CR-012：只隐藏不清草稿——草稿在 slice 存活，重开还原。
     clearStyleInput();
   }, [clearStyleInput]);
-  useDialogA11y(dialogRef, handleCancel);
+
+  useModalStackRegistration('style-input-dialog', Boolean(pending), 'dialog', handleCancel);
 
   const trimmedFragment = draft.fragment.trim();
   // 字数口径与工具侧 300 字门对齐（dispatch_style_analyzer 短路门 = computeStyleStats.totalChars
@@ -87,62 +102,93 @@ export function StyleInputDialog() {
   }
 
   return (
-    <div className="style-input-overlay" role="dialog" aria-modal="true" aria-label={t('agent.styleInputTitle')} onClick={handleCancel}>
-      <div className="style-input-dialog" ref={dialogRef} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
-        <header className="style-input-dialog-header">
-          <h2>{t('agent.styleInputTitle')}</h2>
-          <button type="button" className="style-input-dialog-close" aria-label={t('agent.cancel')} onClick={handleCancel}>
-            <span className="material-symbols-outlined" aria-hidden="true">close</span>
-          </button>
-        </header>
-        {pending?.prompt
-          ? <p className="style-input-dialog-prompt">{pending.prompt}</p>
-          : <p className="style-input-dialog-prompt">{t('agent.styleInputHint')}</p>}
-        <div className="style-input-dialog-body">
-          <div className="style-input-dialog-field">
-            <label htmlFor="style-input-fragment">{t('agent.styleInputFragmentLabel')}</label>
-            <textarea
-              id="style-input-fragment"
-              value={draft.fragment}
-              rows={12}
-              placeholder={t('agent.styleInputFragmentPlaceholder')}
-              onChange={(event) => {
-                setStyleInputDraft({ fragment: event.target.value });
-                if (markerError) setMarkerError(false);
-              }}
-            />
-            <div className="style-input-dialog-meta">
-              <span className="style-input-dialog-count">{t('agent.styleInputCount', { count: fragmentCount })}</span>
-              {tooShort && <span className="style-input-dialog-warn">{t('agent.styleInputTooShort')}</span>}
+    <Dialog
+      open
+      onOpenChange={(_, data) => {
+        if (!data.open) handleCancel();
+      }}
+      {...motion.dialog}
+    >
+      <DialogSurface
+        className="closure-global-dialog closure-global-dialog--xl style-input-dialog"
+        {...motion.surface}
+      >
+        <DialogBody>
+          <DialogTitle
+            action={
+              <Button
+                appearance="subtle"
+                icon={<FluentIcon name="close" />}
+                onClick={handleCancel}
+                aria-label={t('agent.cancel')}
+              />
+            }
+          >
+            {t('agent.styleInputTitle')}
+          </DialogTitle>
+          <DialogContent>
+            {pending?.prompt ? (
+              <p className="style-input-dialog-prompt">{pending.prompt}</p>
+            ) : (
+              <p className="style-input-dialog-prompt">{t('agent.styleInputHint')}</p>
+            )}
+            <div className="style-input-dialog-body">
+              <div className="style-input-dialog-field">
+                <label htmlFor="style-input-fragment">{t('agent.styleInputFragmentLabel')}</label>
+                <textarea
+                  ref={fragmentRef}
+                  id="style-input-fragment"
+                  value={draft.fragment}
+                  rows={12}
+                  placeholder={t('agent.styleInputFragmentPlaceholder')}
+                  onChange={(event) => {
+                    setStyleInputDraft({ fragment: event.target.value });
+                    if (markerError) setMarkerError(false);
+                  }}
+                />
+                <GlidingTextareaOverlay textareaRef={fragmentRef} value={draft.fragment} />
+                <div className="style-input-dialog-meta">
+                  <span className="style-input-dialog-count">
+                    {t('agent.styleInputCount', { count: fragmentCount })}
+                  </span>
+                  {tooShort && (
+                    <span className="style-input-dialog-warn">{t('agent.styleInputTooShort')}</span>
+                  )}
+                </div>
+              </div>
+              <div className="style-input-dialog-field">
+                <label htmlFor="style-input-notes">{t('agent.styleInputNotesLabel')}</label>
+                <textarea
+                  ref={notesRef}
+                  id="style-input-notes"
+                  value={draft.notes}
+                  rows={2}
+                  placeholder={t('agent.styleInputNotesPlaceholder')}
+                  onChange={(event) => {
+                    setStyleInputDraft({ notes: event.target.value });
+                    if (markerError) setMarkerError(false);
+                  }}
+                />
+                <GlidingTextareaOverlay textareaRef={notesRef} value={draft.notes} />
+              </div>
+              {markerError && (
+                <div className="style-input-dialog-error" role="alert">
+                  {t('agent.styleInputMarkerError')}
+                </div>
+              )}
             </div>
-          </div>
-          <div className="style-input-dialog-field">
-            <label htmlFor="style-input-notes">{t('agent.styleInputNotesLabel')}</label>
-            <textarea
-              id="style-input-notes"
-              value={draft.notes}
-              rows={2}
-              placeholder={t('agent.styleInputNotesPlaceholder')}
-              onChange={(event) => {
-                setStyleInputDraft({ notes: event.target.value });
-                if (markerError) setMarkerError(false);
-              }}
-            />
-          </div>
-          {markerError && (
-            <div className="style-input-dialog-error" role="alert">{t('agent.styleInputMarkerError')}</div>
-          )}
-        </div>
-        <footer className="style-input-dialog-footer">
-          <span className="style-input-dialog-busy">
-            {activeSessionRunning ? t('agent.styleInputBusy') : ''}
-          </span>
-          <button type="button" onClick={handleCancel}>{t('agent.cancel')}</button>
-          <button type="button" className="primary" onClick={handleSubmit} disabled={!canSubmit}>
-            {t('agent.styleInputSubmit')}
-          </button>
-        </footer>
-      </div>
-    </div>
+          </DialogContent>
+          <DialogActions className="style-input-dialog-footer">
+            <span className="style-input-dialog-busy">
+              {activeSessionRunning ? t('agent.styleInputBusy') : ''}
+            </span>
+            <Button onClick={handleCancel}>{t('agent.cancel')}</Button>
+            <Button appearance="primary" onClick={handleSubmit} disabled={!canSubmit}>
+              {t('agent.styleInputSubmit')}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

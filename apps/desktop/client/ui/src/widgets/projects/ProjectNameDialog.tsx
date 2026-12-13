@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDialogA11y } from '../../shared/hooks/useDialogA11y';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Field,
+  FluentIcon,
+  Input,
+} from '../../shared/components/fluent';
+import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 
 type ProjectNameDialogProps = {
   title: string;
@@ -22,16 +35,17 @@ export function ProjectNameDialog({
   onSubmit,
   onClose,
 }: ProjectNameDialogProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const motion = useDialogMotion();
 
   const handleClose = useCallback(() => {
     if (!submitting) onClose();
   }, [onClose, submitting]);
-  useDialogA11y(dialogRef, handleClose);
+
+  useModalStackRegistration('project-name-dialog', true, 'dialog', handleClose);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -54,58 +68,71 @@ export function ProjectNameDialog({
   };
 
   return (
-    <div className="topbar-new-dialog-overlay" role="presentation" onClick={handleClose}>
-      <div
-        className="settings-dialog settings-dialog-sm project-name-dialog"
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="project-name-dialog-title"
-        onClick={(event) => event.stopPropagation()}
+    <Dialog
+      open
+      onOpenChange={(_, data) => {
+        if (!data.open) handleClose();
+      }}
+      {...motion.dialog}
+    >
+      <DialogSurface
+        className="closure-global-dialog closure-global-dialog--md closure-project-dialog project-name-dialog"
+        {...motion.surface}
       >
-        <div className="settings-dialog-header">
-          <h2 className="settings-dialog-title" id="project-name-dialog-title">{title}</h2>
-          <button type="button" className="settings-dialog-close" onClick={handleClose} aria-label={cancelLabel} disabled={submitting}>
-            <span className="material-symbols-outlined" aria-hidden="true">close</span>
-          </button>
-        </div>
-        <div className="settings-dialog-body">
-          <label className="form-field-row" htmlFor="project-name-input">
-            <span className="form-field-label">{label}</span>
-            <input
-              ref={inputRef}
-              id="project-name-input"
-              className="auth-input"
-              type="text"
-              value={name}
-              maxLength={120}
-              disabled={submitting}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? 'project-name-dialog-error' : undefined}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (error) setError(null);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  void handleSubmit();
-                }
-              }}
-            />
-          </label>
-          {error && <p className="project-name-dialog-error" id="project-name-dialog-error" role="alert">{error}</p>}
-          <div className="topbar-new-dialog-actions">
-            <button type="button" className="auth-submit" disabled={!name.trim() || submitting} onClick={() => void handleSubmit()}>
-              {submitting ? busyLabel : confirmLabel}
-            </button>
-            <button type="button" className="projects-cancel" disabled={submitting} onClick={handleClose}>
+        <DialogBody>
+          <DialogTitle
+            action={
+              <Button
+                appearance="subtle"
+                icon={<FluentIcon name="close" />}
+                onClick={handleClose}
+                aria-label={cancelLabel}
+                disabled={submitting}
+              />
+            }
+          >
+            {title}
+          </DialogTitle>
+          <DialogContent className="closure-project-dialog-content">
+            <Field
+              label={label}
+              validationMessage={error ?? undefined}
+              validationState={error ? 'error' : 'none'}
+            >
+              <Input
+                ref={inputRef}
+                id="project-name-input"
+                value={name}
+                maxLength={120}
+                disabled={submitting}
+                aria-invalid={Boolean(error)}
+                onChange={(_, data) => {
+                  setName(data.value);
+                  if (error) setError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void handleSubmit();
+                  }
+                }}
+              />
+            </Field>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleClose} disabled={submitting}>
               {cancelLabel}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+            </Button>
+            <Button
+              appearance="primary"
+              disabled={!name.trim() || submitting}
+              onClick={() => void handleSubmit()}
+            >
+              {submitting ? busyLabel : confirmLabel}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

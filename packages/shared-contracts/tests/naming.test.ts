@@ -20,9 +20,25 @@ describe('WINDOWS_RESERVED_NAMES', () => {
   it('matches the Windows device-name full set (CON/PRN/AUX/NUL + COM1-9 + LPT1-9)', () => {
     expect([...WINDOWS_RESERVED_NAMES].sort()).toEqual([
       'aux',
-      'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
+      'com1',
+      'com2',
+      'com3',
+      'com4',
+      'com5',
+      'com6',
+      'com7',
+      'com8',
+      'com9',
       'con',
-      'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
+      'lpt1',
+      'lpt2',
+      'lpt3',
+      'lpt4',
+      'lpt5',
+      'lpt6',
+      'lpt7',
+      'lpt8',
+      'lpt9',
       'nul',
       'prn',
     ]);
@@ -71,10 +87,14 @@ describe('findDiskNameViolation', () => {
     expect(findDiskNameViolation('a'.repeat(DEFAULT_DISK_NAME_MAX_LENGTH))).toBeNull();
     expect(findDiskNameViolation('a'.repeat(DEFAULT_DISK_NAME_MAX_LENGTH + 1))).toBe('too-long');
     expect(
-      findDiskNameViolation('a'.repeat(PROJECT_NAME_MAX_LENGTH), { maxLength: PROJECT_NAME_MAX_LENGTH }),
+      findDiskNameViolation('a'.repeat(PROJECT_NAME_MAX_LENGTH), {
+        maxLength: PROJECT_NAME_MAX_LENGTH,
+      }),
     ).toBeNull();
     expect(
-      findDiskNameViolation('a'.repeat(PROJECT_NAME_MAX_LENGTH + 1), { maxLength: PROJECT_NAME_MAX_LENGTH }),
+      findDiskNameViolation('a'.repeat(PROJECT_NAME_MAX_LENGTH + 1), {
+        maxLength: PROJECT_NAME_MAX_LENGTH,
+      }),
     ).toBe('too-long');
   });
 
@@ -122,7 +142,9 @@ describe('assertSafeDiskName', () => {
 
   it('passes legal names through untouched', () => {
     expect(() => assertSafeDiskName('合法 名.md')).not.toThrow();
-    expect(() => assertSafeDiskName('我的项目', { maxLength: PROJECT_NAME_MAX_LENGTH })).not.toThrow();
+    expect(() =>
+      assertSafeDiskName('我的项目', { maxLength: PROJECT_NAME_MAX_LENGTH }),
+    ).not.toThrow();
   });
 
   // CR-7b：message = 中文文案 + 原名 + reason 代码三者并存——renderer 直接透成

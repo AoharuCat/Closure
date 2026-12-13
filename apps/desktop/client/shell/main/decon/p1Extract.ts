@@ -1,15 +1,17 @@
-import type {
-  DeconDictionary,
-  DeconDictionaryEntry,
-  DeconEntityType,
-  DeconFacts,
-  DeconInfoGapType,
-  DeconJob,
-  DeconProgressEvent,
-  DeconSpan,
-  Material,
-} from '@orison/shared-contracts';
-import { DECON_ENTITY_TYPES, DECON_INFO_GAP_TYPES, deconFactsSchema } from '@orison/shared-contracts';
+import {
+  DECON_ENTITY_TYPES,
+  DECON_INFO_GAP_TYPES,
+  deconFactsSchema,
+  type DeconDictionary,
+  type DeconDictionaryEntry,
+  type DeconEntityType,
+  type DeconFacts,
+  type DeconInfoGapType,
+  type DeconJob,
+  type DeconProgressEvent,
+  type DeconSpan,
+  type Material,
+} from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import {
   getDeconChapterFacts,
@@ -20,7 +22,10 @@ import {
   upsertDeconPassState,
 } from '../db/closure-decon';
 import { getLogger } from '../logger';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
   capDeconUnit,
@@ -34,23 +39,32 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { buildChapterHeadings as buildDeconChapterHeadings, chapterShortLabel as deconChapterShortLabel } from '../db/chapterHeadings';
-import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
-import { decideDeconPassReentry, extractMaterialId, hashDeconFactsOutput, transitionDeconJob } from './deconJob';
+import {
+  buildChapterHeadings as buildDeconChapterHeadings,
+  chapterShortLabel as deconChapterShortLabel,
+} from '../db/chapterHeadings';
+import {
+  buildDeconStaticPrefixPrompt,
+  estimateDeconMessagesTokens,
+  getDeconLlmCore,
+  parseJsonObjectSlice,
+  runAdaptiveDeconRequests,
+  verifyDeconExampleQuotes,
+  type DeconGenerateText,
+} from './deconLlmCore';
+import {
+  DECON_ACP_CHUNK_MAX_UTF8_BYTES,
+  isDeconSlotAntigravityAcp,
+  shouldTriggerDeconAdaptiveSplit,
+} from './deconAcpBudget';
+import {
+  decideDeconPassReentry,
+  extractMaterialId,
+  hashDeconFactsOutput,
+  transitionDeconJob,
+} from './deconJob';
 
-// ── E10.3a（task 09-05）W4：P1b 逐章提取（parent design §2.1 P1b / child A design §P1b 契约）──
-//
-// 逐章循环产出 deconFactsSchema 六段（synopsis / entities / events / relationshipEdges /
-// foreshadowPlanted / infoGap）——提取目标 = **作者需要的素材**（伏笔埋点/信息差标注/事件分级
-// kernel），非读者事实（R2 §6.5a）。
-//
-// - **上下文注入**（AI-Reader-V2 ContextSummaryBuilder 模式）：词典全量注入做共指锚定 +
-//   前章 synopsis 滑窗（最近 3 章——已 done 章从 facts 表读，重入/继承章同样供窗）。
-// - **无锚即丢双保险（F-15）**：schema 必填（W1）+ 校验层做 span 在章内派生 .md 的存在性比对
-//   （镜像 10.2 双核验：paraRange 集外核验——编造 span 整体丢该条；引文子串匹配（空白归一
-//   容忍）——编造引文丢该条；丢弃计数审计）。
-// - **分批**：章自然 unit；超长章按段落块边界切 ≤18k 字段段内串行（10.2 buildExtractSegments
-//   同款预算自治——单块超限保持整段不硬截）。
+// P1b 逐章提取（deconFactsSchema 六段；词典共指 + 前 3 章 synopsis 滑窗；span/引文双核验；≤18k 字按段落分批）。
 // - **capped 诚实挂起**：每段 LLM 调用**前**过 wouldExceedDeconBudget——超限 state=capped +
 //   job=capped，不烧 token；不落半程产物（段全部完成才落章 facts）。
 // - **中断韧性**：任意章边界查 job 状态（pause/异常翻态后本循环在下一章边界优雅停）；重入经
@@ -68,11 +82,7 @@ import { decideDeconPassReentry, extractMaterialId, hashDeconFactsOutput, transi
 /** 段字符预算（mirror CRAFT_DISTILL_SEGMENT_CHAR_LIMIT=18000——10.2 同款预算自治，单侧改动须同步彼侧注记）。 */
 export const DECON_P1B_SEGMENT_CHAR_LIMIT = 18_000;
 
-/**
- * 每段 facts 输出 token 预算（**独立核算**——E10.2a CR-2 配套纪律）：18k 字段按密度上限估
- * ~40-60 条 × 80-150 tokens/条（what/hint/kind + 引文 + paraRange）≈ 6-9k，10240 含余量。
- * 截断由 finishReason='length' 权威挂起（不落半程产物——保义红线）。
- */
+/** 每段 facts 输出 token 预算（截断由 finishReason='length' 权威挂起，不落半程产物）。 */
 export const DECON_P1B_FACTS_MAX_TOKENS = 10_240;
 
 /** 前章 synopsis 滑窗宽度（AI-Reader ContextSummaryBuilder 模式的窗口参数——推测值 dogfood 标定）。 */
@@ -94,7 +104,10 @@ export const DECON_P1B_SYNOPSIS_MAX_SENTENCES = 3;
  * 段 synopsis 合并压回「一句-三句」契约（纯函数——句末标点切分保留标点，取前 N 句；无标点
  * 尾段并作一句）。返回合并 synopsis + 被截掉的句数（0 = 未截）。
  */
-export function capDeconSynopsisToContract(parts: readonly string[]): { synopsis: string; droppedSentences: number } {
+export function capDeconSynopsisToContract(parts: readonly string[]): {
+  synopsis: string;
+  droppedSentences: number;
+} {
   const sentences = parts
     .join('\n')
     .split(/(?<=[。！？!?])|\n/) // 句末标点后切段；段间换行也切段（无标点段不粘连）
@@ -180,21 +193,13 @@ export interface DeconFactsSegmentOutput {
 export function parseDeconFactsSegmentResponse(
   raw: string,
 ): { output: DeconFactsSegmentOutput; droppedMalformed: number; itemCount: number } | null {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (obj === null || typeof obj !== 'object') return null;
-  const o = obj as Record<string, unknown>;
+  const o = parseJsonObjectSlice(raw);
+  if (o === null) return null;
   if (typeof o.synopsis !== 'string' || o.synopsis.trim().length === 0) return null;
 
   let dropped = 0;
-  const takeStr = (v: unknown): string | null => (typeof v === 'string' && v.trim().length > 0 ? v : null);
+  const takeStr = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim().length > 0 ? v : null;
   const takeParaRange = (v: unknown): DeconParaRange | null => {
     if (v === null || typeof v !== 'object') return null;
     const pr = v as Record<string, unknown>;
@@ -277,7 +282,12 @@ export function parseDeconFactsSegmentResponse(
       const type = r === null ? null : takeStr(r.type);
       const paraRange = r === null ? null : takeParaRange(r.paraRange);
       const quote = r === null ? null : takeStr(r.quote);
-      if (type === null || paraRange === null || quote === null || !(DECON_INFO_GAP_SET as ReadonlySet<string>).has(type)) {
+      if (
+        type === null ||
+        paraRange === null ||
+        quote === null ||
+        !(DECON_INFO_GAP_SET as ReadonlySet<string>).has(type)
+      ) {
         dropped += 1;
         continue;
       }
@@ -286,9 +296,21 @@ export function parseDeconFactsSegmentResponse(
   }
 
   return {
-    output: { synopsis: o.synopsis, entities, events, relationshipEdges, foreshadowPlanted, infoGap },
+    output: {
+      synopsis: o.synopsis,
+      entities,
+      events,
+      relationshipEdges,
+      foreshadowPlanted,
+      infoGap,
+    },
     droppedMalformed: dropped,
-    itemCount: entities.length + events.length + relationshipEdges.length + foreshadowPlanted.length + infoGap.length,
+    itemCount:
+      entities.length +
+      events.length +
+      relationshipEdges.length +
+      foreshadowPlanted.length +
+      infoGap.length,
   };
 }
 
@@ -368,9 +390,19 @@ export function buildDeconFactsUserPrompt(input: DeconFactsUserPromptInput): str
   }
   return [
     ...(dictLines.length > 0
-      ? ['【实体词典（name | type）——提取实体时优先使用词典内名字写法（跨章一致）】', ...dictLines, '']
+      ? [
+          '【实体词典（name | type）——提取实体时优先使用词典内名字写法（跨章一致）】',
+          ...dictLines,
+          '',
+        ]
       : ['【实体词典为空——照常提取实体，name 用正文原词】', '']),
-    ...(input.prevSynopses.length > 0 ? ['【前情概要（最近各章 synopsis，仅供上下文理解，不是本章内容）】', ...input.prevSynopses, ''] : []),
+    ...(input.prevSynopses.length > 0
+      ? [
+          '【前情概要（最近各章 synopsis，仅供上下文理解，不是本章内容）】',
+          ...input.prevSynopses,
+          '',
+        ]
+      : []),
     '【本章正文（【P段落号】标记每段开始；段落号是全文档全局编号）】',
     numbered.join('\n\n'),
     `（本片段段落号范围 P${input.segment.blockStart}–P${input.segment.blockEnd - 1}；paraRange 只能引用该范围内实际出现的段落号）`,
@@ -408,6 +440,7 @@ export interface DeconP1bDeps {
   /** 材料读重试等待注入（C4-F12——测试零延迟；缺省 ~1s×10 实时钟）。 */
   waitMs?: (ms: number) => Promise<void>;
   now?: () => Date;
+  acpByteBudget?: boolean;
 }
 
 function emptyStats(chapters: number): DeconP1bStats {
@@ -445,7 +478,8 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
   const gate = loadRunningDeconJob(jobId);
   if (!gate.ok) {
     if (gate.stop === 'paused') return { status: 'paused', stats: emptyStats(0) };
-    if (gate.stop === 'cancelled' || gate.stop === 'not-found') return { status: 'cancelled', stats: emptyStats(0) };
+    if (gate.stop === 'cancelled' || gate.stop === 'not-found')
+      return { status: 'cancelled', stats: emptyStats(0) };
     if (gate.stop === 'stale') return { status: 'stale', message: gate.message };
     return { status: 'failed', message: gate.message, stats: emptyStats(0) };
   }
@@ -454,7 +488,9 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
   // C4-F12：材料读点有限重试（中间态零章等重索引收敛；真删除/终局零章诚实失败）。
   // C4-F16 写侧：材料级前置失败只 transitionDeconJob——job 行 error 已承载错误面，
   // 不写 ('p1b','all',failed) pass_state 化石行（'all' 非 p1b 合法 unit）。
-  const loaded = await loadExtractableMaterial(extractMaterialId(job.materialRef), { waitMs: deps.waitMs });
+  const loaded = await loadExtractableMaterial(extractMaterialId(job.materialRef), {
+    waitMs: deps.waitMs,
+  });
   if (!loaded.ok) {
     transitionDeconJob(jobId, 'fail', loaded.message);
     return { status: 'failed', message: loaded.message, stats: emptyStats(0) };
@@ -480,7 +516,8 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
 
   // C5：chapterIndex → 真实章标行映射（失败 note 的章号展示不再 index 算术——F19）。
   const headings = buildDeconChapterHeadings(derived, material.chapters);
-  const chLabel = (chapterIndex: number): string => deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
+  const chLabel = (chapterIndex: number): string =>
+    deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
 
   // synopsis 滑窗底座：既有 facts（继承/前次完成章）供窗；本章完成后回填。
   const synopses = new Map<number, string>();
@@ -492,7 +529,8 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
   // 的重入不因资源缺失误 fail（原有前置检查让 IPC 面走不通）。
   let dictionaryLazy: DeconDictionary | null | undefined;
   const requireDictionary = (): DeconDictionary | null => {
-    if (dictionaryLazy === undefined) dictionaryLazy = getDeconDictionary(job.materialRef, job.derivedHash);
+    if (dictionaryLazy === undefined)
+      dictionaryLazy = getDeconDictionary(job.materialRef, job.derivedHash);
     return dictionaryLazy;
   };
   let generate: DeconGenerateText | undefined;
@@ -528,7 +566,9 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
     }
     // rerun / capped-hold → 本次尝试（capped-hold 经下方预算门再判：预算已调大则放行，仍超则再 cap）。
 
-    const failUnit = (message: string): { status: 'failed'; message: string; stats: DeconP1bStats } => {
+    const failUnit = (
+      message: string,
+    ): { status: 'failed'; message: string; stats: DeconP1bStats } => {
       failDeconUnit(jobId, 'p1b', unit, message, nowIso());
       return { status: 'failed', message, stats };
     };
@@ -575,13 +615,12 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
         blocks,
         segment,
       });
-      // C3：预算门→调用→记账→length 判定→升帽重试一次（脚手架单源）；截断仍挂 = failed
-      // （facts 含 synopsis 语义面——半程产物不可续，mirror 旧语义）。
       const call = await runDeconLlmCall({
         jobId,
         pass: 'p1b',
         unit,
         slot: 'extraction',
+        jsonCompletionAllowance: { version: 1, source: 'decon-p1b-facts' },
         system: DECON_P1B_SYSTEM_PROMPT,
         user,
         maxTokens: DECON_P1B_FACTS_MAX_TOKENS,
@@ -593,71 +632,147 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
         nowIso,
         label: `p1b ${chLabel(chapter.index)}提取`,
       });
+      let segmentTexts: string[];
       if (!call.ok) {
         if (call.kind === 'budget-capped') {
           capDeconUnit(jobId, 'p1b', unit, call.note, nowIso());
           return { status: 'capped', message: call.note, stats };
         }
-        if (call.kind === 'length') {
-          return failUnit(`${call.note}——已挂起，不落半程产物`);
+        if (shouldTriggerDeconAdaptiveSplit(call)) {
+          let cappedNote: string | null = null;
+          try {
+            const segLines: string[] = [];
+            for (let bi = segment.blockStart; bi < segment.blockEnd; bi++) {
+              segLines.push(`【P${bi}】${derived.slice(blocks[bi]!.start, blocks[bi]!.end)}`);
+            }
+            const segNumberedText = segLines.join('\n');
+            const acpMode = isDeconSlotAntigravityAcp('extraction', deps.acpByteBudget);
+            const baseTokens = estimateDeconMessagesTokens([{ content: DECON_P1B_SYSTEM_PROMPT }]);
+            const splitAnswers = await runAdaptiveDeconRequests({
+              source: segNumberedText,
+              inputLimit:
+                baseTokens +
+                128 +
+                Math.max(
+                  128,
+                  Math.floor(estimateDeconMessagesTokens([{ content: segNumberedText }]) * 0.6),
+                ),
+              maxRequestUtf8Bytes: acpMode ? DECON_ACP_CHUNK_MAX_UTF8_BYTES : null,
+              maxSplitDepth: 4,
+              maxTotalCalls: 12,
+              buildMessages: (sel) => {
+                const prefixTag = sel.part.startsWith('【P')
+                  ? ''
+                  : (segNumberedText
+                      .slice(0, sel.start)
+                      .match(/【P\d+】(?![\s\S]*【P\d+】)/)?.[0] ?? '');
+                return buildDeconStaticPrefixPrompt({
+                  subRole: 'fact-extractor',
+                  extraRubric: DECON_P1B_SYSTEM_PROMPT,
+                  selection: prefixTag ? { ...sel, part: `${prefixTag}${sel.part}` } : sel,
+                }).messages;
+              },
+              invoke: async (msgs) => {
+                const sub = await runDeconLlmCall({
+                  jobId,
+                  pass: 'p1b',
+                  unit,
+                  slot: 'extraction',
+                  jsonCompletionAllowance: { version: 1, source: 'decon-p1b-facts' },
+                  system: msgs[0]?.content ?? DECON_P1B_SYSTEM_PROMPT,
+                  user: msgs[1]?.content ?? user,
+                  maxTokens: DECON_P1B_FACTS_MAX_TOKENS,
+                  budget: job.budget,
+                  cost,
+                  job,
+                  generate: generate!,
+                  notify: deps.notify,
+                  nowIso,
+                  label: `p1b ${chLabel(chapter.index)}自适应二分`,
+                });
+                if (!sub.ok) {
+                  if (sub.kind === 'length') return { raw: '', finishReason: 'length' };
+                  if (sub.kind === 'budget-capped') {
+                    cappedNote = sub.note;
+                  }
+                  throw new Error(sub.note);
+                }
+                cost = sub.cost;
+                return { raw: sub.text, finishReason: 'stop' };
+              },
+            });
+            segmentTexts = splitAnswers.map((a) => a.raw);
+          } catch {
+            if (cappedNote !== null) {
+              capDeconUnit(jobId, 'p1b', unit, cappedNote, nowIso());
+              return { status: 'capped', message: cappedNote, stats };
+            }
+            return failUnit(`${call.note}——已挂起，不落半程产物`);
+          }
+        } else {
+          return failUnit(call.note);
         }
-        return failUnit(call.note); // error / empty（脚手架已记账已判空）
+      } else {
+        cost = call.cost;
+        segmentTexts = [call.text];
       }
-      const text = call.text;
-      cost = call.cost;
-      const parsed = parseDeconFactsSegmentResponse(text);
-      if (parsed === null) {
-        return failUnit(`${chLabel(chapter.index)}提取输出不可解析为 JSON 对象——整体拒收（不硬给 facts）`);
-      }
-      stats.droppedMalformed += parsed.droppedMalformed;
-      if (parsed.itemCount > DECON_P1B_MAX_ITEMS_PER_SEGMENT) {
-        return failUnit(
-          `${chLabel(chapter.index)}提取条目数 ${parsed.itemCount} 超过上限 ${DECON_P1B_MAX_ITEMS_PER_SEGMENT}——为避免静默截断已挂起（材料可能异常，请人工检查）`,
-        );
-      }
-
-      // 锚定核验（F-15 第二道保险）：paraRange 集外（编造 span）或引文不在 span 文本（编造引文）
-      // → 丢该条 + 计数。核验基面 = 派生 .md 原文（章内段落块文本）。
-      mergedSynopsis.push(parsed.output.synopsis);
-      for (const e of parsed.output.entities) {
-        const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-        if (span === null || !isQuoteInSpan(e.quote, derived.slice(span.charStart, span.charEnd))) {
-          stats.droppedNoAnchor += 1;
-          continue;
+      for (const text of segmentTexts) {
+        const parsed = parseDeconFactsSegmentResponse(text);
+        if (parsed === null) {
+          return failUnit(
+            `${chLabel(chapter.index)}提取输出不可解析为 JSON 对象——整体拒收（不硬给 facts）`,
+          );
         }
-        mergedEntities.push({ name: e.name, type: e.type, span });
-      }
-      for (const e of parsed.output.events) {
-        const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-        if (span === null || !isQuoteInSpan(e.quote, derived.slice(span.charStart, span.charEnd))) {
-          stats.droppedNoAnchor += 1;
-          continue;
+        stats.droppedMalformed += parsed.droppedMalformed;
+        if (parsed.itemCount > DECON_P1B_MAX_ITEMS_PER_SEGMENT) {
+          return failUnit(
+            `${chLabel(chapter.index)}提取条目数 ${parsed.itemCount} 超过上限 ${DECON_P1B_MAX_ITEMS_PER_SEGMENT}——为避免静默截断已挂起（材料可能异常，请人工检查）`,
+          );
         }
-        mergedEvents.push({ what: e.what, ...(e.kernel === true ? { kernel: true } : {}), span });
-      }
-      for (const e of parsed.output.relationshipEdges) {
-        const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-        if (span === null || !isQuoteInSpan(e.quote, derived.slice(span.charStart, span.charEnd))) {
-          stats.droppedNoAnchor += 1;
-          continue;
+        const quoteValid = (quote: string, spanText: string): boolean =>
+          isQuoteInSpan(quote, spanText) &&
+          verifyDeconExampleQuotes([quote], spanText, 1).verifiedQuotes.length > 0;
+        mergedSynopsis.push(parsed.output.synopsis);
+        for (const e of parsed.output.entities) {
+          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
+          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
+            stats.droppedNoAnchor += 1;
+            continue;
+          }
+          mergedEntities.push({ name: e.name, type: e.type, span });
         }
-        mergedEdges.push({ from: e.from, to: e.to, kind: e.kind, span });
-      }
-      for (const e of parsed.output.foreshadowPlanted) {
-        const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-        if (span === null || !isQuoteInSpan(e.quote, derived.slice(span.charStart, span.charEnd))) {
-          stats.droppedNoAnchor += 1;
-          continue;
+        for (const e of parsed.output.events) {
+          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
+          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
+            stats.droppedNoAnchor += 1;
+            continue;
+          }
+          mergedEvents.push({ what: e.what, ...(e.kernel === true ? { kernel: true } : {}), span });
         }
-        mergedForeshadow.push({ hint: e.hint, span });
-      }
-      for (const e of parsed.output.infoGap) {
-        const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-        if (span === null || !isQuoteInSpan(e.quote, derived.slice(span.charStart, span.charEnd))) {
-          stats.droppedNoAnchor += 1;
-          continue;
+        for (const e of parsed.output.relationshipEdges) {
+          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
+          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
+            stats.droppedNoAnchor += 1;
+            continue;
+          }
+          mergedEdges.push({ from: e.from, to: e.to, kind: e.kind, span });
         }
-        mergedInfoGap.push({ type: e.type, span });
+        for (const e of parsed.output.foreshadowPlanted) {
+          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
+          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
+            stats.droppedNoAnchor += 1;
+            continue;
+          }
+          mergedForeshadow.push({ hint: e.hint, span });
+        }
+        for (const e of parsed.output.infoGap) {
+          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
+          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
+            stats.droppedNoAnchor += 1;
+            continue;
+          }
+          mergedInfoGap.push({ type: e.type, span });
+        }
       }
     }
 
@@ -674,7 +789,9 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
     };
     const validated = deconFactsSchema.safeParse(candidateFacts);
     if (!validated.success) {
-      return failUnit(`${chLabel(chapter.index)}合并 facts 未过契约校验（内部错误——锚定映射与契约漂移，请报告）`);
+      return failUnit(
+        `${chLabel(chapter.index)}合并 facts 未过契约校验（内部错误——锚定映射与契约漂移，请报告）`,
+      );
     }
     const facts = validated.data;
 
@@ -699,7 +816,11 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
     })();
     if (stats.droppedNoAnchor > droppedBefore) {
       getLogger().warn(
-        { jobId, chapterIndex: chapter.index, droppedNoAnchor: stats.droppedNoAnchor - droppedBefore },
+        {
+          jobId,
+          chapterIndex: chapter.index,
+          droppedNoAnchor: stats.droppedNoAnchor - droppedBefore,
+        },
         'decon p1b: items dropped for missing anchor (fabricated paraRange or quote) - no-anchor-no-keep discipline',
       );
     }

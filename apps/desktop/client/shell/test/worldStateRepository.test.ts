@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror closureSchema.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-world-state-repo');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-world-state-repo',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -32,12 +34,18 @@ import {
   reduceWorldSubject,
   resetWorldState,
   upsertWorldSubject,
+  publishWorldGeneration,
+  latestPublishedWorldGeneration,
+  readWorldSourceProjection,
 } from '../main/db/worldStateRepository';
 import {
-  buildCognitionSnapshot,
-  buildPresenceSignal,
-  type WorldPatchInput,
-} from '@orison/shared-contracts';
+  decodeEpistemicMetaJson,
+  encodeEpistemicMetaJson,
+} from '../main/db/worldPatchEpistemicCodec';
+import { type WorldPatchInput, type WorldGenerationAxisOutcomes } from '@closure/shared-contracts';
+import { buildCognitionSnapshot, buildPresenceSignal } from '@closure/shared-contracts/agent-tools';
+import { sourceBoundAnnotationSchema } from '@closure/shared-contracts/server';
+import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
 
 // better-sqlite3 ABI gate (mirror closureSchema.test.ts): skip the SQL suite
 // instead of failing when the native addon cannot load under plain-Node vitest.
@@ -62,26 +70,111 @@ const PID = '00001';
 describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () => {
   beforeAll(() => {
     clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     getDb();
   });
   afterAll(clean);
 
+  it('persists source spans and actual assertion metadata with the exact generated patch binding', () => {
+    const patch: WorldPatchInput = {
+      subjectId: 'synthetic-item',
+      path: '/holder',
+      op: 'replace',
+      value: 'B',
+      axis: 'physical',
+    };
+    const inputSha256 = canonicalJsonHash(JSON.parse(JSON.stringify(patch)));
+    const annotation = sourceBoundAnnotationSchema.parse({
+      id: 'assertion',
+      source: {
+        kind: 'published-source-span',
+        version: 1,
+        episodeId: 'nwm-ep',
+        sourceRef: {
+          work: { namespace: 'project', registryId: PID, workId: 'synthetic-book' },
+          domain: 'chapter-file',
+          sourceId: 'synthetic-chapter',
+          clock: 'chapter-file-sha',
+          revision: 'a'.repeat(64),
+        },
+        span: {
+          coordinateSpace: 'chapter-body-bom-stripped-crlf-lf',
+          bodyStart: 0,
+          bodyEnd: 4,
+          fullStart: 0,
+          fullEnd: 4,
+          spanSha256: 'b'.repeat(64),
+        },
+      },
+      worldPatch: {
+        target: { sliceId: 'nwm-ep:1', patchIndex: 0, inputSha256 },
+        domain: 'world-fact',
+        predicate: 'holder',
+        participants: ['B'],
+        direction: 'directed',
+      },
+    });
+    const outcomes = Object.fromEntries(
+      ['physical', 'cognitive', 'emotional', 'relational', 'factional'].map((axis) => [
+        axis,
+        {
+          outcome: 'succeeded',
+          patchCount: axis === 'physical' ? 1 : 0,
+          subjectCount: axis === 'physical' ? 1 : 0,
+        },
+      ]),
+    ) as WorldGenerationAxisOutcomes;
+    const published = publishWorldGeneration(
+      PID,
+      'nwm-ep',
+      [
+        {
+          slice: { id: 'nwm-ep:1', episodeId: 'nwm-ep', storyTime: 1, title: 'Synthetic' },
+          patches: [patch],
+          subjects: [{ id: 'synthetic-item', type: 'prop', firstSeenStoryTime: 1 }],
+        },
+      ],
+      outcomes,
+      {
+        basis: { draftSha256: 'c'.repeat(64), sourceRefs: [annotation.source.sourceRef] },
+        sourceAnnotations: [annotation],
+        capturePatchPositions: [annotation.worldPatch!.target],
+      },
+    );
+    const reopened = latestPublishedWorldGeneration(PID, 'nwm-ep')!;
+    expect(reopened.sourceEvidence?.annotations).toEqual([annotation]);
+    const binding = reopened.sourceEvidence!.patchBindings[0]!;
+    expect(binding).toMatchObject({
+      sliceId: 'nwm-ep:1',
+      patchIndex: 0,
+      inputSha256,
+      publishedSha256: inputSha256,
+    });
+    expect(listWorldPatches(PID, 'synthetic-item')[0]?.id).toBe(binding.patchId);
+    expect(published.sourceEvidence).toEqual(reopened.sourceEvidence);
+    publishWorldGeneration(PID, 'nwm-ep', [], outcomes, { basis: { draftSha256: 'd'.repeat(64) } });
+    expect(latestPublishedWorldGeneration(PID, 'nwm-ep')?.sourceEvidence).toBeUndefined();
+    expect(listWorldPatches(PID, 'synthetic-item')).toEqual([]);
+    getDb()
+      .prepare('DELETE FROM closure_world_subject WHERE project_id = ? AND id = ?')
+      .run(PID, 'synthetic-item');
+  });
+
   it('creates the 3 closure_world_* tables + 3 indexes on initSchema', () => {
     const db = getDb();
     const tables = new Set(
-      (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(
-        (r) => r.name,
-      ),
+      (
+        db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+      ).map((r) => r.name),
     );
     expect(tables.has('closure_world_subject')).toBe(true);
     expect(tables.has('closure_world_slice')).toBe(true);
     expect(tables.has('closure_world_patch')).toBe(true);
 
     const indexes = new Set(
-      (db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all() as { name: string }[]).map(
-        (r) => r.name,
-      ),
+      (
+        db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all() as { name: string }[]
+      ).map((r) => r.name),
     );
     expect(indexes.has('idx_closure_world_patch_proj_sub_time')).toBe(true);
     expect(indexes.has('idx_closure_world_slice_proj_time')).toBe(true);
@@ -121,9 +214,21 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
       { id: 'slice-100', storyTime: 100, title: '艾莉娜转生', kind: 'event' },
       [
         { subjectId: 'erina', path: '/hp', op: 'replace', value: 100, axis: 'physical' },
-        { subjectId: 'erina', path: '/location', op: 'replace', value: 'subject://altar', axis: 'physical' },
+        {
+          subjectId: 'erina',
+          path: '/location',
+          op: 'replace',
+          value: 'subject://altar',
+          axis: 'physical',
+        },
         { subjectId: 'erina', path: '/inventory', op: 'replace', value: [], axis: 'physical' },
-        { subjectId: 'erina', path: '/inventory', op: 'append', value: 'subject://sword-01', axis: 'physical' },
+        {
+          subjectId: 'erina',
+          path: '/inventory',
+          op: 'append',
+          value: 'subject://sword-01',
+          axis: 'physical',
+        },
       ],
       [{ id: 'erina', type: 'character', name: '艾莉娜', firstSeenStoryTime: 100 }],
       'derived',
@@ -149,9 +254,22 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
       PID,
       { id: 'slice-200', storyTime: 200, title: '受伤' },
       [
-        { subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical', summary: '受伤' },
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'increment',
+          value: -30,
+          axis: 'physical',
+          summary: '受伤',
+        },
         { subjectId: 'erina', path: '/events', op: 'replace', value: [], axis: 'cognitive' },
-        { subjectId: 'erina', path: '/events', op: 'append', value: { text: '被伏击' }, axis: 'cognitive' },
+        {
+          subjectId: 'erina',
+          path: '/events',
+          op: 'append',
+          value: { text: '被伏击' },
+          axis: 'cognitive',
+        },
       ],
       [],
       'derived',
@@ -186,7 +304,9 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     const result = reduceWorldSubject(PID, 'no-base');
     // mana 没有前置 replace → increment 缺基准 → issue，state 无 mana。
     expect(result.state.mana).toBeUndefined();
-    expect(result.issues.some((i) => i.code === 'broken-relative' && i.path === '/mana')).toBe(true);
+    expect(result.issues.some((i) => i.code === 'broken-relative' && i.path === '/mana')).toBe(
+      true,
+    );
   });
 
   it('amendment 覆盖层叠加在 derived 之上（同 storyTime amendment 后于 derived）', () => {
@@ -194,7 +314,16 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     insertWorldSlice(
       PID,
       { id: 'slice-200-amend', storyTime: 200, title: '修正 hp' },
-      [{ subjectId: 'erina', path: '/hp', op: 'replace', value: 50, axis: 'physical', summary: '修补：应为 50' }],
+      [
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'replace',
+          value: 50,
+          axis: 'physical',
+          summary: '修补：应为 50',
+        },
+      ],
       [],
       'amendment',
     );
@@ -209,9 +338,7 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     // slice-200 此前有 2 条 derived（hp inc -30 + events append）；slice-200-amend 有 1 条 amendment。
     const slice200Before = listWorldPatches(PID).filter((p) => p.sliceId === 'slice-200');
     expect(slice200Before.length).toBeGreaterThan(1);
-    const amendBefore = listWorldPatches(PID).filter(
-      (p) => p.sliceId === 'slice-200-amend',
-    );
+    const amendBefore = listWorldPatches(PID).filter((p) => p.sliceId === 'slice-200-amend');
     expect(amendBefore).toHaveLength(1);
 
     // 重写 slice-200（不同 patches——只 1 条）。
@@ -233,19 +360,30 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     expect(amendAfter[0].source).toBe('amendment');
   });
 
-  it('CR-1: source=derived 写时清全 source（同 slice.id 的 amendment 同步清零，design §2 重跑语义）', () => {
+  it('source=derived 重提取只替换派生层，保留同 slice.id 的作者 amendment', () => {
     // 准备：slice-cr1 先写 amendment（hp replace 999），再写 derived。
     insertWorldSlice(
       PID,
       { id: 'slice-cr1', storyTime: 800, title: 'CR-1 初始 amendment' },
-      [{ subjectId: 'erina', path: '/hp', op: 'replace', value: 999, axis: 'physical', summary: '修补' }],
+      [
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'replace',
+          value: 999,
+          axis: 'physical',
+          summary: '修补',
+        },
+      ],
       [],
       'amendment',
     );
     // 此时 slice-cr1 有 1 amendment（hp=999）。
-    expect(listWorldPatches(PID).filter((p) => p.sliceId === 'slice-cr1')).toHaveLength(1);
+    const amendmentBefore = listWorldPatches(PID).filter((p) => p.sliceId === 'slice-cr1');
+    expect(amendmentBefore).toHaveLength(1);
+    expect(amendmentBefore[0]).toMatchObject({ source: 'amendment', value: 999 });
 
-    // 重写 slice-cr1 写 derived（重提取）——CR-1：derived 写时删全 source，amendment 清零。
+    // Task2 已退役“清全 source”：重提取保留作者修补及其出处。
     insertWorldSlice(
       PID,
       { id: 'slice-cr1', storyTime: 800, title: 'CR-1 重提取 derived' },
@@ -255,11 +393,25 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     );
 
     const after = listWorldPatches(PID).filter((p) => p.sliceId === 'slice-cr1');
-    expect(after).toHaveLength(1);
-    expect(after[0].source).toBe('derived');
-    expect(after[0].value).toBe(50);
-    // amendment 已清零（重提取 derived 从 prose 重建，修补临时性依附当时派生快照，design §2）。
-    expect(after.some((p) => p.source === 'amendment')).toBe(false);
+    expect(after).toHaveLength(2);
+    expect(after.filter((p) => p.source === 'derived')).toEqual([
+      expect.objectContaining({ source: 'derived', value: 50 }),
+    ]);
+    expect(after.filter((p) => p.source === 'amendment')).toEqual(amendmentBefore);
+
+    insertWorldSlice(
+      PID,
+      { id: 'slice-cr1', storyTime: 800, title: '再次重提取 derived' },
+      [{ subjectId: 'erina', path: '/hp', op: 'replace', value: 55, axis: 'physical' }],
+      [],
+      'derived',
+    );
+    const rewritten = listWorldPatches(PID).filter((p) => p.sliceId === 'slice-cr1');
+    expect(rewritten).toHaveLength(2);
+    expect(rewritten.filter((p) => p.source === 'derived')).toEqual([
+      expect.objectContaining({ source: 'derived', value: 55 }),
+    ]);
+    expect(rewritten.filter((p) => p.source === 'amendment')).toEqual(amendmentBefore);
   });
 
   it('CR-1: source=amendment 写时只删 amendment（保 derived，re-amend 不碰派生层）', () => {
@@ -275,7 +427,16 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     insertWorldSlice(
       PID,
       { id: 'slice-cr1b', storyTime: 810, title: 'CR-1b 首次 amend' },
-      [{ subjectId: 'erina', path: '/hp', op: 'replace', value: 70, axis: 'physical', summary: '修补1' }],
+      [
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'replace',
+          value: 70,
+          axis: 'physical',
+          summary: '修补1',
+        },
+      ],
       [],
       'amendment',
     );
@@ -283,7 +444,16 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     insertWorldSlice(
       PID,
       { id: 'slice-cr1b', storyTime: 810, title: 'CR-1b re-amend' },
-      [{ subjectId: 'erina', path: '/hp', op: 'replace', value: 80, axis: 'physical', summary: '修补2' }],
+      [
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'replace',
+          value: 80,
+          axis: 'physical',
+          summary: '修补2',
+        },
+      ],
       [],
       'amendment',
     );
@@ -323,8 +493,20 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
       PID,
       { id: 'slice-300', storyTime: 300, title: '装备剑' },
       [
-        { subjectId: 'erina', path: '/equipment/weapon', op: 'replace', value: 'subject://sword-01', axis: 'physical' },
-        { subjectId: 'erina', path: '/trophy', op: 'replace', value: 'subject://sword-011', axis: 'physical' },
+        {
+          subjectId: 'erina',
+          path: '/equipment/weapon',
+          op: 'replace',
+          value: 'subject://sword-01',
+          axis: 'physical',
+        },
+        {
+          subjectId: 'erina',
+          path: '/trophy',
+          op: 'replace',
+          value: 'subject://sword-011',
+          axis: 'physical',
+        },
       ],
       [],
       'derived',
@@ -345,7 +527,17 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
   it('resetWorldState 删 patches+slices，保留 subject 身份（+ Story 8.7 mention 账级联清理）', () => {
     // Story 8.7：播种 mention 行验级联（patches/slices 全删 → 通道依据清零 → 账行保守清）。
     upsertEpisodeMentions(PID, 'slice-100', [
-      { entryId: 'card-a', presence: 'present', declared: 1, presenceShot: 1, coarseHit: 0, planLinked: 0, coarseCount: 0, stateChanged: 1, source: 'full' },
+      {
+        entryId: 'card-a',
+        presence: 'present',
+        declared: 1,
+        presenceShot: 1,
+        coarseHit: 0,
+        planLinked: 0,
+        coarseCount: 0,
+        stateChanged: 1,
+        source: 'full',
+      },
     ]);
     const beforeSubjects = listWorldSubjects(PID);
     expect(beforeSubjects.length).toBeGreaterThan(0);
@@ -365,8 +557,20 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
       { id: 'slice-axis', storyTime: 300, title: '多轴测试' },
       [
         { subjectId: 'axis-char', path: '/hp', op: 'replace', value: 80, axis: 'physical' },
-        { subjectId: 'axis-char', path: '/knows/秘密', op: 'replace', value: true, axis: 'cognitive' },
-        { subjectId: 'axis-char', path: '/believes/国王', op: 'replace', value: '忠诚', axis: 'cognitive' },
+        {
+          subjectId: 'axis-char',
+          path: '/knows/秘密',
+          op: 'replace',
+          value: true,
+          axis: 'cognitive',
+        },
+        {
+          subjectId: 'axis-char',
+          path: '/believes/国王',
+          op: 'replace',
+          value: '忠诚',
+          axis: 'cognitive',
+        },
       ],
       [{ id: 'axis-char', type: 'character', name: '轴测角色', firstSeenStoryTime: 300 }],
       'derived',
@@ -378,7 +582,9 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     // 不传 axis → 全轴 3 条（向后兼容，缺省不过滤）。
     expect(listWorldPatches(PID, 'axis-char', undefined)).toHaveLength(3);
     // listWorldSlices axis filter：withPatches 时 patches 只取该轴。
-    const sliceNoFilter = listWorldSlices(PID, { withPatches: true }).find((s) => s.id === 'slice-axis');
+    const sliceNoFilter = listWorldSlices(PID, { withPatches: true }).find(
+      (s) => s.id === 'slice-axis',
+    );
     expect(sliceNoFilter?.patches).toHaveLength(3);
     const sliceCognitive = listWorldSlices(PID, { withPatches: true, axis: 'cognitive' }).find(
       (s) => s.id === 'slice-axis',
@@ -434,7 +640,9 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
       buildPresenceSignal(listWorldPatches(P, undefined, undefined, ['cognitive', 'physical'])),
     ).toEqual(buildPresenceSignal(all));
     // 非空 sanity（对拍非空集空等空——s1 在场≠证据应产 1 条信号）。
-    expect(buildCognitionSnapshot(listWorldPatches(P, undefined, undefined, 'cognitive'))).toBeDefined();
+    expect(
+      buildCognitionSnapshot(listWorldPatches(P, undefined, undefined, 'cognitive')),
+    ).toBeDefined();
     expect(
       buildPresenceSignal(listWorldPatches(P, undefined, undefined, ['cognitive', 'physical'])),
     ).toHaveLength(1);
@@ -464,5 +672,117 @@ describe.skipIf(!sqliteUsable)('worldStateRepository (Story 6.6 Phase B)', () =>
     expect(cognitive?.evidenceSceneId).toBe('scene-reveal');
     const physical = patches.find((p) => p.path === '/hp');
     expect(physical?.evidenceSceneId).toBeUndefined();
+  });
+
+  it('persists and decodes epistemicMeta round-trip, tolerates corrupt JSON, and includes epistemic_meta_json in readWorldSourceProjection', () => {
+    const P = '00091';
+    const meta = {
+      acquisitionTier: 'WITNESS' as const,
+      requiresAbilities: ['毒理鉴定'],
+      noticedCue: '袖口残留苦杏仁气味',
+      requiresNoticedCue: true,
+      targetFactKey: 'poison_origin',
+    };
+    insertWorldSlice(
+      P,
+      { id: 'ep-epi:1', storyTime: 500, title: '认知元信息落库', episodeId: 'ep-epi' },
+      [
+        {
+          subjectId: 'char-shen',
+          path: '/knows/poison_origin',
+          op: 'replace',
+          value: '太医署',
+          axis: 'cognitive',
+          evidenceSceneId: 'scene-hall',
+          epistemicMeta: meta,
+        },
+        {
+          subjectId: 'char-shen',
+          path: '/hp',
+          op: 'replace',
+          value: 95,
+          axis: 'physical',
+        },
+      ],
+      [{ id: 'char-shen', type: 'character', name: '沈砚', firstSeenStoryTime: 500 }],
+      'derived',
+    );
+
+    const patches = listWorldPatches(P, 'char-shen');
+    const cog = patches.find((p) => p.path === '/knows/poison_origin');
+    const phys = patches.find((p) => p.path === '/hp');
+    expect(cog?.epistemicMeta).toEqual(meta);
+    expect(phys).toBeDefined();
+    expect(Object.hasOwn(phys!, 'epistemicMeta')).toBe(false);
+
+    // readWorldSourceProjection includes epistemicMeta in projected patches and byte window.
+    const projection = readWorldSourceProjection(P);
+    const projCog = projection.patches.find((p) => p.path === '/knows/poison_origin');
+    expect(projCog?.epistemicMeta).toEqual(meta);
+
+    // Corrupt epistemic_meta_json degrades gracefully without throwing or attaching invalid keys.
+    const db = getDb();
+    db.prepare(
+      'UPDATE closure_world_patch SET epistemic_meta_json = ? WHERE project_id = ? AND path = ?',
+    ).run('{not-valid-json', P, '/knows/poison_origin');
+    const afterCorrupt = listWorldPatches(P, 'char-shen').find(
+      (p) => p.path === '/knows/poison_origin',
+    );
+    expect(afterCorrupt).toBeDefined();
+    expect(Object.hasOwn(afterCorrupt!, 'epistemicMeta')).toBe(false);
+
+    // Codec edge cases.
+    expect(encodeEpistemicMetaJson(undefined)).toBeNull();
+    expect(decodeEpistemicMetaJson(null)).toBeUndefined();
+    expect(decodeEpistemicMetaJson('{"acquisitionTier":"INVALID"}')).toBeUndefined();
+
+    // Schema column presence check (idempotent migration contract).
+    const cols = db.pragma('table_info(closure_world_patch)') as { name: string }[];
+    expect(cols.some((c) => c.name === 'epistemic_meta_json')).toBe(true);
+  });
+
+  it('persists epistemicMeta through publishWorldGeneration', () => {
+    const P = '00092';
+    const meta = {
+      acquisitionTier: 'INFERRED' as const,
+      basisFactIds: ['clue_seal', 'clue_ink'],
+      noticedCue: '火漆印文缺角',
+    };
+    const outcomes = Object.fromEntries(
+      ['physical', 'cognitive', 'emotional', 'relational', 'factional'].map((axis) => [
+        axis,
+        {
+          outcome: 'succeeded',
+          patchCount: axis === 'cognitive' ? 1 : 0,
+          subjectCount: axis === 'cognitive' ? 1 : 0,
+        },
+      ]),
+    ) as WorldGenerationAxisOutcomes;
+    publishWorldGeneration(
+      P,
+      'ep-gen-epi',
+      [
+        {
+          slice: { id: 'ep-gen-epi:1', storyTime: 600, title: '推理入库', episodeId: 'ep-gen-epi' },
+          subjects: [{ id: 'char-lin', type: 'character', name: '林栖', firstSeenStoryTime: 600 }],
+          patches: [
+            {
+              subjectId: 'char-lin',
+              path: '/knows/forged_seal',
+              op: 'replace',
+              value: true,
+              axis: 'cognitive',
+              evidenceSceneId: 'scene-study',
+              epistemicMeta: meta,
+            },
+          ],
+        },
+      ],
+      outcomes,
+    );
+
+    const patches = listWorldPatches(P, 'char-lin');
+    expect(patches).toHaveLength(1);
+    expect(patches[0]?.epistemicMeta).toEqual(meta);
   });
 });

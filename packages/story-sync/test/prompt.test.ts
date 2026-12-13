@@ -35,7 +35,12 @@ describe('buildStorySyncMessages', () => {
   // 走独立 promise-emergence-node（LLM 语义判定 perspective gap），非 prose 机械词提取（track-conflation 防线，
   // mirror 6.1 InfoReleaseMap）。prompt 的 field enum 不列 promise_registry + 明文禁止提取。
   it('Story 6.5 防线：field enum 不列 promise_registry / foreshadow_registry（旧名已移除）', () => {
-    const messages = buildStorySyncMessages({ runId: 'r', chapterId: 'c', candidate: {}, context: {} });
+    const messages = buildStorySyncMessages({
+      runId: 'r',
+      chapterId: 'c',
+      candidate: {},
+      context: {},
+    });
     // Story 3.6 vision seam 后 user content 是 string|parts 联合——按 role 收窄拿 string。
     const systemMsg = messages[0];
     const system = systemMsg.role === 'system' ? systemMsg.content : '';
@@ -51,7 +56,12 @@ describe('buildStorySyncMessages', () => {
   });
 
   it('Story 6.5 防线：system prompt 明文禁止 promise_registry 提取（指向 promise-emergence-node）', () => {
-    const messages = buildStorySyncMessages({ runId: 'r', chapterId: 'c', candidate: {}, context: {} });
+    const messages = buildStorySyncMessages({
+      runId: 'r',
+      chapterId: 'c',
+      candidate: {},
+      context: {},
+    });
     const system = messages[0].content;
     // 明文告知 LLM：promise_registry 不从此处提取（走 promise-emergence-node）。
     expect(system).toContain('promise-emergence-node');
@@ -62,7 +72,12 @@ describe('buildStorySyncMessages', () => {
   //    卡只收结构性设定（新实体登记/规则确立/定义性变化）。防双真相源漂移（6.6 五轴已管状态）。──
 
   it('Story 2.2 防线：状态变化明文禁止提取并指向 world_state 五轴（track-conflation）', () => {
-    const messages = buildStorySyncMessages({ runId: 'r', chapterId: 'c', candidate: {}, context: {} });
+    const messages = buildStorySyncMessages({
+      runId: 'r',
+      chapterId: 'c',
+      candidate: {},
+      context: {},
+    });
     const system = messages[0].content;
     expect(system).toContain('状态变化');
     expect(system).toContain('禁止提取');
@@ -71,7 +86,12 @@ describe('buildStorySyncMessages', () => {
   });
 
   it('Story 2.2 防线：卡只收结构性设定（新实体登记/规则确立/定义性变化）', () => {
-    const messages = buildStorySyncMessages({ runId: 'r', chapterId: 'c', candidate: {}, context: {} });
+    const messages = buildStorySyncMessages({
+      runId: 'r',
+      chapterId: 'c',
+      candidate: {},
+      context: {},
+    });
     const system = messages[0].content;
     expect(system).toContain('结构性设定');
     expect(system).toContain('新实体首次登记');
@@ -80,7 +100,12 @@ describe('buildStorySyncMessages', () => {
   });
 
   it('Story 2.2 防线：relationship_graph 只收结构性关系，温度变化归 world_state 关系轴', () => {
-    const messages = buildStorySyncMessages({ runId: 'r', chapterId: 'c', candidate: {}, context: {} });
+    const messages = buildStorySyncMessages({
+      runId: 'r',
+      chapterId: 'c',
+      candidate: {},
+      context: {},
+    });
     const system = messages[0].content;
     expect(system).toContain('relationship_graph');
     expect(system).toContain('结构性关系');
@@ -97,7 +122,60 @@ describe('buildStorySyncMessages', () => {
     expect(messages[1].content).toContain('"fieldVersions"');
     expect(messages[1].content).toContain('"asset_cards": 3');
     // 缺省不传 → key 整体省略（非空串/空对象占位）。
-    const withoutVersions = buildStorySyncMessages({ runId: 'r', chapterId: 'c', candidate: {}, context: {} });
+    const withoutVersions = buildStorySyncMessages({
+      runId: 'r',
+      chapterId: 'c',
+      candidate: {},
+      context: {},
+    });
     expect(withoutVersions[1].content).not.toContain('"fieldVersions"');
+  });
+
+  it('Wave 7：system prompt 包含阶段演化与 custom_table_delta 非破坏性规则，且 context 可选透传 cardSchema / customWorldTables', () => {
+    const messages = buildStorySyncMessages({
+      runId: 'r_w7',
+      chapterId: 'ch_3',
+      candidate: { content: '系统提示音落下。' },
+      context: {
+        cardSchema: { customFields: [{ key: 'realm', label: '境界' }] },
+        customWorldTables: [{ id: 'tbl_hud', name: '属性面板', mode: 'singleton_kv' }],
+      },
+    });
+    expect(messages[0].content).toContain('evolutionStageHints');
+    expect(messages[0].content).toContain('customTableSuggestions');
+    expect(messages[0].content).toContain('custom_table_delta');
+    expect(messages[1].content).toContain('"cardSchema"');
+    expect(messages[1].content).toContain('"customWorldTables"');
+  });
+
+  it('includes blind-ref lock rule 11 and forwards context.settingDocs when present', () => {
+    const withDocs = buildStorySyncMessages({
+      runId: 'r_lock',
+      chapterId: 'ch_10',
+      candidate: { content: '灵脉规则已显露。' },
+      context: {
+        settingDocs: [
+          {
+            settingId: 'magic-system',
+            lockedTokenCount: 1,
+            writableCharCount: 40,
+            content: '[[CLOSURE_LOCKED_REF:deadbeefcafebabe:0]]\n可写段正文。',
+          },
+        ],
+      },
+    });
+    expect(withDocs[0].content).toContain('CLOSURE_LOCKED_REF');
+    expect(withDocs[0].content).toContain('settingMdPatches');
+    expect(withDocs[0].content).toContain('256');
+    expect(withDocs[1].content).toContain('"settingDocs"');
+    expect(withDocs[1].content).toContain('magic-system');
+
+    const withoutDocs = buildStorySyncMessages({
+      runId: 'r_lock_2',
+      chapterId: 'ch_10',
+      candidate: {},
+      context: {},
+    });
+    expect(withoutDocs[1].content).not.toContain('"settingDocs"');
   });
 });

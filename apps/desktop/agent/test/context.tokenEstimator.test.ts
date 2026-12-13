@@ -58,11 +58,15 @@ describe('tokenEstimator', () => {
   // dogfood T1 Stage 4（design §6.3 / r3）：reasoning 计入预算——深度思考可与正文等长，
   // 不计会低估 compaction 触发线（summarizer 决策漂移）。
   it('counts reasoning length toward the estimate (compaction budget)', () => {
-    const base: SessionMessage[] = [
-      { id: '1', role: 'assistant', content: '正文', createdAt: 1 },
-    ];
+    const base: SessionMessage[] = [{ id: '1', role: 'assistant', content: '正文', createdAt: 1 }];
     const withReasoning: SessionMessage[] = [
-      { id: '1', role: 'assistant', content: '正文', reasoning: '深度思考'.repeat(200), createdAt: 1 },
+      {
+        id: '1',
+        role: 'assistant',
+        content: '正文',
+        reasoning: '深度思考'.repeat(200),
+        createdAt: 1,
+      },
     ];
     const baseTokens = estimateMessagesTokens(base);
     const withReasoningTokens = estimateMessagesTokens(withReasoning);
@@ -113,7 +117,7 @@ describe('tokenEstimator', () => {
   it('clamps redline percent and resolves window defensively', () => {
     expect(clampRedlinePercent(undefined)).toBe(DEFAULT_REDLINE_PERCENT);
     expect(clampRedlinePercent(Number.NaN)).toBe(DEFAULT_REDLINE_PERCENT);
-    expect(clampRedlinePercent(10)).toBe(50);   // 低于下限 → 50
+    expect(clampRedlinePercent(10)).toBe(50); // 低于下限 → 50
     expect(clampRedlinePercent(150)).toBe(100); // 高于上限 → 100
     expect(clampRedlinePercent(80)).toBe(80);
     expect(resolveContextWindowTokens(undefined)).toBe(CONTEXT_WINDOW);

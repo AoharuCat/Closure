@@ -36,8 +36,7 @@ function install(win: Window = window): () => void {
   return uninstall;
 }
 
-const typeOfAll = (entries: readonly OrisonErrorEntry[]): string[] =>
-  entries.map((e) => e.t);
+const typeOfAll = (entries: readonly OrisonErrorEntry[]): string[] => entries.map((e) => e.t);
 
 describe('createErrorRing（数据层）', () => {
   it('三种捕获源各自产出对应 t 的条目', () => {
@@ -45,7 +44,13 @@ describe('createErrorRing（数据层）', () => {
     const boom = new Error('boom');
 
     ring.captureConsole(['c1', { a: 1 }]);
-    ring.captureWindowError({ message: 'w-msg', source: 'app.js', lineno: 12, colno: 34, error: boom });
+    ring.captureWindowError({
+      message: 'w-msg',
+      source: 'app.js',
+      lineno: 12,
+      colno: 34,
+      error: boom,
+    });
     ring.captureUnhandledRejection(boom);
 
     expect(typeOfAll(ring.entries())).toEqual(['console', 'err', 'reject']);
@@ -186,7 +191,9 @@ describe('installDevErrorRing（jsdom 集成）', () => {
     }
     console.error('logged-via-console', 42);
 
-    const entries = (window as unknown as Record<string, unknown>)[ERROR_RING_WINDOW_KEY] as readonly OrisonErrorEntry[];
+    const entries = (window as unknown as Record<string, unknown>)[
+      ERROR_RING_WINDOW_KEY
+    ] as readonly OrisonErrorEntry[];
     expect(entries.filter((e) => e.t === 'err')).toHaveLength(1);
     expect(entries.find((e) => e.t === 'err')?.m).toBe('boom (app.js:12:34)');
     expect(entries.find((e) => e.t === 'err')?.s).toContain('boom-stack');
@@ -199,7 +206,9 @@ describe('installDevErrorRing（jsdom 集成）', () => {
   it('暴露到 window 的键即环形缓冲本体；length=0 原地清空生效', () => {
     install();
 
-    const exposed = (window as unknown as Record<string, unknown>)[ERROR_RING_WINDOW_KEY] as readonly OrisonErrorEntry[];
+    const exposed = (window as unknown as Record<string, unknown>)[
+      ERROR_RING_WINDOW_KEY
+    ] as readonly OrisonErrorEntry[];
     expect(Array.isArray(exposed)).toBe(true);
 
     console.error('grow-1');
@@ -220,7 +229,9 @@ describe('installDevErrorRing（jsdom 集成）', () => {
 
     console.error('only-once');
 
-    const entries = (window as unknown as Record<string, unknown>)[ERROR_RING_WINDOW_KEY] as readonly OrisonErrorEntry[];
+    const entries = (window as unknown as Record<string, unknown>)[
+      ERROR_RING_WINDOW_KEY
+    ] as readonly OrisonErrorEntry[];
     expect(entries.filter((e) => e.m === 'only-once')).toHaveLength(1);
   });
 
@@ -229,15 +240,21 @@ describe('installDevErrorRing（jsdom 集成）', () => {
     const uninstallLocal = install();
 
     console.error('captured-before-uninstall');
-    expect(((window as unknown as Record<string, unknown>)[ERROR_RING_WINDOW_KEY] as readonly OrisonErrorEntry[]).at(-1)?.m).toBe(
-      'captured-before-uninstall',
-    );
+    expect(
+      (
+        (window as unknown as Record<string, unknown>)[
+          ERROR_RING_WINDOW_KEY
+        ] as readonly OrisonErrorEntry[]
+      ).at(-1)?.m,
+    ).toBe('captured-before-uninstall');
 
     uninstallLocal();
     expect(window.console.error).toBe(pristine); // 引用还原
 
     console.error('after-uninstall'); // 还原后错误环已摘除（原样打印，不入环）
-    const entries = (window as unknown as Record<string, unknown>)[ERROR_RING_WINDOW_KEY] as readonly OrisonErrorEntry[];
+    const entries = (window as unknown as Record<string, unknown>)[
+      ERROR_RING_WINDOW_KEY
+    ] as readonly OrisonErrorEntry[];
     expect(entries.at(-1)?.m).toBe('captured-before-uninstall');
   });
 
@@ -258,13 +275,17 @@ describe('installDevErrorRing（jsdom 集成）', () => {
       // （console 链路例外：第三方包装仍引用着我们的 capture 层继续转发，
       // 这是「只还原自家包装、不拆他人调用链」的既定语义，不入环断言不成立。）
       window.dispatchEvent(new ErrorEvent('error', { message: 'event-after-stale-uninstall' }));
-      const exposed = (window as unknown as Record<string, unknown>)[ERROR_RING_WINDOW_KEY] as readonly OrisonErrorEntry[];
+      const exposed = (window as unknown as Record<string, unknown>)[
+        ERROR_RING_WINDOW_KEY
+      ] as readonly OrisonErrorEntry[];
       expect(exposed.some((e) => e.m === 'event-after-stale-uninstall')).toBe(false);
 
       // 关键回归点：重挂载不得幂等短路到已失效闭包——
       // ① 新缓冲取代旧缓冲暴露在 window 键上；② console 与 error 事件双双重绑。
       install();
-      const secondExposed = (window as unknown as Record<string, unknown>)[ERROR_RING_WINDOW_KEY] as readonly OrisonErrorEntry[];
+      const secondExposed = (window as unknown as Record<string, unknown>)[
+        ERROR_RING_WINDOW_KEY
+      ] as readonly OrisonErrorEntry[];
       expect(secondExposed).not.toBe(exposed);
 
       console.error('rebound-after-stale');

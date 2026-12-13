@@ -14,5 +14,5 @@ export type {
   ChapterAttachment,
   FileAttachment,
   Attachment,
-} from '@orison/shared-contracts';
-export { selectionAnchorSchema } from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+export { selectionAnchorSchema } from '@closure/shared-contracts';

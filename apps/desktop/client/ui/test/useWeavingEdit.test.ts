@@ -14,12 +14,12 @@
  * Run: `cd apps/desktop/client/ui && pnpm test useWeavingEdit`
  */
 import { describe, expect, it } from 'vitest';
-import { sceneGraphSchema, episodeOutlinesSchema } from '@orison/shared-contracts';
+import { sceneGraphSchema, episodeOutlinesSchema } from '@closure/shared-contracts';
 import {
   applyWorkbenchSlotDrop,
   applyWithinChapterDrop,
 } from '../src/features/structure/useWeavingEdit';
-import type { SceneGraph } from '@orison/shared-contracts';
+import type { SceneGraph } from '@closure/shared-contracts';
 import { PENDING_CHAPTER_SENTINEL } from '../src/features/structure/workbenchLayout';
 
 function parseGraph(raw: unknown): SceneGraph {
@@ -112,7 +112,7 @@ describe('applyWithinChapterDrop', () => {
     expect(() => applyWithinChapterDrop(g, 's2', 's1')).not.toThrow();
     const out = applyWithinChapterDrop(g, 's2', 's1');
     const byId = new Map(
-      (out.nodes as SceneGraph['nodes']).map((n) => [n.id, n.presentationOrder?.pos])
+      (out.nodes as SceneGraph['nodes']).map((n) => [n.id, n.presentationOrder?.pos]),
     );
     expect(byId.get('s2')).toBe(0);
     expect(byId.get('s1')).toBe(1);
@@ -123,7 +123,13 @@ describe('applyWithinChapterDrop', () => {
     const sentinel = { chapter: PENDING_CHAPTER_SENTINEL, pos: 0 };
     const g = graph([
       { id: 'p1', lineTags: ['main'], storyTime: 1, role: 'normal', presentationOrder: sentinel },
-      { id: 'p2', lineTags: ['main'], storyTime: 2, role: 'normal', presentationOrder: { ...sentinel } },
+      {
+        id: 'p2',
+        lineTags: ['main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { ...sentinel },
+      },
     ]);
     expect(applyWithinChapterDrop(g, 'p1', 'p2')).toBe(g);
   });
@@ -133,8 +139,21 @@ describe('applyWithinChapterDrop', () => {
     // ——旧实现按裸章号分组把 s_legacy 排除在共享章外（静默 no-op），现在统一按解析。
     const eps = EPS();
     const g = graph([
-      { id: 's_legacy', lineTags: ['main'], storyTime: 1, role: 'normal', presentationOrder: po(0, 4), episodeId: 'e1' },
-      { id: 's_direct', lineTags: ['main'], storyTime: 2, role: 'normal', presentationOrder: po(1, 0) },
+      {
+        id: 's_legacy',
+        lineTags: ['main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: po(0, 4),
+        episodeId: 'e1',
+      },
+      {
+        id: 's_direct',
+        lineTags: ['main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: po(1, 0),
+      },
     ]);
     const out = applyWithinChapterDrop(g, 's_direct', 's_legacy', eps);
     const byId = new Map(out.nodes.map((n) => [n.id, n.presentationOrder.pos]));
@@ -160,8 +179,12 @@ describe('applyWithinChapterDrop', () => {
       { id: 'a', lineTags: ['main'], storyTime: 0, role: 'normal', presentationOrder: po(0, 0) },
       { id: 'b', lineTags: ['main'], storyTime: 1, role: 'normal', presentationOrder: po(0, 1) },
       {
-        id: 'w', lineTags: ['main'], storyTime: 2, role: 'normal',
-        presentationOrder: po(0, 5), presentationSpans: [span('e0', 5), span('e1', 0)],
+        id: 'w',
+        lineTags: ['main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: po(0, 5),
+        presentationSpans: [span('e0', 5), span('e1', 0)],
       },
     ]);
     const out = applyWithinChapterDrop(g, 'b', 'a', eps);
@@ -178,8 +201,12 @@ describe('applyWithinChapterDrop', () => {
     const g = graph([
       { id: 'a', lineTags: ['main'], storyTime: 0, role: 'normal', presentationOrder: po(0, 0) },
       {
-        id: 'w', lineTags: ['main'], storyTime: 1, role: 'normal',
-        presentationOrder: po(0, 5), presentationSpans: [span('e0', 5), span('e1', 0)],
+        id: 'w',
+        lineTags: ['main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: po(0, 5),
+        presentationSpans: [span('e0', 5), span('e1', 0)],
       },
     ]);
     expect(applyWithinChapterDrop(g, 'w', 'a', eps)).toBe(g);
@@ -190,8 +217,12 @@ describe('applyWithinChapterDrop', () => {
     const g = graph([
       { id: 'a', lineTags: ['main'], storyTime: 0, role: 'normal', presentationOrder: po(0, 0) },
       {
-        id: 'w', lineTags: ['main'], storyTime: 1, role: 'normal',
-        presentationOrder: po(0, 5), presentationSpans: [span('e0', 5), span('e1', 0)],
+        id: 'w',
+        lineTags: ['main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: po(0, 5),
+        presentationSpans: [span('e0', 5), span('e1', 0)],
       },
     ]);
     expect(applyWithinChapterDrop(g, 'a', 'w', eps)).toBe(g);
@@ -206,20 +237,54 @@ describe('applyWorkbenchSlotDrop (§6.3 槽位路由)', () => {
   /** 单线五场景夹具：sa/sd 同章（0），sb 章1，ss 宽卡 e0..e2，dang 悬空。 */
   const wideGraph = () =>
     graph([
-      { id: 'sa', lineTags: ['main'], storyTime: 1, role: 'normal', presentationOrder: po(0, 0), title: '甲' },
-      { id: 'sd', lineTags: ['main'], storyTime: 2, role: 'normal', presentationOrder: po(0, 1), title: '丁' },
-      { id: 'sb', lineTags: ['main'], storyTime: 3, role: 'normal', presentationOrder: po(1, 0), title: '乙' },
       {
-        id: 'ss', lineTags: ['main'], storyTime: 4, role: 'normal',
-        presentationOrder: po(0, 2), title: '跨章场',
+        id: 'sa',
+        lineTags: ['main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: po(0, 0),
+        title: '甲',
+      },
+      {
+        id: 'sd',
+        lineTags: ['main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: po(0, 1),
+        title: '丁',
+      },
+      {
+        id: 'sb',
+        lineTags: ['main'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: po(1, 0),
+        title: '乙',
+      },
+      {
+        id: 'ss',
+        lineTags: ['main'],
+        storyTime: 4,
+        role: 'normal',
+        presentationOrder: po(0, 2),
+        title: '跨章场',
         presentationSpans: [span('e0'), span('e1'), span('e2')],
       },
-      { id: 'dang', lineTags: ['main'], storyTime: 9, role: 'normal', presentationOrder: po(42, 0), title: '悬空' },
+      {
+        id: 'dang',
+        lineTags: ['main'],
+        storyTime: 9,
+        role: 'normal',
+        presentationOrder: po(42, 0),
+        title: '悬空',
+      },
     ]);
 
   it('targetChapter null（gap 章/列缝/待编排带命中）→ 原引用拒收，零写入前提', () => {
     const g = wideGraph();
-    expect(applyWorkbenchSlotDrop(g, { nodeId: 'sa', targetChapter: null, episodes: EPS() })).toBe(g);
+    expect(applyWorkbenchSlotDrop(g, { nodeId: 'sa', targetChapter: null, episodes: EPS() })).toBe(
+      g,
+    );
   });
 
   it('gap 章 index 不在已建域 → 原引用（面锚回退可能给出未建章号——二次校验）', () => {
@@ -244,7 +309,9 @@ describe('applyWorkbenchSlotDrop (§6.3 槽位路由)', () => {
       episodes: EPS(),
       hitSiblingId: 'sa',
     });
-    const byPos = new Map(out.nodes.filter((n) => n.id !== 'ss').map((n) => [n.id, n.presentationOrder.pos]));
+    const byPos = new Map(
+      out.nodes.filter((n) => n.id !== 'ss').map((n) => [n.id, n.presentationOrder.pos]),
+    );
     // sd 插到 sa 之前：sd 0 / sa 1。
     expect(byPos.get('sd')).toBe(0);
     expect(byPos.get('sa')).toBe(1);
@@ -298,10 +365,14 @@ describe('applyWorkbenchSlotDrop (§6.3 槽位路由)', () => {
       { id: 'e4', index: 4, title: 'C4' },
       { id: 'e600', index: 600, title: 'C600' },
     ]);
-    const out = applyWorkbenchSlotDrop(wideGraph(), { nodeId: 'ss', targetChapter: 4, episodes: eps6 });
-    expect(out.nodes.find((n) => n.id === 'ss')!.presentationSpans?.map((s) => s.episodeId)).toEqual(
-      ['e2', 'e3', 'e4']
-    );
+    const out = applyWorkbenchSlotDrop(wideGraph(), {
+      nodeId: 'ss',
+      targetChapter: 4,
+      episodes: eps6,
+    });
+    expect(
+      out.nodes.find((n) => n.id === 'ss')!.presentationSpans?.map((s) => s.episodeId),
+    ).toEqual(['e2', 'e3', 'e4']);
   });
 
   it('钳制落点撞 gap → 降列到最近全建区间（不吞手势——CR3 G-edge）', () => {
@@ -315,8 +386,12 @@ describe('applyWorkbenchSlotDrop (§6.3 槽位路由)', () => {
     ]);
     const g = graph([
       {
-        id: 'w', lineTags: ['main'], storyTime: 0, role: 'normal',
-        presentationOrder: po(0), presentationSpans: [span('e0'), span('e1')], // [0..1]
+        id: 'w',
+        lineTags: ['main'],
+        storyTime: 0,
+        role: 'normal',
+        presentationOrder: po(0),
+        presentationSpans: [span('e0'), span('e1')], // [0..1]
       },
     ]);
     const out = applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 2, episodes: epsGap });
@@ -350,8 +425,12 @@ describe('applyWorkbenchSlotDrop (§6.3 槽位路由)', () => {
   it('pending 哨兵灰片拖入章格 → 剥遮蔽残锚 + 章号改写（与因果区同语义）', () => {
     const g = graph([
       {
-        id: 'p1', lineTags: ['main'], storyTime: 1, role: 'normal',
-        presentationOrder: po(PENDING_CHAPTER_SENTINEL, 3), episodeId: 'ep-ghost', // 悬空残锚
+        id: 'p1',
+        lineTags: ['main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: po(PENDING_CHAPTER_SENTINEL, 3),
+        episodeId: 'ep-ghost', // 悬空残锚
       },
       { id: 'sa', lineTags: ['main'], storyTime: 0, role: 'normal', presentationOrder: po(0) },
     ]);
@@ -364,10 +443,10 @@ describe('applyWorkbenchSlotDrop (§6.3 槽位路由)', () => {
   it('非数组 episodes → 原引用不 throw（CR-001 parity 守卫——CR3 G-edge）', () => {
     const g = wideGraph();
     expect(
-      applyWorkbenchSlotDrop(g, { nodeId: 'sa', targetChapter: 1, episodes: {} as never })
+      applyWorkbenchSlotDrop(g, { nodeId: 'sa', targetChapter: 1, episodes: {} as never }),
     ).toBe(g);
     expect(
-      applyWorkbenchSlotDrop(g, { nodeId: 'ss', targetChapter: 1, episodes: undefined as never })
+      applyWorkbenchSlotDrop(g, { nodeId: 'ss', targetChapter: 1, episodes: undefined as never }),
     ).toBe(g);
   });
 
@@ -376,7 +455,12 @@ describe('applyWorkbenchSlotDrop (§6.3 槽位路由)', () => {
     // 旧实现会让宽 sibling 参与章内重编号（po.pos=spans[0].pos 锚被写飞）；
     // 现直接落 applyChapterDrop：内容相等（sa 已在章 0）→ 原引用。
     expect(
-      applyWorkbenchSlotDrop(g, { nodeId: 'sa', targetChapter: 0, episodes: EPS(), hitSiblingId: 'ss' })
+      applyWorkbenchSlotDrop(g, {
+        nodeId: 'sa',
+        targetChapter: 0,
+        episodes: EPS(),
+        hitSiblingId: 'ss',
+      }),
     ).toBe(g);
   });
 
@@ -403,16 +487,23 @@ describe('applyWorkbenchSlotDrop T16b 位移式平移（originCol）', () => {
   const wide67 = () =>
     graph([
       {
-        id: 'w', lineTags: ['main'], storyTime: 0, role: 'normal',
-        presentationOrder: po(6), presentationSpans: [span('e6'), span('e7')], title: '宽',
+        id: 'w',
+        lineTags: ['main'],
+        storyTime: 0,
+        role: 'normal',
+        presentationOrder: po(6),
+        presentationSpans: [span('e6'), span('e7')],
+        title: '宽',
       },
     ]);
-  const spansOf = (out: SceneGraph) =>
-    out.nodes[0]!.presentationSpans!.map((s) => s.episodeId);
+  const spansOf = (out: SceneGraph) => out.nodes[0]!.presentationSpans!.map((s) => s.episodeId);
 
   it('[6..7] 抓@6 投7 → 位移 +1 平移 [7..8]（自身覆盖列内落点不再静默取消）', () => {
     const out = applyWorkbenchSlotDrop(wide67(), {
-      nodeId: 'w', targetChapter: 7, episodes: EPS9(), originCol: 6,
+      nodeId: 'w',
+      targetChapter: 7,
+      episodes: EPS9(),
+      originCol: 6,
     });
     expect(spansOf(out)).toEqual(['e7', 'e8']);
   });
@@ -420,13 +511,16 @@ describe('applyWorkbenchSlotDrop T16b 位移式平移（originCol）', () => {
   it('抓@6 投6（位移 0 = 拖起放回）→ 原引用零写', () => {
     const g = wide67();
     expect(
-      applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 6, episodes: EPS9(), originCol: 6 })
+      applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 6, episodes: EPS9(), originCol: 6 }),
     ).toBe(g);
   });
 
   it('抓@6 投4 → 位移 −2 平移 [4..5]', () => {
     const out = applyWorkbenchSlotDrop(wide67(), {
-      nodeId: 'w', targetChapter: 4, episodes: EPS9(), originCol: 6,
+      nodeId: 'w',
+      targetChapter: 4,
+      episodes: EPS9(),
+      originCol: 6,
     });
     expect(spansOf(out)).toEqual(['e4', 'e5']);
   });
@@ -435,11 +529,11 @@ describe('applyWorkbenchSlotDrop T16b 位移式平移（originCol）', () => {
     // 八章（0..7）：位移 +1 的理想区间 [7..8] 越已建域 → 钳 maxBuilt−len=6 →
     // [6..7] 内容相等 → 原引用（边界处位移不可兑现即不兑现）。
     const eps8 = parseEpisodes(
-      Array.from({ length: 8 }, (_, i) => ({ id: `e${i}`, index: i, title: `C${i}` }))
+      Array.from({ length: 8 }, (_, i) => ({ id: `e${i}`, index: i, title: `C${i}` })),
     );
     const g = wide67();
     expect(
-      applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 7, episodes: eps8, originCol: 6 })
+      applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 7, episodes: eps8, originCol: 6 }),
     ).toBe(g);
   });
 
@@ -454,12 +548,19 @@ describe('applyWorkbenchSlotDrop T16b 位移式平移（originCol）', () => {
     ]);
     const g = graph([
       {
-        id: 'w', lineTags: ['main'], storyTime: 0, role: 'normal',
-        presentationOrder: po(0), presentationSpans: [span('e0'), span('e1')],
+        id: 'w',
+        lineTags: ['main'],
+        storyTime: 0,
+        role: 'normal',
+        presentationOrder: po(0),
+        presentationSpans: [span('e0'), span('e1')],
       },
     ]);
     const out = applyWorkbenchSlotDrop(g, {
-      nodeId: 'w', targetChapter: 2, episodes: epsGap, originCol: 0,
+      nodeId: 'w',
+      targetChapter: 2,
+      episodes: epsGap,
+      originCol: 0,
     });
     expect(spansOf(out)).toEqual(['e1', 'e2']);
   });
@@ -474,20 +575,22 @@ describe('applyWorkbenchSlotDrop T16b 位移式平移（originCol）', () => {
     ]);
     const g = graph([
       {
-        id: 'w', lineTags: ['main'], storyTime: 0, role: 'normal',
-        presentationOrder: po(0), presentationSpans: [span('e0'), span('e1')],
+        id: 'w',
+        lineTags: ['main'],
+        storyTime: 0,
+        role: 'normal',
+        presentationOrder: po(0),
+        presentationSpans: [span('e0'), span('e1')],
       },
     ]);
     expect(
-      applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 3, episodes: epsGap, originCol: 0 })
+      applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 3, episodes: epsGap, originCol: 0 }),
     ).toBe(g);
   });
 
   it('对照（同夹具 A/B）：originCol 缺省 + 覆盖列内落点 = 旧行为取消原引用（G-F2 缺省路径原样）', () => {
     const g = wide67();
     // 7 ∈ [6..7] 覆盖区且无 originCol → 旧取消判据（与首条位移用例的 A/B 分叉锚）。
-    expect(
-      applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 7, episodes: EPS9() })
-    ).toBe(g);
+    expect(applyWorkbenchSlotDrop(g, { nodeId: 'w', targetChapter: 7, episodes: EPS9() })).toBe(g);
   });
 });

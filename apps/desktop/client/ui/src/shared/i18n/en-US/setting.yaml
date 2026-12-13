@@ -1,0 +1,1179 @@
+# ── settingPage ──
+# Setting page (task 08-30-asset-cards-visualization, wave A3 i18n vocabulary).
+# Key tree MUST stay exactly equal to zh-CN/settingPage.yaml (guarded by
+# test/settingPageI18n.test.ts). Sole authority for type/status enums, group keys
+# and field paths = packages/shared-contracts/src/contracts/creative-fields.ts.
+# Field keys = settingPage.field.<type>.<dotted path with dots as hyphens>
+# (common = the 4 shared sub-schemas; base = card-level edit fields).
+# Two different "locked" notions: status.locked = card status; locked.* = the
+# asset_cards field-level lock banner.
+settingPage:
+  # CR P4 (ruling 2): EN naming aligned with nav ("Codex") — one concept, one name.
+  title: "Codex"
+  # F7 source labelling (§7.10: this-book settings vs external canon material; D-12)
+  scopeHint: "Settings on this page apply to this book; source and canon fields reference external material"
+  # W11b: scopeHint moved into an info tooltip next to the title; accessible name of that button
+  scopeHintLabel: "About this page"
+  # W11b page-header field status: lock toggle (lock and unlock share one control; pressed = locked)
+  fieldStatus:
+    lock: "Lock"
+    undo: "Undo card change"
+    redo: "Redo card change"
+    undoHint: "Only undoes setting-card changes; other pages are not affected"
+  # Left column dual tabs
+  tab:
+    cards: "Cards"
+    docs: "Docs"
+    tables: "System Tables"
+  # Toolbar
+  toolbar:
+    newCard: "New card"
+    searchPlaceholder: "Search cards…"
+    customSchema: "Custom schema"
+    customSchemaCount: "Custom schema ({count})"
+    deepInquiryGap: Probe linked gaps
+    deepInquiryHint: Ask Closure to probe upstream/downstream causality and lore gaps around "{name}"
+    deepInquiryPrompt: 'Focus on the setting entry "{name}" (category: {category}) and trace upstream and downstream causal gaps or hidden contradictions with other characters, factions, rules, and plotlines.'
+  # Type filter chips
+  filter:
+    all: "All"
+    noMatch: "No matching cards"
+    # CR-8 no-match scope echo (§9 "search with no results must state the current
+    # search/filter scope"): interpolate the current query / type
+    noMatchQuery: "No cards matching \"{query}\""
+    noMatchFilter: "No cards in \"{type}\""
+    noMatchBoth: "No \"{type}\" cards matching \"{query}\""
+    # F7 no-match recovery action (§9; D-16)
+    clear: "Clear search and filters"
+  # 8 card types + unknown-type fallback group (assetCardTypeSchema)
+  type:
+    character: "Character"
+    location: "Location"
+    prop: "Prop"
+    organization: "Organization"
+    rule: "Rule"
+    visual_motif: "Visual motif"
+    lore: "Lore"
+    golden_finger: "Golden finger"
+    other: "Other"
+  # Card status (assetCardStatusSchema; locked here = card status, not field lock)
+  status:
+    draft: "Draft"
+    active: "Active"
+    deprecated: "Deprecated"
+    locked: "Locked"
+  # Tier three states (unset -> resolveTier structural default + "default" badge)
+  tier:
+    core: "Core"
+    micro: "Micro"
+    unset: "Unset"
+    defaultBadge: "default"
+  # Wave 7 M5: S/A/B/C Character Tiers & 1-Click Promotion
+  characterTier:
+    S: "Tier S · Core Rounded Lead"
+    A: "Tier A · Major Foil / Rival"
+    B: "Tier B · Functional Supporting"
+    C: "Tier C · Minor Named Walk-On"
+    shortS: "Tier S"
+    shortA: "Tier A"
+    shortB: "Tier B"
+    shortC: "Tier C"
+    autoBadge: "Inferred: {tier}"
+    resetAuto: "Auto-infer"
+    promoteTo: "↑ Promote to Tier {tier}"
+    maxTierReached: "★ Max Tier S"
+    tierSIncomplete: "Tier S (anchors pending)"
+    completenessLabel: "Anchors {satisfied}/{required}"
+    completenessReady: "✓ Required tier anchors complete"
+    missingPrefix: "Missing anchors:"
+    anchors:
+      desire_and_bottomline: Core desire & OOC bottom-line anchors
+      persona_and_traits: Core traits & surface/inner contrast or persona hook
+      voice_signature: Voice style & behavioral habits
+      appearance_signature: Visual signature or first-impression anchor
+      abilities_or_backstory: Ability limits/costs or key past events
+      narrative_function: Narrative function & core conflict role
+      growth_curve: Dedicated character growth curve
+      functional_role_A: Functional character role or summary
+      functional_role_B: Plot-driving role or occupation
+      core_persona_or_desire: Distinct personality traits or core desire
+      npc_autonomy: Independent NPC agenda & autonomy anchor
+      distinct_voice_or_visual: Distinct voice or visual signature
+      point_trait: One-line defining trait or summary
+      stance_or_purpose: Current stance or immediate objective
+      name: Character name or title
+      functional_identity: Functional identity role
+      one_line_trait_stance: One-line trait or background stance
+    cTierMinimalNotice: "Tier C compact mode: displays 3 minimal fields (Name + Functional Role + Summary) by default"
+    cTierExpandAll: "Expand all profile sections"
+    cTierCollapse: "Collapse to Tier C compact view"
+    quickFunctionalRole: "Functional role"
+    quickPersonaApproach: "Persona approach"
+    growthCurveTitle: "Character Growth Curve (Tier S Anchor)"
+    growthCurveEmpty: "Tier S characters track a dedicated growth curve (start state, core wound, external desire, inner need & end state)"
+    growthCurveInitBtn: "Create Growth Curve"
+    growthCurveStart: "Start state"
+    growthCurveWound: "Core wound / lack"
+    growthCurveDesire: "External desire"
+    growthCurveNeed: "Inner need"
+    growthCurveEnd: "Target end state"
+    growthCurveLockedNotice: "Growth curve is locked and currently read-only."
+    fourBeatTitle: "Four-Beat Character Journey"
+    fourBeatHint: "Anchor the character arc across four beats for chapter planning and on-stage reference."
+    fourBeatOrigin: "1 · Origin"
+    fourBeatOriginPlaceholder: "Where the character starts before the story disrupts them…"
+    fourBeatTransition: "2 · Transition"
+    fourBeatTransitionPlaceholder: "Early adaptations, friction, and cracking assumptions…"
+    fourBeatTurn: "3 · Turn"
+    fourBeatTurnPlaceholder: "The pivotal choice confronting their flaw at real cost…"
+    fourBeatDestination: "4 · Destination"
+    fourBeatDestinationPlaceholder: "Final standing after transformation or tragic hardening…"
+  # P1-6: Card POV visibility
+  visibility:
+    label: "POV visibility"
+    known: "Publicly known"
+    hidden: "Hidden"
+    secret: "Secret"
+    author_only: "Author only"
+    foreshadow: "Foreshadow"
+  # Wave 7 M4: Custom Card Categories, 8-Control Field Schema & Presets Drawer
+  customCategoryUi:
+    label: "Custom category"
+    none: "Base type (default)"
+    manageBtn: "Manage schema"
+    createFromMenu: "New \"{label}\" ({baseType})"
+  customFieldsUi:
+    sectionTitle: "Custom Schema Fields"
+    defaultGroup: "Extended attributes"
+    promptTier:
+      core: "Core L0"
+      scene_brief: "Scene brief"
+      tool_only: "Tool only"
+    lockPolicy:
+      unlocked: "Unlocked"
+      none: "None"
+      core_identity: "Core lock"
+      full_card: "Frozen"
+      coreActiveHint: "Card lock active: protected from AI overwrite (author editable)"
+      coreStandbyHint: "Protected when card Core Lock is enabled"
+      fullActiveHint: "Always frozen against AI overwrites"
+    secretAuthorOnly: "Author secret"
+    selectEmpty: "Unselected"
+    cardRefPlaceholder: "Select linked card…"
+    cardRefEmpty: "No candidate cards of matching type"
+    cardRefJumpTitle: "Jump to \"{name}\""
+    cardRefClear: "Clear"
+  schemaDrawer:
+    title: "Custom Card Categories & Field Schema"
+    subtitle: "Apply built-in genre preset packs in one click, or define custom categories and 8 typed field controls saved with your project"
+    close: "Close"
+    tabs:
+      presets: "Genre Presets ({count})"
+      categories: "Custom Categories ({count})"
+      fields: "Field Schema ({count})"
+    presets:
+      appliedBadge: "✓ Applied"
+      recommendedBadge: "Genre Match"
+      adultBadge: "Adult Track"
+      adultLockedNotice: "Standard track active — adult expansion preset pack is hidden and locked"
+      applyBtn: "Apply Preset"
+      reapplyBtn: "Re-sync Preset"
+      includesSummary: "{categories} categories · {fields} custom fields"
+      appliedSuccess: "Applied preset pack \"{name}\""
+      searchPlaceholder: "Search preset packs or genre tags…"
+      previewFieldsBtn: "Preview Fields"
+      hideFieldsBtn: "Hide Preview"
+      saveCrossBookPackBtn: "Save as Cross-Book Schema Preset"
+      crossBookPackSuffix: "Card Schema Pack"
+      crossBookPackDesc: "Exported custom setting card categories and typed field definitions"
+      crossBookPackSaved: "Saved to Cross-Book Preset Hub: {name}"
+      crossBookPackFailed: "Failed to save cross-book schema preset: {reason}"
+    categories:
+      addTitle: "Add / Update Custom Category"
+      empty: "No custom categories defined yet — apply a genre preset pack or create one above"
+      idLabel: "Category ID (slug)"
+      idPlaceholder: "e.g. cultivation_technique"
+      nameLabel: "Display label"
+      namePlaceholder: "e.g. Cultivation Technique"
+      baseTypeLabel: "Base card family"
+      defaultTierLabel: "Default prefix tier"
+      descLabel: "Description (optional)"
+      saveBtn: "Save Category"
+      editBtn: "Edit"
+      deleteBtn: "Remove"
+    fields:
+      addTitle: "Add / Update Custom Field"
+      empty: "No custom fields defined yet — apply a preset pack or create one above"
+      keyLabel: "Field key (stored in details.<key>)"
+      keyPlaceholder: "e.g. cultivationRealm"
+      labelField: "Display label"
+      labelPlaceholder: "e.g. Cultivation Realm"
+      groupLabelField: "Group heading (optional)"
+      groupLabelPlaceholder: "e.g. Spiritual Foundation"
+      controlLabel: "Control type (8 types)"
+      control:
+        text: "Single-line text"
+        multiline: "Multi-line text"
+        number: "Number (with unit)"
+        select: "Select options"
+        chips: "Multi-tag chips"
+        boolean: "Boolean toggle"
+        gauge: "Progress / Meter gauge"
+        card_ref: "Card reference picker"
+      appliesToLabel: "Applies to card types / categories"
+      appliesToAll: "All cards"
+      optionsLabel: "Select options (press Enter to add)"
+      minLabel: "Min"
+      maxLabel: "Max"
+      unitLabel: "Unit"
+      unitPlaceholder: "e.g. % / yr / SAN"
+      targetTypesLabel: "Allowed target card types (optional)"
+      multiRefLabel: "Allow multiple card references"
+      promptTierLabel: "Prompt injection tier"
+      lockPolicyLabel: "Protect under Core Identity Lock"
+      secretScopeLabel: "Author-only secret (anti-spoiler)"
+      saveBtn: "Save Field"
+      cancelEditBtn: "Cancel edit"
+      editBtn: "Edit"
+      deleteBtn: "Remove"
+      toggleCoreLockTitle: "Toggle core_identity lock protection"
+    errorPrefix: "Failed to save schema: {message}"
+  # Zero-card empty state (dual CTA)
+  empty:
+    title: "No setting cards yet"
+    ctaAi: "Ask the agent"
+    ctaManual: "Create manually"
+  # Right-column hint when no card is selected (B-wave semantics: null = empty)
+  selectHint: "Select a card on the left to view and edit"
+  # Narrow-window single-face back action (F7 AC3; D-11)
+  detail:
+    back: "Back to list"
+  # Card-header control aria labels (name/id don't use field keys)
+  head:
+    name: "Name"
+    status: "Status"
+    tier: "Tier"
+    cardLocked: "Card locked"
+    # W11b card-header "⋯" menu
+    more: "More actions"
+    copyId: "Copy id"
+  # S2/S5 identity (read-only subjectId) and author profile domain (authorProfile.domain)
+  identity:
+    subjectId: "Narrative subject ID"
+    subjectUnset: "Not established"
+    readonlyHint: "Card ID and narrative subject ID are stable and read-only; renaming or editing aliases does not alter identity mapping"
+    sectionToggle: Identity, visibility & archive
+    aliasesCount: "{count} aliases"
+  authorProfile:
+    label: "Author profile domain"
+    factDisclaimer: "Author setting profile (writing plan, not established prose fact)"
+    domain:
+      initial: "Initial setting"
+      planned: "Planned setting"
+      unspecified: "Unspecified"
+  legacyFields:
+    title: "Migrated raw fields (read-only)"
+    hint: "Raw fields preserved during migration and kept intact on save"
+  # W11b in-card section navigation (long form)
+  form:
+    jumpNav: "Form sections"
+    jumpLabel: "Jump to:"
+    jumpTo: "Jump to \"{section}\""
+  # Unknown-type cards (grouped under "Other", read-only JSON view)
+  other:
+    readonlyHint: "Unknown card type (read-only)"
+  # Setting docs section (settings/*.md list entry; tab visibility/dead-state/empty
+  # semantics resolved in SettingPage)
+  docs:
+    loading: "Loading…"
+    empty: "No setting docs in this folder yet"
+    openFailed: "Failed to open {name}"
+    # W11a: hint in the detail area on the docs tab when no document is open (docs now edit in-page).
+    selectHint: "Pick a setting document on the left to view and edit it"
+  # CRUD / edit feedback (B wave)
+  action:
+    delete: "Delete this card"
+    deleteConfirm: "Delete \"{name}\"? This cannot be undone."
+    create: "New {type} card"
+    untitled: "Untitled"
+  # Form auxiliary strings (B wave: chips add placeholder / kv add row / row & remove aria)
+  addChip: "+ Add"
+  kvAddRow: "+ Add field"
+  kvKeyAria: "Key {index}"
+  kvValueAria: "Value {index}"
+  kvDeleteAria: "Delete row {index}"
+  kvDuplicateKey: "Duplicate key (first row wins)"
+  chipRemoveAria: "Remove {item}"
+  # Field-level lock (field_metadata.asset_cards.locked, read-only banner)
+  locked:
+    banner: "Setting cards are locked (read-only)"
+    unlock: "Unlock"
+  adultHidden:
+    banner: "All-ages mode is active: {count} adult-only setting card(s) are hidden and will automatically reappear when switched back to adult or dual-track mode."
+  # Placeholder note for fields not yet form-editable (object arrays etc.)
+  fieldUnsupported: "Not editable in form yet"
+  # In-card relationships unified read-only view (S5: relationship_graph sole authority)
+  relationships:
+    readonlyHint: "Relationships are maintained via the relationship graph (read-only summary; a graph view will arrive once relation data matures)"
+    authorityBadge: "Source: Relationship graph"
+    legacyFallbackBadge: "Compatibility read: legacy card relations"
+    emptyCharacterHint: "No relationship edges for this card yet; open the character graph below"
+    nodeAmbiguousWarning: "Ambiguous relationship graph node mapping ({nodes}); edges are shown read-only across candidate nodes"
+    orientation:
+      outbound: "Outgoing →"
+      inbound: "Incoming ←"
+      symmetric: "Symmetric ↔"
+      self: "Self ↺"
+    type:
+      family: "Family"
+      alliance: "Alliance"
+      romance: "Romance"
+      rivalry: "Rivalry"
+      mentor: "Mentor"
+      secret: "Secret"
+      debt: "Debt"
+      organization: "Organization"
+      custom: "Custom"
+    actuality:
+      established: "Actuality: Established"
+      planned: "Actuality: Planned"
+      unknown: "Actuality: Unknown"
+    direction:
+      directed: "Direction: Directed"
+      symmetric: "Direction: Symmetric"
+      unknown: "Direction: Unknown"
+    assertionKind:
+      objective: "Assertion: Objective"
+      subjective: "Assertion: Subjective"
+      subjectiveWithPerspective: "Assertion: Subjective (perspective: {perspective})"
+      unknown: "Assertion: Unknown"
+    endpointGap:
+      missingNode: "Missing node endpoint"
+      ambiguousNode: "Duplicate node ID"
+      missingCard: "Missing target card"
+      ambiguousCardNode: "Target card has multiple nodes"
+    edgeConflictBadge: "Endpoint conflict"
+    conflictsTitle: "Unresolved & conflicting relationship records"
+    conflictReason:
+      ambiguousSource: "Ambiguous source card node"
+      unresolvedTarget: "Unresolved or ambiguous target endpoint"
+      legacyMismatch: "Legacy card relation diverges from relationship graph"
+      other: "Relationship migration conflict"
+    editor:
+      addRelation: "+ Add relation"
+      cancelAdd: "Cancel add"
+      submitAdd: "Save relation"
+      editEdge: "Edit"
+      cancelEdit: "Cancel"
+      saveEdit: "Save changes"
+      removeEdge: "Remove"
+      undo: "Undo last relation change"
+      refresh: "Refresh relation snapshot"
+      snapshotUnavailable: "Relationship graph write channel unavailable: {reason}"
+      unknownOutcomeWarning: "Operation {operationId} outcome is unconfirmed; reconcile first instead of submitting a duplicate write"
+      reconcile: "Reconcile outcome"
+      notFoundWarning: "Operation {operationId} was not applied; retry with the same operation ID or dismiss"
+      retrySameOperation: "Retry same operation ID"
+      dismissNotFound: "Dismiss unapplied operation"
+      dismissNotice: "Dismiss notice"
+      orientationLabel: "Relation orientation"
+      targetCardLabel: "Target setting card"
+      selectTargetPlaceholder: "Select target setting card"
+      relationTypeLabel: "Relation type"
+      originalRelationTypeLabel: "Original custom type"
+      actualityLabel: "Actuality"
+      directionLabel: "Graph direction"
+      assertionKindLabel: "Assertion kind"
+      perspectiveCardLabel: "Subjective perspective character"
+      selectPerspectivePlaceholder: "Select perspective character"
+      labelField: "Relation label / note"
+      notice:
+        conflict: "Relationship revision conflict, please refresh and retry: {message}"
+        rejected: "Relationship change rejected: {message}"
+        error: "Relationship operation error: {message}"
+  # S5 continuation: Card event-record browser & H/T/POV prose evidence section
+  temporal:
+    title: "Event-record browser & H/T/POV prose evidence"
+    factVsPlanDisclaimer: "Shows only established subject event records and qualified prose evidence (never synthesized from author profile or relationship graph)"
+    openWorldPanel: "Open in World State panel"
+    subjectUnsetNotice: "Narrative subject identity (identity.subjectId) is not established for this card yet; author profile and relationship graph above are writing plans, not established prose history."
+    bridgeUnavailableNotice: "World state query bridge is unavailable in this environment."
+    loading: "Loading event records and prose evidence…"
+    errorNotice: "Failed to load event records: {error}"
+    retry: "Retry"
+    recordOrderAuthorityNotice: "The author event-record browser below filters and folds patches by legacy record order (WorldPatch.storyTime / WorldAnchorRow.t) for scene navigation only, NOT a verified actual-ordinal story-time (ReadOrdinalDomainRef) conclusion; unknown actual T is never treated as latest."
+    asOfLabel: "Record-order filter (legacy record order #, not actual story time T)"
+    asOfLatest: "All records (cumulative record-order preview, not actual-time latest)"
+    recordAnchorOption: "Record # <= {seq}"
+    recordAnchorOptionWithLabel: "Record # <= {seq} · {label}"
+    recordBadge: "Record #{seq}"
+    emptyNotice: "No world-state patch records or scene evidence within the selected record-order ceiling."
+    snapshotTitle: "Record-order cumulative state preview (not verified actual story time)"
+    patchesTitle: "World-state patch records & scene navigation (by record order)"
+    sourceDerived: "Derived from prose"
+    sourceAmendment: "Author amendment"
+    openSceneEvidence: "Jump to scene prose ({sceneId})"
+    htpovTitle: "Qualified H/T/POV card actual state & prose evidence"
+    htpovUnavailable: "H/T/POV options unavailable: {reason}"
+    actualTimeAvailableBadge: "Actual story-time domain (actual-ordinal): available"
+    actualTimeUnavailableBadge: "Actual story-time domain unavailable ({reason}): legacy record-order ceiling only"
+    modeLabel: "Query mode"
+    modeHistory: "History"
+    modeBelief: "Subjective belief (POV)"
+    chapterLabel: "As-of chapter (H)"
+    selectChapterPlaceholder: "Select cutoff chapter"
+    htpovTimeLabel: "Time bound (T: registered ordinal / legacy record-order ceiling)"
+    selectTimePlaceholder: "Select time bound (unknown T is not defaulted to latest)"
+    timeOptionLegacyRecordOrder: "[Legacy record-order ceiling · not actual time] Record # <= {ceiling}"
+    timeOptionActualOrdinal: "[Actual story-time domain] {domainId}:{point}"
+    povCharacterLabel: "POV character"
+    selectPovCharacterPlaceholder: "Select POV character"
+    htpovEmpty: "No qualified state or prose evidence for the selected H/T/POV scope."
+    htpovEmptyWithReason: "No result available for the selected H/T/POV scope: {reason}"
+    nodeUnmappedNotice: "This character card has no admitted relationship-graph node mapping in the selected H/T/POV context (character-node-unmapped); no node ID is guessed or auto-admitted."
+    nodeAmbiguousNotice: "This character card maps to multiple conflicting relationship-graph nodes in the selected H/T/POV context (character-node-ambiguous)."
+    actualState:
+      statusAvailable: "Status: Available (qualified)"
+      statusPartial: "Status: Partial (bounded/incomplete)"
+      identitySummary: "Card {cardId} ({cardType}) ↔ Subject {subjectId} ({subjectType})"
+      unavailableActualTimeRequired: "Actual-time state unavailable (actual-time-required): the selected time bound is not a registered actual story-time ordinal (actual-ordinal-bound); legacy record order is never used as actual story time T."
+      unavailableWithReason: "Card actual state unavailable for the selected H/T/POV scope: {reason}"
+      incompleteClaimNotice: "Gaps or truncation remain (not a complete factual claim): review the gap codes and counter-evidence below rather than treating this partial state as exhaustive fact."
+      truncatedBadge: "History truncated at budget cap (truncated)"
+      charPovNoChapterNavNotice: "Character POV currently does not grant whole-chapter navigation; evidence without an actual navigationRef is shown honestly without fabricating handles, offsets, or routes."
+      fieldsTitle: "Backend folded field state (NarrativeFieldState)"
+      fieldsEmptyNotice: "Bounded history cannot establish a folded field state (e.g., due to truncation, conflict, or evidence-only assertions)."
+      fieldIssuesBadge: "Reducer issues: {count}"
+      fieldConflictsBadge: "Same-tick conflicting assertions: {ids}"
+      fieldHistoryTitle: "Field change history (ordered by actual story-time projection, field.history)"
+      historyTitle: "Qualified assertion records (collection including replace / remove / counter-evidence; no cross-domain total order)"
+      historyCollectionNotice: "This list is a collection of qualified assertion records without a cross-domain global chronological order; refer to each field's ordered history above for per-field progression."
+      evidenceOnlyTitle: "Evidence-only assertions (incomparable time or unfolded, evidenceOnly)"
+      timeUncomparableBadge: "Actual time uncomparable / unspecified"
+      contradictsBadge: "Contradicts: {ids}"
+      evidenceNavUnavailable: "Navigation unavailable ({reason})"
+      op:
+        replace: "Replace (replace)"
+        remove: "Remove (remove)"
+        increment: "Increment (increment)"
+        append: "Append (append)"
+    evidenceFeedback:
+      unavailable: "The chapter file for this prose evidence cannot be opened right now"
+      stale: "The chapter manuscript has changed since this prose evidence was recorded"
+    boundaryDisclaimer: "📝 Author planning profile above · Canon prose temporal evidence below"
+    domainFact: "📘 Objective Fact"
+    domainBelief: "🔮 Subjective Belief · {name}"
+    domainBeliefGeneric: "🔮 Subjective Belief"
+    domainPublicClaim: "📢 Public Claim / Rumor"
+    opSet: "Updated to"
+    opIncrement: "Adjusted by"
+    opAppend: "Added"
+    opRemove: "Cleared"
+    jumpToProse: "📖 Jump to Prose"
+    jumpDisabledCharacterPov: "Whole-chapter jump is locked under Character POV to prevent spoiler bleed; switch to Reader POV to jump"
+    rawRecordsDrawerTitle: "Cross-Domain Raw Assertion Ledger (Advanced)"
+    legacyRecordsDrawerTitle: "Legacy Record-Order Archive (Reference Only)"
+    fieldPath:
+      statusLocation: "Status · Location"
+      statusHealth: "Status · Health"
+      statusMood: "Status · Mood"
+      statusIdentity: "Status · Identity"
+      penaltyCost: "Pact & Cost · Paid Cost"
+      rumorOrigin: "Rumor & Public Image · Origin"
+      relationsPrefix: "Relationship · {target}"
+      secretsTruth: "Secrets · Hidden Truth"
+      secretsSurface: "Secrets · Surface Mask"
+  # Group labels (keys = deduped top-level keys of the 8 *FieldsSchema + 4 common + base)
+  group:
+    basics: "Basics"
+    personality: "Personality"
+    desireAndBottomline: "Desire & bottomline"
+    dramaticBone: "Dramatic Bone"
+    abilities: "Abilities"
+    voice: "Voice"
+    background: "Background"
+    fanficCanon: "Fanfic canon"
+    environment: "Environment"
+    ecology: "Ecology"
+    history: "History"
+    landmarks: "Landmarks"
+    appearance: "Appearance"
+    mechanics: "Mechanics"
+    origin: "Origin"
+    value: "Value"
+    socioCulture: "Socio-culture"
+    ideology: "Ideology"
+    structure: "Structure"
+    resources: "Resources"
+    culture: "Culture"
+    memberProfile: "Member profile"
+    definition: "Definition"
+    mechanism: "Mechanism"
+    boundaries: "Boundaries"
+    costs: "Costs"
+    ecologicalImpact: "Ecological impact"
+    cognition: "Cognition"
+    sensoryDetails: "Sensory details"
+    variants: "Variants"
+    narrativeFunction: "Narrative function"
+    themeMapping: "Theme mapping"
+    designConstraints: "Design constraints"
+    storyBody: "Story body"
+    versionSystem: "Version system"
+    transmission: "Transmission"
+    truth: "Truth levels"
+    impact: "Impact"
+    unsolvedMysteries: "Unsolved mysteries"
+    emotionalAtmosphere: "Emotional atmosphere"
+    abilitySystem: "Ability system"
+    growthSystem: "Growth system"
+    limitations: "Limitations"
+    worldRelation: "World relation"
+    holderRelation: "Holder relation"
+    balance: "Balance"
+    # 4 common groups (shared by all cards)
+    narrative: "Narrative"
+    writingCheatSheet: "Writing cheat sheet"
+    secrets: "Secrets"
+    worldAndCanon: "World & canon"
+    # base edit group (summary/tags/sourceRefs/firstAppearance — renamed in B wave to
+    # disambiguate from the per-type "Basics" group on the same screen)
+    base: "Card profile"
+    # details free-form kv group (title of the CardForm built-in KvTable)
+    details: "Free-form details"
+    # in-card relationships read-only summary group (CR P7; base field placeholder section)
+    relationships: "Relationships"
+  # Field labels (leaf paths hyphenated with parent group for context)
+  field:
+    character:
+      characterTier: "Character tier"
+      basics-functionalRole: "Functional role"
+      basics-aliases: "Aliases"
+      basics-gender: "Gender"
+      basics-orientation: "Orientation"
+      basics-age: "Age"
+      basics-race: "Race"
+      basics-occupation: "Occupation"
+      basics-faction: "Faction"
+      personality-coreTraits: "Core traits"
+      personality-personaApproach: "Persona approach"
+      personality-surface: "Surface"
+      personality-socialMask: "Social mask"
+      personality-innerTruth: "Inner truth"
+      personality-strengths: "Strengths"
+      personality-weaknesses: "Weaknesses"
+      personality-emotionElasticity: "Emotion elasticity"
+      appearance-visualSignature: "Visual signature"
+      appearance-attireAndDemeanor: "Attire & demeanor"
+      appearance-habitualGesture: "Habitual gesture"
+      appearance-ironicProp: "Ironic prop / signature token"
+      appearance-idleActions-relaxed: "Relaxed idle action"
+      appearance-idleActions-tenseOrLying: "Defensive / lying tell"
+      appearance-idleActions-combatResolve: "Combat / decisive stance"
+      desireAndBottomline-coreDesire: "Core desire"
+      desireAndBottomline-coreFear: "Core fear"
+      desireAndBottomline-oocAnchors: "OOC anchors"
+      dramaticBone-physiology: "Physiology (physical traits & limits)"
+      dramaticBone-sociology: "Sociology (class, role & social standing)"
+      dramaticBone-psychology: "Psychology (defenses & mental habits)"
+      dramaticBone-dramaticFlaw: "Dramatic flaw (recurring vulnerability)"
+      dramaticBone-coreNeed: "Core need (what truly completes the arc)"
+      abilities-core: "Core abilities"
+      abilities-cost: "Cost & weaknesses"
+      voice-speechStyle: "Speech style"
+      voice-behaviorStyle: "Behavior style"
+      background-keyPastEvents: "Key past events"
+      fanficCanon-canonRef: "Canon ref"
+      fanficCanon-consistency: "Consistency"
+      fanficCanon-deviation: "Deviation"
+    location:
+      basics-aliases: "Aliases"
+      basics-type: "Type"
+      basics-scale: "Scale"
+      basics-region: "Region"
+      environment-terrain: "Terrain"
+      environment-climate: "Climate"
+      environment-palette: "Palette"
+      environment-lighting: "Lighting"
+      environment-sound: "Sound"
+      environment-smell: "Smell"
+      environment-moodKeywords: "Mood keywords"
+      ecology-economy: "Economy"
+      ecology-society: "Society"
+      ecology-culture: "Culture"
+      history-origin: "Origin"
+      history-keyPastEvents: "Key past events"
+      history-currentSituation: "Current situation"
+      progressionTier-levelRange: "Power / level range"
+      progressionTier-ceilingLimit: "Area ceiling & restriction"
+      progressionTier-coreResources: "Core resources"
+      progressionTier-localPowerRegime: "Local power regime"
+      landmarks: "Landmarks"
+    prop:
+      basics-aliases: "Aliases"
+      basics-type: "Type"
+      basics-rarity: "Rarity"
+      basics-system: "System"
+      appearance-dimensions: "Dimensions"
+      appearance-visual: "Visual"
+      appearance-sound: "Sound"
+      appearance-touch: "Touch"
+      appearance-smell: "Smell"
+      appearance-moodKeywords: "Mood keywords"
+      mechanics-coreFunction: "Core function"
+      mechanics-workingPrinciple: "Working principle"
+      mechanics-useConditions: "Use conditions"
+      mechanics-limitations: "Limitations"
+      origin-creation: "Creation"
+      origin-keyPastEvents: "Key past events"
+      origin-currentState: "Current state"
+      value-economic: "Economic value"
+      value-scarcity: "Scarcity"
+      value-demanders: "Demanders"
+      socioCulture-symbolism: "Symbolism"
+      socioCulture-perception: "Perception"
+      socioCulture-culturalLinks: "Cultural links"
+    organization:
+      basics-aliases: "Aliases"
+      basics-shortName: "Short name"
+      basics-type: "Type"
+      basics-scale: "Scale"
+      basics-domain: "Domain"
+      basics-headquarters: "Headquarters"
+      ideology-coreBelief: "Core belief"
+      ideology-goalHierarchy: "Goal hierarchy"
+      ideology-publicImage: "Public image"
+      ideology-hiddenFace: "Hidden face"
+      ideology-bottomLine: "Bottom line"
+      ideology-internalDisputes: "Internal disputes"
+      structure-powerStructure: "Power structure"
+      structure-decisionMechanism: "Decision mechanism"
+      structure-factions: "Factions"
+      resources-manpower: "Manpower"
+      resources-economy: "Economy"
+      resources-military: "Military"
+      resources-technology: "Technology"
+      resources-intelligence: "Intelligence"
+      history-origin: "Origin"
+      history-keyPastEvents: "Key past events"
+      culture-symbols: "Symbols"
+      culture-internalCulture: "Internal culture"
+      culture-taboos: "Taboos"
+      narrativeRole: "Narrative role"
+      externalizedEdge: "Exclusive edge & assets"
+      memberProfile: "Member profile"
+    rule:
+      basics-type: "Type"
+      basics-scope: "Scope"
+      basics-level: "Level"
+      definition-description: "Description"
+      definition-formalExpression: "Formal expression"
+      definition-nature: "Nature"
+      mechanism-trigger: "Trigger"
+      mechanism-process: "Process"
+      mechanism-result: "Result"
+      mechanism-executor: "Executor"
+      boundaries-applicableBoundary: "Applicable boundary"
+      boundaries-knownExceptions: "Known exceptions"
+      boundaries-loopholes: "Loopholes"
+      boundaries-paradoxes: "Paradoxes"
+      costs-violationConsequence: "Violation consequence"
+      costs-exploitationCost: "Exploitation cost"
+      costs-abuseConsequence: "Abuse consequence"
+      ecologicalImpact: "Ecological impact"
+      cognition-levels: "Levels"
+      cognition-misconceptions: "Misconceptions"
+      cognition-infoControl: "Info control"
+      origin-origin: "Origin"
+      origin-keyPastEvents: "Key past events"
+    visual_motif:
+      basics-type: "Type"
+      basics-senseChannel: "Sense channel"
+      basics-level: "Level"
+      basics-frequency: "Frequency"
+      definition-coreImagery: "Core imagery"
+      definition-abstractMeaning: "Abstract meaning"
+      definition-rationale: "Rationale"
+      sensoryDetails-visual: "Visual"
+      sensoryDetails-sound: "Sound"
+      sensoryDetails-touch: "Touch"
+      sensoryDetails-smell: "Smell"
+      sensoryDetails-synesthesia: "Synesthesia"
+      variants-list: "Variants"
+      variants-evolutionLogic: "Evolution logic"
+      narrativeFunction: "Narrative function"
+      themeMapping-surface: "Surface theme"
+      themeMapping-middle: "Middle theme"
+      themeMapping-deep: "Deep theme"
+      designConstraints-antiAbuse: "Anti-abuse"
+      designConstraints-taboos: "Taboos"
+      designConstraints-degradationWarning: "Degradation warning"
+    lore:
+      basics-type: "Type"
+      basics-genre: "Genre"
+      basics-spread: "Spread"
+      basics-credibility: "Credibility"
+      basics-period: "Period"
+      storyBody-fullVersion: "Full version"
+      storyBody-coreElements: "Core elements"
+      storyBody-storyType: "Story type"
+      versionSystem-versions: "Versions"
+      versionSystem-relations: "Relations"
+      transmission-tellingMethod: "Telling method"
+      transmission-distortionPattern: "Distortion pattern"
+      transmission-infoControl: "Info control"
+      truth-levels: "Truth levels"
+      truth-gap: "Gap from the legend"
+      truth-evidence: "Evidence"
+      impact: "Impact"
+      unsolvedMysteries: "Unsolved mysteries"
+      emotionalAtmosphere: "Emotional atmosphere"
+    golden_finger:
+      basics-aliases: "Aliases"
+      basics-type: "Type"
+      basics-unique: "Unique"
+      basics-awakeningTime: "Awakening time"
+      basics-essence: "Essence"
+      basics-packaging: "Packaging"
+      abilitySystem-coreAbility: "Core ability"
+      abilitySystem-derivedAbilities: "Derived abilities"
+      abilitySystem-ultimateAbility: "Ultimate ability"
+      abilitySystem-boundaries: "Boundaries"
+      growthSystem-mode: "Mode"
+      growthSystem-resources: "Resources"
+      growthSystem-stages: "Stages"
+      growthSystem-pacing: "Pacing"
+      limitations-hardLimits: "Hard limits"
+      limitations-usageCost: "Usage cost"
+      limitations-conditionLimits: "Condition limits"
+      limitations-cognitiveLimits: "Cognitive limits"
+      limitations-emotionalMoralLimits: "Emotional & moral limits"
+      origin-origin: "Origin"
+      origin-keyPastEvents: "Key past events"
+      worldRelation-legality: "Legality"
+      worldRelation-powerSystemPosition: "Power system position"
+      worldRelation-uniqueness: "Uniqueness"
+      holderRelation-attitudeEvolution: "Attitude evolution"
+      holderRelation-dependency: "Dependency"
+      holderRelation-identity: "Identity"
+      holderRelation-sentience: "Sentience"
+      balance-coreLogic: "Core logic"
+      balance-mechanism: "Mechanism"
+      balance-unsolvableDilemma: "Unsolvable dilemma"
+      balance-shuangdianAndNuedian: "Payoff & pain points"
+    # 4 common shared groups (same keys for all cards; secrets = info-gap pair)
+    common:
+      narrative-storyFunction: "Story function"
+      narrative-coreConflict: "Core conflict"
+      writingCheatSheet-firstImpression: "First impression"
+      writingCheatSheet-recurringImagery: "Recurring imagery"
+      writingCheatSheet-vocabulary-verbs: "Verbs"
+      writingCheatSheet-vocabulary-adjectives: "Adjectives"
+      writingCheatSheet-vocabulary-metaphors: "Metaphors"
+      writingCheatSheet-vocabulary-forbidden: "Forbidden words"
+      secrets-surface: "Surface"
+      secrets-truth: "Truth"
+      worldAndCanon-localRules: "Local rules"
+      worldAndCanon-canonAnchors: "Canon anchors"
+    # base edit group (card-level fields; name/id live in the card header)
+    base:
+      summary: "Summary"
+      identity-aliases: "Author-declared aliases"
+      customCategory: "Custom category"
+      evolutionStages: "Evolution stages"
+      tags: "Tags"
+      sourceRefs: "Source refs"
+      firstAppearance: "First appearance"
+  atlasMini:
+    cardAria: "World atlas live spatial summary"
+    svgAria: "Atlas neighborhood preview for {name}"
+    mappedRowHint: "Placed on World Atlas"
+    mapName: "Map: {name}"
+    defaultMapName: "World Atlas"
+    neighborsCount: "{count} neighbor(s)"
+    scenesCount: "{count} scene(s)"
+    unmappedTitle: "Not yet placed on map"
+    unmappedHint: "Place onto the atlas as a draft node anytime without leaving your flow"
+    bootstrapBtn: "Place on map"
+    bootstrapping: "Placing…"
+    bootstrapSuccess: "Placed “{name}” onto the World Atlas as a draft node"
+    bootstrapFailed: "Could not place on map: {reason}"
+    generateConceptArt: "Generate landmark art"
+    generateConceptArtHint: "Open Image Studio pre-filled with this location's setting and latest state"
+    stateIntact: "Intact"
+    stateDamaged: "Damaged"
+    stateDestroyed: "Destroyed"
+    stateSealed: "Sealed"
+    stateSecret: "Unrevealed secret"
+    characterLocation: "📍 Currently at: {location}"
+    characterTrailCount: "Visited {count} place(s)"
+    characterTrailBtn: "View trail"
+    factionTerritory: "🚩 Territory held: {count} region(s)"
+    factionTerritoryBtn: "View territory"
+  visualMorph:
+    optionalAvatarLabel: Optional avatar (Visual Studio)
+    hintTierS: "S-tier lead: recommended to complete a 3-view turnaround sheet to lock visual identity."
+    hintTierA: "A-tier core character: recommended to add a reference portrait in Visual Studio."
+    stripAriaLabel: Visual morphology anchors
+    generate3ViewBtn: Generate 3-View Sheet
+    baseAnchorTitle: Open base portrait / sheet in Visual Studio
+    baseSheetLabel: Base Sheet
+    stageAnchorTitle: "Stage portrait anchor: {label}"
+    masqAnchorTitle: "Masquerade persona portrait anchor: {codename}"
+    masqChipLabel: Mask · {codename}
+    opusFreeBadge: Standard free size
+    openStudioBtn: Visual Studio
+    dismissBtn: Dismiss
+
+# ── settingLocksTimeline ──
+settingLocksTimeline:
+  group:
+    npcAutonomy: Independent Agenda & Leverage
+    dramaticMisalignment: Dramatic Misalignment
+    masqueradeIdentities: Masquerade Identities & Awareness
+    namingProfile: Naming & Lore Profile
+    suppressionArcs: Mid-Story Suppression & Breakthrough Arcs
+    advancedTemporalLedger: Advanced State & Perspective Ledger
+    progressionTier: Progression Tier & Power Ecology
+    narrativePositioning: Narrative Niche & Exclusive Edge
+    evolutionStages: Evolution Stages & Overrides
+  field:
+    character:
+      npcAutonomy-independentAgenda: Independent Agenda
+      npcAutonomy-localSuperiority: Local Superiority
+      npcAutonomy-resourceCeiling: Resource Ceiling
+      npcAutonomy-flipPrerequisites: Stance Shift Prerequisites
+      dramaticMisalignment-kind: Misalignment Pattern
+      dramaticMisalignment-innerTraitOrSkill: Inner Trait or Hidden Skill
+      dramaticMisalignment-outerRoleOrContext: Outer Role or Setting
+      dramaticMisalignment-triggerSceneCues: Trigger Cue Words
+      dramaticMisalignment-expectedIronyPayoff: Expected Ironic Payoff
+      masqueradeIdentities: Masquerade Identities
+      namingProfile: Naming & Lore Profile
+      namingProfile-tier: Naming Tier
+      namingProfile-paradigm: Naming Paradigm
+      namingProfile-cultureLock: Cultural / Linguistic Lock
+      namingProfile-originLanguageName: Origin Language Name
+      namingProfile-etymology: Etymology & Allusions
+      namingProfile-phoneticNote: Phonetics & Cadence Note
+      namingProfile-destinyAnchor: Destiny Anchor
+      namingProfile-closedSetName: Closed Set Name
+      namingProfile-closedSetSeat: Closed Set Seat
+      namingProfile-deprecatedNames: Deprecated / Former Names
+      namingProfile-addressMatrix: Address Matrix
+      namingProfile-derivedTerms: Derived Terms
+    golden_finger:
+      suppressionArcs: Suppression & Breakthrough Arcs
+  lock:
+    ariaLabel: Card AI Protection Lock
+    unlocked: Unlocked
+    core_identity: Protect Core Persona
+    full_card: Freeze Full Card
+    unlockedHint: AI sync and tools may propose updates to this card
+    coreIdentityHint: AI cannot overwrite core traits or foundations; dynamic updates allowed (author manual edits unrestricted)
+    fullCardHint: AI cannot modify any field on this card (author manual edits unrestricted)
+    rowBadgeCore: Core Lock
+    rowBadgeFull: Frozen
+    authorEditableNotice: Lock only blocks AI auto-writes; your manual edits save normally
+  aiSupplement:
+    filterChip: AI Supplements ({count})
+    noMatchPending: No pending AI supplement cards
+    badgeNewCard: "[AI New]"
+    badgeFieldUpdate: "[AI Updated]"
+    fromChapter: From Ch. {chapter}
+    fromAgent: From AI Tool
+    fromStorySync: From Story Sync
+    rowAccept: ✓ Accept
+    rowAcceptAria: Accept AI supplement for {name}
+    rowRejectDelete: ✕ Delete
+    rowRejectAria: Remove or revert AI supplement for {name}
+    bulkAcceptGroup: Accept All in Group
+    bannerNewCardTitle: Created by AI supplement — review and accept or delete anytime
+    bannerFieldUpdateTitle: AI updated fields on this card — accept or revert to previous snapshot
+    bannerUpdatedFields: "Updated fields: {fields}"
+    fieldListSep: ", "
+    detailField:
+      recentState: Recent state
+      trustShift: Trust shift
+      currentLocation: Current location
+      injuryState: Injury state
+    acceptAction: ✓ Accept
+    revertAction: ↶ Revert Supplement
+    deleteNewAction: ✕ Delete Supplement Card
+    fieldUpdatedTag: AI Updated
+  viewTabs:
+    ariaLabel: Card View Switcher
+    profile: Profile
+    timeline: Evolution Timeline ({count})
+  masquerade:
+    sectionTitle: Masquerade Identities & Awareness
+    sectionHint: Manage alias personas, insiders who know the truth, anti-leak rules, and planned reveal chapters
+    emptyAddCta: + Add Masquerade Identity
+    addAnother: + Add Persona
+    removeAria: Delete persona {name}
+    removeBtn: Remove
+    unnamed: Unnamed Persona
+    codenameLabel: Codename / Alias
+    codenamePlaceholder: e.g. Gray Raven / Anonymous Broker
+    layerLabel: Identity Layer
+    layer:
+      surface_mundane: Surface Mundane
+      mid_alias: Action Alias
+      hidden_mastermind: Hidden Mastermind
+    statusLabel: Exposure Status
+    status:
+      tightly_hidden: Tightly Hidden
+      suspected_tension: Suspected
+      revealed: Exposed / Revealed
+      feigned_death_retired: Feigned Death / Retired
+    publicMaskLabel: Public Disguise
+    publicMaskPlaceholder: Publicly shown role, demeanor, or cover story
+    knownByLabel: Insiders Who Know (Linked Characters)
+    knownByEmptyHint: No other character cards linked — nobody knows yet
+    knownByCount: "{count} insider(s) linked"
+    isolationAnchorsLabel: Anti-Leak Isolation Rules
+    unmaskConditionLabel: Unmask Trigger Condition
+    unmaskConditionPlaceholder: What triggers exposure or voluntary reveal
+    plannedRevealLabel: Planned Reveal Anchor (Chapter / Episode)
+    plannedRevealPlaceholder: e.g. EP-24 / Chapter 45
+  namingProfile:
+    sectionTitle: Naming & Lore Profile
+    filledCount: "{count} filled"
+    emptyHint: Track naming etymology, destiny anchor, closed-set seat, deprecated aliases, address matrix, and derived terms.
+    emptyAddCta: Add Naming & Lore Profile
+    identityBlockTitle: Naming Coordinates & Native Form
+    tierLabel: Naming Tier
+    tierUnset: Unset
+    tierHint:
+      S: Protagonist / core lead — full etymology and layered motifs
+      A: Key rival, ally, or faction head — distinct silhouette and set alignment
+      B: Recurring supporting cast — grounded in trade, faction, and crisp recall
+      C: Named minor cast — everyday vernacular, avoid over-ornate names
+    paradigmLabel: Paradigm
+    paradigmPlaceholder: e.g. Regional Fantasy / Tactical Codename / Classical Style Name
+    cultureLockLabel: Linguistic Lock
+    cultureLockPlaceholder: e.g. Old High German · Ecclesiastical Latin / Jiangnan Gentry
+    originLanguageNameLabel: Origin Language Name
+    originLanguageNamePlaceholder: e.g. Eulalia / Setsuna / Courtesy Name
+    loreBlockTitle: Etymology & Phonetics
+    destinyAnchorLabel: Destiny Anchor
+    destinyAnchorPlaceholder: One-line thematic verdict or narrative fate encoded in this name…
+    etymologyLabel: Etymology & Allusions
+    etymologyPlaceholder: Break down roots, literary or historical allusions, and character symbolism…
+    phoneticNoteLabel: Phonetics & Cadence
+    phoneticNotePlaceholder: e.g. Crisp falling cadence; distinct initial consonant from faction peers
+    closedSetBlockTitle: Closed Set & Former Names
+    closedSetNameLabel: Closed Set
+    closedSetNamePlaceholder: e.g. Twelve Sovereigns / Eleven Harbingers / Seven Virtues
+    closedSetSeatLabel: Set Seat
+    closedSetSeatPlaceholder: e.g. Seat III / North Kan / Reserved Blank
+    deprecatedNamesLabel: Deprecated / Former Names
+    deprecatedNamesInputAria: Add former or deprecated name
+    deprecatedNamesPlaceholder: Enter a former name or retired codename and press Enter
+    removeDeprecatedAria: "Remove former name \"{name}\""
+    addressMatrixTitle: Address Matrix
+    addressMatrixHint: Speaker → Form of Address → Context
+    addressMatrixEmpty: No character-specific forms of address recorded yet.
+    addressSpeakerLabel: Speaker
+    addressSpeakerPlaceholder: Who (e.g. Mentor / Rival Faction)
+    addressValueLabel: Address Form
+    addressValuePlaceholder: Calls them (e.g. A-Yan / Arbiter)
+    addressContextLabel: Context Note
+    addressContextPlaceholder: Context (optional, e.g. Private / Formal Court)
+    removeAddressAria: "Remove \"{speaker}\" → \"{address}\""
+    derivedTermsTitle: Derived Naming
+    derivedTermsHint: Signature moves, weapons, epithets, or motifs
+    derivedTermsInputAria: Add derived naming term
+    derivedTermsPlaceholder: Enter a skill, weapon, or epithet derived from this name and press Enter
+    removeDerivedAria: "Remove derived term \"{term}\""
+    addBtn: Add
+  characterCraft:
+    onionOuterHint: "Outer hook"
+    onionMaskHint: "Social armor & tactics"
+    onionCoreHint: "Inner core"
+    socialMaskPlaceholder: "Social armor, tactics, or composed persona used to keep others at bay…"
+    ironicPropPlaceholder: "A signature personal item that contrasts with their persona, e.g., a cracked watch or chipped charm…"
+    idleActionsTitle: "Three-State Idle Micro-Actions"
+    idleActionsCount: "{count}/3 filled"
+    idleActionsEmptyHint: "Record relaxed, defensive/lying, and decisive micro-actions to replace generic facial clichés."
+    idleActionsAddCta: "Add idle actions"
+    idleRelaxedPlaceholder: "Natural off-guard habit when relaxed, e.g., absentmindedly flipping a chipped coin…"
+    idleTensePlaceholder: "Unconscious tell when tense, guarded, or lying, e.g., rubbing a cuff button…"
+    idleCombatPlaceholder: "Signature tell before combat or a hard decision, e.g., pulling off a glove or dropping their shoulders…"
+  suppression:
+    sectionTitle: Mid-Story Suppression & Breakthrough Arcs
+    sectionHint: Plan temporary seals, disabled powers, and fallback tactics during mid-story arcs
+    activeBanner: "Suppression arc currently active: disabled capabilities will be enforced in writing context"
+    emptyAddCta: + Add Suppression / Dormancy Arc
+    addAnother: + Add Suppression Arc
+    removeAria: Delete suppression arc {name}
+    removeBtn: Remove
+    unnamed: Unnamed Suppression Arc
+    currentlyActiveLabel: Currently Active
+    activeBadge: Active
+    titleLabel: Arc Title
+    titlePlaceholder: e.g. Northern Leyline Drought / Core Dormancy
+    modeLabel: Suppression Mode
+    mode:
+      full_seal: Full Seal / Dormant
+      downgraded_subaccount: Downgraded Sub-Mode
+      backlash_inverted: Backlash / Inverted Cost
+      stolen_contested: Contested / Seized
+    fromEpisodeLabel: Start Chapter / Episode
+    fromEpisodePlaceholder: e.g. EP-30 / Ch. 30
+    toEpisodeLabel: End Chapter / Episode
+    toEpisodePlaceholder: e.g. EP-42 / Ch. 42
+    volumeIndexLabel: Volume # (Optional)
+    triggerConditionLabel: Seal Reason / Trigger
+    triggerConditionPlaceholder: Why the ability enters suppression
+    forbiddenCapabilitiesLabel: Forbidden Capabilities
+    fallbackMeansLabel: Fallback Breakthrough Means
+    fallbackMeansPlaceholder: How the protagonist overcomes obstacles without the sealed abilities
+    breakthroughConditionLabel: Recovery Condition
+    breakthroughConditionPlaceholder: Condition required to lift the seal
+    postEvolutionNoteLabel: Post-Recovery Evolution Note (Optional)
+  timeline:
+    factsTrackTitle: Established Manuscript Facts
+    factsTrackSubtitle: Extracted from written chapters — click any quote link to jump back to manuscript text
+    factsEmptyTitle: No Established Chapter Milestones Yet
+    factsEmptyDesc: As chapters are written and synced, state changes, relationship turns, and manuscript quotes for this card will appear here.
+    loading: Loading chapter evolution timeline…
+    jumpToQuote: ↗ Jump to Quote
+    jumpUnavailable: Target chapter quote cannot be opened right now (unsaved or modified)
+    chapterLabel: Chapter {chapter}
+    chapterFallback: Chapter {id}
+    unanchoredFactLabel: Established Story Fact
+    fieldChangeVerb: "{field} updated to: {value}"
+    fieldClearedVerb: "{field} cleared"
+    relationEdgeSummary: "Relationship with {peer}: {relation}"
+    evidenceSummaryFallback: Manuscript Evidence Record
+    currentBadge: Current
+    plannedTrackTitle: Planned Future Turns · Unwritten
+    plannedTrackSubtitle: Aggregated from growth curves, masquerade reveal anchors, and suppression arcs — strictly separated from written canon
+    plannedEmptyDesc: No future turns planned yet (add via growth curve, masquerade anchors, or suppression arcs)
+    sourceGrowthCurve: Growth Curve
+    sourceGrowthTurn: "Planned Turn: {text}"
+    sourceGrowthRegression: "Setback: {text}"
+    sourceGrowthEnd: "Target End State: {text}"
+    sourceMasquerade: Masquerade Reveal
+    masqueradeRevealSummary: Persona "{codename}" planned reveal
+    masqueradeConditionNote: "Trigger: {condition}"
+    sourceSuppression: Suppression Arc
+    suppressionRangeSummary: Suppression Arc "{title}" ({mode})
+    suppressionFallbackNote: "Fallback: {means} · Recovery: {condition}"
+    sourceEvolutionStage: Evolution Stage
+    evolutionStageSummary: Stage "{label}" ({status})
+    evolutionStageTraceNote: "Residual trace: {trace}"
+    evolutionStageTaboosNote: "Stage taboos: {taboos}"
+    plannedAnchorUnset: Chapter TBD
+  evolution:
+    sectionTitle: Evolution Stages & Overrides
+    sectionHint: Plan stage transitions, field overrides, residual traces, and stage taboos across chapters/volumes for any card type
+    activeBanner: "Active stage summary: {summary}"
+    emptyAddCta: + Add Evolution Stage
+    addAnother: + Add Stage
+    removeAria: Delete evolution stage {name}
+    removeBtn: Remove
+    unnamed: Unnamed Stage
+    labelField: Stage Label
+    labelPlaceholder: e.g. Foundation Breakthrough / Exiled Clan State
+    statusLabel: Stage Lifecycle
+    status:
+      planned: Planned
+      active: Active Now
+      retired: Retired
+    visibilityLabel: POV Visibility
+    visibility:
+      public: Public
+      author_only: Author Only
+    sourceBadge:
+      author: Author
+      story_sync: Story Sync
+      deep_inquiry: Deep Inquiry
+    phaseRefLabel: Volume / Phase Anchor
+    phaseRefPlaceholder: e.g. phase-2 / Volume 2
+    fromEpisodeLabel: Start Episode Anchor
+    fromEpisodePlaceholder: e.g. EP-12
+    toEpisodeLabel: End Episode Anchor
+    toEpisodePlaceholder: e.g. EP-25
+    hardFromChapterLabel: Landed Start Chapter (Hard Anchor)
+    hardFromChapterPlaceholder: e.g. ch-12
+    hardToChapterLabel: Landed End Chapter (Optional)
+    hardToChapterPlaceholder: e.g. ch-25
+    triggerSummaryLabel: Trigger Event Summary
+    triggerSummaryPlaceholder: What story event or breakthrough initiates this stage
+    residualTraceLabel: Residual Trace After Retirement
+    residualTracePlaceholder: e.g. Lingering meridian scar / Ruined monument aura
+    stageTaboosLabel: Stage Writing Taboos
+    fieldOverridesLabel: Built-in Field Overrides (e.g. personality.surface)
+    fieldOverridePathPlaceholder: Field path (e.g. personality.surface)
+    fieldOverrideValuePlaceholder: Stage override value
+    addFieldOverride: + Add Built-in Override
+    customOverridesLabel: Custom Field Overrides (details.<key>)
+    customOverrideKeyPlaceholder: Custom key (e.g. cultivationRealm)
+    customOverrideValuePlaceholder: Stage override value
+    addCustomOverride: + Add Custom Override
+    removeOverrideAria: Remove override {key}
+  ledger:
+    toggleTitle: Advanced State & Perspective Ledger
+    toggleHint: Inspect low-level H/T/POV snapshots, patches, and perspective queries
+  chessCard:
+    title: Active Player Independent Agenda & Boundaries
+    tierBadgeS: S-Tier Core Player
+    tierBadgeA: A-Tier Active Player
+    activeBadge: Active Behind Scenes
+    lockedBadge: Lock Protected
+    clockPending: No behind-the-scenes moves recorded yet
+    clockStatus: "Latest off-screen move: {summary}"
+    openUndercurrentBtn: Undercurrent Clock
+    openGraphBtn: Relationship & Knowledge Graph
+    misalignmentTitle: Dramatic Misalignment (Optional)
+    misalignmentHint: Capture the contrast between hidden traits and outer role, cue words, and ironic payoff
+    misalignmentAddBtn: + Add Dramatic Misalignment
+    misalignmentClearBtn: Clear
+    misalignmentKindLabel: Misalignment Pattern
+    misalignmentKind:
+      skill_scene_mismatch: Skill vs. Scene Contrast
+      identity_value_mismatch: Identity vs. Worldview Contrast
+      forced_persona_contrast: Disguise vs. True Nature
+    misalignmentIncompleteHint: Fill inner trait, outer role, at least one cue word, and payoff to save cleanly
+    promoteTitle: "✨ Suggested Promotion to A-Tier Active Player"
+    promoteDefaultReason: This character is appearing often or driving core threads; promoting unlocks an independent agenda seat
+    promoteReasonTemplate: "{name} (Tier {tier}): {reasons} — ready for promotion to Tier A Active Actor"
+    promoteReasonSeparator: ", "
+    promoteReasonSTierEdges: "{count} causal link(s) with Tier S core characters"
+    promoteReasonChapters: appeared in {count} chapter(s)
+    promoteReasonStateChanges: "{count} state change(s)"
+    promoteReasonMentions: mentioned {count} time(s)
+    promoteBtn: "✨ Promote to A-Tier Active Player"
+    promoteConfirmTitle: Promote "{name}" to A-Tier Active Player?
+    promoteConfirmHint: Promotion enables the top independent agenda card and includes this character in future off-screen simulation without altering written chapters.
+    promoteConfirmAction: Confirm Promotion
+    promoteCancelAction: Not Now
+    promoteDismissBtn: Dismiss
+    promoteLockedNotice: This card is protected by an Author Lock. Unlock it before promoting.
+    promoteSuccessToast: "Promoted \"{name}\" to A-Tier Active Player."
+    promoteBlockedToast: Promotion blocked by Author Lock. Adjust the card lock first.
+    promoteFailedToast: Could not complete promotion right now.
+
+# ── locationCards ──
+locationCards:
+  cardLabel: "{name} ({id})"
+  copy: Copy location card
+  merge: Merge location
+  survivor: Location to keep
+  chooseSurvivor: Choose the location to keep
+  mergeConfirm: The selected location will be removed and its map references will move to the location you keep. This merge cannot be undone automatically.
+  saving: Saving location through the native author…
+  failed: The location could not be saved. Your draft is preserved.
+  unknown: The outcome is not confirmed. Check the original operation before making another change.
+  pending_external: The card is confirmed; the map step is incomplete.
+  read-failed: The card receipt is confirmed, but readback failed. Retry readback without writing again.
+  changed: The card receipt is confirmed, but the project changed afterward. Review the current card before continuing.
+  merge-no-inverse: The merge is confirmed. Native unmerge is not available.
+  reconcile: Check original / readback
+  resume: Continue map step
+  saveDraft: Save preserved draft
+  discardDraft: Discard draft
+  useCurrent: Use current readback
+  references: "Map references: {objects} objects, {bindings} bindings. Deletion preserves these references for resolution."

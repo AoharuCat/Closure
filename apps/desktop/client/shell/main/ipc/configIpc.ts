@@ -1,7 +1,43 @@
-import { app, dialog, ipcMain, safeStorage } from 'electron';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, type Stats } from 'node:fs';
+import {
+  onboardingProgressSchema,
+  apiKeyEntrySchema,
+  enhancedGenerationConfigSchema,
+  enhancedGenerationConfigIssues,
+  decisionRoutingConfigSchema,
+  decisionRoutingConfigIssues,
+  decisionConnectionSchema,
+  providerTagSchema,
+  pricingSchema,
+  isCliProtocol,
+  isGoogleProtocol,
+  googleConnectionSchema,
+  googleCredentialSelectionSchema,
+} from '@closure/shared-contracts';
+import { app, type IpcMainInvokeEvent } from 'electron';
+import { showOpenDialogForEvent } from '../platform/macosDialog';
+import {
+  IMPORTABLE_FONT_EXTENSIONS,
+  importFontFilesToDir,
+  listImportedFontsFromDir,
+  listSystemFonts,
+  normalizeWallpaperFileName,
+} from '../platform/systemFonts';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  type Stats,
+} from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import os from 'node:os';
+import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
 import type {
   ApiKeyEntry,
   ImportedFont,
@@ -10,29 +46,110 @@ import type {
   ModelProtocol,
   ModelRef,
   ResearchNetConfig,
+  ResearchNetConfigView,
   SlotAssignment,
   SlotFallbackEntry,
   TaskModelSlot,
   TaskPresetMutationResult,
   TaskPresetSummary,
   UserPreferencesConfig,
-} from '@orison/shared-contracts';
-import { parseFlatYaml, stringifyFlatYaml, modelConfigSaveSchema, taskModelSlotSchema, taskModelRecordSchema, slotAssignmentSchema, taskPresetNameSchema, DEFAULT_USER_PREFERENCES, DEFAULT_RESEARCH_NET_CONFIG, researchNetConfigSchema, resolveModelInfo, THINKING_PROFILES, isVectorArmDegraded, clampInterfaceScale, clampUsageRetentionDays, clampBudgetCny, normalizeBudgetCaps, validateBudgetCapsForSave, BLOCKED_CUSTOM_HEADER_NAMES, MODEL_DEFAULT_RANGES, MODEL_PRICING_RANGE, KEY_TIMEOUT_SECONDS_RANGE, customHeaderNameSchema, customHeaderValueSchema, flatQuoted, type FlatConfigValue } from '@orison/shared-contracts';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+} from '@closure/shared-contracts';
+import {
+  parseFlatYaml,
+  stringifyFlatYaml,
+  embeddingBackendSchema,
+  modelConfigSaveSchema,
+  taskModelSlotSchema,
+  taskModelRecordSchema,
+  slotAssignmentSchema,
+  taskModelPoolNameSchema,
+  taskPresetNameSchema,
+  DEFAULT_USER_PREFERENCES,
+  DEFAULT_RESEARCH_NET_CONFIG,
+  researchNetConfigSchema,
+  resolveModelInfo,
+  THINKING_PROFILES,
+  clampInterfaceScale,
+  clampUsageRetentionDays,
+  BLOCKED_CUSTOM_HEADER_NAMES,
+  MODEL_DEFAULT_RANGES,
+  MODEL_PRICING_RANGE,
+  KEY_TIMEOUT_SECONDS_RANGE,
+  customHeaderNameSchema,
+  customHeaderValueSchema,
+  flatQuoted,
+  ANIMATION_EFFECTS_DEFAULT,
+  SHOW_PORTRAITS_DEFAULT,
+  SHOW_TRAY_ICON_DEFAULT,
+  TRANSPARENCY_EFFECTS_DEFAULT,
+  AGY_ACP_QUOTA_SAVER_DEFAULT,
+  AGY_ACP_CONSERVATIVE_CONCURRENCY_DEFAULT,
+  isValidCloseBehavior,
+  normalizeBooleanPreference,
+  normalizeCloseBehavior,
+  normalizeStreamTextEffect,
+  normalizeThemePalette,
+  normalizeWindowMaterialPreference,
+  type FlatConfigValue,
+} from '@closure/shared-contracts';
+import { notifyAgyAcpQuotaPolicyChanged } from '../runtime/cliBridge/antigravityAcpQuotaPolicy';
+import {
+  readCustomThemeFromFlatYaml,
+  shouldDropRetainedCustomThemeKey,
+  writeCustomThemeToFlatYaml,
+} from './configCustomThemeHelper';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { getLogger } from '../logger';
-import { getResearchSession } from '../research/researchSession';
-import { reindexAll } from '../db/closureIndexer';
-import { reindexAllCraft } from '../db/closureCraftIndexer';
-import { reindexAssetCards } from '../db/assetCardsIndexer';
-import { reindexAllSettingMd } from '../db/settingMdIndexer';
-import { rebuildChapterChunks } from '../db/chapterChunkIndexer';
-import { reindexChapterSummaryEntry } from '../db/chapterSummaryIndexer';
-import { listChapterSummaries } from '../db/worldStateRepository';
-import { getDb } from '../db/index';
-import { getProjectById } from '../db/projectRepository';
-import { isSqliteVecAvailable } from '../db/sqliteVecLoader';
+import {
+  StrictSecretVaultError,
+  decryptSecret,
+  encryptSecret,
+  getOsEncryptionDiagnostics,
+  isLegacyElectronSafeStorageBase64,
+  isStrongOsEncryptionAvailable,
+  isVersionedVaultCiphertext,
+  readVaultFileSync,
+  sessionEphemeralSecrets,
+  writeVaultFileSync,
+} from '../security/strictSecretVault';
+import { registerGuardedIpc } from '../security/guardedIpc';
+import { applyApplicationMenu } from '../appMenu';
+import {
+  applyNativeThemeSource,
+  applyWindowMaterialFromPrefs,
+  resolveNativeThemeSource,
+  resolveOpaqueBackgroundForPrefs,
+  resolveWindowFromSender,
+} from '../windowMaterialRuntime';
+import {
+  MAX_WALLPAPER_FILE_BYTES,
+  WALLPAPER_EXTENSIONS,
+  decodeWallpaperClosureFileUrl,
+  encodeWallpaperClosureFileUrl,
+  sanitizeWallpaperUrl,
+} from '../wallpaperUrl';
+import { DEFAULT_LOOPBACK_PROXY_BYPASS, buildChromiumProxyBypassRules } from '../net/proxyRules';
+import {
+  applyResearchProxyAt,
+  readResearchNetConfigAt,
+  readResearchNetConfigForViewAt,
+  readStoredProxyPasswordAt,
+  writeResearchNetConfigAt,
+} from '../net/researchNetStore';
 import { isEmbeddingSweepInflight, runWithEmbeddingSweepGate } from '../db/embeddingSweepGate';
-import { allowPath } from './pathGuard';
+import { allowReadableStaticRoot } from './pathGuard';
+import {
+  expandLinuxCaseInsensitiveFilters,
+  resolveLinuxGcloudDefaultPath,
+} from './linuxDialogFilters';
+import type { SavedCodexConnection } from '../runtime/cliBridge/codex/dedicatedLogin';
+import type {
+  CodexConfigPublication,
+  CodexConfigPublisher,
+  CodexPublicationSelection,
+  CodexPublicationState,
+} from '../runtime/cliBridge/codex/dedicatedPublication';
+import { CodexConfigNotPublishedError } from '../runtime/cliBridge/codex/dedicatedPublication';
 
 const DEFAULT_MODEL_CONFIG: ModelConfig = { keys: [] };
 
@@ -40,9 +157,8 @@ let modelDirOverride: string | null = null;
 
 export function _setModelConfigDirForTest(dir: string | null) {
   modelDirOverride = dir;
-  // CR-004: the task-models sidecar cache is keyed by stat only — a dir switch
-  // must drop it, or the new dir would be served the previous dir's slots.
   taskModelsCache = undefined;
+  invalidateModelConfigCache();
 }
 
 /**
@@ -51,7 +167,7 @@ export function _setModelConfigDirForTest(dir: string | null) {
  * one dir resolution — no second copy of the path to drift.
  */
 export function getModelDir(): string {
-  return modelDirOverride ?? path.join(os.homedir(), '.orison', 'model');
+  return modelDirOverride ?? path.join(resolveClosureConfigDir(), 'model');
 }
 
 function getKeysDir(): string {
@@ -59,58 +175,85 @@ function getKeysDir(): string {
 }
 
 function getUserPreferencesPath(): string {
-  return path.join(os.homedir(), '.orison', 'user', 'preferences.yaml');
+  return path.join(resolveClosureConfigDir(), 'user', 'preferences.yaml');
 }
 
-/** True when the last write fell back to plaintext (no OS keyring). */
-let plaintextKeyWarningLogged = false;
+const MODEL_KEY_EPHEMERAL_NAMESPACE = 'model-key';
 
 /**
- * Best-effort secret encryption via the OS keyring. Exported for sibling
- * sidecar modules (search-config.yaml API keys) so secrets share one
- * encryption path — never a second implementation to drift.
+ * Strict Fail-Closed secret encryption via unified StrictSecretVault.
+ * Never degrades to plaintext on disk when OS keyring encryption is unavailable
+ * or when Linux falls back to weak `basic_text` / `unknown` backends.
  */
 export function encrypt(value: string): string {
   if (!value) return '';
-  try {
-    if (safeStorage.isEncryptionAvailable()) {
-      return safeStorage.encryptString(value).toString('base64');
-    }
-  } catch { /* fall through */ }
-  // No keyring (common on some Linux setups): store plaintext but warn once so
-  // operators know API keys sit unencrypted under ~/.orison/model/keys/.
-  if (!plaintextKeyWarningLogged) {
-    plaintextKeyWarningLogged = true;
-    getLogger().warn(
-      'safeStorage encryption unavailable — API keys will be stored in plaintext under ~/.orison/model/keys/',
-    );
-  }
-  return value;
+  return encryptSecret(value);
 }
 
-/** Whether OS-level secret encryption is available (for UI warnings). */
+/** Whether strong OS-level secret encryption is available (rejects Linux basic_text/unknown). */
 export function isApiKeyEncryptionAvailable(): boolean {
-  try {
-    return safeStorage.isEncryptionAvailable();
-  } catch {
-    return false;
+  return isStrongOsEncryptionAvailable();
+}
+
+/** Diagnostic details for OS keyring availability (for explicit session-only UI prompts). */
+export function getApiKeyEncryptionDiagnostics() {
+  return getOsEncryptionDiagnostics();
+}
+
+/** Explicit session-only RAM secret storage when OS keyring is unavailable (never written to disk). */
+export function setEphemeralModelApiKey(keyId: string, apiKey: string): void {
+  sessionEphemeralSecrets.set(MODEL_KEY_EPHEMERAL_NAMESPACE, keyId, apiKey);
+  invalidateModelConfigCache();
+}
+
+export function getEphemeralModelApiKey(keyId: string): string | undefined {
+  return sessionEphemeralSecrets.get(MODEL_KEY_EPHEMERAL_NAMESPACE, keyId);
+}
+
+export function clearEphemeralModelApiKey(keyId: string): void {
+  sessionEphemeralSecrets.delete(MODEL_KEY_EPHEMERAL_NAMESPACE, keyId);
+  invalidateModelConfigCache();
+}
+
+export { StrictSecretVaultError };
+
+import { getCachedModelConfig, invalidateModelConfigCache } from './modelConfigCache';
+import { invalidateCliDiscoveryCache } from '../runtime/cliBridge/providerRegistry';
+export { invalidateModelConfigCache };
+
+export class SecretDecryptionError extends Error {
+  readonly code = 'secret-decryption-failed';
+
+  constructor() {
+    super('Stored secret cannot be decrypted by this application profile.');
+    this.name = 'SecretDecryptionError';
   }
 }
 
-/** Decrypt an {@link encrypt} output; hand-edited plaintext passes through. Exported for sibling sidecars. */
+/**
+ * Decrypt a StrictSecretVault (`csv1:`) or legacy Electron safeStorage (`v10`/`v11`)
+ * secret; legacy hand-edited plaintext YAML values remain readable on read-only paths.
+ * Exported for sibling sidecars.
+ */
 export function decrypt(value: string): string {
   if (!value) return '';
-  // Only attempt safeStorage decryption if value looks like base64-encoded encrypted data
-  // (safeStorage output is typically 80+ chars of pure base64 with padding)
-  const isLikelyEncrypted = value.length > 60 && /^[A-Za-z0-9+/]+=*$/.test(value);
-  if (!isLikelyEncrypted) return value;
   try {
-    if (safeStorage.isEncryptionAvailable()) {
-      const buf = Buffer.from(value, 'base64');
-      return safeStorage.decryptString(buf);
+    return decryptSecret(value, { allowLegacyPlaintextRead: true });
+  } catch (err) {
+    // Preserve Fail-Closed OS keyring availability / weak-Linux-backend errors
+    // (`VAULT_WEAK_OS_BACKEND` / `VAULT_ENCRYPTION_UNAVAILABLE`) with their
+    // machine-readable prefix and remediation guidance instead of collapsing
+    // them into a generic SecretDecryptionError.
+    if (
+      err instanceof StrictSecretVaultError &&
+      (err.code === 'VAULT_WEAK_OS_BACKEND' || err.code === 'VAULT_ENCRYPTION_UNAVAILABLE')
+    ) {
+      throw err;
     }
-  } catch { /* decryption failed */ }
-  return value;
+    // Native/vault errors may contain credential material; expose only the typed,
+    // static refusal, with no ciphertext or native error attached.
+    throw new SecretDecryptionError();
+  }
 }
 
 /* ── Read path ── */
@@ -126,11 +269,18 @@ function healDerivedModelFields(keys: ApiKeyEntry[]): ApiKeyEntry[] {
   return keys.map((key) => ({
     ...key,
     models: key.models.map((m) => {
+      // These image routes are explicitly configured, not inferred from a text-model name.
+      if (
+        key.decision ||
+        m.imageApi === 'novelai' ||
+        (isCliProtocol(key.protocol) && m.capability === 'image')
+      )
+        return m;
       const info = resolveModelInfo(m.id);
       // 09-12 agy provider：CLI 键的 alias 是 `agy models` TSV 的官方显示名（比 registry
       // 族名兜底更权威——gemini-* 全落「Gemini」×N 不可分辨），heal 只重算 capability，
       // 非空 alias 原样保留；capability 仍以 registry 为准（两形态同一推断源）。
-      if (key.protocol === 'antigravity-cli' && m.alias.trim()) {
+      if (isCliProtocol(key.protocol) && m.alias.trim()) {
         return { ...m, alias: m.alias, capability: info.capability };
       }
       return { ...m, alias: info.alias, capability: info.capability };
@@ -138,30 +288,84 @@ function healDerivedModelFields(keys: ApiKeyEntry[]): ApiKeyEntry[] {
   }));
 }
 
-function readModelConfig(): ModelConfig {
+function readModelConfigUncached(redactSecrets: boolean): ModelConfig {
+  const enhancedGeneration = readEnhancedGeneration();
+  const decisionRouting = readDecisionRouting();
+  const embeddingBackend = readEmbeddingBackend();
   const embeddingModel = readEmbeddingModel();
-  const rerankModel = readRerankModel();
+  const { rerankModel, rerankBackend } = readRerankAssignment();
   const visionModel = readVisionModel();
   const taskModels = readTaskModelSlots();
-  // C3.2 W2: applied-preset marker (undefined =「自定义」/ never applied).
+  const pools = readTaskModelPools();
   const activePreset = readActiveTaskPreset();
   const keysDir = getKeysDir();
   if (!existsSync(keysDir)) {
-    // Try migration from old profiles
     const migrated = migrateFromProfiles();
-    if (migrated) return { ...migrated, keys: healDerivedModelFields(migrated.keys), embeddingModel, rerankModel, visionModel, taskModels, activePreset };
-    return { ...DEFAULT_MODEL_CONFIG, embeddingModel, rerankModel, visionModel, taskModels, activePreset };
+    if (migrated) {
+      const healed = {
+        ...migrated,
+        keys: healDerivedModelFields(migrated.keys),
+        embeddingBackend,
+        embeddingModel,
+        rerankModel,
+        rerankBackend,
+        visionModel,
+        taskModels,
+        pools,
+        activePreset,
+        enhancedGeneration,
+        decisionRouting,
+      };
+      return redactSecrets ? redactModelConfig(healed) : healed;
+    }
+    return {
+      ...DEFAULT_MODEL_CONFIG,
+      embeddingBackend,
+      embeddingModel,
+      rerankModel,
+      rerankBackend,
+      visionModel,
+      taskModels,
+      pools,
+      activePreset,
+      enhancedGeneration,
+      decisionRouting,
+    };
   }
-
   const files = readdirSync(keysDir).filter((f) => f.endsWith('.yaml'));
   const keys: ApiKeyEntry[] = [];
-
   for (const file of files) {
-    const entry = readKeyFile(path.join(keysDir, file));
+    const entry = readKeyFile(path.join(keysDir, file), redactSecrets);
     if (entry) keys.push(entry);
   }
+  return {
+    keys: healDerivedModelFields(keys),
+    embeddingBackend,
+    embeddingModel,
+    rerankModel,
+    rerankBackend,
+    visionModel,
+    taskModels,
+    pools,
+    activePreset,
+    enhancedGeneration,
+    decisionRouting,
+  };
+}
 
-  return { keys: healDerivedModelFields(keys), embeddingModel, rerankModel, visionModel, taskModels, activePreset };
+function readModelConfig(options?: { readonly redactSecrets?: boolean }): ModelConfig {
+  const redactSecrets = options?.redactSecrets === true;
+  return getCachedModelConfig(redactSecrets ? 'redacted' : 'full', getModelDir(), () =>
+    readModelConfigUncached(redactSecrets),
+  );
+}
+
+const SENSITIVE_CUSTOM_HEADER_NAME_RE =
+  /(?:^|[-_])(auth|authorization|api[-_]?key|apikey|token|secret|password|passwd|credential|cookie|private[-_]?key|access[-_]?key|client[-_]?secret)(?:$|[-_])/i;
+const SENSITIVE_CUSTOM_HEADER_VALUE_RE =
+  /^(?:Bearer|Basic|Token)\s+\S+|\b(?:sk-(?:proj-|ant-|or-)?[A-Za-z0-9._-]{8,}|AIza[A-Za-z0-9._-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|pst-[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16}|csv1:[A-Za-z0-9+/=]{16,})/i;
+export function isSensitiveCustomHeader(name: string, value = ''): boolean {
+  return SENSITIVE_CUSTOM_HEADER_NAME_RE.test(name) || SENSITIVE_CUSTOM_HEADER_VALUE_RE.test(value);
 }
 
 function redactModelConfig(config: ModelConfig): ModelConfig {
@@ -169,34 +373,144 @@ function redactModelConfig(config: ModelConfig): ModelConfig {
     keys: config.keys.map((key) => ({
       ...key,
       apiKey: '',
+      ...(key.customHeaders
+        ? {
+            customHeaders: Object.fromEntries(
+              Object.entries(key.customHeaders).map(([n, v]) => [
+                n,
+                isSensitiveCustomHeader(n, v) ? '' : v,
+              ]),
+            ),
+          }
+        : {}),
     })),
-    // embeddingModel is a `{keyId, modelId}` ref with no secret — pass through
-    // so the renderer can display the current designation.
+    embeddingBackend: config.embeddingBackend,
     embeddingModel: config.embeddingModel,
     rerankModel: config.rerankModel,
+    rerankBackend: config.rerankBackend,
     visionModel: config.visionModel,
-    // taskModels refs carry no secret either — same pass-through so the
-    // settings page can display the current slot designations (C3.2).
     taskModels: config.taskModels,
-    // activePreset is a plain name string — no secret, same pass-through so the
-    // settings page can show「预设名 vs 自定义」(C3.2 W2).
+    pools: config.pools,
     activePreset: config.activePreset,
+    enhancedGeneration: config.enhancedGeneration,
+    decisionRouting: config.decisionRouting,
   };
 }
 
-/* ── Embedding-model sidecar (VS1 KB indexing preset) ── */
-//
-// `embeddingModel` is a top-level ModelConfig field, but keys are stored as
-// one-YAML-per-key under `keys/`. Persist the ref in a sidecar file next to
-// `keys/` so it round-trips across save/load. Absent file → undefined (auto).
+class ModelConfigContractError extends Error {}
 
-function getEmbeddingModelPath(): string {
-  return path.join(getModelDir(), 'embedding-model.yaml');
+/** A present invalid routing/decision contract must not silently turn the feature off or change transport. */
+function readContractJson<T>(
+  value: unknown,
+  schema: { parse(value: unknown): T },
+  field: string,
+): T | undefined {
+  if (value === undefined) return undefined;
+  try {
+    if (typeof value !== 'string') throw new Error('not-json');
+    return schema.parse(JSON.parse(value));
+  } catch {
+    throw new ModelConfigContractError(`model-config-invalid:${field}`);
+  }
 }
 
-function readEmbeddingModel(): ModelRef | undefined {
+function readEnhancedGeneration(): ModelConfig['enhancedGeneration'] {
+  const file = path.join(getModelDir(), 'enhanced-generation.yaml');
+  let text: string;
   try {
-    const p = getEmbeddingModelPath();
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  const value = readContractJson(
+    parseFlatYaml(text).enhancedGeneration,
+    enhancedGenerationConfigSchema,
+    'enhancedGeneration',
+  );
+  if (!value) throw new ModelConfigContractError('model-config-invalid:enhancedGeneration');
+  return value;
+}
+
+function writeEnhancedGeneration(config: ModelConfig['enhancedGeneration']): void {
+  const file = path.join(getModelDir(), 'enhanced-generation.yaml');
+  if (config === undefined) {
+    if (existsSync(file)) rmSync(file);
+    return;
+  }
+  if (!existsSync(getModelDir())) mkdirSync(getModelDir(), { recursive: true });
+  atomicWriteFileSync(
+    file,
+    stringifyFlatYaml({ enhancedGeneration: flatQuoted(JSON.stringify(config)) }),
+    'utf8',
+  );
+}
+
+function readDecisionRouting(): ModelConfig['decisionRouting'] {
+  const file = path.join(getModelDir(), 'decision-routing.yaml');
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  const value = readContractJson(
+    parseFlatYaml(text).decisionRouting,
+    decisionRoutingConfigSchema,
+    'decisionRouting',
+  );
+  if (!value) throw new ModelConfigContractError('model-config-invalid:decisionRouting');
+  return value;
+}
+
+function writeDecisionRouting(config: ModelConfig['decisionRouting']): void {
+  const file = path.join(getModelDir(), 'decision-routing.yaml');
+  if (config === undefined) {
+    if (existsSync(file)) rmSync(file);
+    return;
+  }
+  if (!existsSync(getModelDir())) mkdirSync(getModelDir(), { recursive: true });
+  atomicWriteFileSync(
+    file,
+    stringifyFlatYaml({ decisionRouting: flatQuoted(JSON.stringify(config)) }),
+    'utf8',
+  );
+}
+
+/* Explicit backend choice is separate from the existing remote model ref. */
+function readEmbeddingBackend(): ModelConfig['embeddingBackend'] {
+  let text: string;
+  try {
+    text = readFileSync(path.join(getModelDir(), 'embedding-backend.yaml'), 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  // Existing but malformed selection is an error, never an implicit cloud switch.
+  return embeddingBackendSchema.parse(parseFlatYaml(text).embeddingBackend);
+}
+
+function writeEmbeddingBackend(backend: ModelConfig['embeddingBackend']): void {
+  const file = path.join(getModelDir(), 'embedding-backend.yaml');
+  if (backend === undefined) {
+    if (existsSync(file)) rmSync(file);
+    invalidateModelConfigCache();
+    return;
+  }
+  if (!existsSync(getModelDir())) mkdirSync(getModelDir(), { recursive: true });
+  atomicWriteFileSync(file, stringifyFlatYaml({ embeddingBackend: backend }), 'utf-8');
+  invalidateModelConfigCache();
+}
+
+/* ── Single-slot ModelRef YAML sidecars (embedding-model.yaml / vision-model.yaml) ── */
+
+const EMBEDDING_MODEL_SIDECAR = 'embedding-model.yaml';
+const VISION_MODEL_SIDECAR = 'vision-model.yaml';
+
+function readSingleSlotModelRefSidecar(fileName: string): ModelRef | undefined {
+  try {
+    const p = path.join(getModelDir(), fileName);
     if (!existsSync(p)) return undefined;
     const raw = parseFlatYaml(readFileSync(p, 'utf-8'));
     const keyId = typeof raw.keyId === 'string' ? raw.keyId.trim() : '';
@@ -208,8 +522,8 @@ function readEmbeddingModel(): ModelRef | undefined {
   }
 }
 
-function writeEmbeddingModel(ref: ModelRef | undefined): void {
-  const p = getEmbeddingModelPath();
+function writeSingleSlotModelRefSidecar(fileName: string, ref: ModelRef | undefined): void {
+  const p = path.join(getModelDir(), fileName);
   if (!ref) {
     if (existsSync(p)) rmSync(p, { force: true });
     return;
@@ -221,87 +535,89 @@ function writeEmbeddingModel(ref: ModelRef | undefined): void {
     modelId: ref.modelId,
   };
   atomicWriteFileSync(p, stringifyFlatYaml(flat), 'utf-8');
+  invalidateModelConfigCache();
 }
 
-/* ── Rerank-model sidecar (Story 2.1 KB retrieval rerank preset) ── */
-//
-// Mirror of the embedding-model sidecar: `rerankModel` is a top-level ModelConfig
-// field, but keys are stored one-YAML-per-key under `keys/`. Persist the ref in a
-// sidecar `rerank-model.yaml` next to `keys/` so it round-trips across save/load.
-// Absent file -> undefined (auto-detect via capability === 'rerank').
+const readEmbeddingModel = (): ModelRef | undefined =>
+  readSingleSlotModelRefSidecar(EMBEDDING_MODEL_SIDECAR);
+const writeEmbeddingModel = (ref: ModelRef | undefined): void =>
+  writeSingleSlotModelRefSidecar(EMBEDDING_MODEL_SIDECAR, ref);
+const readVisionModel = (): ModelRef | undefined =>
+  readSingleSlotModelRefSidecar(VISION_MODEL_SIDECAR);
+const writeVisionModel = (ref: ModelRef | undefined): void =>
+  writeSingleSlotModelRefSidecar(VISION_MODEL_SIDECAR, ref);
+
+/* ── Rerank-model sidecar ── */
 
 function getRerankModelPath(): string {
   return path.join(getModelDir(), 'rerank-model.yaml');
 }
 
-function readRerankModel(): ModelRef | undefined {
+function readRerankAssignment(): Pick<ModelConfig, 'rerankBackend' | 'rerankModel'> {
+  let text: string;
   try {
-    const p = getRerankModelPath();
-    if (!existsSync(p)) return undefined;
-    const raw = parseFlatYaml(readFileSync(p, 'utf-8'));
-    const keyId = typeof raw.keyId === 'string' ? raw.keyId.trim() : '';
-    const modelId = typeof raw.modelId === 'string' ? raw.modelId.trim() : '';
-    if (!keyId || !modelId) return undefined;
-    return { keyId, modelId };
-  } catch {
-    return undefined;
+    text = readFileSync(getRerankModelPath(), 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw new Error('rerank-assignment-unreadable', { cause: error });
   }
+  const raw = parseFlatYaml(text);
+  const backend = raw.backend;
+  const hasRef = raw.keyId !== undefined || raw.modelId !== undefined;
+  if (
+    (backend !== undefined && backend !== 'remote' && backend !== 'local') ||
+    (backend === undefined && !hasRef) ||
+    (hasRef &&
+      (typeof raw.keyId !== 'string' ||
+        !raw.keyId.trim() ||
+        typeof raw.modelId !== 'string' ||
+        !raw.modelId.trim()))
+  ) {
+    throw new Error('rerank-assignment-invalid');
+  }
+  return {
+    ...(backend === undefined ? {} : { rerankBackend: backend }),
+    ...(hasRef
+      ? {
+          rerankModel: {
+            keyId: (raw.keyId as string).trim(),
+            modelId: (raw.modelId as string).trim(),
+          },
+        }
+      : {}),
+  };
 }
 
-function writeRerankModel(ref: ModelRef | undefined): void {
+export interface RerankAssignmentSnapshot {
+  readonly backend: 'remote' | 'local';
+  readonly modelRef?: Readonly<ModelRef>;
+}
+
+/** Synchronous, role-only capture. Main supplies the selected provider's actual revision later. */
+export function captureRerankAssignmentFromDisk(): RerankAssignmentSnapshot {
+  const assignment = readRerankAssignment();
+  return Object.freeze({
+    backend: assignment.rerankBackend ?? 'remote',
+    ...(assignment.rerankModel === undefined
+      ? {}
+      : { modelRef: Object.freeze({ ...assignment.rerankModel }) }),
+  });
+}
+
+function writeRerankModel(ref: ModelRef | undefined, backend: ModelConfig['rerankBackend']): void {
   const p = getRerankModelPath();
-  if (!ref) {
+  if (!ref && backend !== 'local') {
     if (existsSync(p)) rmSync(p, { force: true });
     return;
   }
   const dir = path.dirname(p);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const flat: Record<string, string | number | boolean | null> = {
-    keyId: ref.keyId,
-    modelId: ref.modelId,
+    ...(backend === undefined ? {} : { backend }),
+    ...(ref === undefined ? {} : { keyId: ref.keyId, modelId: ref.modelId }),
   };
   atomicWriteFileSync(p, stringifyFlatYaml(flat), 'utf-8');
-}
-
-/* ── Vision-model sidecar (Story 3.6 R9b image-analysis preset) ── */
-//
-// Mirror of the embedding/rerank-model sidecars: `visionModel` is a top-level
-// ModelConfig field, but keys are stored one-YAML-per-key under `keys/`. Persist
-// the ref in a sidecar `vision-model.yaml` next to `keys/` so it round-trips
-// across save/load. Absent file -> undefined (vision path degrades to the
-// MANUAL export protocol; the main text model is never blind-tried).
-
-function getVisionModelPath(): string {
-  return path.join(getModelDir(), 'vision-model.yaml');
-}
-
-function readVisionModel(): ModelRef | undefined {
-  try {
-    const p = getVisionModelPath();
-    if (!existsSync(p)) return undefined;
-    const raw = parseFlatYaml(readFileSync(p, 'utf-8'));
-    const keyId = typeof raw.keyId === 'string' ? raw.keyId.trim() : '';
-    const modelId = typeof raw.modelId === 'string' ? raw.modelId.trim() : '';
-    if (!keyId || !modelId) return undefined;
-    return { keyId, modelId };
-  } catch {
-    return undefined;
-  }
-}
-
-function writeVisionModel(ref: ModelRef | undefined): void {
-  const p = getVisionModelPath();
-  if (!ref) {
-    if (existsSync(p)) rmSync(p, { force: true });
-    return;
-  }
-  const dir = path.dirname(p);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const flat: Record<string, string | number | boolean | null> = {
-    keyId: ref.keyId,
-    modelId: ref.modelId,
-  };
-  atomicWriteFileSync(p, stringifyFlatYaml(flat), 'utf-8');
+  invalidateModelConfigCache();
 }
 
 /* ── Task-model sidecar (C3.2 task-oriented routing slots) ── */
@@ -374,10 +690,7 @@ function readSlotPolicyFields(
       !shapeIllegal &&
       policyProfile !== undefined &&
       level !== 'auto' &&
-      !(
-        policyProfile.levels.includes(level) &&
-        (level !== 'off' || policyProfile.offLegal)
-      );
+      !(policyProfile.levels.includes(level) && (level !== 'off' || policyProfile.offLegal));
     if (shapeIllegal) {
       getLogger().warn(
         { ...warnCtx, value: String(thinking) },
@@ -449,9 +762,13 @@ function readSlotPolicyFields(
  * immediately; nothing is cached across a dir switch or a save). Warns fire
  * only on an actual re-read, never per cached call (CR-005).
  */
-let taskModelsCache: { mtimeMs: number; size: number; slots: ModelConfig['taskModels'] } | undefined;
+let taskModelsCache:
+  | { mtimeMs: number; size: number; slots: ModelConfig['taskModels'] }
+  | undefined;
 
-export function readTaskModelSlots(filePath: string = getTaskModelsPath()): ModelConfig['taskModels'] {
+export function readTaskModelSlots(
+  filePath: string = getTaskModelsPath(),
+): ModelConfig['taskModels'] {
   // C3.2 W2: the path parameter lets the preset readers reuse this same lenient
   // reader for preset files. The mtime+size cache serves the PRIMARY sidecar
   // only — a preset file freshly saved from the current slots can share the
@@ -556,7 +873,8 @@ export function readTaskModelSlots(filePath: string = getTaskModelsPath()): Mode
           `slot.fallbacks.${i}.thinking`,
         );
         if (entryPolicy.thinking !== undefined) entry.thinking = entryPolicy.thinking;
-        if (entryPolicy.thinkingCustom !== undefined) entry.thinkingCustom = entryPolicy.thinkingCustom;
+        if (entryPolicy.thinkingCustom !== undefined)
+          entry.thinkingCustom = entryPolicy.thinkingCustom;
         chain.push(entry);
       }
       if (chain.length > 0) assignment.fallbacks = chain;
@@ -582,47 +900,144 @@ export function readTaskModelSlots(filePath: string = getTaskModelsPath()): Mode
 }
 
 /**
- * Task-models sidecar writer. C3.2 W2: options object carries the two preset
- * extensions —
- * - `filePath`: apply writes the preset snapshot back through this same writer
- *   (one write path = one projection = zero drift); default is the primary
- *   sidecar. Callers MUST keep every other option at its default when targeting
- *   a preset file (preset files never carry activePreset).
- * - `activePreset`: the apply path's only extra key — written as a flat
- *   `activePreset: <name>` line. The manual save path never passes it (and the
- *   save-schema strip removes the field from renderer payloads), so any manual
- *   slot save rewrites the file without the key = the「自定义」marker, free of
- *   charge (explicit marker, no content comparison).
+ * 9.8 创作模式 W1（design §1.2）：task-models sidecar 的**模型池**读取器——
+ * `pools.<名>.N.keyId` / `pools.<名>.N.modelId` flat 键（writeTaskModels 同一投影器
+ * 的读侧对应）。Lenient mirror readTaskModelSlots：
+ * - 注释尾污染（` # `）条目即链止（warn，CR-008 family）；
+ * - exact 重复条目（同 keyId+modelId——中转复售双 key 形态）warn + drop（读侧容忍，
+ *   mirror fallback 链同款）；
+ * - 零有效成员的池整池丢弃（空池 ≡ 无池——taskModelPoolSchema `.min(1)` 二态契约）；
+ * - 池名过 taskModelPoolNameSchema（手编坏名 warn + 丢，mirror preset CR-3 姿态——
+ *   点号名经段提取根本进不了发现集，此闸兜其余非法形态）。
+ * 无 mtime 缓存：池解析按议会派发频次触发（远低于 slot 的每链 12+ 次热路径），直读
+ * 盘即可（mirror readActiveTaskPreset 的 no-cache 姿态）。导出供 agentIpc 池注入闭包。
  */
+export function readTaskModelPools(filePath: string = getTaskModelsPath()): ModelConfig['pools'] {
+  try {
+    if (!existsSync(filePath)) return undefined;
+    const raw = parseFlatYaml(readFileSync(filePath, 'utf-8'));
+    // 池名发现：`pools.<name>.` 前缀的首段提取（点号名截到首段——手编 `pools.a.b.0.*`
+    // 发现为 'a'，成员键 `pools.a.N.*` 读不中 → 空池丢弃，天然免疫）。
+    const poolNames = new Set<string>();
+    for (const key of Object.keys(raw)) {
+      if (!key.startsWith('pools.')) continue;
+      const rest = key.slice('pools.'.length);
+      const nextDot = rest.indexOf('.');
+      if (nextDot > 0) poolNames.add(rest.slice(0, nextDot));
+    }
+    const pools: NonNullable<ModelConfig['pools']> = {};
+    for (const name of poolNames) {
+      if (!taskModelPoolNameSchema.safeParse(name).success) {
+        getLogger().warn(
+          { pool: name },
+          'task-models sidecar: pool name is not schema-legal — pool dropped',
+        );
+        continue;
+      }
+      const seen = new Set<string>();
+      const members: ModelRef[] = [];
+      // CR-09-23-e9-8-17: the chain scan is stop-at-first-gap by design; the stop
+      // index is recorded so a hand-deleted middle row (entries exist AFTER the
+      // gap) can be distinguished from a plain end-of-chain and warned about.
+      let stoppedAt = -1;
+      for (let i = 0; ; i++) {
+        const prefix = `pools.${name}.${i}`;
+        const keyId = raw[`${prefix}.keyId`];
+        const modelId = raw[`${prefix}.modelId`];
+        if (typeof keyId !== 'string' || !keyId.trim()) {
+          stoppedAt = i;
+          break;
+        }
+        if (typeof modelId !== 'string' || !modelId.trim()) {
+          stoppedAt = i;
+          break;
+        }
+        if (keyId.includes(' #') || modelId.includes(' #')) {
+          getLogger().warn(
+            { pool: name, entry: i },
+            'task-models sidecar: pool entry value contains a trailing comment (" #") — member chain stops at this entry',
+          );
+          stoppedAt = i;
+          break;
+        }
+        const entryKeyId = keyId.trim();
+        const entryModelId = modelId.trim();
+        const refKey = `${entryKeyId}::${entryModelId}`;
+        if (seen.has(refKey)) {
+          getLogger().warn(
+            { pool: name, keyId: entryKeyId, modelId: entryModelId },
+            'task-models sidecar: duplicate pool entry — entry dropped',
+          );
+          continue;
+        }
+        seen.add(refKey);
+        members.push({ keyId: entryKeyId, modelId: entryModelId });
+      }
+      // CR-09-23-e9-8-17: a silent gap would silently truncate the pool — entries
+      // after the stop index exist on disk but never join the pick. If any
+      // later-index member key is still present, the chain ended early: warn with
+      // the stop point (likely a hand edit removed middle rows). Bounded by read
+      // frequency (this reader has no cache; pool reads ride low-frequency
+      // council dispatch).
+      if (stoppedAt >= 0) {
+        const memberKeyRoot = `pools.${name}.`;
+        const hasLaterEntries = Object.keys(raw).some((key) => {
+          if (!key.startsWith(memberKeyRoot)) return false;
+          const rest = key.slice(memberKeyRoot.length);
+          const dot = rest.indexOf('.');
+          if (dot <= 0) return false;
+          const idx = Number(rest.slice(0, dot));
+          return Number.isInteger(idx) && idx > stoppedAt;
+        });
+        if (hasLaterEntries) {
+          getLogger().warn(
+            { pool: name, stoppedAtEntry: stoppedAt },
+            `task-models sidecar: pool "${name}" member chain stopped early at index ${stoppedAt} — later member keys exist but were skipped (a hand edit may have deleted middle rows)`,
+          );
+        }
+      }
+      if (members.length > 0) pools[name] = members;
+    }
+    return Object.keys(pools).length > 0 ? pools : undefined;
+  } catch (err) {
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'task-models sidecar pool read failed — pools degrade to undefined (slot routing unaffected)',
+    );
+    return undefined;
+  }
+}
+
+/** Task-models sidecar writer (slots + pools + optional activePreset marker). */
 function writeTaskModels(
   slots: ModelConfig['taskModels'],
-  opts?: { filePath?: string; activePreset?: string },
+  opts?: { filePath?: string; activePreset?: string; pools?: ModelConfig['pools'] },
 ): void {
   const p = opts?.filePath ?? getTaskModelsPath();
-  // Mirror embedding convention: undefined — or an empty record (the UI cleared
-  // every slot back to "Auto") — removes the sidecar so a reload yields
-  // undefined, never a lingering stale designation.
-  if (!slots || Object.keys(slots).length === 0) {
+  const pools = opts?.pools;
+  const hasSlots = !!slots && Object.keys(slots).length > 0;
+  const hasPools = !!pools && Object.keys(pools).length > 0;
+  if (!hasSlots && !hasPools) {
     if (existsSync(p)) {
       try {
         rmSync(p, { force: true, recursive: true });
       } catch (err) {
-        // CR-005: a failed removal (exotic — e.g. a path locked by another
-        // handle) must NOT block config:save-model; warn so stale designations
-        // surviving a "clear every slot" save stay visible.
         getLogger().warn(
           { err: err instanceof Error ? err.message : String(err) },
           'task-models sidecar removal failed — stale slot designations may survive this save',
         );
       }
     }
+    if (!opts?.filePath) invalidateModelConfigCache();
     return;
   }
   const dir = path.dirname(p);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const flat: Record<string, string | number | boolean | null> = {};
   if (opts?.activePreset) flat.activePreset = opts.activePreset;
-  for (const [slot, assignment] of Object.entries(slots) as Array<[TaskModelSlot, SlotAssignment | undefined]>) {
+  for (const [slot, assignment] of Object.entries(slots ?? {}) as Array<
+    [TaskModelSlot, SlotAssignment | undefined]
+  >) {
     if (!assignment) continue;
     flat[`${slot}.keyId`] = assignment.keyId;
     flat[`${slot}.modelId`] = assignment.modelId;
@@ -643,11 +1058,23 @@ function writeTaskModels(
         flat[`${slot}.fallbacks.${i}.keyId`] = entry.keyId;
         flat[`${slot}.fallbacks.${i}.modelId`] = entry.modelId;
         if (entry.thinking) flat[`${slot}.fallbacks.${i}.thinking`] = entry.thinking;
-        if (entry.thinkingCustom) flat[`${slot}.fallbacks.${i}.thinkingCustom`] = entry.thinkingCustom;
+        if (entry.thinkingCustom)
+          flat[`${slot}.fallbacks.${i}.thinkingCustom`] = entry.thinkingCustom;
       });
     }
   }
+  // 9.8 W1（design §1.2）：模型池投影——flat 键 `pools.<名>.N.*`，schema 校验过的
+  // 名/成员才进（save 面 taskModelPoolRecordSchema.parse；预设文件的 preserve 路径
+  // 值源自本 reader 的合法输出）。空池不落键（二态写侧纪律）。
+  for (const [name, members] of Object.entries(pools ?? {})) {
+    if (!members?.length) continue;
+    members.forEach((member, i) => {
+      flat[`pools.${name}.${i}.keyId`] = member.keyId;
+      flat[`pools.${name}.${i}.modelId`] = member.modelId;
+    });
+  }
   atomicWriteFileSync(p, stringifyFlatYaml(flat), 'utf-8');
+  if (!opts?.filePath) invalidateModelConfigCache();
 }
 
 /**
@@ -705,7 +1132,9 @@ function normalizeTaskModelsForParse(config: ModelConfig): ModelConfig {
   if (!taskModels) return config;
   let changed = false;
   const normalized: NonNullable<ModelConfig['taskModels']> = {};
-  for (const [slot, assignment] of Object.entries(taskModels) as Array<[TaskModelSlot, SlotAssignment | undefined]>) {
+  for (const [slot, assignment] of Object.entries(taskModels) as Array<
+    [TaskModelSlot, SlotAssignment | undefined]
+  >) {
     if (assignment && Array.isArray(assignment.fallbacks) && assignment.fallbacks.length === 0) {
       const { fallbacks: _empty, ...rest } = assignment;
       normalized[slot] = rest;
@@ -735,184 +1164,166 @@ function normalizeTaskModelsForParse(config: ModelConfig): ModelConfig {
 // (Electron #21269). Workaround = a local auth-free proxy at the system level;
 // the settings page must surface this (WP10).
 
-function getResearchNetPath(): string {
-  return path.join(getModelDir(), 'research-net.yaml');
-}
-
 /** Default custom-tier bypass list (localhost always bypasses the proxy). */
-export const DEFAULT_PROXY_BYPASS = 'localhost,127.0.0.1,::1';
-
-/**
- * Custom-tier `proxyBypassRules` value (the Electron 37 `setProxy` field):
- * the default loopback entries + the user's extra hosts (comma-joined). The
- * default is always kept — a custom proxy that intercepts localhost would
- * break localhost endpoint probes.
- */
+export const DEFAULT_PROXY_BYPASS = DEFAULT_LOOPBACK_PROXY_BYPASS;
 export function resolveProxyBypassList(custom?: string): string {
-  const trimmed = custom?.trim();
-  return trimmed ? `${DEFAULT_PROXY_BYPASS},${trimmed}` : DEFAULT_PROXY_BYPASS;
+  return buildChromiumProxyBypassRules(custom);
 }
-
-/**
- * Read the persisted research net config. Absent/corrupt/invalid file degrades
- * to the default (`system`) — a broken proxy config must not brick research,
- * and `system` is always a sane fallback (Chromium auto-detects).
- */
 export function readResearchNetConfig(): ResearchNetConfig {
-  try {
-    const p = getResearchNetPath();
-    if (!existsSync(p)) return { ...DEFAULT_RESEARCH_NET_CONFIG };
-    const raw = parseFlatYaml(readFileSync(p, 'utf-8'));
-    const parsed = researchNetConfigSchema.safeParse({
-      proxyMode: raw.proxyMode ?? DEFAULT_RESEARCH_NET_CONFIG.proxyMode,
-      proxyUrl: typeof raw.proxyUrl === 'string' && raw.proxyUrl.trim() ? raw.proxyUrl : undefined,
-      proxyBypass: typeof raw.proxyBypass === 'string' && raw.proxyBypass.trim() ? raw.proxyBypass : undefined,
-    });
-    return parsed.success ? parsed.data : { ...DEFAULT_RESEARCH_NET_CONFIG };
-  } catch {
-    return { ...DEFAULT_RESEARCH_NET_CONFIG };
-  }
+  return readResearchNetConfigAt(getModelDir());
 }
-
-/**
- * Apply a proxy tier to the RESEARCH partition session (best-effort — never
- * throws; defaultSession is never touched, P2/edge#112). Instantiating the
- * session here also installs its private-net request guard early.
- */
-export function applyResearchProxy(config: ResearchNetConfig): void {
-  try {
-    const ses = getResearchSession();
-    if (config.proxyMode === 'custom' && config.proxyUrl?.trim()) {
-      ses
-        .setProxy({
-          proxyRules: config.proxyUrl.trim(),
-          proxyBypassRules: resolveProxyBypassList(config.proxyBypass),
-        })
-        .catch((err) => logProxyFailure('custom', err));
-    } else if (config.proxyMode === 'off') {
-      ses
-        .setProxy({ mode: 'direct' })
-        .catch((err) => logProxyFailure('off', err));
-    } else {
-      // 'system' — and a malformed custom entry (no URL) falls back here too:
-      // a partition session follows the system proxy (incl. WPAD/PAC) by
-      // default; stating it explicitly is a no-op that keeps the tier honest
-      // after an 'off' → 'system' toggle (D6 rationale).
-      ses
-        .setProxy({ mode: 'system' })
-        .catch((err) => logProxyFailure('system', err));
-    }
-  } catch (err) {
-    logProxyFailure(config.proxyMode, err);
-  }
+export function readResearchNetConfigForView(): ResearchNetConfigView {
+  return readResearchNetConfigForViewAt(getModelDir());
 }
-
-function logProxyFailure(mode: string, err: unknown): void {
-  getLogger().warn(
-    { err: err instanceof Error ? err.message : String(err), mode },
-    'applyResearchProxy: setProxy failed — research network keeps the previous proxy state',
-  );
+export function readStoredProxyPasswordInternal(): string | undefined {
+  return readStoredProxyPasswordAt(getModelDir());
 }
-
-/** Read the persisted config and apply it (startup path, main/index.ts). */
+export function applyResearchProxy(config: ResearchNetConfig, password?: string): void {
+  applyResearchProxyAt(getModelDir(), config, password);
+}
 export function applyResearchProxyFromDisk(): void {
-  applyResearchProxy(readResearchNetConfig());
+  applyResearchProxyAt(getModelDir(), readResearchNetConfigAt(getModelDir()));
 }
-
-/**
- * Persist the research net config and re-apply it immediately (write path).
- * Validates via the schema — an invalid tier (e.g. `custom` without proxyUrl)
- * throws ZodError to the caller instead of silently persisting a dead config.
- */
 export function writeResearchNetConfig(config: ResearchNetConfig): void {
-  const parsed = researchNetConfigSchema.parse(config);
-  const p = getResearchNetPath();
-  const dir = path.dirname(p);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const flat: Record<string, string | number | boolean | null> = { proxyMode: parsed.proxyMode };
-  if (parsed.proxyUrl) flat.proxyUrl = parsed.proxyUrl;
-  if (parsed.proxyBypass) flat.proxyBypass = parsed.proxyBypass;
-  atomicWriteFileSync(p, stringifyFlatYaml(flat), 'utf-8');
-  applyResearchProxy(parsed);
+  writeResearchNetConfigAt(getModelDir(), config);
 }
 
-function readKeyFile(filePath: string): ApiKeyEntry | null {
+function readKeyFile(filePath: string, redactSecrets = false): ApiKeyEntry | null {
   try {
-    const raw = parseFlatYaml(readFileSync(filePath, 'utf-8'));
+    const fileText = readVaultFileSync(filePath);
+    if (fileText === null) return null;
+    const raw = parseFlatYaml(fileText);
     const id = typeof raw.id === 'string' ? raw.id.trim() : '';
     if (!id) return null;
 
     const name = typeof raw.name === 'string' ? raw.name : id;
     const protocol = readProtocol(raw.protocol);
+    const decision = readContractJson(raw.decision, decisionConnectionSchema, 'decision');
+    const tag = providerTagSchema.optional().safeParse(raw.providerTag);
+    if (!tag.success) throw new ModelConfigContractError('model-config-invalid:providerTag');
+    const providerTag = tag.data;
+    const plan = protocol === 'openai-chatgpt';
     // 09-12 agy provider：CLI 键的 baseUrl/apiKey 不落盘（写侧分支），缺席读回
     // undefined；HTTP 键两行恒在场（旧文件逐字节不变）。cliExecutable 仅 CLI 键携带。
     const cliExecutable =
       typeof raw.cliExecutable === 'string' && raw.cliExecutable.trim()
         ? raw.cliExecutable.trim()
         : undefined;
-    const baseUrl = typeof raw.baseUrl === 'string' ? raw.baseUrl : undefined;
-    const apiKey = typeof raw.apiKey === 'string' ? decrypt(raw.apiKey) : undefined;
+    const baseUrl = !plan && typeof raw.baseUrl === 'string' ? raw.baseUrl : undefined;
+    const diskApiKey =
+      !plan && typeof raw.apiKey === 'string'
+        ? redactSecrets
+          ? ''
+          : decrypt(raw.apiKey)
+        : undefined;
+    const apiKey = !plan
+      ? redactSecrets
+        ? ''
+        : diskApiKey || getEphemeralModelApiKey(id) || diskApiKey
+      : undefined;
+    let google: import('@closure/shared-contracts').GoogleConnection | undefined;
+    if (isGoogleProtocol(protocol)) {
+      try {
+        google = googleConnectionSchema.parse(JSON.parse(String(raw.google ?? 'null')));
+      } catch {
+        // Keep this entry editable/removable in Settings. Main generation's
+        // exported read below refuses this absent selection before resolution.
+        getLogger().warn(
+          { keyId: id, file: path.basename(filePath) },
+          'google-config-invalid: fix the selected Google connection',
+        );
+      }
+    }
 
-    // 09-12 子3（design §7 读侧 lenient）：传输面四键 + 模型 defaults/extraBody/pricing
-    // 按缺席处理一切病态形态（mirror readCapability 风格——盘上手改坏值不炸加载，
-    // save 面 refine 才是强闸）。二态布尔只认 true（false ≡ ABSENT）。CR-5：lenient
-    // 丢弃不再零诊断——每个「在场但不可用」的值 warn 留痕（坏值静默变缺席 = 用户配置
-    // 神秘丢失无迹可查）。
     const warnCtx = { keyId: id, file: path.basename(filePath) };
-    const customHeaders = readCustomHeaders(raw, warnCtx);
-    const timeoutSeconds = readTimeoutSeconds(raw.timeoutSeconds, warnCtx);
-    const streamingDisabled = raw.streamingDisabled === true || raw.streamingDisabled === 'true';
-    const verifySsl = raw.verifySsl === true || raw.verifySsl === 'true';
+    const customHeaders = plan ? {} : readCustomHeaders(raw, warnCtx, redactSecrets);
+    const timeoutSeconds = plan ? undefined : readTimeoutSeconds(raw.timeoutSeconds, warnCtx);
+    const clientIdentity = plan ? undefined : readClientIdentity(raw.clientIdentity, warnCtx);
+    const streamingDisabled =
+      !plan && (raw.streamingDisabled === true || raw.streamingDisabled === 'true');
+    const verifySsl = !plan && (raw.verifySsl === true || raw.verifySsl === 'true');
 
     const models: ApiKeyEntry['models'] = [];
     for (let i = 0; ; i++) {
       const modelId = raw[`models.${i}.id`];
       if (typeof modelId !== 'string' || !modelId) break;
+      const imageApi = raw[`models.${i}.imageApi`];
+      if (
+        imageApi !== undefined &&
+        (imageApi !== 'novelai' ||
+          protocol !== 'openai-compatible' ||
+          readCapability(raw[`models.${i}.capability`]) !== 'image')
+      )
+        throw new ModelConfigContractError('invalid explicit image API format');
       const defaults = readModelDefaults(raw, i, { ...warnCtx, modelIndex: i });
-      const extraBody = readModelExtraBody(raw[`models.${i}.extraBody`], { ...warnCtx, modelIndex: i });
+      const extraBody = readModelExtraBody(raw[`models.${i}.extraBody`], {
+        ...warnCtx,
+        modelIndex: i,
+      });
       const pricing = readModelPricing(raw, i, { ...warnCtx, modelIndex: i });
       models.push({
         id: modelId,
         capability: readCapability(raw[`models.${i}.capability`]),
-        alias: typeof raw[`models.${i}.alias`] === 'string' ? raw[`models.${i}.alias`] as string : modelId,
+        alias:
+          typeof raw[`models.${i}.alias`] === 'string'
+            ? (raw[`models.${i}.alias`] as string)
+            : modelId,
         enabled: raw[`models.${i}.enabled`] === true || raw[`models.${i}.enabled`] === 'true',
         ...(defaults ? { defaults } : {}),
+        ...(imageApi === 'novelai' ? { imageApi } : {}),
         ...(extraBody ? { extraBody } : {}),
         ...(pricing ? { pricing } : {}),
       });
     }
 
-    return {
+    const entry: ApiKeyEntry = {
       id,
       name,
       protocol,
       baseUrl,
       apiKey,
+      ...(google ? { google } : {}),
+      ...(decision ? { decision } : {}),
+      ...(providerTag ? { providerTag } : {}),
       models,
-      ...(cliExecutable ? { cliExecutable } : {}),
+      ...(!plan && cliExecutable ? { cliExecutable } : {}),
+      ...(!plan && typeof raw.cliConfigRef === 'string' && raw.cliConfigRef.trim()
+        ? { cliConfigRef: raw.cliConfigRef.trim() }
+        : {}),
       ...(Object.keys(customHeaders).length > 0 ? { customHeaders } : {}),
       ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
+      ...(clientIdentity !== undefined ? { clientIdentity } : {}),
       ...(streamingDisabled ? { streamingDisabled } : {}),
       ...(verifySsl ? { verifySsl } : {}),
     };
-  } catch {
+    const hasRawApiKey =
+      (!plan && typeof raw.apiKey === 'string' && raw.apiKey.trim().length > 0) ||
+      (!plan && Boolean(getEphemeralModelApiKey(id)));
+    const entryForDecisionValidation =
+      redactSecrets && hasRawApiKey ? { ...entry, apiKey: '__redacted__' } : entry;
+    if (
+      (decision || models.some((model) => model.capability === 'decision')) &&
+      !apiKeyEntrySchema.safeParse(entryForDecisionValidation).success
+    ) {
+      throw new ModelConfigContractError('model-config-invalid:decision');
+    }
+    return entry;
+  } catch (error) {
+    if (
+      error instanceof SecretDecryptionError ||
+      error instanceof ModelConfigContractError ||
+      error instanceof StrictSecretVaultError
+    )
+      throw error;
     return null;
   }
 }
 
-/**
- * 子3：flat 键 `headers.<Name>` 连续收集——lenient 读侧三道闸（CR-2/CR-3 09-12 子3
- * CR 批，全部与 save 面单源）：
- * 1. 名过 `customHeaderNameSchema`（token 子集正则单源 import——手抄正则与 schema 漂移
- *    是 CR-3 的第二半）；2. 名过 `BLOCKED_CUSTOM_HEADER_NAMES`（wire 序列化关键头黑名单
- *    同源 import——手改盘文件的 Authorization/Host 不得零过滤零日志地骑进该 key 的每个
- *    请求）；3. 值过 `customHeaderValueSchema`（控制字符/超长——CR/LF 进 undici
- *    Headers.set 抛错 = 该 key 全请求死，CR-17 复发级）。
- * 数值/布尔形态宽容回 String（手编 yaml 不加引号的 header 值）。丢弃一律 warn（CR-5）。
- */
+/** Read `headers.<Name>` with single-source name/blocklist/value guards. */
 function readCustomHeaders(
   raw: ReturnType<typeof parseFlatYaml>,
   warnCtx: Record<string, unknown>,
+  redactSecrets = false,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw)) {
@@ -945,14 +1356,21 @@ function readCustomHeaders(
       );
       continue;
     }
-    if (!customHeaderValueSchema.safeParse(asString).success) {
+    const isEncrypted =
+      isVersionedVaultCiphertext(asString) || isLegacyElectronSafeStorageBase64(asString);
+    if (redactSecrets && (isEncrypted || isSensitiveCustomHeader(name, asString))) {
+      headers[name] = '';
+      continue;
+    }
+    const decoded = isEncrypted ? decrypt(asString) : asString;
+    if (!customHeaderValueSchema.safeParse(decoded).success) {
       getLogger().warn(
         { ...warnCtx, name },
         'key file: illegal custom header value (control characters / over 8192 chars) — header dropped',
       );
       continue;
     }
-    headers[name] = asString;
+    headers[name] = decoded;
   }
   return headers;
 }
@@ -978,15 +1396,40 @@ function readTimeoutSeconds(value: unknown, warnCtx: Record<string, unknown>): n
   return value;
 }
 
+/**
+ * D3 客户端标识读：只认 'pi-default' | 'closure'（与 CLIENT_IDENTITY_VALUES 单源）。
+ * 在场但非法 → warn + 按缺席（CR-5 同款：手改盘文件坏值不炸加载，save 面 refine 才是
+ * 强闸）；CLI 键读侧容错不炸（消费点 resolveModel 形态门不注入）。
+ */
+function readClientIdentity(
+  value: unknown,
+  warnCtx: Record<string, unknown>,
+): 'pi-default' | 'closure' | undefined {
+  if (value === undefined) return undefined;
+  if (value === 'pi-default' || value === 'closure') return value;
+  getLogger().warn(
+    { ...warnCtx, value: String(value) },
+    "key file: illegal clientIdentity — treated as absent (must be 'pi-default' or 'closure')",
+  );
+  return undefined;
+}
+
 /** 子3 模型默认参数六字段（与 modelDefaultsSchema 字段名同源；数值域 = MODEL_DEFAULT_RANGES 单源，CR-7）。 */
-const MODEL_DEFAULT_FIELDS = ['temperature', 'topP', 'frequencyPenalty', 'presencePenalty', 'contextWindow', 'maxOutputTokens'] as const;
+const MODEL_DEFAULT_FIELDS = [
+  'temperature',
+  'topP',
+  'frequencyPenalty',
+  'presencePenalty',
+  'contextWindow',
+  'maxOutputTokens',
+] as const;
 
 function readModelDefaults(
   raw: ReturnType<typeof parseFlatYaml>,
   index: number,
   warnCtx: Record<string, unknown>,
 ): ApiKeyEntry['models'][number]['defaults'] {
-  const collected: Record<string, number> = {};
+  const collected: NonNullable<ApiKeyEntry['models'][number]['defaults']> = {};
   for (const field of MODEL_DEFAULT_FIELDS) {
     const value = raw[`models.${index}.defaults.${field}`];
     if (value === undefined) continue;
@@ -1009,6 +1452,13 @@ function readModelDefaults(
     }
     collected[field] = value;
   }
+  const vision = raw[`models.${index}.defaults.vision`];
+  if (typeof vision === 'boolean') collected.vision = vision;
+  else if (vision !== undefined)
+    getLogger().warn(
+      { ...warnCtx, field: 'vision' },
+      'key file: illegal model vision declaration — treated as absent',
+    );
   return Object.keys(collected).length > 0 ? collected : undefined;
 }
 
@@ -1037,7 +1487,11 @@ function readModelExtraBody(
 }
 
 /** 子3 模型单价三字段（per 1M tokens，纯数字；域 = MODEL_PRICING_RANGE 单源，CR-7）。 */
-const MODEL_PRICING_FIELDS = ['inputPerMillion', 'outputPerMillion', 'cachedInputPerMillion'] as const;
+const MODEL_PRICING_FIELDS = [
+  'inputPerMillion',
+  'outputPerMillion',
+  'cachedInputPerMillion',
+] as const;
 
 function readModelPricing(
   raw: ReturnType<typeof parseFlatYaml>,
@@ -1062,13 +1516,35 @@ function readModelPricing(
     }
     collected[field] = value;
   }
+  if (
+    raw[`models.${index}.pricing.currency`] !== undefined ||
+    raw[`models.${index}.pricing.components`] !== undefined
+  ) {
+    try {
+      return pricingSchema.parse({
+        ...collected,
+        currency: raw[`models.${index}.pricing.currency`],
+        components:
+          raw[`models.${index}.pricing.components`] === undefined
+            ? undefined
+            : JSON.parse(String(raw[`models.${index}.pricing.components`])),
+      });
+    } catch {
+      throw new ModelConfigContractError('model-config-invalid:pricing');
+    }
+  }
   return Object.keys(collected).length > 0 ? collected : undefined;
 }
 
 function readProtocol(value: unknown): ModelProtocol {
   // 09-12 agy provider：第三枚举成员原样透传——读侧吞掉会把 CLI 键静默降级成
   // 空 baseUrl 的 openai-compatible（生成必炸且难溯源）。
-  if (value === 'anthropic-compatible' || value === 'antigravity-cli') return value;
+  if (
+    value === 'anthropic-compatible' ||
+    value === 'openai-chatgpt' ||
+    (typeof value === 'string' && (isCliProtocol(value) || isGoogleProtocol(value)))
+  )
+    return value;
   return 'openai-compatible';
 }
 
@@ -1077,24 +1553,49 @@ function readCapability(value: unknown): ModelCapability {
   // silently downgrades an auto-detected rerank model's capability to 'text'
   // (the catch-all return) -> resolveRerankModel never auto-detects it again
   // after the first restart. Mirror of the 'embedding' allowlist entry.
-  if (value === 'image' || value === 'video' || value === 'embedding' || value === 'rerank') return value;
+  if (
+    value === 'image' ||
+    value === 'video' ||
+    value === 'embedding' ||
+    value === 'rerank' ||
+    value === 'decision'
+  )
+    return value;
   return 'text';
 }
 
 /* ── Write path ── */
 
-function writeModelConfig(config: ModelConfig): void {
+function writeModelConfig(
+  config: ModelConfig,
+  publications: readonly CodexConfigPublication[] = [],
+  opts?: { activePreset?: string },
+): void {
   const keysDir = getKeysDir();
   if (!existsSync(keysDir)) mkdirSync(keysDir, { recursive: true });
   const existing = readModelConfig();
   const existingById = new Map(existing.keys.map((key) => [key.id, key]));
 
   const validIds = new Set(config.keys.map((k) => k.id));
+  const publicationById = new Map(publications.map((proof) => [proof.providerId, proof]));
 
   // Remove deleted keys
   for (const file of readdirSync(keysDir).filter((f) => f.endsWith('.yaml'))) {
     const id = file.replace(/\.yaml$/, '');
-    if (!validIds.has(id)) rmSync(path.join(keysDir, file), { force: true });
+    if (!validIds.has(id)) {
+      const proof = publicationById.get(id);
+      if (proof) {
+        if (proof.after !== null || !sameCodexFile(codexPublicationFile(id), proof.originalFile))
+          throw new Error('codex-login-stale-selection');
+        const witness = codexDeletionWitness(proof);
+        if (existsSync(witness)) throw new Error('codex-login-publication-uncertain');
+        renameSync(codexPublicationFile(id), witness);
+      } else if (existingById.has(id)) {
+        rmSync(path.join(keysDir, file), { force: true });
+      } else {
+        getLogger().warn({ file }, 'configIpc: preserving unloaded key file instead of deleting');
+      }
+    }
   }
 
   // Write each key
@@ -1104,35 +1605,64 @@ function writeModelConfig(config: ModelConfig): void {
       name: key.name,
       protocol: key.protocol,
     };
-    if (key.protocol === 'antigravity-cli') {
+    if (key.protocol === 'openai-chatgpt') {
+      // Config names the selected model; only Main's native registration owns
+      // plan connection/authentication. Never persist inherited HTTP secrets.
+    } else if (isCliProtocol(key.protocol)) {
       // 09-12 agy provider：CLI 键不落 HTTP 凭据（schema 形态互斥的盘面镜像），
       // cliExecutable 是该形态的判别载荷。模型列表与 HTTP 键同形。
       if (key.cliExecutable) flat.cliExecutable = key.cliExecutable;
+      if (key.cliConfigRef) flat.cliConfigRef = key.cliConfigRef;
     } else {
       // HTTP 键写入序（id/name/protocol/baseUrl/apiKey）与旧实现逐键一致——旧文件字节不变。
-      const apiKey = key.apiKey || existingById.get(key.id)?.apiKey || '';
-      flat.baseUrl = key.baseUrl ?? '';
-      flat.apiKey = encrypt(apiKey);
-      // 09-12 子3：传输面三键（headers 平铺 `headers.<Name>` / timeoutSeconds /
-      // streamingDisabled）——条件展开，二态不落空值（CLI 键 refine 拒收这三个字段，
-      // 只可能出现在 HTTP 分支）。verifySsl 在分支外两形态共写（CLI 容忍——refine 放行，
-      // 无消费面）。CR-6：header 字符串值一律 flatQuoted（写侧引号包裹）——裸写时
-      // yes/no/true/false/null/精确数值族的字符串会被 parseScalar 重释成布尔/数值/null
-      // （'null' 直接丢头），引号形态经 JSON 对称还原逐字保真。
+      const previous = existingById.get(key.id);
+      const sameDecision = JSON.stringify(previous?.decision) === JSON.stringify(key.decision);
+      const apiKey = key.apiKey || (sameDecision ? previous?.apiKey : undefined) || '';
+      if (!isGoogleProtocol(key.protocol) || key.baseUrl) flat.baseUrl = key.baseUrl ?? '';
+      if (key.protocol !== 'google-vertex') flat.apiKey = encrypt(apiKey);
+      if (key.google) flat.google = flatQuoted(JSON.stringify(key.google));
+      // Sensitive custom headers encrypt via StrictSecretVault; empty sentinel preserves stored secret.
       if (key.customHeaders && Object.keys(key.customHeaders).length > 0) {
+        const prevHeaders = new Map(
+          Object.entries(previous?.customHeaders ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
+        );
         for (const [headerName, headerValue] of Object.entries(key.customHeaders)) {
-          flat[`headers.${headerName}`] = flatQuoted(headerValue);
+          const prevVal = prevHeaders.get(headerName.toLowerCase());
+          const effective =
+            headerValue === '' &&
+            prevVal !== undefined &&
+            isSensitiveCustomHeader(headerName, prevVal)
+              ? prevVal
+              : headerValue;
+          flat[`headers.${headerName}`] = flatQuoted(
+            effective && isSensitiveCustomHeader(headerName, effective)
+              ? encrypt(effective)
+              : effective,
+          );
         }
       }
       if (typeof key.timeoutSeconds === 'number') flat.timeoutSeconds = key.timeoutSeconds;
       if (key.streamingDisabled === true) flat.streamingDisabled = true;
+      // D3 客户端标识：条件展开（缺席不落键，旧文件字节不变）；CLI 键 refine 已拒该
+      // 字段，只可能出现在 HTTP 分支。
+      if (key.clientIdentity === 'pi-default' || key.clientIdentity === 'closure') {
+        flat.clientIdentity = key.clientIdentity;
+      }
     }
     if (key.verifySsl === true) flat.verifySsl = true;
+    if (key.decision) {
+      // The dedicated connection owns its endpoint; no chat baseUrl is materialized.
+      delete flat.baseUrl;
+      flat.decision = flatQuoted(JSON.stringify(key.decision));
+      if (key.decision.backend === 'semif') delete flat.apiKey;
+    }
+    if (key.providerTag) flat.providerTag = key.providerTag;
     key.models.forEach((model, i) => {
       flat[`models.${i}.id`] = model.id;
       flat[`models.${i}.capability`] = model.capability;
       flat[`models.${i}.alias`] = model.alias;
       flat[`models.${i}.enabled`] = model.enabled;
+      if (model.imageApi !== undefined) flat[`models.${i}.imageApi`] = model.imageApi;
       // 09-12 子3：模型默认参数 / extraBody（单键 JSON-string——flat dotted-key 无法
       // 忠实承载嵌套 JSON）/ 单价——全部条件展开（缺席字段不落键，旧文件字节不变）。
       if (model.defaults) {
@@ -1140,6 +1670,8 @@ function writeModelConfig(config: ModelConfig): void {
           const value = model.defaults[field];
           if (typeof value === 'number') flat[`models.${i}.defaults.${field}`] = value;
         }
+        if (typeof model.defaults.vision === 'boolean')
+          flat[`models.${i}.defaults.vision`] = model.defaults.vision;
       }
       if (model.extraBody && Object.keys(model.extraBody).length > 0) {
         flat[`models.${i}.extraBody`] = JSON.stringify(model.extraBody);
@@ -1149,21 +1681,38 @@ function writeModelConfig(config: ModelConfig): void {
           const value = model.pricing[field];
           if (typeof value === 'number') flat[`models.${i}.pricing.${field}`] = value;
         }
+        if (model.pricing.currency) flat[`models.${i}.pricing.currency`] = model.pricing.currency;
+        if (model.pricing.components)
+          flat[`models.${i}.pricing.components`] = flatQuoted(
+            JSON.stringify(model.pricing.components),
+          );
       }
     });
-    atomicWriteFileSync(path.join(keysDir, `${key.id}.yaml`), stringifyFlatYaml(flat), 'utf-8');
+    const proof = publicationById.get(key.id);
+    const file = path.join(keysDir, `${key.id}.yaml`);
+    if (proof) {
+      if (
+        JSON.stringify(codexPublicationSelection(key)) !== JSON.stringify(proof.after) ||
+        !sameCodexFile(codexPublicationFile(key.id), proof.originalFile)
+      )
+        throw new Error('codex-login-stale-selection');
+      flat.closureCodexPublication = proof.nonce;
+    } else if (existsSync(file)) {
+      const previousNonce = parseFlatYaml(readFileSync(file, 'utf8')).closureCodexPublication;
+      if (typeof previousNonce === 'string' && /^[0-9a-f-]{36}$/.test(previousNonce))
+        flat.closureCodexPublication = previousNonce;
+    }
+    writeVaultFileSync(file, stringifyFlatYaml(flat));
   }
 
-  // Persist the top-level embedding-model preset (sidecar). `undefined` clears
-  // any previous designation so the UI "Auto" choice actually unsets it.
   writeEmbeddingModel(config.embeddingModel);
-  // Persist the top-level rerank-model preset (sidecar, mirror embeddingModel).
-  writeRerankModel(config.rerankModel);
-  // Persist the top-level vision-model preset (sidecar, mirror embeddingModel).
+  writeRerankModel(config.rerankModel, config.rerankBackend);
   writeVisionModel(config.visionModel);
-  // Persist the task-routing slot designations (sidecar, mirror embeddingModel
-  // — undefined or an empty record removes the file, see writeTaskModels).
-  writeTaskModels(config.taskModels);
+  writeTaskModels(config.taskModels, { pools: config.pools, activePreset: opts?.activePreset });
+  writeEnhancedGeneration(config.enhancedGeneration);
+  writeDecisionRouting(config.decisionRouting);
+  invalidateModelConfigCache();
+  invalidateCliDiscoveryCache();
 }
 
 /* ── Migration from old profile-based config ── */
@@ -1192,15 +1741,25 @@ function migrateFromProfiles(): ModelConfig | null {
         const modelId = raw[`models.${i}.id`];
         if (typeof modelId !== 'string' || !modelId) break;
         const cap = raw[`models.${i}.capabilities`];
-        const capability = typeof cap === 'string' && cap.includes('image') ? 'image' as const
-          : typeof cap === 'string' && cap.includes('video') ? 'video' as const
-          : 'text' as const;
-        const alias = typeof raw[`models.${i}.alias`] === 'string' ? raw[`models.${i}.alias`] as string : modelId;
+        const capability =
+          typeof cap === 'string' && cap.includes('image')
+            ? ('image' as const)
+            : typeof cap === 'string' && cap.includes('video')
+              ? ('video' as const)
+              : ('text' as const);
+        const alias =
+          typeof raw[`models.${i}.alias`] === 'string'
+            ? (raw[`models.${i}.alias`] as string)
+            : modelId;
         models.push({ id: modelId, capability, alias, enabled: true });
       }
 
       if (models.length > 0) keys.push({ id, name, protocol, baseUrl, apiKey, models });
-    } catch { /* skip broken files */ }
+    } catch (error) {
+      if (error instanceof SecretDecryptionError || error instanceof StrictSecretVaultError)
+        throw error;
+      // Skip malformed nonsecret files.
+    }
   }
 
   if (keys.length === 0) return null;
@@ -1212,22 +1771,24 @@ function migrateFromProfiles(): ModelConfig | null {
 
 /* ── User preferences ── */
 
+function readOnboardingProgress(raw: unknown): UserPreferencesConfig['onboarding'] {
+  if (raw === undefined) return undefined;
+  try {
+    return onboardingProgressSchema.parse(typeof raw === 'string' ? JSON.parse(raw) : raw);
+  } catch {
+    getLogger().warn('preferences: invalid onboarding progress; existing preferences retained');
+    return undefined;
+  }
+}
+
 function readUserPreferences(): UserPreferencesConfig {
   try {
     const p = getUserPreferencesPath();
-    if (!existsSync(p)) return { ...DEFAULT_USER_PREFERENCES };
+    if (!existsSync(p)) return { ...DEFAULT_USER_PREFERENCES, preferencesPresence: 'absent' };
     const raw = parseFlatYaml(readFileSync(p, 'utf-8')) as Record<string, unknown>;
-    // C3.2 W3 月度预算双键：读侧 lenient——单键非法/非正 → 键不设（缺席语义）；
-    // 跨字段 soft > hard 以 hard 为准钳平（normalizeBudgetCaps，must-fix#4：不炸面板
-    // 不炸 gate）+ warn 留痕。save 侧响亮拒写是另一道（validateBudgetCapsForSave）。
-    const budgetCaps = normalizeBudgetCaps(raw?.budgetSoftCny, raw?.budgetHardCny);
-    if (budgetCaps.softClampedToHard) {
-      getLogger().warn(
-        { budgetSoftCny: raw?.budgetSoftCny, budgetHardCny: raw?.budgetHardCny },
-        'preferences: budgetSoftCny > budgetHardCny — soft line clamped to hard on read',
-      );
-    }
     return {
+      preferencesPresence: 'present',
+      onboarding: readOnboardingProgress(raw?.onboarding),
       theme: typeof raw?.theme === 'string' ? raw.theme : DEFAULT_USER_PREFERENCES.theme,
       locale: typeof raw?.locale === 'string' ? raw.locale : DEFAULT_USER_PREFERENCES.locale,
       autoCheckUpdates:
@@ -1267,9 +1828,7 @@ function readUserPreferences(): UserPreferencesConfig {
           ? raw.autoSaveInterval
           : DEFAULT_USER_PREFERENCES.autoSaveInterval,
       spellCheck:
-        typeof raw?.spellCheck === 'boolean'
-          ? raw.spellCheck
-          : DEFAULT_USER_PREFERENCES.spellCheck,
+        typeof raw?.spellCheck === 'boolean' ? raw.spellCheck : DEFAULT_USER_PREFERENCES.spellCheck,
       wordCountGoal:
         typeof raw?.wordCountGoal === 'number'
           ? raw.wordCountGoal
@@ -1289,10 +1848,7 @@ function readUserPreferences(): UserPreferencesConfig {
             ? Math.min(100, Math.max(50, raw['contextCompaction.redlinePercent']))
             : DEFAULT_USER_PREFERENCES.contextCompaction!.redlinePercent,
       },
-      wallpaperUrl:
-        typeof raw?.wallpaperUrl === 'string' && raw.wallpaperUrl.length > 0
-          ? raw.wallpaperUrl
-          : undefined,
+      wallpaperUrl: rebindWallpaperUrlIfMoved(sanitizeWallpaperUrl(raw?.wallpaperUrl)),
       wallpaperOpacity:
         // Clamp to the legal 0.1–1 range on read (the UI slider constrains, but
         // the flat YAML is hand-editable); illegal/missing falls back to the
@@ -1314,28 +1870,54 @@ function readUserPreferences(): UserPreferencesConfig {
       // 09-12 usage-panel R5 用量保留窗：读路径钳回合法带 [7,730]（UI 输入框约束，但
       // flat YAML 可手改）；非法/缺键回默认 90（存量文件零迁移，interfaceScale 同款）。
       usageRetentionDays: clampUsageRetentionDays(raw?.usageRetentionDays),
-      // C3.2 W3 月度预算双键：条件展开归一值（不设 = undefined——键在值缺，与既有
-      // optional 键的 readUserPreferences 显式 undefined 形态一致）。
-      budgetSoftCny: budgetCaps.softCny,
-      budgetHardCny: budgetCaps.hardCny,
+      // 09-29 UI 美化（design §2.1）：外观五键读时宽松——非法值/缺键回默认（存量文件
+      // 零迁移，interfaceScale 同款 lenient-read）。当前平台不支持的材质值原样保留，
+      // 由 windowMaterial 解析函数降级为 auto 的结果（跨平台同步的配置不报错）。
+      windowMaterial: normalizeWindowMaterialPreference(raw?.windowMaterial),
+      themePalette: normalizeThemePalette(raw?.themePalette),
+      transparencyEffects: normalizeBooleanPreference(
+        raw?.transparencyEffects,
+        TRANSPARENCY_EFFECTS_DEFAULT,
+      ),
+      animationEffects: normalizeBooleanPreference(
+        raw?.animationEffects,
+        ANIMATION_EFFECTS_DEFAULT,
+      ),
+      streamTextEffect: normalizeStreamTextEffect(raw?.streamTextEffect),
+      // R12 立绘开关：读时宽松（非布尔/缺键回默认 true）；12A 自定义三色主题同走宽松归一读。
+      showPortraits: normalizeBooleanPreference(raw?.showPortraits, SHOW_PORTRAITS_DEFAULT),
+      customTheme: readCustomThemeFromFlatYaml(raw),
+      closeBehavior: normalizeCloseBehavior(raw?.closeBehavior),
+      showTrayIcon: normalizeBooleanPreference(raw?.showTrayIcon, SHOW_TRAY_ICON_DEFAULT),
+      agyAcpQuotaSaver: normalizeBooleanPreference(
+        raw?.agyAcpQuotaSaver,
+        AGY_ACP_QUOTA_SAVER_DEFAULT,
+      ),
+      agyAcpConservativeConcurrency: normalizeBooleanPreference(
+        raw?.agyAcpConservativeConcurrency,
+        AGY_ACP_CONSERVATIVE_CONCURRENCY_DEFAULT,
+      ),
     };
   } catch {
-    return { ...DEFAULT_USER_PREFERENCES };
+    return { ...DEFAULT_USER_PREFERENCES, preferencesPresence: 'unavailable' };
   }
 }
 
 function writeUserPreferences(config: UserPreferencesConfig): void {
+  const onboarding =
+    config.onboarding === undefined ? undefined : onboardingProgressSchema.parse(config.onboarding);
   const p = getUserPreferencesPath();
   const dir = path.dirname(p);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const flat: Record<string, string | number | boolean | null> = {
+  const flat: Record<string, FlatConfigValue> = {
     theme: config.theme,
     locale: config.locale,
     autoCheckUpdates: config.autoCheckUpdates ?? true,
   };
   if (config.updateManifestUrl) flat.updateManifestUrl = config.updateManifestUrl;
   if (config.readingFontFamily) flat.readingFontFamily = config.readingFontFamily;
-  if (typeof config.readingFontWeight === 'number') flat.readingFontWeight = config.readingFontWeight;
+  if (typeof config.readingFontWeight === 'number')
+    flat.readingFontWeight = config.readingFontWeight;
   if (typeof config.readingFontScale === 'number') flat.readingFontScale = config.readingFontScale;
   if (typeof config.paragraphIndent === 'boolean') flat.paragraphIndent = config.paragraphIndent;
   if (typeof config.showWordCount === 'boolean') flat.showWordCount = config.showWordCount;
@@ -1344,21 +1926,18 @@ function writeUserPreferences(config: UserPreferencesConfig): void {
   if (typeof config.spellCheck === 'boolean') flat.spellCheck = config.spellCheck;
   if (typeof config.wordCountGoal === 'number') flat.wordCountGoal = config.wordCountGoal;
   if (typeof config.editorLineHeight === 'number') flat.editorLineHeight = config.editorLineHeight;
-  if (
-    config.contextCompaction &&
-    typeof config.contextCompaction.redlinePercent === 'number'
-  ) {
+  if (config.contextCompaction && typeof config.contextCompaction.redlinePercent === 'number') {
     flat['contextCompaction.redlinePercent'] = config.contextCompaction.redlinePercent;
   }
-  if (config.wallpaperUrl) flat.wallpaperUrl = config.wallpaperUrl;
-  if (typeof config.wallpaperOpacity === 'number') flat.wallpaperOpacity = config.wallpaperOpacity;
+  const safeWallpaperUrl = sanitizeWallpaperUrl(config.wallpaperUrl);
+  if (safeWallpaperUrl) flat.wallpaperUrl = safeWallpaperUrl;
+  if (typeof config.wallpaperOpacity === 'number' && Number.isFinite(config.wallpaperOpacity)) {
+    flat.wallpaperOpacity = Math.min(1, Math.max(0.1, config.wallpaperOpacity));
+  }
   // 磨砂强度：**写时钳制** 0–50 整数（照 interfaceScale 写时钳制先例——越界值不先
   // 落盘）；NaN/Infinity 不写键（盘面保持干净可手改）。只写新键 wallpaperFrostBlur，
   // 旧布尔键不再写（读路径折算兜底存量，升级后首次保存自然收敛到新键）。
-  if (
-    typeof config.wallpaperFrostBlur === 'number' &&
-    Number.isFinite(config.wallpaperFrostBlur)
-  ) {
+  if (typeof config.wallpaperFrostBlur === 'number' && Number.isFinite(config.wallpaperFrostBlur)) {
     flat.wallpaperFrostBlur = Math.min(50, Math.max(0, Math.round(config.wallpaperFrostBlur)));
   }
   // R8：界面缩放**写时钳制**（BMad CR 组4：读写两侧同守一道钳——此前只有读路径
@@ -1373,113 +1952,364 @@ function writeUserPreferences(config: UserPreferencesConfig): void {
   if (typeof config.usageRetentionDays === 'number' && Number.isFinite(config.usageRetentionDays)) {
     flat.usageRetentionDays = clampUsageRetentionDays(config.usageRetentionDays);
   }
-  // C3.2 W3：月度预算双键**写时钳制**（clampBudgetCny——有限正数才落盘且钳 sanity 带；
-  // 非法值不写键，盘面保持干净可手改，mirror usageRetentionDays 先例）。soft > hard 的
-  // 响亮拒写在 save handler（validateBudgetCapsForSave 拒写）与 UI 表单内联预检两道。
-  const budgetSoftClamped = clampBudgetCny(config.budgetSoftCny);
-  if (budgetSoftClamped !== undefined) flat.budgetSoftCny = budgetSoftClamped;
-  const budgetHardClamped = clampBudgetCny(config.budgetHardCny);
-  if (budgetHardClamped !== undefined) flat.budgetHardCny = budgetHardClamped;
+  // 09-29 UI 美化：外观五键**写时钳制**（mirror interfaceScale / wallpaperFrostBlur）——
+  // 在场的枚举值落盘前归一（非法串 → 默认），布尔键仅真布尔落盘；缺席不写键（盘面保持
+  // 干净可手改，读侧回默认）。
+  if (config.windowMaterial !== undefined) {
+    flat.windowMaterial = normalizeWindowMaterialPreference(config.windowMaterial);
+  }
+  if (config.themePalette !== undefined)
+    flat.themePalette = normalizeThemePalette(config.themePalette);
+  if (typeof config.transparencyEffects === 'boolean')
+    flat.transparencyEffects = config.transparencyEffects;
+  if (typeof config.animationEffects === 'boolean') flat.animationEffects = config.animationEffects;
+  if (config.streamTextEffect !== undefined) {
+    flat.streamTextEffect = normalizeStreamTextEffect(config.streamTextEffect);
+  }
+  if (typeof config.showPortraits === 'boolean') flat.showPortraits = config.showPortraits;
+  if (config.closeBehavior !== undefined) {
+    if (!isValidCloseBehavior(config.closeBehavior))
+      throw new Error('preferences-invalid:closeBehavior');
+    flat.closeBehavior = config.closeBehavior;
+  }
+  if (config.showTrayIcon !== undefined) {
+    if (typeof config.showTrayIcon !== 'boolean')
+      throw new Error('preferences-invalid:showTrayIcon');
+    flat.showTrayIcon = config.showTrayIcon;
+  }
+  if (config.agyAcpQuotaSaver !== undefined) {
+    if (typeof config.agyAcpQuotaSaver !== 'boolean')
+      throw new Error('preferences-invalid:agyAcpQuotaSaver');
+    flat.agyAcpQuotaSaver = config.agyAcpQuotaSaver;
+  }
+  if (config.agyAcpConservativeConcurrency !== undefined) {
+    if (typeof config.agyAcpConservativeConcurrency !== 'boolean')
+      throw new Error('preferences-invalid:agyAcpConservativeConcurrency');
+    flat.agyAcpConservativeConcurrency = config.agyAcpConservativeConcurrency;
+  }
+  writeCustomThemeToFlatYaml(flat, config.customTheme);
+  if (onboarding) flat.onboarding = JSON.stringify(onboarding);
+  // Preserve usageRetentionDays, onboarding (when undefined), customTheme, tray prefs, and unrelated scalars on disk.
+  if (existsSync(p)) {
+    const previous = parseFlatYaml(readFileSync(p, 'utf-8'));
+    if (
+      config.usageRetentionDays === undefined &&
+      typeof previous.usageRetentionDays === 'number' &&
+      Number.isFinite(previous.usageRetentionDays)
+    )
+      flat.usageRetentionDays = clampUsageRetentionDays(previous.usageRetentionDays);
+    if (config.closeBehavior === undefined && isValidCloseBehavior(previous.closeBehavior))
+      flat.closeBehavior = previous.closeBehavior;
+    if (config.showTrayIcon === undefined && typeof previous.showTrayIcon === 'boolean')
+      flat.showTrayIcon = previous.showTrayIcon;
+    if (config.agyAcpQuotaSaver === undefined && typeof previous.agyAcpQuotaSaver === 'boolean')
+      flat.agyAcpQuotaSaver = previous.agyAcpQuotaSaver;
+    if (
+      config.agyAcpConservativeConcurrency === undefined &&
+      typeof previous.agyAcpConservativeConcurrency === 'boolean'
+    )
+      flat.agyAcpConservativeConcurrency = previous.agyAcpConservativeConcurrency;
+    if (config.onboarding === undefined && previous.onboarding !== undefined)
+      flat.onboarding =
+        typeof previous.onboarding === 'string'
+          ? flatQuoted(previous.onboarding)
+          : previous.onboarding;
+    for (const [key, value] of Object.entries(previous)) {
+      if (
+        !(key in flat) &&
+        !Object.hasOwn(config, key) &&
+        !shouldDropRetainedCustomThemeKey(key, config) &&
+        !Object.hasOwn(DEFAULT_USER_PREFERENCES, key) &&
+        ![
+          'updateManifestUrl',
+          'readingFontFamily',
+          'wallpaperUrl',
+          'wallpaperFrost',
+          'contextCompaction.redlinePercent',
+          'preferencesPresence',
+          'budgetSoftCny',
+          'budgetHardCny',
+        ].includes(key)
+      ) {
+        flat[key] = typeof value === 'string' ? flatQuoted(value) : value;
+      }
+    }
+  }
   atomicWriteFileSync(p, stringifyFlatYaml(flat), 'utf-8');
 }
 
+let userPreferencesChangedListener:
+  | ((next: UserPreferencesConfig, prev: UserPreferencesConfig) => void)
+  | undefined;
+export function setUserPreferencesChangedListener(
+  listener: ((next: UserPreferencesConfig, prev: UserPreferencesConfig) => void) | undefined,
+): void {
+  userPreferencesChangedListener = listener;
+}
+function notifyUserPreferencesChanged(
+  next: UserPreferencesConfig,
+  prev: UserPreferencesConfig,
+): void {
+  if (!userPreferencesChangedListener) return;
+  try {
+    userPreferencesChangedListener(next, prev);
+  } catch (err) {
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'user preferences observer failed (non-fatal)',
+    );
+  }
+}
+export function updateUserPreferencesFromMain(
+  patch: Partial<UserPreferencesConfig>,
+): UserPreferencesConfig {
+  const prev = readUserPreferences();
+  writeUserPreferences({ ...prev, ...patch });
+  const next = readUserPreferences();
+  if (
+    next.agyAcpQuotaSaver !== prev.agyAcpQuotaSaver ||
+    next.agyAcpConservativeConcurrency !== prev.agyAcpConservativeConcurrency
+  ) {
+    notifyAgyAcpQuotaPolicyChanged();
+  }
+  notifyUserPreferencesChanged(next, prev);
+  return next;
+}
 export function readUserPreferencesFromDisk(): UserPreferencesConfig {
   return readUserPreferences();
 }
 
 /* ── Imported fonts ── */
 
-const FONT_EXTENSIONS = ['.ttf', '.otf', '.ttc', '.woff', '.woff2'];
-const FONT_MIME: Record<string, string> = {
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.ttc': 'font/collection',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-};
-
 function getFontsDir(): string {
   return path.join(app.getPath('userData'), 'fonts');
 }
 
-/** Build an ImportedFont from a file on disk, or null if unreadable. */
-function readImportedFont(file: string): ImportedFont | null {
-  try {
-    const ext = path.extname(file).toLowerCase();
-    const mime = FONT_MIME[ext] ?? 'application/octet-stream';
-    const base64 = readFileSync(file).toString('base64');
-    return {
-      family: path.basename(file, path.extname(file)),
-      dataUrl: `data:${mime};base64,${base64}`,
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** Enumerate fonts the user has imported into userData/fonts. */
+/** Enumerate fonts the user has imported into userData/fonts (filters macOS `._*` junk & oversized/.ttc files). */
 function listImportedFonts(): ImportedFont[] {
-  const dir = getFontsDir();
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((name) => FONT_EXTENSIONS.includes(path.extname(name).toLowerCase()))
-    .map((name) => readImportedFont(path.join(dir, name)))
-    .filter((f): f is ImportedFont => f !== null)
-    .sort((a, b) => a.family.localeCompare(b.family));
+  return listImportedFontsFromDir(getFontsDir());
 }
 
-/** Open a file picker, copy chosen font files into userData/fonts, return the full list. */
-async function importFonts(): Promise<ImportedFont[]> {
-  const result = await dialog.showOpenDialog({
+/** Open a sheet-attached file picker, validate/copy chosen font files into userData/fonts, return the full list. */
+async function importFonts(event?: IpcMainInvokeEvent): Promise<ImportedFont[]> {
+  const result = await showOpenDialogForEvent(event, {
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Fonts', extensions: FONT_EXTENSIONS.map((e) => e.slice(1)) }],
+    filters: expandLinuxCaseInsensitiveFilters([
+      { name: 'Fonts', extensions: IMPORTABLE_FONT_EXTENSIONS.map((e) => e.slice(1)) },
+    ]),
   });
   if (result.canceled) return listImportedFonts();
-  const dir = getFontsDir();
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  for (const src of result.filePaths) {
-    const ext = path.extname(src).toLowerCase();
-    if (!FONT_EXTENSIONS.includes(ext)) continue;
-    try {
-      copyFileSync(src, path.join(dir, path.basename(src)));
-    } catch {
-      // Skip files that can't be copied; the rest still import.
-    }
-  }
-  return listImportedFonts();
+  return importFontFilesToDir(result.filePaths, getFontsDir());
 }
 
 /* ── App wallpaper（08-25 全窗口背景；镜像 importFonts 范式）── */
 
-const WALLPAPER_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif'];
+let lastWallpaperVersion = 0;
+
+function nextWallpaperVersion(): number {
+  const now = Date.now();
+  const next = now > lastWallpaperVersion ? now : lastWallpaperVersion + 1;
+  lastWallpaperVersion = next;
+  return next;
+}
 
 function getWallpaperDir(): string {
   return path.join(app.getPath('userData'), 'wallpaper');
 }
 
+function isRegularNonSymlinkFile(targetPath: string): boolean {
+  try {
+    const st = lstatSync(targetPath);
+    return !st.isSymbolicLink() && st.isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isStrictlyInsideDir(baseDir: string, candidatePath: string): boolean {
+  const rel = path.relative(path.resolve(baseDir), path.resolve(candidatePath));
+  return Boolean(
+    rel && rel !== '.' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel),
+  );
+}
+
+function isSameFilePath(a: string, b: string): boolean {
+  const normA = path.resolve(a);
+  const normB = path.resolve(b);
+  if (
+    process.platform === 'win32' ? normA.toLowerCase() === normB.toLowerCase() : normA === normB
+  ) {
+    return true;
+  }
+  try {
+    const realA = realpathSync.native(normA);
+    const realB = realpathSync.native(normB);
+    return process.platform === 'win32'
+      ? realA.toLowerCase() === realB.toLowerCase()
+      : realA === realB;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Open a file picker (single image), copy the chosen file into
- * `userData/wallpaper/<basename>` (same-name re-import overwrites), and return
- * an `orison-file:///` URL for the COPY — never the source path — so moving or
- * deleting the source file afterwards cannot break the background. Null when
- * the dialog is canceled or the picked file is not a supported image.
+ * Portable / drive-letter / private-profile move self-healing:
+ * When a persisted `wallpaperUrl` points outside the current `getWallpaperDir()`
+ * (or the old location no longer exists) while a regular non-symlink copy with the
+ * same safe basename exists under the current `getWallpaperDir()`, rebind the URL
+ * to the current wallpaper directory (preserving `?v=<digits>` if present).
+ *
+ * When no disk copy exists (e.g. external deletion or virtual URLs in unit tests),
+ * returns `sanitizedUrl` untouched so the renderer can detect missing media and
+ * existing preferences round-trip tests stay 100% compatible.
  */
-async function importWallpaper(): Promise<{ url: string } | null> {
-  const result = await dialog.showOpenDialog({
+function rebindWallpaperUrlIfMoved(sanitizedUrl: string | undefined): string | undefined {
+  if (!sanitizedUrl) return undefined;
+  const decoded = decodeWallpaperClosureFileUrl(sanitizedUrl);
+  if (!decoded) return sanitizedUrl;
+  let wallpaperDir: string;
+  try {
+    wallpaperDir = path.resolve(getWallpaperDir());
+  } catch {
+    return sanitizedUrl;
+  }
+  const decodedAbs = path.resolve(decoded.filePath);
+  if (isStrictlyInsideDir(wallpaperDir, decodedAbs) && isRegularNonSymlinkFile(decodedAbs)) {
+    return sanitizedUrl;
+  }
+  const segments = decoded.filePath.replace(/\\/g, '/').split('/').filter(Boolean);
+  const basename = segments[segments.length - 1] ?? '';
+  if (
+    !basename ||
+    basename === '.' ||
+    basename === '..' ||
+    basename.includes('/') ||
+    basename.includes('\\') ||
+    basename.includes('\0') ||
+    path.basename(basename) !== basename ||
+    !WALLPAPER_EXTENSIONS.includes(
+      path.extname(basename).toLowerCase() as (typeof WALLPAPER_EXTENSIONS)[number],
+    )
+  ) {
+    return sanitizedUrl;
+  }
+  const reboundPath = path.join(wallpaperDir, basename);
+  if (!isStrictlyInsideDir(wallpaperDir, reboundPath) || !isRegularNonSymlinkFile(reboundPath)) {
+    return sanitizedUrl;
+  }
+  try {
+    const realDir = realpathSync.native(wallpaperDir);
+    const realFile = realpathSync.native(reboundPath);
+    if (!isStrictlyInsideDir(realDir, realFile)) {
+      return sanitizedUrl;
+    }
+  } catch {
+    return sanitizedUrl;
+  }
+  return `${encodeWallpaperClosureFileUrl(reboundPath)}${decoded.querySuffix}`;
+}
+
+/**
+ * Open a file picker (single image), validate & copy the chosen file into
+ * `userData/wallpaper/<basename>` (same-name re-import overwrites, stale files
+ * removed after write), and return a cache-busted `closure-file:///` URL (`?v=<ts>`).
+ * Returns null only when the dialog is canceled.
+ * Throws stable error-code-prefixed Errors (`WALLPAPER_INVALID_FILE`,
+ * `WALLPAPER_FILE_TOO_LARGE`, `WALLPAPER_IMPORT_FAILED`) on validation/IO failure.
+ */
+async function importWallpaper(event?: IpcMainInvokeEvent): Promise<{ url: string } | null> {
+  const result = await showOpenDialogForEvent(event, {
     properties: ['openFile'],
-    filters: [{ name: 'Images', extensions: WALLPAPER_EXTENSIONS.map((e) => e.slice(1)) }],
+    filters: expandLinuxCaseInsensitiveFilters([
+      { name: 'Images', extensions: WALLPAPER_EXTENSIONS.map((e) => e.slice(1)) },
+    ]),
   });
-  if (result.canceled) return null;
+  if (result.canceled || !result.filePaths[0]) return null;
   const src = result.filePaths[0];
-  if (!WALLPAPER_EXTENSIONS.includes(path.extname(src).toLowerCase())) return null;
+  const ext = path.extname(src).toLowerCase();
+  if (!WALLPAPER_EXTENSIONS.includes(ext as (typeof WALLPAPER_EXTENSIONS)[number])) {
+    throw new Error('WALLPAPER_INVALID_FILE: unsupported wallpaper image extension');
+  }
+  const baseName = path.basename(src);
+  if (!baseName || baseName === '.' || baseName === '..' || baseName.includes('\0')) {
+    throw new Error('WALLPAPER_INVALID_FILE: invalid wallpaper filename');
+  }
+  let srcStat: Stats;
+  try {
+    srcStat = lstatSync(src);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), code },
+      'wallpaper import: failed to inspect source file',
+    );
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      throw new Error('WALLPAPER_INVALID_FILE: wallpaper source file does not exist');
+    }
+    throw new Error('WALLPAPER_IMPORT_FAILED: unable to inspect wallpaper source file');
+  }
+  if (srcStat.isSymbolicLink() || !srcStat.isFile()) {
+    throw new Error('WALLPAPER_INVALID_FILE: wallpaper source must be a regular file');
+  }
+  if (srcStat.size > MAX_WALLPAPER_FILE_BYTES) {
+    throw new Error('WALLPAPER_FILE_TOO_LARGE: wallpaper file exceeds 30 MiB limit');
+  }
+
   const dir = getWallpaperDir();
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const dest = path.join(dir, path.basename(src));
-  copyFileSync(src, dest);
-  // Forward slashes: the renderer feeds this into both <img src> and a CSS
-  // `url("...")` string — CSS quoted-string parsing eats bare backslashes
-  // (escape sequences), and the protocol resolver normalizes either form.
-  return { url: `orison-file:///${dest.replace(/\\/g, '/')}` };
+  const normalizedName = normalizeWallpaperFileName(src);
+  const dest = path.join(dir, normalizedName);
+  const sameFile = isSameFilePath(src, dest);
+  try {
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    if (!sameFile) {
+      try {
+        if (lstatSync(dest).isSymbolicLink()) {
+          rmSync(dest, { force: true });
+        }
+      } catch {
+        // dest does not exist yet
+      }
+      copyFileSync(src, dest);
+    }
+  } catch (err) {
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'wallpaper import: failed to copy wallpaper file',
+    );
+    throw new Error('WALLPAPER_IMPORT_FAILED: failed to copy wallpaper file');
+  }
+
+  // Clean up any stale wallpaper files after the new copy is safely in place.
+  const foldWallpaperKey = (name: string) =>
+    process.platform === 'win32' || process.platform === 'darwin'
+      ? name.normalize('NFC').toLowerCase()
+      : name;
+  const keepKey = foldWallpaperKey(normalizedName);
+  try {
+    for (const name of readdirSync(dir)) {
+      const entryKey = foldWallpaperKey(name);
+      if (entryKey === keepKey) continue;
+      try {
+        rmSync(path.join(dir, name), { recursive: true, force: true });
+      } catch (cleanupErr) {
+        getLogger().warn(
+          {
+            err: cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr),
+            file: name,
+          },
+          'wallpaper import: failed to remove stale wallpaper entry (non-fatal)',
+        );
+      }
+    }
+  } catch (listErr) {
+    getLogger().warn(
+      { err: listErr instanceof Error ? listErr.message : String(listErr) },
+      'wallpaper import: failed to list wallpaper directory during cleanup (non-fatal)',
+    );
+  }
+
+  // Per-segment RFC3986 + CSS-safe encoding (preserves Windows drive / UNC) + monotonic cache-buster.
+  return { url: `${encodeWallpaperClosureFileUrl(dest)}?v=${nextWallpaperVersion()}` };
 }
 
 /** Delete every file inside `userData/wallpaper` (the directory itself is kept). */
@@ -1497,8 +2327,257 @@ function clearWallpaper(): void {
 
 /* ── Resolver helpers reused by gateway / story-sync IPC ── */
 
+export function readRedactedModelConfigFromDisk(): ModelConfig {
+  return readModelConfig({ redactSecrets: true });
+}
+
 export function readModelConfigFromDisk(): ModelConfig {
+  const config = readModelConfig();
+  if (config.keys.some((key) => isGoogleProtocol(key.protocol) && !key.google)) {
+    throw new Error('google-config-invalid: fix the selected Google connection');
+  }
+  return config;
+}
+
+/**
+ * Parse a save-side `ModelConfig` while deferring `enhancedGeneration` cross-field
+ * validation to the caller's `enhancedGenerationConfigIssues(..., { allowRuntimeDeterministicFallback: true })`
+ * check so both `config:save-model` and `updateModelConfigFromMain` stay aligned with
+ * runtime capture when directModel/taggedRetry/tvdModel is armed without an evaluator.
+ */
+function parseModelConfigForSave(raw: ModelConfig) {
+  const normalized = normalizeTaskModelsForParse(raw);
+  const rawEnhanced = Object.hasOwn(raw, 'enhancedGeneration') ? raw.enhancedGeneration : undefined;
+  const parsedEnhanced =
+    rawEnhanced === undefined ? undefined : enhancedGenerationConfigSchema.parse(rawEnhanced);
+  const { enhancedGeneration: _omitEnhanced, ...withoutEnhanced } = normalized;
+  const parsed = modelConfigSaveSchema.parse(withoutEnhanced);
+  if (parsedEnhanced !== undefined) {
+    parsed.enhancedGeneration = parsedEnhanced;
+  }
+  return parsed;
+}
+
+/**
+ * Main-process atomic read-mutate-persist helper for internal services
+ * (e.g. OpenRouter PKCE sync/signOut and local H2O-Lightning-4B bindDefault).
+ * Reuses `readModelConfig()` + `modelConfigSaveSchema` + sidecar preservation
+ * and returns the freshly persisted `ModelConfig`.
+ */
+export function updateModelConfigFromMain(
+  mutator: (current: ModelConfig) => ModelConfig,
+): ModelConfig {
+  const before = readModelConfig();
+  const candidate = mutator(structuredClone(before));
+  const parsed = parseModelConfigForSave(candidate);
+  if (!Object.hasOwn(candidate, 'enhancedGeneration')) {
+    parsed.enhancedGeneration = before.enhancedGeneration;
+  }
+  if (parsed.enhancedGeneration) {
+    // Align internal main-process saves (e.g. OpenRouter sync / H2O bindDefault) with config:save-model & runtime capture.
+    const issues = enhancedGenerationConfigIssues(parsed.enhancedGeneration, parsed.keys, {
+      allowRuntimeDeterministicFallback: true,
+    });
+    if (issues.length) throw new Error(`enhanced-generation-config-invalid:${issues.join('; ')}`);
+  }
+  if (!Object.hasOwn(candidate, 'decisionRouting')) {
+    parsed.decisionRouting = before.decisionRouting;
+  }
+  if (parsed.decisionRouting) {
+    const issues = decisionRoutingConfigIssues(parsed.decisionRouting, parsed.keys);
+    if (issues.length) throw new Error(`decision-routing-config-invalid:${issues.join('; ')}`);
+  }
+  for (const key of parsed.keys) {
+    if (
+      !key.decision ||
+      key.apiKey ||
+      key.decision.backend === 'semif' ||
+      key.decision.backend === 'llama-systemone'
+    )
+      continue;
+    const previous = before.keys.find((old) => old.id === key.id);
+    if (!previous?.apiKey || JSON.stringify(previous.decision) !== JSON.stringify(key.decision)) {
+      throw new Error('decision-key-required-for-selected-connection');
+    }
+  }
+  for (const key of parsed.keys) {
+    if (isGoogleProtocol(key.protocol) && /^Bearer\s/i.test(key.apiKey ?? '')) {
+      throw new Error('google-oauth-token-is-not-an-api-key');
+    }
+    if (!isGoogleProtocol(key.protocol) || key.protocol === 'google-vertex' || key.apiKey) continue;
+    const previous = before.keys.find((old) => old.id === key.id);
+    if (
+      !previous?.apiKey ||
+      previous.protocol !== key.protocol ||
+      previous.baseUrl !== key.baseUrl ||
+      previous.google?.identity !== key.google?.identity
+    ) {
+      throw new Error('google-endpoint-key-required-for-selected-identity');
+    }
+  }
+  const effectivePools = Object.hasOwn(candidate, 'pools') ? parsed.pools : readTaskModelPools();
+  const effectiveEmbeddingBackend = Object.hasOwn(candidate, 'embeddingBackend')
+    ? parsed.embeddingBackend
+    : before.embeddingBackend;
+  const preserveActivePreset = preservedActivePreset(before, parsed.taskModels);
+  writeModelConfig({ ...parsed, pools: effectivePools }, [], {
+    activePreset: preserveActivePreset,
+  });
+  writeEmbeddingBackend(effectiveEmbeddingBackend);
   return readModelConfig();
+}
+
+function preservedActivePreset(
+  before: ModelConfig,
+  nextTaskModels: ModelConfig['taskModels'],
+): string | undefined {
+  return before.activePreset && JSON.stringify(nextTaskModels) === JSON.stringify(before.taskModels)
+    ? before.activePreset
+    : undefined;
+}
+
+type CodexConnectionChange = (
+  publications: readonly CodexConfigPublication[],
+  publish: CodexConfigPublisher,
+) => Promise<void>;
+let codexConnectionChange: CodexConnectionChange | undefined;
+
+export function setCodexLoginConnectionChangeHandler(handler: CodexConnectionChange): void {
+  codexConnectionChange = handler;
+}
+
+function codexPublicationSelection(key: ApiKeyEntry): CodexPublicationSelection {
+  return {
+    protocol: key.protocol,
+    ...(key.cliExecutable ? { executable: key.cliExecutable } : {}),
+    ...(key.cliConfigRef ? { configRef: key.cliConfigRef } : {}),
+  };
+}
+function codexPublicationFile(providerId: string): string {
+  const directory = path.resolve(getKeysDir());
+  const resolved = realpathSync(directory);
+  if (
+    (process.platform === 'win32'
+      ? resolved.toLowerCase() !== directory.toLowerCase()
+      : resolved !== directory) ||
+    lstatSync(directory).isSymbolicLink()
+  )
+    throw new Error('codex-login-publication-uncertain');
+  const file = path.resolve(directory, `${providerId}.yaml`);
+  if (path.dirname(file) !== directory) throw new Error('codex-login-invalid-operation');
+  return file;
+}
+function codexFileIdentity(file: string): CodexConfigPublication['originalFile'] {
+  const value = lstatSync(file, { bigint: true });
+  if (!value.isFile() || value.isSymbolicLink() || value.nlink !== 1n)
+    throw new Error('codex-login-publication-uncertain');
+  return {
+    dev: String(value.dev),
+    ino: String(value.ino),
+    size: String(value.size),
+    mtimeNs: String(value.mtimeNs),
+  };
+}
+function sameCodexFile(file: string, expected: CodexConfigPublication['originalFile']): boolean {
+  return JSON.stringify(codexFileIdentity(file)) === JSON.stringify(expected);
+}
+function codexDeletionWitness(proof: CodexConfigPublication): string {
+  if (!/^[0-9a-f-]{36}$/.test(proof.nonce)) throw new Error('codex-login-invalid-operation');
+  return path.join(
+    path.dirname(codexPublicationFile(proof.providerId)),
+    `.codex-retired-${proof.providerId}-${proof.nonce}`,
+  );
+}
+export function inspectCodexConfigPublication(
+  proof: CodexConfigPublication,
+  signal?: AbortSignal,
+): CodexPublicationState {
+  signal?.throwIfAborted();
+  try {
+    const file = codexPublicationFile(proof.providerId);
+    const key = readModelConfig().keys.find((entry) => entry.id === proof.providerId);
+    if (key && proof.after !== null) {
+      codexFileIdentity(file);
+      const raw = parseFlatYaml(readFileSync(file, 'utf8'));
+      if (
+        raw.closureCodexPublication === proof.nonce &&
+        JSON.stringify(codexPublicationSelection(key)) === JSON.stringify(proof.after)
+      )
+        return 'published';
+    }
+    if (!key && proof.after === null) {
+      const witness = codexDeletionWitness(proof);
+      if (existsSync(witness) && sameCodexFile(witness, proof.originalFile)) return 'published';
+    }
+    if (
+      key &&
+      JSON.stringify(codexPublicationSelection(key)) === JSON.stringify(proof.before) &&
+      sameCodexFile(file, proof.originalFile)
+    )
+      return 'unpublished';
+  } catch {
+    /* No same-text or missing-row inference can stand in for a commit witness. */
+  }
+  return 'uncertain';
+}
+
+export function readSavedCodexLoginConnection(
+  providerId: string,
+  signal: AbortSignal,
+): SavedCodexConnection {
+  signal.throwIfAborted();
+  const key = readModelConfig().keys.find((entry) => entry.id === providerId);
+  if (!key) throw new Error('codex-login-provider-deleted');
+  if (key.protocol !== 'codex-cli') throw new Error('codex-login-stale-selection');
+  // Empty, explicitly authored image connections may sign in before catalog discovery.
+  // Existing text-only records remain retired; do not relabel their models.
+  if (key.models.length > 0 && !key.models.some((model) => model.capability === 'image')) {
+    throw new Error('codex-cli-retired-manual-reselect');
+  }
+  return {
+    providerId,
+    selectionRevision: JSON.stringify(key),
+    ...(key.cliExecutable ? { executable: key.cliExecutable } : {}),
+    ...(key.cliConfigRef ? { configRef: key.cliConfigRef } : {}),
+  };
+}
+
+export function assertSavedCodexLoginConnection(
+  snapshot: SavedCodexConnection,
+  signal: AbortSignal,
+): void {
+  if (
+    readSavedCodexLoginConnection(snapshot.providerId, signal).selectionRevision !==
+    snapshot.selectionRevision
+  ) {
+    throw new Error('codex-login-stale-selection');
+  }
+}
+
+export function attachCodexLoginConfigRef(
+  snapshot: SavedCodexConnection,
+  configRef: string,
+  signal: AbortSignal,
+): void {
+  assertSavedCodexLoginConnection(snapshot, signal);
+  if (!/^codex-dedicated:v1:[A-Za-z0-9_-]{16,128}$/.test(configRef))
+    throw new Error('codex-login-invalid-operation');
+  const config = readModelConfig();
+  writeModelConfig(
+    {
+      ...config,
+      keys: config.keys.map((key) =>
+        key.id === snapshot.providerId ? { ...key, cliConfigRef: configRef } : key,
+      ),
+    },
+    [],
+    { activePreset: config.activePreset },
+  );
+  if (
+    readModelConfig().keys.find((key) => key.id === snapshot.providerId)?.cliConfigRef !== configRef
+  ) {
+    throw new Error('codex-login-write-unconfirmed');
+  }
 }
 
 function _getModelDirForTest(): string {
@@ -1572,208 +2651,18 @@ export function embeddingModelChanged(
 export async function reindexAllForChangedModel(
   opts: { force?: boolean; configuredModelId?: string | null } = {},
 ): Promise<void> {
-  const force = opts.force !== false;
-  let rows: Array<{ project_id: string }>;
-  try {
-    const db = getDb();
-    rows = db.prepare('SELECT DISTINCT project_id FROM closure_entry').all() as Array<{ project_id: string }>;
-  } catch (err) {
-    // The vec/derived tables may not exist yet (fresh install, no assets) or the
-    // db may be unavailable — nothing to reindex, and a config save must not fail.
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err) },
-      'closure reindexAll: cannot enumerate projects — skipping (nothing to reindex)',
-    );
-    return;
-  }
-  for (const { project_id } of rows) {
-    const projectPath = getProjectById(project_id)?.path;
-    if (!projectPath) {
-      // CR-T2-003②：幽灵项目行（注册库查无 path）——派生垃圾，清之（含 pending——否则
-      // 全局 degraded 判定被它们顶成永真，reconcile 每次启动空转）。best-effort：清不动
-      // 只 warn，不阻扫的其余项目。
-      try {
-        const db = getDb();
-        const purged = db.transaction(() => {
-          const del = db.prepare('DELETE FROM closure_entry WHERE project_id=?').run(project_id);
-          if (isSqliteVecAvailable()) {
-            db.prepare('DELETE FROM entry_vec WHERE project_id=?').run(project_id);
-          }
-          return del.changes;
-        })();
-        getLogger().warn(
-          { projectId: project_id, purged },
-          'closure reindexAll: ghost project rows purged (no registry entry) - continuing',
-        );
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), projectId: project_id },
-          'closure reindexAll: ghost purge failed - skipping project',
-        );
-      }
-      continue;
-    }
-    try {
-      getLogger().info({ projectId: project_id }, 'closure reindexAll: starting (embedding model changed)');
-      const result = await reindexAll(project_id, { force });
-      getLogger().info(
-        {
-          projectId: project_id,
-          reindexed: result.reindexed,
-          dimChanged: result.dimChanged,
-          newDim: result.newDim,
-        },
-        'closure reindexAll: done (embedding model changed)',
-      );
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err), projectId: project_id },
-        'closure reindexAll: per-project reindex failed - continuing',
-      );
-    }
-
-    // Story 2.7 GAP2: reindex the project's asset_cards (setting cards) under the
-    // new embedding model too. reindexAll only covers project_assets (its rows);
-    // asset_cards live in project.yaml and share the same per-project vec0 space,
-    // so a model swap invalidates their vectors as well. force=true bypasses the
-    // content-hash skip (body unchanged but vectors must regenerate). Best-effort:
-    // never blocks the sweep.（projectPath 已在循环首解析——幽灵项目在上方已清出循环。）
-    if (projectPath) {
-      try {
-        const cardResult = await reindexAssetCards(projectPath, { force });
-        getLogger().info(
-          { projectId: project_id, reindexed: cardResult.reindexed, orphaned: cardResult.orphaned },
-          'asset_cards reindex: done (embedding model changed)',
-        );
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), projectId: project_id },
-          'asset_cards reindex: failed after embedding-model change - continuing',
-        );
-      }
-    }
-
-    // Story 2.3 (BMad CR B1): mirror the 2.7 GAP2 block for setting_md. A model
-    // swap DROPs+reCREATEs entry_vec GLOBALLY (all source_kinds), deleting setting_md
-    // vectors; reindexAllSettingMd re-embeds them under the new model (force=true
-    // bypasses the content-hash skip). Without this, setting_md vector/KNN retrieval
-    // is silently broken after a model swap until a manual rebuild. Same projectPath
-    // + best-effort (never blocks the sweep).
-    if (projectPath) {
-      try {
-        const settingResult = await reindexAllSettingMd(projectPath, { force });
-        getLogger().info(
-          { projectId: project_id, reindexed: settingResult.reindexed, orphaned: settingResult.orphaned },
-          'setting_md reindex: done (embedding model changed)',
-        );
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), projectId: project_id },
-          'setting_md reindex: failed after embedding-model change - continuing',
-        );
-      }
-    }
-
-    // dogfood #39（T2 Batch C1）：恢复面补章源（mirror 手动重建 `closure:rebuild-story-index`
-    // 的 chunk + summary 两步）。chunk force 随扫（模型迁移须全量重嵌；仅积压形态 hash-skip
-    // 健康章）；章摘要非 force（skip 谓词含存量模型比对 CR-T2-001——E1 迁移后 hash 已 NULL
-    // 必重嵌；同维换模型存量旧模型也重嵌；健康模型健康摘要零成本 hash-skip）。
-    if (projectPath) {
-      try {
-        const chapterResult = await rebuildChapterChunks(project_id, projectPath, { force });
-        getLogger().info(
-          { projectId: project_id, reindexed: chapterResult.reindexed, orphaned: chapterResult.orphaned },
-          'chapter chunk reindex: done (embedding model changed)',
-        );
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), projectId: project_id },
-          'chapter chunk reindex: failed after embedding-model change - continuing',
-        );
-      }
-      // CR-T2-013：枚举自身也包 try——db 关闭/表缺失时 listChapterSummaries 抛错不得逃出
-      // 循环（否则剩余项目与 craft 重嵌全部被跳过，违背单项目失败不中止）。本项目的摘要
-      // 面放弃（warn 留痕），后续项目照常。
-      let summaries: Array<{ episodeId: string }>;
-      try {
-        summaries = listChapterSummaries(project_id);
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), projectId: project_id },
-          'chapter_summary reindex: cannot enumerate summaries - continuing with next project',
-        );
-        summaries = [];
-      }
-      let summaryReindexed = 0;
-      for (const { episodeId } of summaries) {
-        try {
-          await reindexChapterSummaryEntry(project_id, projectPath, episodeId);
-          summaryReindexed += 1;
-        } catch (err) {
-          getLogger().warn(
-            { err: err instanceof Error ? err.message : String(err), projectId: project_id, episodeId },
-            'chapter_summary reindex: failed after embedding-model change - continuing',
-          );
-        }
-      }
-      if (summaryReindexed > 0) {
-        getLogger().info(
-          { projectId: project_id, reindexed: summaryReindexed },
-          'chapter_summary reindex: done (embedding model changed)',
-        );
-      }
-    }
-  }
-
-  // Story 2.1: the global craft KB shares the same embedding model + vec0 dim, so
-  // an embedding-model swap invalidates closure_craft_vec too. Re-embed the craft
-  // docs under the new model (best-effort - a failure is logged, never blocks).
-  //
-  // CR-T2-003①（2026-08-25）：craft 侧同谓词分档——`reindexAllCraft` 内部恒 force 整库
-  // 双向量重嵌，非收敛 pending 形态（启动 reconcile force=false 只重试待补行）下若照跑，
-  // 会每次启动全量重嵌 craft 库（ADR-12 投入纪律）。真 degraded（pending 积压 / 存量模型
-  // ≠ 配置）才跑；信号不可读（undefined configuredModelId 或 db 错）→ 保守跑 mirror 旧行为。
-  let craftDegraded = true;
-  if (opts.configuredModelId !== undefined) {
-    try {
-      const db = getDb();
-      const craftPendingRow = db
-        .prepare('SELECT COUNT(*) AS n FROM closure_craft_entry WHERE content_hash IS NULL')
-        .get() as { n: number } | undefined;
-      const craftModelRows = db
-        .prepare('SELECT DISTINCT model FROM closure_craft_entry WHERE model IS NOT NULL')
-        .all() as Array<{ model: string }>;
-      craftDegraded = isVectorArmDegraded({
-        configuredModelId: opts.configuredModelId,
-        pending: Number(craftPendingRow?.n ?? 0),
-        storedModels: craftModelRows.map((r) => r.model),
-      });
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'craft reindexAllCraft: degradation signals unreadable - running conservatively',
-      );
-    }
-  }
-  if (!craftDegraded) {
-    getLogger().info('craft reindexAllCraft: skipped - craft vector index healthy (CR-T2-003 tiering)');
-  } else {
-    try {
-      getLogger().info('craft reindexAllCraft: starting (embedding model changed)');
-      const craftResult = await reindexAllCraft();
-      getLogger().info(
-        { reindexed: craftResult.reindexed, dimChanged: craftResult.dimChanged, newDim: craftResult.newDim },
-        'craft reindexAllCraft: done (embedding model changed)',
-      );
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'craft reindexAllCraft: failed after embedding-model change - continuing',
-      );
-    }
-  }
+  const { rebuildRegisteredVectorSources } = await import('../db/vectorRebuild');
+  const report = await rebuildRegisteredVectorSources({ force: opts.force });
+  getLogger().info(
+    {
+      registeredWorks: report.registeredWorks,
+      originalUnits: report.originalUnits,
+      gaps: report.gaps,
+      payloads: report.payloads,
+    },
+    'embedding sweep observed original writers; pending and unknown remain explicit',
+  );
 }
-
 /* ── C3.2 W2 多套预设：taskPresets:* 四通道（list / save / apply / delete）──
  *
  * 存储：`~/.orison/model/task-model-presets/<name>.yaml`，一预设一档，档内形状与
@@ -1798,7 +2687,9 @@ function listTaskPresets(): TaskPresetSummary[] {
   const dir = getTaskModelPresetsDir();
   if (!existsSync(dir)) return [];
   const presets: TaskPresetSummary[] = [];
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.yaml')).sort()) {
+  for (const file of readdirSync(dir)
+    .filter((f) => f.endsWith('.yaml'))
+    .sort()) {
     // CR-3: the stem must itself be a legal preset name — a hand-dropped file
     // like `my.preset.yaml` can never be applied/deleted by name (zod rejects
     // the dot), so listing it would create a dead-end UI entry. Skip + warn.
@@ -1868,7 +2759,11 @@ function applyTaskPreset(input: { name: string }): TaskPresetMutationResult {
     const validated = taskModelRecordSchema.parse(slots);
     // Same writer as the manual save path, plus the ONLY extra key: the
     // activePreset marker. Renderer store refreshes via config:load-model.
-    writeTaskModels(validated, { activePreset: name });
+    // 9.8 W1: presets are SLOT snapshots only — pass the current on-disk pools
+    // through so applying a preset doesn't silently delete them (apply writes
+    // the whole file).
+    writeTaskModels(validated, { activePreset: name, pools: readTaskModelPools() });
+    invalidateModelConfigCache();
     return { ok: true };
   } catch (err) {
     getLogger().warn(
@@ -1890,14 +2785,21 @@ function deleteTaskPreset(input: { name: string }): TaskPresetMutationResult {
   const wasActive = readActiveTaskPreset() === name;
   try {
     rmSync(presetPath, { force: true });
+    invalidateModelConfigCache();
     // Marker linkage: deleting the ACTIVE preset clears the marker while the
     // current assignments stay untouched — rewrite the primary sidecar from its
     // own slots (writeTaskModels projects slots only, so the key drops; an
     // all-auto sidecar normalizes to file removal, which also clears it).
+    // 9.8 W1: pools preserved through the rewrite (same file, mirror apply path).
     if (wasActive) {
       const slots = readTaskModelSlots();
+      const pools = readTaskModelPools();
       if (slots) {
-        writeTaskModels(slots);
+        writeTaskModels(slots, { pools });
+      } else if (pools) {
+        // Slots empty but pools remain — the file must survive (9.8 W1 file
+        // retention rule); rewrite slots-free with pools so the marker drops.
+        writeTaskModels(undefined, { pools });
       } else if (existsSync(getTaskModelsPath())) {
         // CR-1: lenient-read failure — writeTaskModels(undefined) means "clear"
         // and would DELETE the assignments file. Skip the rewrite and keep the
@@ -1919,79 +2821,456 @@ function deleteTaskPreset(input: { name: string }): TaskPresetMutationResult {
   }
 }
 
-export function registerConfigIpc() {
-  // The wallpaper copies live under userData/wallpaper, which is OUTSIDE
-  // pathGuard's allowed roots (project root only) — the orison-file protocol's
-  // assertSafePath would 403 the renderer's background fetch. Authorize the
-  // directory once here; main/index.ts stays untouched.
-  allowPath(getWallpaperDir());
-  ipcMain.handle('config:load-model', () => redactModelConfig(readModelConfig()));
-  ipcMain.handle('config:save-model', async (_, config: ModelConfig) => {
-    // Capture the PRE-save embedding-model designation, then persist. The parse
-    // validates the renderer payload (and is the source of `after`).
-    // CR-18（09-12 子2 CR 批）：parse 前过 taskModels lenient 归一——slot 的空
-    // `fallbacks: []` 归一为缺席（空链 ≡ 无链），不砖死整次 parse；非空链严格面不变。
-    const before = readModelConfig();
-    const parsed = modelConfigSaveSchema.parse(normalizeTaskModelsForParse(config));
-    writeModelConfig(parsed);
+let embeddingConfigurationChanged: (() => void) | undefined;
+/** Main owns selection synchronization and the subsequent target-generation rebuild. */
+export function setEmbeddingConfigurationChanged(listener: (() => void) | undefined): void {
+  embeddingConfigurationChanged = listener;
+}
 
-    // CR-01/AC7: if the embedding-model designation changed, reindex every
-    // project's derived vector index under the new model. FIRE-AND-FORGET:
-    // reindexAll is async + does network embeds (slow — potentially minutes on a
-    // large library), so the IPC returns immediately after the config is
-    // persisted and the reindex runs in the background (logger records
-    // start/done per project). Awaiting would hang the settings UI. The config
-    // save itself NEVER fails due to a reindex error — reindexAllForChangedModel
-    // wraps every step in try/catch, and the trailing .catch is belt-and-
-    // suspenders against an unexpected throw so no unhandled rejection escapes.
-    if (embeddingModelChanged(before.embeddingModel, parsed.embeddingModel)) {
-      // CR-T2-005：与在途扫互斥（启动 reconcile / 前一次迁移扫可能还在跑）——并发重嵌竞争
-      // entry_vec 的 DROP/重建。选「跳过 + 下次启动 reconcile 兜底」而非排队：reconcile 以
-      // designation 比对确定性自愈，无需内存队列。扫自身经 runWithEmbeddingSweepGate 置闸，
-      // 任意来源的在途扫（含本路径自己触发的）都拦得到。
-      if (isEmbeddingSweepInflight()) {
-        getLogger().warn(
-          'closure reindexAll: sweep already in flight - deferring model-swap rebuild to next launch reconcile',
-        );
-      } else {
-        // CR-T2-003①：configuredModelId 传新 designation（无则 null = predicate 判不降级、
-        // craft 侧跳过——未配置模型下重嵌只会全员失败，无意义）。
-        const configuredModelId = parsed.embeddingModel?.modelId ?? null;
-        void runWithEmbeddingSweepGate(() => reindexAllForChangedModel({ configuredModelId })).catch((err) => {
-          getLogger().warn(
-            { err: err instanceof Error ? err.message : String(err) },
-            'closure reindexAll: unexpected failure after embedding-model change',
-          );
-        });
-      }
+let craftKbLocaleReindexOverride: (() => Promise<void>) | null = null;
+let craftKbLocaleReindexTimer: ReturnType<typeof setTimeout> | null = null;
+let craftKbLocaleReindexAbort: AbortController | null = null;
+let craftKbLocaleReindexGeneration = 0;
+
+/** Debounce rapid language browsing (e.g. zh-CN -> ja-JP -> en-US -> zh-CN) before reindexing. */
+const CRAFT_KB_LOCALE_REINDEX_DEBOUNCE_MS = 1_500;
+
+/** Test seam for observing or stubbing craft-kb locale hot-reindex without opening SQLite. */
+export function _setCraftKbLocaleReindexForTest(fn: (() => Promise<void>) | null): void {
+  craftKbLocaleReindexOverride = fn;
+  if (craftKbLocaleReindexTimer !== null) {
+    clearTimeout(craftKbLocaleReindexTimer);
+    craftKbLocaleReindexTimer = null;
+  }
+  craftKbLocaleReindexAbort?.abort(new Error('craft-kb-locale-reindex-reset'));
+  craftKbLocaleReindexAbort = null;
+  craftKbLocaleReindexGeneration += 1;
+}
+
+async function triggerCraftKbLocaleReindex(nextLocale: string): Promise<void> {
+  if (craftKbLocaleReindexOverride) {
+    try {
+      await craftKbLocaleReindexOverride();
+    } catch (err) {
+      getLogger().warn(
+        { err: err instanceof Error ? err.message : String(err), nextLocale },
+        'craft KB hot-reindex skipped after locale change (non-fatal)',
+      );
     }
+    return;
+  }
+
+  // Supersede any pending or in-flight locale reindex immediately so stale locale
+  // passes stop cleanly instead of racing concurrently and spamming source-changed errors.
+  if (craftKbLocaleReindexTimer !== null) {
+    clearTimeout(craftKbLocaleReindexTimer);
+    craftKbLocaleReindexTimer = null;
+  }
+  craftKbLocaleReindexAbort?.abort(new Error('craft-kb-locale-superseded'));
+  craftKbLocaleReindexAbort = null;
+  const generation = ++craftKbLocaleReindexGeneration;
+
+  const timer = setTimeout(() => {
+    craftKbLocaleReindexTimer = null;
+    if (generation !== craftKbLocaleReindexGeneration) return;
+    const controller = new AbortController();
+    craftKbLocaleReindexAbort = controller;
+    void (async () => {
+      try {
+        const { isDbOpen } = await import('../db/index');
+        if (
+          !isDbOpen() ||
+          controller.signal.aborted ||
+          generation !== craftKbLocaleReindexGeneration
+        )
+          return;
+        const { isEmbeddingSweepInflight, runWithEmbeddingSweepGate, waitForEmbeddingSweepIdle } =
+          await import('../db/embeddingSweepGate');
+        const { scanAndReindexCraftKb } = await import('../db/closureCraftIndexer');
+        while (isEmbeddingSweepInflight()) {
+          await waitForEmbeddingSweepIdle();
+          if (
+            controller.signal.aborted ||
+            generation !== craftKbLocaleReindexGeneration ||
+            !isDbOpen()
+          )
+            return;
+        }
+        await runWithEmbeddingSweepGate(async () => {
+          if (
+            controller.signal.aborted ||
+            generation !== craftKbLocaleReindexGeneration ||
+            !isDbOpen()
+          )
+            return;
+          await scanAndReindexCraftKb({ signal: controller.signal });
+        });
+      } catch (err) {
+        if (controller.signal.aborted || generation !== craftKbLocaleReindexGeneration) return;
+        getLogger().warn(
+          { err: err instanceof Error ? err.message : String(err), nextLocale },
+          'craft KB hot-reindex skipped after locale change (non-fatal)',
+        );
+      } finally {
+        if (craftKbLocaleReindexAbort === controller) {
+          craftKbLocaleReindexAbort = null;
+        }
+      }
+    })();
+  }, CRAFT_KB_LOCALE_REINDEX_DEBOUNCE_MS);
+  (timer as { unref?: () => void }).unref?.();
+  craftKbLocaleReindexTimer = timer;
+}
+
+export function registerConfigIpc() {
+  // Authorize userData/wallpaper as readable-only static root (importWallpaper/clearWallpaper own writes).
+  allowReadableStaticRoot(getWallpaperDir());
+  registerGuardedIpc('config:select-google-credential', {
+    frame: 'main',
+    handler: async (event, input: unknown) => {
+      const selection = googleCredentialSelectionSchema.parse(input);
+      const defaultPath = resolveLinuxGcloudDefaultPath();
+      const picked = await showOpenDialogForEvent(event, {
+        ...(defaultPath ? { defaultPath } : {}),
+        properties: ['openFile'],
+        filters: expandLinuxCaseInsensitiveFilters([
+          { name: 'Official authorized_user ADC JSON', extensions: ['json'] },
+        ]),
+      });
+      if (picked.canceled || !picked.filePaths[0]) return null;
+      const { importSelectedGoogleCredential } = await import(
+        '../runtime/piDurable/googleCredentials'
+      );
+      return importSelectedGoogleCredential(picked.filePaths[0], selection);
+    },
   });
-  ipcMain.handle('config:is-key-encryption-available', () => isApiKeyEncryptionAvailable());
+  registerGuardedIpc('config:load-model', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: () => readModelConfig({ redactSecrets: true }),
+  });
+  registerGuardedIpc('config:save-model', {
+    frame: 'main',
+    handler: async (_event, config: ModelConfig) => {
+      const selectionObserver = embeddingConfigurationChanged;
+      // Resolve before persistence; no asynchronous import gap after committing selection.
+      const resolveEmbedding = selectionObserver
+        ? (await import('./modelGatewayIpc')).resolveEmbeddingModel
+        : undefined;
+      // Capture the PRE-save embedding-model designation, then persist. The parse
+      // validates the renderer payload (and is the source of `after`).
+      // CR-18（09-12 子2 CR 批）：parse 前过 taskModels lenient 归一——slot 的空
+      // `fallbacks: []` 归一为缺席（空链 ≡ 无链），不砖死整次 parse；非空链严格面不变。
+      const before = readModelConfig();
+      const parsed = parseModelConfigForSave(config);
+      // Saves from a client that does not manage enhancement or decision-routing settings preserve them.
+      parsed.enhancedGeneration ??= before.enhancedGeneration;
+      if (parsed.enhancedGeneration) {
+        // P0 B-06: Align save-time validation with runtime capture (allowRuntimeDeterministicFallback: true).
+        const issues = enhancedGenerationConfigIssues(parsed.enhancedGeneration, parsed.keys, {
+          allowRuntimeDeterministicFallback: true,
+        });
+        if (issues.length)
+          throw new Error(`enhanced-generation-config-invalid:${issues.join('; ')}`);
+      }
+      parsed.decisionRouting ??= before.decisionRouting;
+      if (parsed.decisionRouting) {
+        const issues = decisionRoutingConfigIssues(parsed.decisionRouting, parsed.keys);
+        if (issues.length) throw new Error(`decision-routing-config-invalid:${issues.join('; ')}`);
+      }
+      for (const key of parsed.keys) {
+        if (
+          !key.decision ||
+          key.apiKey ||
+          key.decision.backend === 'semif' ||
+          key.decision.backend === 'llama-systemone'
+        )
+          continue;
+        const previous = before.keys.find((old) => old.id === key.id);
+        if (!previous?.apiKey || JSON.stringify(previous.decision) !== JSON.stringify(key.decision))
+          throw new Error('decision-key-required-for-selected-connection');
+      }
+      // A redaction sentinel can keep only the same selected Google endpoint identity.
+      // Refuse before publication/deletion; never carry another channel's stored credential into Google.
+      for (const key of parsed.keys) {
+        if (isGoogleProtocol(key.protocol) && /^Bearer\s/i.test(key.apiKey ?? ''))
+          throw new Error('google-oauth-token-is-not-an-api-key');
+        if (!isGoogleProtocol(key.protocol) || key.protocol === 'google-vertex' || key.apiKey)
+          continue;
+        const previous = before.keys.find((old) => old.id === key.id);
+        if (
+          !previous?.apiKey ||
+          previous.protocol !== key.protocol ||
+          previous.baseUrl !== key.baseUrl ||
+          previous.google?.identity !== key.google?.identity
+        )
+          throw new Error('google-endpoint-key-required-for-selected-identity');
+      }
+      // Absent `pools` preserves on-disk pools; explicit `{}` intentionally clears them.
+      const effectivePools = parsed.pools !== undefined ? parsed.pools : readTaskModelPools();
+      const effectiveEmbeddingBackend = Object.hasOwn(config, 'embeddingBackend')
+        ? parsed.embeddingBackend
+        : before.embeddingBackend;
+      const preserveActivePreset = preservedActivePreset(before, parsed.taskModels);
+      const publications: CodexConfigPublication[] = [];
+      for (const old of before.keys) {
+        if (old.protocol !== 'codex-cli' || !old.cliConfigRef?.startsWith('codex-dedicated:v1:'))
+          continue;
+        const next = parsed.keys.find((key) => key.id === old.id);
+        if (
+          !next ||
+          JSON.stringify(codexPublicationSelection(next)) !==
+            JSON.stringify(codexPublicationSelection(old))
+        ) {
+          publications.push({
+            providerId: old.id,
+            nonce: randomUUID(),
+            before: codexPublicationSelection(old),
+            after: next ? codexPublicationSelection(next) : null,
+            originalFile: codexFileIdentity(codexPublicationFile(old.id)),
+          });
+        }
+      }
+      let consumed = false;
+      const publish = () => {
+        if (consumed) throw new Error('codex-login-invalid-operation');
+        consumed = true;
+        try {
+          if (
+            JSON.stringify(readModelConfig()) !== JSON.stringify(before) ||
+            publications.some(
+              (proof) => !sameCodexFile(codexPublicationFile(proof.providerId), proof.originalFile),
+            )
+          ) {
+            throw new CodexConfigNotPublishedError();
+          }
+        } catch {
+          throw new CodexConfigNotPublishedError();
+        }
+        writeModelConfig({ ...parsed, pools: effectivePools }, publications, {
+          activePreset: preserveActivePreset,
+        });
+        if (publications.some((proof) => inspectCodexConfigPublication(proof) !== 'published'))
+          throw new Error('codex-login-publication-uncertain');
+      };
+      try {
+        if (codexConnectionChange) await codexConnectionChange(publications, publish);
+        else if (publications.length) throw new Error('codex-login-publication-unavailable');
+        else publish();
+      } catch (error) {
+        if (
+          consumed &&
+          !(error instanceof CodexConfigNotPublishedError) &&
+          publications.some((proof) => inspectCodexConfigPublication(proof) !== 'unpublished')
+        ) {
+          throw new Error('codex-login-publication-uncertain', { cause: error });
+        }
+        throw error;
+      }
+      if (!consumed) throw new Error('codex-login-write-unconfirmed');
+      if (selectionObserver && resolveEmbedding) {
+        writeEmbeddingBackend(effectiveEmbeddingBackend);
+        try {
+          const fingerprint = (value: ModelConfig) =>
+            JSON.stringify([value.embeddingBackend ?? 'remote', resolveEmbedding(value)]);
+          if (fingerprint(before) !== fingerprint(readModelConfig())) {
+            // Invoke synchronously: Main stops stale admission before scheduling sync.
+            void Promise.resolve(selectionObserver()).catch((error) => {
+              getLogger().warn({ err: error }, 'embedding configuration observer failed');
+            });
+          }
+        } catch (error) {
+          getLogger().warn({ err: error }, 'embedding configuration observer failed');
+        }
+        return; // The installed Main owner replaces the inherited background sweep.
+      }
+
+      // CR-01/AC7: if the embedding-model designation changed, reindex every
+      // project's derived vector index under the new model. FIRE-AND-FORGET:
+      // reindexAll is async + does network embeds (slow — potentially minutes on a
+      // large library), so the IPC returns immediately after the config is
+      // persisted and the reindex runs in the background (logger records
+      // start/done per project). Awaiting would hang the settings UI. The config
+      // save itself NEVER fails due to a reindex error — reindexAllForChangedModel
+      // wraps every step in try/catch, and the trailing .catch is belt-and-
+      // suspenders against an unexpected throw so no unhandled rejection escapes.
+      if (embeddingModelChanged(before.embeddingModel, parsed.embeddingModel)) {
+        // CR-T2-005：与在途扫互斥（启动 reconcile / 前一次迁移扫可能还在跑）——并发重嵌竞争
+        // entry_vec 的 DROP/重建。选「跳过 + 下次启动 reconcile 兜底」而非排队：reconcile 以
+        // designation 比对确定性自愈，无需内存队列。扫自身经 runWithEmbeddingSweepGate 置闸，
+        // 任意来源的在途扫（含本路径自己触发的）都拦得到。
+        if (isEmbeddingSweepInflight()) {
+          getLogger().warn(
+            'closure reindexAll: sweep already in flight - deferring model-swap rebuild to next launch reconcile',
+          );
+        } else {
+          // CR-T2-003①：configuredModelId 传新 designation（无则 null = predicate 判不降级、
+          // craft 侧跳过——未配置模型下重嵌只会全员失败，无意义）。
+          const configuredModelId = parsed.embeddingModel?.modelId ?? null;
+          void runWithEmbeddingSweepGate(() =>
+            reindexAllForChangedModel({ configuredModelId }),
+          ).catch((err) => {
+            getLogger().warn(
+              { err: err instanceof Error ? err.message : String(err) },
+              'closure reindexAll: unexpected failure after embedding-model change',
+            );
+          });
+        }
+      }
+      // Commit the new choice only after the existing save/publication path succeeds.
+      writeEmbeddingBackend(effectiveEmbeddingBackend);
+    },
+  });
+  registerGuardedIpc('config:is-key-encryption-available', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: () => isApiKeyEncryptionAvailable(),
+  });
+  registerGuardedIpc('config:get-key-encryption-diagnostics', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: () => getApiKeyEncryptionDiagnostics(),
+  });
   // ── C3.2 W2 多套预设四通道（machine 级 sidecar 读写，无 pathGuard 面——
   // mirror usage 通道先例；载荷契约单源 shared-contracts taskPreset* 段）。──
-  ipcMain.handle('taskPresets:list', () => listTaskPresets());
-  ipcMain.handle('taskPresets:save', (_, input: { name: string }) => saveTaskPreset(input));
-  ipcMain.handle('taskPresets:apply', (_, input: { name: string }) => applyTaskPreset(input));
-  ipcMain.handle('taskPresets:delete', (_, input: { name: string }) => deleteTaskPreset(input));
-  ipcMain.handle('config:load-user-preferences', () => readUserPreferences());
-  ipcMain.handle('config:save-user-preferences', (event, config: UserPreferencesConfig) => {
-    // C3.2 W3：预算双键跨字段响亮校验（must-fix#4：save 侧 violation 拒写——UI 表单已
-    // 内联预检，此处拦绕过表单的直发面；violation = 契约违规走模式 B 抛错，不上盘）。
-    const budgetViolation = validateBudgetCapsForSave(config.budgetSoftCny, config.budgetHardCny);
-    if (budgetViolation) throw new Error(budgetViolation);
-    writeUserPreferences(config);
-    // R8：界面缩放改动即时生效——落盘后对本窗口 webContents 施加 Chromium 页面级
-    // 缩放（机制选型见 shared-contracts clampInterfaceScale 处注释），无需重启。
-    if (Number.isFinite(config.interfaceScale)) {
-      const sender = event.sender as unknown as
-        | { setZoomFactor?: (factor: number) => void }
-        | undefined;
-      // 生产路径恒有 sender.setZoomFactor；可选链是 shell 单测传 {} 事件对象的注入缝。
-      sender?.setZoomFactor?.(clampInterfaceScale(config.interfaceScale));
-    }
+  registerGuardedIpc('taskPresets:list', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: () => listTaskPresets(),
   });
-  ipcMain.handle('config:list-imported-fonts', () => listImportedFonts());
-  ipcMain.handle('config:import-fonts', () => importFonts());
-  ipcMain.handle('config:import-wallpaper', () => importWallpaper());
-  ipcMain.handle('config:clear-wallpaper', () => clearWallpaper());
+  registerGuardedIpc('taskPresets:save', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (_event, input: { name: string }) => saveTaskPreset(input),
+  });
+  registerGuardedIpc('taskPresets:apply', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (_event, input: { name: string }) => applyTaskPreset(input),
+  });
+  registerGuardedIpc('taskPresets:delete', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (_event, input: { name: string }) => deleteTaskPreset(input),
+  });
+  registerGuardedIpc('config:load-user-preferences', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: () => readUserPreferences(),
+  });
+  registerGuardedIpc('config:save-user-preferences', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (event, config: UserPreferencesConfig) => {
+      const previousPrefs = readUserPreferences();
+      const previousLocale = previousPrefs.locale;
+      writeUserPreferences(config);
+      // R8：界面缩放改动即时生效——落盘后对本窗口 webContents 施加 Chromium 页面级
+      // 缩放（机制选型见 shared-contracts clampInterfaceScale 处注释），无需重启。
+      if (Number.isFinite(config.interfaceScale)) {
+        const sender = event.sender as unknown as
+          | { setZoomFactor?: (factor: number) => void }
+          | undefined;
+        // 生产路径恒有 sender.setZoomFactor；可选链是 shell 单测最小 mainFrame 事件对象的注入缝。
+        sender?.setZoomFactor?.(clampInterfaceScale(config.interfaceScale));
+      }
+      // 09-29 UI 美化（design §2.2）：材质相关键在场、壁纸状态变化或主题极性翻转 →
+      // 按落盘后的归一偏好重新解析，即时施加到发起方窗口并广播 window:material-changed
+      // （解析与底色均不变则零调用，保存无关偏好不闪烁）。
+      // 主题偏好 & 12A 自定义三色主题 → nativeTheme.themeSource（applyNativeThemeSource 注）。
+      const savedPrefs = readUserPreferences();
+      if (config.theme !== undefined || Object.hasOwn(config, 'customTheme')) {
+        applyNativeThemeSource(savedPrefs.theme, savedPrefs.customTheme);
+      }
+      const themeSourceChanged =
+        resolveNativeThemeSource(previousPrefs.theme, previousPrefs.customTheme) !==
+        resolveNativeThemeSource(savedPrefs.theme, savedPrefs.customTheme);
+      const opaqueBackgroundChanged =
+        resolveOpaqueBackgroundForPrefs(previousPrefs) !==
+        resolveOpaqueBackgroundForPrefs(savedPrefs);
+      const wallpaperChanged =
+        Object.hasOwn(config, 'wallpaperUrl') ||
+        Boolean(previousPrefs.wallpaperUrl) !== Boolean(savedPrefs.wallpaperUrl);
+      if (
+        config.windowMaterial !== undefined ||
+        config.transparencyEffects !== undefined ||
+        wallpaperChanged ||
+        themeSourceChanged ||
+        opaqueBackgroundChanged
+      ) {
+        const win = resolveWindowFromSender((event as { sender?: unknown } | undefined)?.sender);
+        if (win) applyWindowMaterialFromPrefs(win, savedPrefs);
+      }
+      // Wave E：语言偏好切换即时热刷新主进程 10 语原生菜单与 craft-kb 默认语种 + SQLite 索引（CR-waves-acd-13）。
+      // 测试环境下 Electron app / Menu 可能缺席，统一 try/catch 优雅跳过，不阻断偏好保存。
+      const nextLocale = savedPrefs.locale;
+      if (nextLocale !== previousLocale) {
+        try {
+          if (app) {
+            applyApplicationMenu({ locale: nextLocale, isDev: !app.isPackaged });
+          }
+        } catch (err) {
+          getLogger().warn(
+            { err: err instanceof Error ? err.message : String(err), nextLocale },
+            'application menu hot-refresh skipped after locale change (non-fatal)',
+          );
+        }
+        void triggerCraftKbLocaleReindex(nextLocale);
+      }
+      const agyQuotaPolicyChanged =
+        savedPrefs.agyAcpQuotaSaver !== previousPrefs.agyAcpQuotaSaver ||
+        savedPrefs.agyAcpConservativeConcurrency !== previousPrefs.agyAcpConservativeConcurrency;
+      if (agyQuotaPolicyChanged) {
+        notifyAgyAcpQuotaPolicyChanged();
+      }
+      if (
+        nextLocale !== previousLocale ||
+        savedPrefs.showTrayIcon !== previousPrefs.showTrayIcon ||
+        savedPrefs.closeBehavior !== previousPrefs.closeBehavior ||
+        agyQuotaPolicyChanged
+      ) {
+        notifyUserPreferencesChanged(savedPrefs, previousPrefs);
+      }
+    },
+  });
+  registerGuardedIpc('config:list-imported-fonts', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: () => listImportedFonts(),
+  });
+  registerGuardedIpc('config:list-system-fonts', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: () => listSystemFonts(),
+  });
+  registerGuardedIpc('config:import-fonts', {
+    frame: 'main',
+    handler: (event) => importFonts(event),
+  });
+  registerGuardedIpc('config:import-wallpaper', {
+    frame: 'main',
+    handler: async (event) => {
+      const imported = await importWallpaper(event);
+      if (imported) {
+        const win = resolveWindowFromSender((event as { sender?: unknown } | undefined)?.sender);
+        if (win) {
+          applyWindowMaterialFromPrefs(win, {
+            ...readUserPreferences(),
+            wallpaperUrl: imported.url,
+          });
+        }
+      }
+      return imported;
+    },
+  });
+  registerGuardedIpc('config:clear-wallpaper', {
+    frame: 'main',
+    handler: (event) => {
+      clearWallpaper();
+      const win = resolveWindowFromSender((event as { sender?: unknown } | undefined)?.sender);
+      if (win) {
+        applyWindowMaterialFromPrefs(win, { ...readUserPreferences(), wallpaperUrl: undefined });
+      }
+    },
+  });
 }

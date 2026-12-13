@@ -14,13 +14,13 @@
  * → refreshProjectDocument 现行链自动翻新，research §3.4——本 slice 不拉任何 IPC）。
  */
 import type { StateCreator } from 'zustand';
-import { assetCardTypeSchema } from '@orison/shared-contracts';
+import { assetCardTypeSchema } from '@closure/shared-contracts';
 import { registerProjectReset } from './resetRegistry';
 import { storage } from './storage';
 import { normalizeProjectPathForCompare } from './projectRunBusy';
 
-/** 左列双 tab（W0 mockup 用户拍板默认案）：设定卡 / 设定文档（W5 交付文档列表）。 */
-export type SettingPageTab = 'cards' | 'docs';
+/** 左列三 tab：设定卡 / 设定文档 / 系统表（宽屏）。 */
+export type SettingPageTab = 'cards' | 'docs' | 'tables';
 
 /**
  * 类型过滤值：'all' | 8 类卡 type | 'other'（未知/越界 type 的防御归组——research §3.5
@@ -31,7 +31,10 @@ export type SettingTypeFilter = 'all' | 'other' | (typeof assetCardTypeSchema.op
 
 /** 页面交互态（嵌套单字段 `settingView`，便于整体持久化/重置——mirror worldView）。 */
 export type SettingViewState = {
-  /** 选中的卡 id；null = 未选（页面派生回落首行，不回写 store）。 */
+  /**
+   * 选中的卡 id；null = 未选。持久化 id 失效（卡被 agent 删/数据翻新后 stale）由页面
+   * 派生视同未选（CR-2：不回落首行冒充选中、不回写 store——用户重新点击才落新选中）。
+   */
   selectedCardId: string | null;
   tab: SettingPageTab;
   typeFilter: SettingTypeFilter;
@@ -69,10 +72,9 @@ function coerceSavedViewState(raw: unknown): SettingViewState | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   return {
-    selectedCardId: typeof r.selectedCardId === 'string' && r.selectedCardId.length > 0
-      ? r.selectedCardId
-      : null,
-    tab: r.tab === 'docs' ? 'docs' : 'cards',
+    selectedCardId:
+      typeof r.selectedCardId === 'string' && r.selectedCardId.length > 0 ? r.selectedCardId : null,
+    tab: r.tab === 'docs' || r.tab === 'tables' ? r.tab : 'cards',
     typeFilter: coerceSettingTypeFilter(r.typeFilter),
   };
 }
@@ -81,10 +83,21 @@ export type SettingSlice = {
   settingView: SettingViewState;
   /** 视图态已为哪个项目路径水合过（防重复读 storage；项目切换 reset 清空）。 */
   settingViewHydratedPath: string | null;
+  /**
+   * 跨页导航的详情面打开请求（F7 CR-1）：world→设定卡链接等跨页落卡后，SettingPage
+   * 须呈现详情面（窄窗单面模式下 detailOpenNarrow 是组件局部态，导航方须经本通道请求）。
+   * 纯瞬态布尔——不进 settingView 持久化快照；消费即清（SettingPage），普通 remount
+   * 不误开详情面；项目切换随 reset 归 false。
+   */
+  settingDetailOpenPending: boolean;
 
   selectSettingCard: (id: string | null) => void;
   setSettingTab: (tab: SettingPageTab) => void;
   setSettingTypeFilter: (filter: SettingTypeFilter) => void;
+  /** 跨页落卡后请求详情面呈现（置 pending；SettingPage 挂载/effect 消费后清）。 */
+  requestSettingDetailOpen: () => void;
+  /** 消费详情面打开请求（清 pending——一次性通道，防后续 remount 误消费旧请求）。 */
+  consumeSettingDetailOpenRequest: () => void;
   /** 从 storage 水合当前项目的视图态（每项目一次幂等；无快照落默认值）。 */
   hydrateSettingViewState: () => void;
 };
@@ -104,13 +117,13 @@ export const createSettingSlice: StateCreator<Deps, [], [], SettingSlice> = (set
    */
   const applyView = (partial: Partial<SettingViewState>) => {
     const projectPath = (get() as Deps).currentProject?.path;
-    const hydrated = typeof projectPath === 'string'
-      && get().settingViewHydratedPath === projectPath;
+    const hydrated =
+      typeof projectPath === 'string' && get().settingViewHydratedPath === projectPath;
     const base = hydrated
       ? get().settingView
-      : (projectPath
+      : ((projectPath
           ? coerceSavedViewState(storage.get<unknown>(viewStateStorageKey(projectPath), null))
-          : null) ?? { ...DEFAULT_VIEW_STATE };
+          : null) ?? { ...DEFAULT_VIEW_STATE });
     const settingView = { ...base, ...partial };
     persistViewState(settingView, projectPath);
     set(
@@ -126,16 +139,20 @@ export const createSettingSlice: StateCreator<Deps, [], [], SettingSlice> = (set
     set({
       settingView: { ...DEFAULT_VIEW_STATE },
       settingViewHydratedPath: null,
+      settingDetailOpenPending: false,
     });
   });
 
   return {
     settingView: { ...DEFAULT_VIEW_STATE },
     settingViewHydratedPath: null,
+    settingDetailOpenPending: false,
 
     selectSettingCard: (id) => applyView({ selectedCardId: id }),
     setSettingTab: (tab) => applyView({ tab }),
     setSettingTypeFilter: (filter) => applyView({ typeFilter: filter }),
+    requestSettingDetailOpen: () => set({ settingDetailOpenPending: true }),
+    consumeSettingDetailOpenRequest: () => set({ settingDetailOpenPending: false }),
 
     hydrateSettingViewState: () => {
       const projectPath = (get() as Deps).currentProject?.path;

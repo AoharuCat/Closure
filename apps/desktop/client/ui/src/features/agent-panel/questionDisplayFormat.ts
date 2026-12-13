@@ -1,0 +1,168 @@
+const EPISODE_UUID_PATTERN =
+  '(?:ep[-_])?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const RAW_EPISODE_UUID_RE = new RegExp(`^${EPISODE_UUID_PATTERN}$`, 'i');
+const PAREN_EPISODE_UUID_RE = new RegExp(
+  `[ \\t]*[（(]\\s*${EPISODE_UUID_PATTERN}\\s*[）)](?:[ \\t]+(?=[。，；：、.,]))?`,
+  'gi',
+);
+const BARE_EPISODE_UUID_RE = new RegExp(`\\b${EPISODE_UUID_PATTERN}\\b`, 'gi');
+const BARE_EPISODE_UUID_DELETE_RE = new RegExp(
+  `[ \\t]*\\b${EPISODE_UUID_PATTERN}\\b(?:[ \\t]+(?=[。，；：、.,]))?`,
+  'gi',
+);
+
+const SNAKE_SLUG_RE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i;
+const MULTI_KEBAB_SLUG_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+){2,}$/;
+const NATURAL_HYPHEN_CONNECTOR_RE = /-(?:of|to|on|in|by|and|or|the)-/;
+
+const LEADING_SLUG_PREFIX_RE =
+  /^\s*(?:\[\s*([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*\]\s*[:：\-—–]?\s*|([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*[:：\-—–]\s+)/i;
+const TRAILING_PAREN_SLUG_RE = /\s*[（(\[]\s*([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*[）)\]]\s*$/i;
+
+export function isRawEpisodeUuid(raw: string): boolean {
+  return RAW_EPISODE_UUID_RE.test(raw.trim());
+}
+
+/**
+ * Formats host read-scope details for authors:
+ * - Drops redundant parenthesized technical episode IDs like `(ep-<uuid>)` / `（ep-<uuid>）`
+ *   when a readable episode title is already present, collapsing stray spaces only at the
+ *   deletion site so locale punctuation spacing (e.g. `fr-FR` `Cible : ...`) stays intact.
+ * - Replaces any remaining bare 36-char episode UUID (e.g. when episode title was empty)
+ *   with a safe localized fallback label.
+ */
+export function formatReadScopeDetailForAuthor(
+  detail: string,
+  fallbackEpisodeLabel: string,
+): string {
+  const safeFallback = fallbackEpisodeLabel.trim();
+  const withoutParens = detail.replace(PAREN_EPISODE_UUID_RE, '');
+  const withoutBareUuid = safeFallback
+    ? withoutParens.replace(BARE_EPISODE_UUID_RE, safeFallback)
+    : withoutParens.replace(BARE_EPISODE_UUID_DELETE_RE, '');
+  return withoutBareUuid.replace(/ {2,}/g, ' ').trim();
+}
+
+const KNOWN_FIELD_SLUG_KEYS: Readonly<Record<string, string>> = {
+  creative_brief: 'workbench.targetLabels.creative_brief',
+  creative_preferences: 'workbench.targetLabels.creative_preferences',
+  outline: 'workbench.targetLabels.outline',
+  episode_outlines: 'workbench.targetLabels.episode_outlines',
+  scene_graph: 'workbench.targetLabels.scene_graph',
+  asset_cards: 'workbench.targetLabels.asset_cards',
+  relationship_graph: 'workbench.targetLabels.relationship_graph',
+  promise_registry: 'workbench.targetLabels.promise_registry',
+  world_setting: 'workbench.targetLabels.world_setting',
+  world_sim: 'workbench.targetLabels.world_sim',
+  world_sim_v2: 'workbench.targetLabels.world_sim',
+  info_release_map: 'workbench.targetLabels.info_release_map',
+  emotion_curve: 'workbench.targetLabels.emotion_curve',
+  pacing_curve: 'workbench.targetLabels.pacing_curve',
+  growth_curve: 'workbench.targetLabels.growth_curve',
+  arc_registry: 'workbench.targetLabels.arc_registry',
+  story_decisions: 'workbench.targetLabels.story_decisions',
+  feedback_ledger: 'workbench.targetLabels.feedback_ledger',
+  overview: 'workbench.targetLabels.overview',
+  atlas: 'workbench.targetLabels.atlas',
+  world_map: 'workbench.targetLabels.atlas',
+};
+
+const KNOWN_SETTING_PATH_KEYS: Readonly<Record<string, string>> = {
+  'settings/writing-rules.json': 'workbench.targetPaths.writingRules',
+  'settings/style.md': 'workbench.targetPaths.writingStyle',
+  'settings/chapter-rule-overrides.json': 'workbench.targetPaths.chapterRuleOverrides',
+  'settings/card-schema.json': 'workbench.targetPaths.cardSchema',
+  'project.yaml': 'workbench.targetPaths.projectConfig',
+};
+
+function resolveLocalizedKey(
+  t: ((key: string) => string) | undefined,
+  key: string | undefined,
+): string | null {
+  if (!t || !key) return null;
+  const translated = t(key);
+  return translated && translated !== key ? translated : null;
+}
+
+export function formatWorkbenchTargetIdForAuthor(
+  id: string,
+  fallbackLabel: string,
+  t?: (key: string) => string,
+): string {
+  const trimmed = id.trim();
+  if (!trimmed) return fallbackLabel.trim() || id;
+  if (isRawEpisodeUuid(trimmed)) return fallbackLabel.trim() || trimmed;
+
+  const normalizedPath = trimmed.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  const pathHit = resolveLocalizedKey(t, KNOWN_SETTING_PATH_KEYS[normalizedPath]);
+  if (pathHit) return pathHit;
+
+  const strippedPrefix = trimmed.replace(/^(?:field|setting|file|target):/i, '').trim();
+  const lowerSlug = strippedPrefix.toLowerCase();
+  const slugHit = resolveLocalizedKey(t, KNOWN_FIELD_SLUG_KEYS[lowerSlug]);
+  if (slugHit) return slugHit;
+
+  const prefixedPath = strippedPrefix.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  const prefixedPathHit = resolveLocalizedKey(t, KNOWN_SETTING_PATH_KEYS[prefixedPath]);
+  if (prefixedPathHit) return prefixedPathHit;
+
+  if (isRawEpisodeUuid(strippedPrefix)) return fallbackLabel.trim() || strippedPrefix;
+  return trimmed;
+}
+
+/**
+ * Detects bare machine/enum slugs such as `adopt_existing_brief`, `co_create_brief`,
+ * or `adopt-existing-brief` so UI sub-copy/chips never expose internal identifiers while
+ * preserving real human axis tags (e.g. `阻碍·人为谋略`, `Plot Twist`, `Co-op`,
+ * `Enemies-to-Lovers`, `Slice-of-Life`, `step-by-step`).
+ */
+export function isTechnicalSlug(raw: string | undefined | null): boolean {
+  if (!raw) return false;
+  const unwrapped = raw
+    .trim()
+    .replace(/^[`[\]()（）]+/, '')
+    .replace(/[`[\]()（）]+$/, '')
+    .trim();
+  if (!unwrapped) return false;
+  if (SNAKE_SLUG_RE.test(unwrapped)) return true;
+  return MULTI_KEBAB_SLUG_RE.test(unwrapped) && !NATURAL_HYPHEN_CONNECTOR_RE.test(unwrapped);
+}
+
+export function sanitizeCandidateAxisTag(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || isTechnicalSlug(trimmed)) return undefined;
+  return trimmed;
+}
+
+function stripBoundaryTechnicalSlugs(text: string): string {
+  let next = text;
+  const withoutLeading = next.replace(LEADING_SLUG_PREFIX_RE, '').trim();
+  if (withoutLeading.length > 0) next = withoutLeading;
+  const withoutTrailing = next.replace(TRAILING_PAREN_SLUG_RE, '').trim();
+  if (withoutTrailing.length > 0) next = withoutTrailing;
+  return next;
+}
+
+export function cleanCandidateHeadlineForAuthor(raw = ''): string {
+  const cleaned = raw
+    .replace(/\\n+/g, ' ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+  return stripBoundaryTechnicalSlugs(cleaned);
+}
+
+export function sanitizeCandidateDetailForAuthor(
+  raw?: string,
+  options?: { isReadContext?: boolean; fallbackEpisodeLabel?: string },
+): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || isTechnicalSlug(trimmed)) return undefined;
+  let next = stripBoundaryTechnicalSlugs(trimmed);
+  if (options?.isReadContext) {
+    next = formatReadScopeDetailForAuthor(next, options.fallbackEpisodeLabel ?? '');
+  }
+  return next.length > 0 ? next : undefined;
+}

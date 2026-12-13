@@ -30,7 +30,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 import { DeconNewJobWizard } from '../src/features/decon/DeconNewJobWizard';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import type { DeconCreateInput, DeconJob, MaterialSummary } from '@orison/shared-contracts';
+import type { DeconCreateInput, DeconJob, MaterialSummary } from '@closure/shared-contracts';
 
 // ── fixtures ──
 
@@ -88,14 +88,17 @@ const createSpy = vi.fn(async (_input: DeconCreateInput) => ({
   inheritedP1: { p1a: true, p1b: false, p1c: false },
   estimate: { totalTokens: 999999, byPass: { p1b: 300000, p3a: 699999 } },
 }));
-const startSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'running' }), noop: false }));
+const startSpy = vi.fn(async () => ({
+  ok: true as const,
+  job: jobFixture({ status: 'running' }),
+  noop: false,
+}));
 const listMaterialsSpy = vi.fn(async (): Promise<MaterialSummary[]> => [materialFixture()]);
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    deconCreate: createSpy,
-    deconStart: startSpy,
-    listMaterials: listMaterialsSpy,
+  (window as any).closureDesktop = {
+    decon: { deconCreate: createSpy, deconStart: startSpy },
+    assets: { listMaterials: listMaterialsSpy },
   };
 }
 
@@ -161,7 +164,9 @@ async function renderAtEstimate() {
   await waitFor(() => {
     expect(query('[data-decon-field="material"] option[value="mat-aaaaaaaaaaaa"]')).toBeTruthy();
   });
-  fireEvent.change(query('[data-decon-field="material"]'), { target: { value: 'mat-aaaaaaaaaaaa' } });
+  fireEvent.change(query('[data-decon-field="material"]'), {
+    target: { value: 'mat-aaaaaaaaaaaa' },
+  });
   fireEvent.click(query('[data-decon-action="create"]'));
   await waitFor(() => {
     expect(query('[data-decon-estimate]')).toBeTruthy();
@@ -194,7 +199,11 @@ describe('F7 点即关 belt（CR-18——乐观 onClose 前置，启动结果归
 
   it('启动失败 → 失败 toast（模态已乐观关——失败面归 job 面板横幅/红点承载）', async () => {
     const onClose = await renderAtEstimate();
-    startSpy.mockResolvedValueOnce({ ok: false as const, error: 'stale-fingerprints' as const, message: '材料已变更' });
+    startSpy.mockResolvedValueOnce({
+      ok: false as const,
+      error: 'stale-fingerprints' as const,
+      message: '材料已变更',
+    });
     fireEvent.click(query('[data-decon-action="start"]'));
     expect(onClose).toHaveBeenCalledTimes(1);
     await waitFor(() => {
@@ -215,7 +224,9 @@ describe('U8 维度可见性（coarse 档提示 + 展开预览 + chip title i18n
     });
     expect(query('[data-decon-dim="style"]')).toBeTruthy();
     // CR-14：chip title = i18n 键（mock t 返回键名——裸契约 granularity 不再出现）。
-    expect(query('[data-decon-dim="style"]').getAttribute('title')).toBe('decon.dimGranularity.style');
+    expect(query('[data-decon-dim="style"]').getAttribute('title')).toBe(
+      'decon.dimGranularity.style',
+    );
     const preview = query('[data-decon-dim-preview="closed"]');
     expect(preview.textContent).toContain('decon.wizard.dimCoarseMore:12');
     // 展开：12 手艺维预览行，每行 label + granularity i18n 键。
@@ -234,10 +245,89 @@ describe('CR-17 预估说明行（每 pass 一句通俗说明）', () => {
   it('预估卡每 pass 行下渲染 estimateNote 说明（p1b/p3a 直键 + p1a 继承注记行同有说明）', async () => {
     await renderAtEstimate();
     // p3a 直键（byPass 行）。
-    expect(query('[data-decon-estimate-note="p3a"]').textContent).toContain('decon.wizard.estimateNote.p3a');
+    expect(query('[data-decon-estimate-note="p3a"]').textContent).toContain(
+      'decon.wizard.estimateNote.p3a',
+    );
     // p1a 继承注记行（旗标合成 tokens=0）也带说明。
-    expect(query('[data-decon-estimate-note="p1a"]').textContent).toContain('decon.wizard.estimateNote.p1a');
+    expect(query('[data-decon-estimate-note="p1a"]').textContent).toContain(
+      'decon.wizard.estimateNote.p1a',
+    );
     // p1b 按章计费说明（最贵项告知）。
-    expect(query('[data-decon-estimate-note="p1b"]').textContent).toContain('decon.wizard.estimateNote.p1b');
+    expect(query('[data-decon-estimate-note="p1b"]').textContent).toContain(
+      'decon.wizard.estimateNote.p1b',
+    );
+  });
+});
+
+describe('F8 材料 → 拆书 预填意图消费（真实池装载校验后一次性取走；无效意图清场不假造材料）', () => {
+  it('池装载 + 意图材料合格 → select 预填该材料 + 意图消费即清', async () => {
+    seedState();
+    useAppStore.setState({
+      deconMaterialIntent: { materialId: 'mat-aaaaaaaaaaaa', scope: 'global', projectId: null },
+    } as any);
+    await act(async () => {
+      render(<DeconNewJobWizard onClose={vi.fn()} />);
+    });
+    await waitFor(() => {
+      expect((query('[data-decon-field="material"]') as HTMLSelectElement).value).toBe(
+        'mat-aaaaaaaaaaaa',
+      );
+    });
+    await waitFor(() => {
+      expect(useAppStore.getState().deconMaterialIntent).toBeNull();
+    });
+  });
+
+  it('意图材料不在合格池（low-confidence 被过滤）→ 不假造选中，意图仍清（排除提示如实呈现）', async () => {
+    listMaterialsSpy.mockResolvedValue([
+      materialFixture({
+        materialId: 'mat-bbbbbbbbbbbb',
+        name: '坏分章',
+        chapterConfidence: 'low',
+        chapterCount: 0,
+        chapterMethod: 'none',
+      }),
+    ]);
+    seedState();
+    useAppStore.setState({
+      deconMaterialIntent: { materialId: 'mat-aaaaaaaaaaaa', scope: 'global', projectId: null },
+    } as any);
+    await act(async () => {
+      render(<DeconNewJobWizard onClose={vi.fn()} />);
+    });
+    await waitFor(() => {
+      expect(useAppStore.getState().deconMaterialIntent).toBeNull();
+    });
+    expect((query('[data-decon-field="material"]') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('项目切换 belt：本地已选材料作废（stale projectId 不流入 createDeconJob）+ 未消费意图清', async () => {
+    // 显式重设池（前一测的 mockResolvedValue 实现会跨测存留——clearAllMocks 只清计数）。
+    listMaterialsSpy.mockResolvedValue([materialFixture()]);
+    seedState();
+    useAppStore.setState({
+      currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
+    } as any);
+    await act(async () => {
+      render(<DeconNewJobWizard onClose={vi.fn()} />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-field="material"] option[value="mat-aaaaaaaaaaaa"]')).toBeTruthy();
+    });
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-aaaaaaaaaaaa' },
+    });
+    // 未消费意图在场（模拟极端时序——切换发生在消费前）。
+    useAppStore.setState({
+      deconMaterialIntent: { materialId: 'mat-aaaaaaaaaaaa', scope: 'project', projectId: '00001' },
+    } as any);
+    // 项目切换。
+    await act(async () => {
+      useAppStore.setState({
+        currentProject: { projectId: '00002', name: 'P2', path: '/proj-2', type: 'novel' },
+      } as any);
+    });
+    expect((query('[data-decon-field="material"]') as HTMLSelectElement).value).toBe('');
+    expect(useAppStore.getState().deconMaterialIntent).toBeNull();
   });
 });

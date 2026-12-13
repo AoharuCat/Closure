@@ -1,24 +1,30 @@
-import type {
-  DeconArc,
-  DeconChapterLabels,
-  DeconCraftDimensionId,
-  DeconFacts,
-  DeconFindings,
-  DeconJob,
-  DeconProgressEvent,
-  DeconSpan,
-  DeconStatsPayload,
-  Material,
-} from '@orison/shared-contracts';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import * as yaml from 'yaml';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   craftCardCategorySchema,
   deconArcsPayloadSchema,
   deconChapterLabelsSchema,
   deconFindingsSchema,
   deconStatsPayloadSchema,
-} from '@orison/shared-contracts';
+  normalizeCraftDocType,
+  utf8ByteLength,
+  type CraftKbRatingScope,
+  type DeconArc,
+  type DeconChapterLabels,
+  type DeconCraftDimensionId,
+  type DeconFacts,
+  type DeconFindings,
+  type DeconJob,
+  type DeconProgressEvent,
+  type DeconSpan,
+  type DeconStatsPayload,
+  type Material,
+} from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import {
+  getDeconDictionary,
   getDeconPassState,
   getDeconProduct,
   listDeconChapterFacts,
@@ -26,7 +32,10 @@ import {
   upsertDeconProduct,
 } from '../db/closure-decon';
 import { getLogger } from '../logger';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
   capDeconUnit,
@@ -40,44 +49,47 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { buildChapterHeadings as buildDeconChapterHeadings, chapterShortLabel as deconChapterShortLabel, chapterFullLabel as deconChapterFullLabel, joinChapterShortLabels as joinDeconChapterShortLabels } from '../db/chapterHeadings';
-import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
 import {
-  DECON_HUOKE_CHAPTER_WINDOW,
-} from './deconBudget';
+  buildChapterHeadings as buildDeconChapterHeadings,
+  chapterShortLabel as deconChapterShortLabel,
+  chapterFullLabel as deconChapterFullLabel,
+  joinChapterShortLabels as joinDeconChapterShortLabels,
+} from '../db/chapterHeadings';
+import {
+  anonymizeDeconCraftText,
+  buildDeconStaticPrefixPrompt,
+  getDeconLlmCore,
+  parseJsonObjectSlice,
+  verifyDeconExampleQuotes,
+  type DeconGenerateText,
+  type DeconNamedEntityRef,
+} from './deconLlmCore';
+import {
+  DECON_ACP_CHUNK_MAX_UTF8_BYTES,
+  isDeconSlotAntigravityAcp,
+  runDeconP4AdaptiveBisect,
+  shouldTriggerDeconAdaptiveSplit,
+  splitDeconArcGroupsByUtf8Bytes,
+} from './deconAcpBudget';
+import { DECON_HUOKE_CHAPTER_WINDOW } from './deconBudget';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { buildDeconAnchor, isQuoteInSpan, type DeconParaRange } from './p1Extract';
 import { hashDeconProductOutput } from './p3Label';
+import {
+  computeSpatialLadderMetrics,
+  formatSpatialLadderSummary,
+  type SpatialLadderMetrics,
+} from './p3Metrics';
 import { DECON_P4_GRANULARITY, buildDeconP4SystemPrompt } from './p4Questionnaires';
+import { getCraftKbUserDir } from '../db/craftKbPaths';
+import { normalizeCraftRatingScope } from '../db/craftMd';
+import { reindexCraftDoc } from '../db/closureCraftIndexer';
+import { isSafePath } from '../ipc/pathGuard';
 
 // 单源在 deconBudget（CR-1——预估与章级 unit 集共消费；此处再导出保既有 import 面不破）。
 export { DECON_HUOKE_CHAPTER_WINDOW };
 
-// ── E10.3b（task 09-05）W3b：P4 手艺层 runner（child B design §3.2 问题单协议的执行面）──
-//
-// 按 job.dimensions（手艺维，style 走 p4Style.ts）× 粒度 unit（W3a 的 DECON_P4_GRANULARITY
-// 登记）循环：章级维逐章 unit='ch:N'（huoke = 开篇子集前 min(12, 章数) 章）；弧级维逐弧
-// unit='arc:N'。slot = review-judge（温 0.2——问题单应答是语义裁判面，parent design §4）。
-//
-// - **章级输入**：章全文【P段号】+ 该章 facts 预注 + P3a labels 预注（省重推导 + 增 grounding，
-//   F-08 同族——只解读既有标注不重打）。
-// - **弧级输入**：弧内 synopsis 序列 + 弧计量统计 + facts 聚合（出场退场表/核心事件与伏笔的
-//   逐字引文窗口）+ duizhao 的同类场景聚类预注（纯代码，R4-H）。**抽样段限 wenbi 细读维**
-//   （design §3.2——当前粒度登记 wenbi 无弧面，builder 参数保留登记演进位）。弧输入超 80K 字
-//   按 sansheng 分组纪律拆 3-5 组组内串行、跨组矛盾保留分歧不抹平（findings 直接拼接不做
-//   跨组裁决）。
-// - **findings 锚定核验（R7/R8 无锚即丢）**：弧级可引用的 paraRange 集合 = 实际展示的原文窗口
-//   （章级 = 章块范围；弧级 = 引文窗口 + 抽样段）——集外/引文不匹配丢该条 evidence + 计数，
-//   evidence 全灭的 finding 整条丢。
-// - 断点/预算/capped/cost/notify 全链 mirror p3Label（A 的 runner 样本）。
-//
-// 范式判据（parent design §9 P4 行）：问题单应答 = LLM；呼应证据锚定验证 / 名场面候选选择 /
-// 弧分组 / 出场退场表 / 聚类 = 纯代码。
-//
-// expected_downstream_consumers:
-// - deconIpc phases 动态化（design §9：P4 按 job.dimensions 序 [p4:<dim>…]——per-dim 调用；
-//   省略 dimensionId 直调 = 全手艺维循环）。
-// - W5 p6Craft（findings 中 craftHint≠null 者的落卡候选源）+ p5Output（章评的各维 findings 注入）。
+// ── E10.3b + W3A: P4 手艺层 runner（Prefix Cache / 句界自适应二分 / 逐字引文核验 / 规则去名）──
 
 // ── 常量（推测值起步——dogfood 首本标定）──
 
@@ -137,21 +149,13 @@ export interface DeconP4FindingsResponse {
 export function parseDeconFindingsResponse(
   raw: string,
 ): { output: DeconP4FindingsResponse; droppedMalformed: number; itemCount: number } | null {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (obj === null || typeof obj !== 'object') return null;
-  const o = obj as Record<string, unknown>;
+  const o = parseJsonObjectSlice(raw);
+  if (o === null) return null;
   if (!Array.isArray(o.findings) && typeof o.synthesis !== 'string') return null;
 
   let dropped = 0;
-  const takeStr = (v: unknown): string | null => (typeof v === 'string' && v.trim().length > 0 ? v : null);
+  const takeStr = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim().length > 0 ? v : null;
   const takeParaRange = (v: unknown): DeconParaRange | null => {
     if (v === null || typeof v !== 'object') return null;
     const pr = v as Record<string, unknown>;
@@ -254,7 +258,9 @@ export function buildDeconP4ChapterUserPrompt(input: DeconP4ChapterPromptInput):
   if (input.facts !== null) {
     factLines.push(`- 章概要：${input.facts.synopsis}`);
     for (const e of input.facts.events) {
-      factLines.push(`- 事件：${e.what}${e.kernel === true ? '〔核心事件〕' : ''}（段落 P${e.span.paraStart}–P${e.span.paraEnd - 1}）`);
+      factLines.push(
+        `- 事件：${e.what}${e.kernel === true ? '〔核心事件〕' : ''}（段落 P${e.span.paraStart}–P${e.span.paraEnd - 1}）`,
+      );
     }
     for (const f of input.facts.foreshadowPlanted) {
       factLines.push(`- 伏笔埋点：${f.hint}（段落 P${f.span.paraStart}–P${f.span.paraEnd - 1}）`);
@@ -274,7 +280,8 @@ export function buildDeconP4ChapterUserPrompt(input: DeconP4ChapterPromptInput):
     for (const b of input.labels.emotionalBeats) {
       labelLines.push(`- 情绪拍：${b.beat}（段落 P${b.span.paraStart}–P${b.span.paraEnd - 1}）`);
     }
-    if (input.labels.plotPhase !== null) labelLines.push(`- 本章主导相位：${input.labels.plotPhase}`);
+    if (input.labels.plotPhase !== null)
+      labelLines.push(`- 本章主导相位：${input.labels.plotPhase}`);
     for (const s of input.labels.highlightSpans) {
       labelLines.push(`- 爽点段：段落 P${s.paraStart}–P${s.paraEnd - 1}`);
     }
@@ -285,11 +292,20 @@ export function buildDeconP4ChapterUserPrompt(input: DeconP4ChapterPromptInput):
   const prompt = [
     '【本章正文（【P段落号】标记每段开始；段落号是全文档全局编号）】',
     numbered.join('\n\n'),
-    ...(factLines.length > 0 ? ['', '【本章事实提取（上游产物预注——只解读不重打）】', ...factLines] : []),
-    ...(labelLines.length > 0 ? ['', '【本章打标（上游产物预注——只解读不重打）】', ...labelLines] : []),
+    ...(factLines.length > 0
+      ? ['', '【本章事实提取（上游产物预注——只解读不重打）】', ...factLines]
+      : []),
+    ...(labelLines.length > 0
+      ? ['', '【本章打标（上游产物预注——只解读不重打）】', ...labelLines]
+      : []),
     `（本片段段落号范围 P${input.blockStart}–P${input.blockEnd - 1}；结论的 paraRange 只能引用该范围内实际出现的段落号）`,
   ].join('\n');
-  return { prompt, windows: [{ blockStart: input.blockStart, blockEnd: input.blockEnd, chapterIndex: input.chapterIndex }] };
+  return {
+    prompt,
+    windows: [
+      { blockStart: input.blockStart, blockEnd: input.blockEnd, chapterIndex: input.chapterIndex },
+    ],
+  };
 }
 
 // ── 弧级聚合（纯函数——出场退场表 / 逐字引文窗口 / 同类场景聚类）──
@@ -302,7 +318,11 @@ export interface DeconP4ArcChapterBlock {
 }
 
 function sliceQuote(derived: string, span: DeconSpan): string {
-  return derived.slice(span.charStart, span.charEnd).slice(0, DECON_P4_ARC_QUOTE_CHAR_CAP).replace(/\s+/g, ' ').trim();
+  return derived
+    .slice(span.charStart, span.charEnd)
+    .slice(0, DECON_P4_ARC_QUOTE_CHAR_CAP)
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -316,17 +336,29 @@ export function buildDeconP4ArcChapterBlock(
 ): DeconP4ArcChapterBlock {
   const windows: DeconP4AnchorWindow[] = [];
   const lines: string[] = [];
-  lines.push(`${chapterLabel(ch.index)}概要：${ch.facts?.synopsis ?? '（无概要——该章无事实提取行）'}`);
+  lines.push(
+    `${chapterLabel(ch.index)}概要：${ch.facts?.synopsis ?? '（无概要——该章无事实提取行）'}`,
+  );
   if (ch.facts !== null) {
     for (const e of ch.facts.events) {
       lines.push(
         `  · 事件：${e.what}${e.kernel === true ? '〔核心〕' : ''}「${sliceQuote(derived, e.span)}」@P${e.span.paraStart}–P${e.span.paraEnd - 1}`,
       );
-      windows.push({ blockStart: e.span.paraStart, blockEnd: e.span.paraEnd, chapterIndex: e.span.chapterIndex });
+      windows.push({
+        blockStart: e.span.paraStart,
+        blockEnd: e.span.paraEnd,
+        chapterIndex: e.span.chapterIndex,
+      });
     }
     for (const f of ch.facts.foreshadowPlanted) {
-      lines.push(`  · 伏笔埋点：${f.hint}「${sliceQuote(derived, f.span)}」@P${f.span.paraStart}–P${f.span.paraEnd - 1}`);
-      windows.push({ blockStart: f.span.paraStart, blockEnd: f.span.paraEnd, chapterIndex: f.span.chapterIndex });
+      lines.push(
+        `  · 伏笔埋点：${f.hint}「${sliceQuote(derived, f.span)}」@P${f.span.paraStart}–P${f.span.paraEnd - 1}`,
+      );
+      windows.push({
+        blockStart: f.span.paraStart,
+        blockEnd: f.span.paraEnd,
+        chapterIndex: f.span.chapterIndex,
+      });
     }
     if (ch.facts.infoGap.length > 0) {
       const gaps = ch.facts.infoGap.map((g) => `${g.type}@P${g.span.paraStart}`).join('、');
@@ -348,7 +380,11 @@ export function buildDeconP4Appearances(
 ): { lines: string[]; droppedForCap: number } {
   const arcChapters: number[] = [];
   for (const [chapterIndex, facts] of factsByChapter) {
-    if (chapterIndex >= arc.fromChapter && chapterIndex <= arc.toChapter && facts.entities.length > 0) {
+    if (
+      chapterIndex >= arc.fromChapter &&
+      chapterIndex <= arc.toChapter &&
+      facts.entities.length > 0
+    ) {
       arcChapters.push(chapterIndex);
     }
   }
@@ -417,7 +453,10 @@ export function clusterDeconSameScenes(
     for (const j of members) shared = shared.filter((n) => sets[j]!.has(n));
     if (shared.length === 0) continue;
     for (const j of members) assigned[j] = true;
-    groups.push({ chapters: members.map((j) => chapters[j]!.index), sharedEntities: shared.sort() });
+    groups.push({
+      chapters: members.map((j) => chapters[j]!.index),
+      sharedEntities: shared.sort(),
+    });
   }
   return groups;
 }
@@ -446,11 +485,7 @@ export function splitDeconArcGroups(
   let acc = 0;
   for (let i = 0; i < n; i++) {
     const remainingGroups = groupCount - groups.length;
-    if (
-      remainingGroups > 1 &&
-      current.length > 0 &&
-      (acc >= target || i === n - remainingGroups) // 配额满或必须给剩余组留位
-    ) {
+    if (remainingGroups > 1 && current.length > 0 && (acc >= target || i === n - remainingGroups)) {
       groups.push(current);
       current = [];
       acc = 0;
@@ -462,24 +497,19 @@ export function splitDeconArcGroups(
   return groups.slice(0, groupCount);
 }
 
-// ── 弧级 user prompt 装配（纯函数）──
-
 export interface DeconP4ArcPromptInput {
   derived: string;
   blocks: readonly MaterialParagraphBlock[];
   arc: DeconArc;
   arcStat: DeconStatsPayload['arcs'][number] | null;
-  /** 本组章块（分组后子集——组内串行时各组独立 prompt）。 */
   chapterBlocks: readonly DeconP4ArcChapterBlock[];
   appearances: { lines: readonly string[]; droppedForCap: number };
   clusters: readonly DeconSceneClusterGroup[];
-  /** 抽样段（限 wenbi 细读维——design §3.2；当前登记 wenbi 无弧面，参数保留演进位）。 */
   sampleBlocks: ReadonlyArray<{ chapterIndex: number; blockIndex: number }>;
-  /** chapterIndex → 真实章标短标签（C5——弧信息头/组范围的章号展示不再 index 算术）。 */
   chapterLabel: (chapterIndex: number) => string;
+  spatialLadder?: SpatialLadderMetrics | null;
 }
 
-/** 弧级 user prompt（概要+统计+出场退场+引文窗口+聚类+可选抽样段）。 */
 export function buildDeconP4ArcUserPrompt(input: DeconP4ArcPromptInput): {
   prompt: string;
   windows: readonly DeconP4AnchorWindow[];
@@ -505,20 +535,28 @@ export function buildDeconP4ArcUserPrompt(input: DeconP4ArcPromptInput): {
     ...statLines,
     '',
     '【出场退场表（纯代码聚合自事实层）】',
-    ...(input.appearances.lines.length > 0
-      ? input.appearances.lines
-      : ['（本弧无实体出场记录）']),
-    ...(input.appearances.droppedForCap > 0 ? [`（出场人物过多，其余 ${input.appearances.droppedForCap} 位略）`] : []),
+    ...(input.appearances.lines.length > 0 ? input.appearances.lines : ['（本弧无实体出场记录）']),
+    ...(input.appearances.droppedForCap > 0
+      ? [`（出场人物过多，其余 ${input.appearances.droppedForCap} 位略）`]
+      : []),
     '',
     '【弧内各章概要与锚定引文（「@P段号」标记的引文段落区间 = 结论可引用的原文窗口）】',
     ...input.chapterBlocks.map((b) => b.text),
   ];
+  if (input.spatialLadder && input.spatialLadder.totalUniquePlaces > 0) {
+    sections.push(
+      '',
+      '【地图层级与换图跨度梯（纯代码统计自事实层地点实体——数字直接采信，不重算）】',
+      formatSpatialLadderSummary(input.spatialLadder, input.chapterLabel),
+    );
+  }
   if (input.clusters.length > 0) {
     sections.push(
       '',
       '【同类场景聚类（纯代码候选——按人物阵容相似度归组；变奏判断归你）】',
       ...input.clusters.map(
-        (g) => `- 组：${joinDeconChapterShortLabels(g.chapters.map(input.chapterLabel))}（共同人物：${g.sharedEntities.join('、')}）`,
+        (g) =>
+          `- 组：${joinDeconChapterShortLabels(g.chapters.map(input.chapterLabel))}（共同人物：${g.sharedEntities.join('、')}）`,
       ),
     );
   }
@@ -529,7 +567,11 @@ export function buildDeconP4ArcUserPrompt(input: DeconP4ArcPromptInput): {
     for (const s of input.sampleBlocks) {
       const block = input.blocks[s.blockIndex]!;
       lines.push(`【P${s.blockIndex}】${input.derived.slice(block.start, block.end)}`);
-      windows.push({ blockStart: s.blockIndex, blockEnd: s.blockIndex + 1, chapterIndex: s.chapterIndex });
+      windows.push({
+        blockStart: s.blockIndex,
+        blockEnd: s.blockIndex + 1,
+        chapterIndex: s.chapterIndex,
+      });
     }
     sections.push('', '【带段落号的原文抽样段（文本细读用）】', ...lines);
   }
@@ -552,6 +594,7 @@ export function verifyDeconFindings(
   windows: readonly DeconP4AnchorWindow[],
   blocks: readonly MaterialParagraphBlock[],
   derived: string,
+  anonymizeEntities?: readonly DeconNamedEntityRef[],
 ): {
   findings: DeconFindings['findings'];
   droppedFindings: number;
@@ -564,8 +607,18 @@ export function verifyDeconFindings(
     const evidence: DeconFindings['findings'][number]['evidence'] = [];
     for (const ev of f.evidence) {
       const ok = windows.some((w) => {
-        const span = buildDeconAnchor(ev.paraRange, { blockStart: w.blockStart, blockEnd: w.blockEnd }, blocks, w.chapterIndex);
-        return span !== null && isQuoteInSpan(ev.quote, derived.slice(span.charStart, span.charEnd));
+        const span = buildDeconAnchor(
+          ev.paraRange,
+          { blockStart: w.blockStart, blockEnd: w.blockEnd },
+          blocks,
+          w.chapterIndex,
+        );
+        if (span === null) return false;
+        const spanText = derived.slice(span.charStart, span.charEnd);
+        return (
+          isQuoteInSpan(ev.quote, spanText) &&
+          verifyDeconExampleQuotes([ev.quote], spanText, 1).verifiedQuotes.length > 0
+        );
       });
       if (ok) evidence.push({ paraRange: ev.paraRange, quote: ev.quote });
       else droppedEvidence += 1;
@@ -574,11 +627,19 @@ export function verifyDeconFindings(
       droppedFindings += 1;
       continue;
     }
+    const insight = anonymizeEntities?.length
+      ? anonymizeDeconCraftText(f.insight, anonymizeEntities).anonymizedText
+      : f.insight;
+    const elaboration = anonymizeEntities?.length
+      ? anonymizeDeconCraftText(f.elaboration, anonymizeEntities).anonymizedText
+      : f.elaboration;
     out.push({
-      insight: f.insight,
-      elaboration: f.elaboration,
+      insight,
+      elaboration,
       evidence,
-      ...(f.craftHint !== null ? { craftHint: f.craftHint as DeconFindings['findings'][number]['craftHint'] } : { craftHint: null }),
+      ...(f.craftHint !== null
+        ? { craftHint: f.craftHint as DeconFindings['findings'][number]['craftHint'] }
+        : { craftHint: null }),
     });
   }
   return { findings: out, droppedFindings, droppedEvidence };
@@ -619,6 +680,7 @@ export interface DeconP4CraftDeps {
   /** 材料读重试等待注入（C4-F12——测试零延迟；缺省 ~1s×10 实时钟）。 */
   waitMs?: (ms: number) => Promise<void>;
   now?: () => Date;
+  acpByteBudget?: boolean;
 }
 
 function emptyStats(): DeconP4CraftStats {
@@ -644,8 +706,12 @@ function boundaryToP4Result(stop: DeconBoundaryStop, stats: DeconP4CraftStats): 
 }
 
 /** 章级 unit 集（design §3.1 粒度面——huoke 开篇子集）。 */
-export function deconP4ChapterUnits(dimensionId: DeconCraftDimensionId, chapterCount: number): number[] {
-  const window = dimensionId === 'huoke' ? Math.min(DECON_HUOKE_CHAPTER_WINDOW, chapterCount) : chapterCount;
+export function deconP4ChapterUnits(
+  dimensionId: DeconCraftDimensionId,
+  chapterCount: number,
+): number[] {
+  const window =
+    dimensionId === 'huoke' ? Math.min(DECON_HUOKE_CHAPTER_WINDOW, chapterCount) : chapterCount;
   return Array.from({ length: Math.max(0, window) }, (_, i) => i);
 }
 
@@ -680,15 +746,7 @@ export function deconP4ArcSampleBlocks(
   return out;
 }
 
-/**
- * 跑 P4 手艺层（pass='p4:<dim>'）。`dimensionId` 省略 = 循环 job.dimensions 全手艺维
- * （直调/测试面）；deconIpc phases 按 dim 序逐维调（design §9 [p4:<dim>…]）。每 unit：
- * 断点重入（done+hash 一致 skip 零重付）→ 输入装配（章级=章文+预注 / 弧级=概要+统计+引文
- * 窗口，>80K 分组）→ 段内预算门前置（超限 capped 不烧 token）→ findings 解析 + 逐条锚定
- * 核验（无锚即丢+计数）→ 写侧 zod 门 + product + pass_state done 同事务。unit 边界感知
- * pause/cancel（CR-7）；finishReason='length' = failed（findings 语义面，mirror p1b——半程
- * findings 不可续）。LLM 内核惰性判定（CR-10）。
- */
+/** P4 跑手艺层（pass='p4:<dim>'）：断点重入→Prefix Cache→预算门→句界自适应二分→逐字锚定核验→落库。 */
 export async function runDeconP4Craft(
   jobId: string,
   deps: DeconP4CraftDeps = {},
@@ -700,13 +758,17 @@ export async function runDeconP4Craft(
   const gate = loadRunningDeconJob(jobId);
   if (!gate.ok) {
     if (gate.stop === 'paused') return { status: 'paused', stats: emptyStats() };
-    if (gate.stop === 'cancelled' || gate.stop === 'not-found') return { status: 'cancelled', stats: emptyStats() };
+    if (gate.stop === 'cancelled' || gate.stop === 'not-found')
+      return { status: 'cancelled', stats: emptyStats() };
     if (gate.stop === 'stale') return { status: 'stale', message: gate.message };
     return { status: 'failed', message: gate.message, stats: emptyStats() };
   }
   const job: DeconJob = gate.job;
 
-  const dimensions = (dimensionId !== undefined ? [dimensionId] : job.dimensions.filter((d): d is DeconCraftDimensionId => d !== 'style'));
+  const dimensions =
+    dimensionId !== undefined
+      ? [dimensionId]
+      : job.dimensions.filter((d): d is DeconCraftDimensionId => d !== 'style');
   for (const dim of dimensions) {
     if (DECON_P4_GRANULARITY[dim] === undefined) {
       const message = `维度 ${dim} 不在手艺粒度登记（DECON_P4_GRANULARITY）——job 维度子集与目录漂移`;
@@ -718,9 +780,9 @@ export async function runDeconP4Craft(
     return { status: 'done', stats: { ...emptyStats(), dimensions: 0 } }; // 零手艺维（coarse/coarse+style）——无 unit 直接 done
   }
 
-  // C4-F12 材料读重试 + C4-F16 写侧（材料级/登记级前置失败只 transitionDeconJob——
-  // job 行 error 承载，不写 (pass,'all',failed) 化石行）。
-  const loaded = await loadExtractableMaterial(extractMaterialId(job.materialRef), { waitMs: deps.waitMs });
+  const loaded = await loadExtractableMaterial(extractMaterialId(job.materialRef), {
+    waitMs: deps.waitMs,
+  });
   if (!loaded.ok) {
     transitionDeconJob(jobId, 'fail', loaded.message);
     return { status: 'failed', message: loaded.message, stats: emptyStats() };
@@ -745,8 +807,10 @@ export async function runDeconP4Craft(
 
   // C5：chapterIndex → 真实章标行映射（弧信息头/出场退场/聚类/概要块的章号展示——F19）。
   const headings = buildDeconChapterHeadings(derived, material.chapters);
-  const chShort = (chapterIndex: number): string => deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
-  const chFull = (chapterIndex: number): string => deconChapterFullLabel(headings.get(chapterIndex), chapterIndex);
+  const chShort = (chapterIndex: number): string =>
+    deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
+  const chFull = (chapterIndex: number): string =>
+    deconChapterFullLabel(headings.get(chapterIndex), chapterIndex);
 
   // 惰性资源面（CR-10）：facts / labels / arcs / stats 只在首个消费 unit 前加载。
   let generate: DeconGenerateText | undefined;
@@ -754,10 +818,36 @@ export async function runDeconP4Craft(
   const requireFacts = (): ReadonlyMap<number, DeconFacts> => {
     if (factsLazy === undefined) {
       const map = new Map<number, DeconFacts>();
-      for (const row of listDeconChapterFacts(job.materialRef, job.derivedHash)) map.set(row.chapterIndex, row.facts);
+      for (const row of listDeconChapterFacts(job.materialRef, job.derivedHash))
+        map.set(row.chapterIndex, row.facts);
       factsLazy = map;
     }
     return factsLazy;
+  };
+  let anonymizeEntitiesLazy: readonly DeconNamedEntityRef[] | undefined;
+  const requireAnonymizeEntities = (): readonly DeconNamedEntityRef[] => {
+    if (anonymizeEntitiesLazy === undefined) {
+      const toKind = (t: string): DeconNamedEntityRef['kind'] | null =>
+        t === 'person'
+          ? 'character'
+          : t === 'place'
+            ? 'location'
+            : t === 'organization'
+              ? 'faction'
+              : t === 'item'
+                ? 'item'
+                : null;
+      const byName = new Map<string, DeconNamedEntityRef>();
+      const add = (name: string, type: string) => {
+        const k = toKind(type);
+        if (k && name.trim().length >= 2 && !byName.has(name)) byName.set(name, { name, kind: k });
+      };
+      const dict = getDeconDictionary(job.materialRef, job.derivedHash);
+      if (dict) for (const e of dict.entries) add(e.name, e.type);
+      for (const f of requireFacts().values()) for (const e of f.entities) add(e.name, e.type);
+      anonymizeEntitiesLazy = [...byName.values()];
+    }
+    return anonymizeEntitiesLazy;
   };
   let labelsLazy: ReadonlyMap<number, DeconChapterLabels> | undefined;
   const requireLabels = (): ReadonlyMap<number, DeconChapterLabels> => {
@@ -801,14 +891,13 @@ export async function runDeconP4Craft(
       const systemPrompt = buildDeconP4SystemPrompt({ dimensionId: dim, granularity: face });
 
       // unit 集（章级 = 章号子集〔huoke 开篇窗口〕；弧级 = p3b 弧切分序）。
-      type UnitPlan =
-        | { unit: string; chapterIndex: number }
-        | { unit: string; arc: DeconArc };
+      type UnitPlan = { unit: string; chapterIndex: number } | { unit: string; arc: DeconArc };
       const unitPlans: UnitPlan[] = [];
       if (face === 'chapter') {
         const wanted = new Set(deconP4ChapterUnits(dim, material.chapters.length));
         for (const chapter of material.chapters) {
-          if (wanted.has(chapter.index)) unitPlans.push({ unit: `ch:${chapter.index}`, chapterIndex: chapter.index });
+          if (wanted.has(chapter.index))
+            unitPlans.push({ unit: `ch:${chapter.index}`, chapterIndex: chapter.index });
         }
       } else {
         const arcs = requireArcs();
@@ -840,7 +929,9 @@ export async function runDeconP4Craft(
           continue;
         }
 
-        const failUnit = (message: string): { status: 'failed'; message: string; stats: DeconP4CraftStats } => {
+        const failUnit = (
+          message: string,
+        ): { status: 'failed'; message: string; stats: DeconP4CraftStats } => {
           failDeconUnit(jobId, pass, unit, message, nowIso());
           return { status: 'failed', message, stats };
         };
@@ -890,40 +981,64 @@ export async function runDeconP4Craft(
         } else {
           const arc = plan.arc;
           const facts = requireFacts();
-          const arcChapters = material.chapters.filter((c) => c.index >= arc.fromChapter && c.index <= arc.toChapter);
-          const chapterBlocks = arcChapters.map((c) =>
-            buildDeconP4ArcChapterBlock({ index: c.index, title: c.title, facts: facts.get(c.index) ?? null }, derived, chFull),
+          const arcChapters = material.chapters.filter(
+            (c) => c.index >= arc.fromChapter && c.index <= arc.toChapter,
           );
-          const groups = splitDeconArcGroups(chapterBlocks.map((b) => b.text.length));
-          stats.arcGroups += groups.length;
+          const chapterBlocks = arcChapters.map((c) =>
+            buildDeconP4ArcChapterBlock(
+              { index: c.index, title: c.title, facts: facts.get(c.index) ?? null },
+              derived,
+              chFull,
+            ),
+          );
           const appearances = buildDeconP4Appearances(arc, facts, chShort);
           const clusters =
             dim === 'duizhao'
               ? clusterDeconSameScenes(
-                  arcChapters.map((c) => ({ index: c.index, entities: facts.get(c.index)?.entities })),
+                  arcChapters.map((c) => ({
+                    index: c.index,
+                    entities: facts.get(c.index)?.entities,
+                  })),
                 )
               : [];
-          const sampleBlocks = dim === 'wenbi' ? deconP4ArcSampleBlocks(arc, material.chapters, blocks) : [];
-          for (const group of groups) {
-            const built = buildDeconP4ArcUserPrompt({
+          const sampleBlocks =
+            dim === 'wenbi' ? deconP4ArcSampleBlocks(arc, material.chapters, blocks) : [];
+          const arcSpatialLadder =
+            dim === 'jiegou' || dim === 'shijieguan' ? computeSpatialLadderMetrics(facts) : null;
+          const makeArcPrompt = (selectedBlocks: readonly DeconP4ArcChapterBlock[]) =>
+            buildDeconP4ArcUserPrompt({
               derived,
               blocks,
               arc,
               arcStat: requireArcStats().get(arc.index) ?? null,
-              chapterBlocks: group.map((i) => chapterBlocks[i]!),
+              chapterBlocks: selectedBlocks,
               appearances,
               clusters,
               sampleBlocks,
               chapterLabel: chShort,
+              ...(arcSpatialLadder && arcSpatialLadder.totalUniquePlaces > 0
+                ? { spatialLadder: arcSpatialLadder }
+                : {}),
             });
+          const acpMode = isDeconSlotAntigravityAcp('review-judge', deps.acpByteBudget);
+          const fixedOverheadBytes = acpMode
+            ? utf8ByteLength(systemPrompt) + utf8ByteLength(makeArcPrompt([]).prompt)
+            : 0;
+          const groups = acpMode
+            ? splitDeconArcGroupsByUtf8Bytes(
+                chapterBlocks.map((b) => utf8ByteLength(b.text)),
+                Math.max(16_000, DECON_ACP_CHUNK_MAX_UTF8_BYTES - fixedOverheadBytes - 2_048),
+              )
+            : splitDeconArcGroups(chapterBlocks.map((b) => b.text.length));
+          stats.arcGroups += groups.length;
+          for (const group of groups) {
+            const built = makeArcPrompt(group.map((i) => chapterBlocks[i]!));
             prompts.push(built.prompt);
             promptWindows.push([...built.windows]);
           }
         }
 
-        // CR-16 空弧守卫（CR-15 空章同款）：弧内零可锚窗口（无 facts 章的弧无引文窗口、
-        // 非细读维无抽样段）→ 问题单照跑 findings 必全灭核验——纯烧 LLM。跳过 + 计数 +
-        // note 不 fail 整 pass（重跑幂等廉价；不落 running 残留行 / 不落 product 行）。
+        // 空弧守卫：弧内零可锚窗口时跳过并计数，不 fail 整 pass。
         if (promptWindows.length > 0 && promptWindows.every((ws) => ws.length === 0)) {
           stats.emptyArcUnits += 1;
           getLogger().warn(
@@ -935,18 +1050,29 @@ export async function runDeconP4Craft(
 
         writeDeconPassState(jobId, pass, unit, 'running', null, nowIso());
 
-        // 组内串行（章级单发；弧级 = 分组数）——每调用独立预算门/记账/停因。
-        const parts: DeconP4FindingsResponse[] = [];
+        const partEntries: Array<{
+          output: DeconP4FindingsResponse;
+          windows: DeconP4AnchorWindow[];
+        }> = [];
         for (let gi = 0; gi < prompts.length; gi++) {
           const user = prompts[gi]!;
-          // C3 脚手架单源（预算门→调用→记账→length 升帽重试一次）；截断仍挂 = failed
-          // （findings 语义面——半程产物不可续，mirror p1b 旧语义）。
+          const prefixPrompt = buildDeconStaticPrefixPrompt({
+            subRole: 'craft-analyst',
+            extraRubric: systemPrompt,
+            selection: {
+              start: 0,
+              end: user.length,
+              sourceLength: user.length,
+              part: user,
+              depth: 0,
+            },
+          });
           const call = await runDeconLlmCall({
             jobId,
             pass,
             unit,
             slot: 'review-judge',
-            system: systemPrompt,
+            system: prefixPrompt.staticPrefix,
             user,
             maxTokens: DECON_P4_FINDINGS_MAX_TOKENS,
             budget: job.budget,
@@ -957,52 +1083,92 @@ export async function runDeconP4Craft(
             nowIso,
             label: `${pass} ${unit} 问题单`,
           });
+          let groupTexts: string[];
           if (!call.ok) {
             if (call.kind === 'budget-capped') {
               capDeconUnit(jobId, pass, unit, call.note, nowIso());
               return { status: 'capped', message: call.note, stats };
             }
-            if (call.kind === 'length') {
-              return failUnit(`${call.note}——已挂起（不落半程产物）`);
+            if (shouldTriggerDeconAdaptiveSplit(call)) {
+              const bisect = await runDeconP4AdaptiveBisect({
+                source: user,
+                systemPrompt,
+                acpMode: isDeconSlotAntigravityAcp('review-judge', deps.acpByteBudget),
+                invokeSub: async (system, subUser) => {
+                  const sub = await runDeconLlmCall({
+                    jobId,
+                    pass,
+                    unit,
+                    slot: 'review-judge',
+                    system,
+                    user: subUser,
+                    maxTokens: DECON_P4_FINDINGS_MAX_TOKENS,
+                    budget: job.budget,
+                    cost,
+                    job,
+                    generate: generate!,
+                    notify: deps.notify,
+                    nowIso,
+                    label: `${pass} ${unit} 自适应二分`,
+                  });
+                  if (sub.ok) cost = sub.cost;
+                  return sub;
+                },
+              });
+              if (!bisect.ok) {
+                if (bisect.cappedNote !== null) {
+                  capDeconUnit(jobId, pass, unit, bisect.cappedNote, nowIso());
+                  return { status: 'capped', message: bisect.cappedNote, stats };
+                }
+                const detail = bisect.errorMessage ? `（二分回退：${bisect.errorMessage}）` : '';
+                return failUnit(`${call.note}${detail}——已挂起（不落半程产物）`);
+              }
+              groupTexts = bisect.texts;
+            } else {
+              return failUnit(call.note);
             }
-            return failUnit(call.note); // error / empty
+          } else {
+            cost = call.cost;
+            groupTexts = [call.text];
           }
-          const text = call.text;
-          cost = call.cost;
-          const parsed = parseDeconFindingsResponse(text);
-          if (parsed === null) {
-            return failUnit(`${pass} ${unit} 问题单输出不可解析为 JSON 对象——整体拒收（不硬给 findings）`);
+          for (const text of groupTexts) {
+            const parsed = parseDeconFindingsResponse(text);
+            if (parsed === null)
+              return failUnit(
+                `${pass} ${unit} 问题单输出不可解析为 JSON 对象——整体拒收（不硬给 findings）`,
+              );
+            stats.droppedMalformed += parsed.droppedMalformed;
+            if (parsed.itemCount > DECON_P4_MAX_FINDINGS_PER_UNIT) {
+              return failUnit(
+                `${pass} ${unit} findings 条数 ${parsed.itemCount} 超过上限 ${DECON_P4_MAX_FINDINGS_PER_UNIT}——为避免静默截断已挂起（材料或输出契约异常，请人工检查）`,
+              );
+            }
+            partEntries.push({ output: parsed.output, windows: promptWindows[gi]! });
           }
-          stats.droppedMalformed += parsed.droppedMalformed;
-          if (parsed.itemCount > DECON_P4_MAX_FINDINGS_PER_UNIT) {
-            return failUnit(
-              `${pass} ${unit} findings 条数 ${parsed.itemCount} 超过上限 ${DECON_P4_MAX_FINDINGS_PER_UNIT}——为避免静默截断已挂起（材料或输出契约异常，请人工检查）`,
-            );
-          }
-          parts.push(parsed.output);
         }
-
-        // 分组合计帽（合并检查——段内单发帽之外的第二道，mirror p3a CR-5 合并帽）。
-        const mergedCount = parts.reduce((sum, p) => sum + p.findings.length, 0);
+        const mergedCount = partEntries.reduce((sum, p) => sum + p.output.findings.length, 0);
         if (mergedCount > DECON_P4_MAX_FINDINGS_PER_UNIT) {
           return failUnit(
             `${pass} ${unit} 分组 findings 合计 ${mergedCount} 条超过上限 ${DECON_P4_MAX_FINDINGS_PER_UNIT}——为避免静默截断已挂起`,
           );
         }
-
-        // 锚定核验（无锚即丢——R7/R8）**按组**（CR-15：组 k 的 findings 只对组 k 的窗口集
-        // 核验——「证据在模型实际输入内」不变量，组 1 产的 finding 不得锚到仅组 3 展示的段落）
-        // + 多组合并（findings 拼接、synthesis 分组保留分歧）。
+        const anonymizeEntities = requireAnonymizeEntities();
         const mergedFindings: DeconFindings['findings'] = [];
         const synthesisParts: string[] = [];
         let droppedFindings = 0;
         let droppedEvidence = 0;
-        for (let gi = 0; gi < parts.length; gi++) {
-          const verified = verifyDeconFindings(parts[gi]!, promptWindows[gi]!, blocks, derived);
+        for (const entry of partEntries) {
+          const verified = verifyDeconFindings(
+            entry.output,
+            entry.windows,
+            blocks,
+            derived,
+            anonymizeEntities,
+          );
           mergedFindings.push(...verified.findings);
           droppedFindings += verified.droppedFindings;
           droppedEvidence += verified.droppedEvidence;
-          if (parts[gi]!.synthesis.length > 0) synthesisParts.push(parts[gi]!.synthesis);
+          if (entry.output.synthesis.length > 0) synthesisParts.push(entry.output.synthesis);
         }
         stats.droppedNoAnchorFindings += droppedFindings;
         stats.droppedEvidence += droppedEvidence;
@@ -1012,26 +1178,237 @@ export async function runDeconP4Craft(
             'decon p4: findings dropped for missing anchor (fabricated paraRange or quote) - no-anchor-no-keep discipline',
           );
         }
-        const candidate: DeconFindings = { findings: mergedFindings, synthesis: synthesisParts.join('\n\n') };
+        const candidate: DeconFindings = {
+          findings: mergedFindings,
+          synthesis: synthesisParts.join('\n\n'),
+        };
         if (!deconFindingsSchema.safeParse(candidate).success) {
-          return failUnit(`${pass} ${unit} findings 未过契约校验（内部错误——核验与契约漂移，请报告）`);
+          return failUnit(
+            `${pass} ${unit} findings 未过契约校验（内部错误——核验与契约漂移，请报告）`,
+          );
         }
         const outputHash = hashDeconProductOutput(candidate);
 
         const wrote = getDb().transaction(() => {
-          const ok = upsertDeconProduct({ jobId, pass, unit, payload: candidate, updatedAt: nowIso() });
+          const ok = upsertDeconProduct({
+            jobId,
+            pass,
+            unit,
+            payload: candidate,
+            updatedAt: nowIso(),
+          });
           if (ok) {
-            writeDeconPassState(jobId, pass, unit, 'done', { outputRef: `product:${pass}:${unit}`, outputHash }, nowIso());
+            writeDeconPassState(
+              jobId,
+              pass,
+              unit,
+              'done',
+              { outputRef: `product:${pass}:${unit}`, outputHash },
+              nowIso(),
+            );
           }
           return ok;
         })();
         if (!wrote) {
-          return failUnit(`${pass} ${unit} findings 落库被写侧门拒收（内部错误——payload 与契约漂移，请报告）`);
+          return failUnit(
+            `${pass} ${unit} findings 落库被写侧门拒收（内部错误——payload 与契约漂移，请报告）`,
+          );
         }
         stats.analyzed += 1;
       }
     }
   }
 
+  if (dimensions.some((d) => d === 'jiegou' || d === 'shijieguan') && stats.analyzed > 0) {
+    try {
+      const ladder = computeSpatialLadderMetrics(requireFacts());
+      if (ladder.totalUniquePlaces > 0) {
+        const provRec = material.provenance as unknown as Record<string, unknown>;
+        const inferredRatingScope = normalizeCraftRatingScope(
+          provRec?.rating_scope ?? provRec?.ratingScope,
+        );
+        await persistSpatialLadderCraftCard({
+          jobId,
+          materialId: extractMaterialId(job.materialRef),
+          bookTitle: material.name,
+          metrics: ladder,
+          ratingScope: inferredRatingScope,
+          chapterLabel: chShort,
+        });
+      }
+    } catch (err) {
+      getLogger().warn(
+        { jobId, err: err instanceof Error ? err.message : String(err) },
+        'decon p4: spatial_ladder craft card landing skipped (best-effort)',
+      );
+    }
+  }
+
   return { status: 'done', stats };
+}
+
+// ── Wave 8B.2 + Wave 10：地图层级与换图跨度梯手艺卡沉淀（规范 craft_type: 'pattern' + 完整 frontmatter）──
+
+export const SPATIAL_LADDER_LEGACY_TAG = 'spatial_ladder' as const;
+export const SPATIAL_LADDER_CRAFT_TYPE = normalizeCraftDocType(SPATIAL_LADDER_LEGACY_TAG);
+
+export interface SpatialLadderCraftCardInput {
+  jobId: string;
+  materialId: string;
+  bookTitle: string;
+  metrics: SpatialLadderMetrics;
+  /** 可选：来自 P4/P5 书级读法「换地图逻辑」或弧级发现的补充观察。 */
+  synthesisNote?: string | null;
+  /** 可选：额外自由标签。 */
+  extraTags?: readonly string[];
+  /** 可选：双轨分域标记（默认 'general'；R18 材料自动标 'adult_only'）。 */
+  ratingScope?: CraftKbRatingScope;
+  chapterLabel?: (chapterIndex: number) => string;
+}
+
+export interface SpatialLadderCraftCardDocument {
+  craftId: string;
+  craftType: string;
+  ratingScope: CraftKbRatingScope;
+  title: string;
+  tags: string[];
+  summary: string;
+  markdown: string;
+}
+
+function sanitizeSpatialLadderSlug(materialId: string): string {
+  const clean = materialId
+    .trim()
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return clean || 'unknown';
+}
+
+/**
+ * 纯函数构建规范化 `craft_type: 'pattern'`（保留 `spatial_ladder` 标签）全局手艺库文档。
+ */
+export function buildSpatialLadderCraftCardDocument(
+  input: SpatialLadderCraftCardInput,
+): SpatialLadderCraftCardDocument {
+  const safeMat = sanitizeSpatialLadderSlug(input.materialId);
+  const craftId = `spatial-ladder-${safeMat}`;
+  const title = `《${input.bookTitle}》地图层级与换图跨度梯`;
+  const chapterLabel = input.chapterLabel ?? ((ci: number) => `第${ci + 1}章`);
+  const m = input.metrics;
+  const craftType = normalizeCraftDocType(SPATIAL_LADDER_CRAFT_TYPE);
+  const ratingScope = normalizeCraftRatingScope(input.ratingScope);
+
+  const summary =
+    m.totalUniquePlaces > 0
+      ? `《${input.bookTitle}》共 ${m.stages.length} 段聚落舞台（新开 ${m.newMapSwitchCount} 次地图），平均换图章距 ${m.avgMapSwitchChapters} 章，新图前兆窗口均值 ${m.avgPrecursorWindowChapters} 章，旧图回访率 ${Math.round(m.oldMapRevisitRate * 100)}%。`
+      : `《${input.bookTitle}》暂无足够地点实体构建换图跨度梯。`;
+
+  const topPlaceTags = m.stages
+    .filter((s) => !s.isRevisit)
+    .slice(0, 5)
+    .map((s) => s.primaryPlace);
+  const tags = Array.from(
+    new Set([
+      SPATIAL_LADDER_LEGACY_TAG,
+      '换图跨度梯',
+      '地图层级',
+      '换地图节奏',
+      ...topPlaceTags,
+      ...(input.extraTags ?? []),
+    ]),
+  ).filter((t) => t.trim().length > 0);
+
+  const frontmatter = {
+    id: craftId,
+    title,
+    craft_type: craftType,
+    rating_scope: ratingScope,
+    tags,
+    source: `decon:${input.jobId} | material:${input.materialId}`,
+    summary,
+  };
+
+  const bodyLines: string[] = [
+    `# ${title}`,
+    '',
+    '## 核心计量指标',
+    formatSpatialLadderSummary(m, chapterLabel),
+  ];
+
+  if (m.places.length > 0) {
+    bodyLines.push('', '## 主要地点活跃跨度');
+    for (const p of m.places.slice(0, 12)) {
+      const precursorNote =
+        p.precursorFirstChapter !== undefined
+          ? `｜前兆首现 ${chapterLabel(p.precursorFirstChapter)}`
+          : '';
+      bodyLines.push(
+        `- **${p.placeName}**：${chapterLabel(p.firstChapter)}–${chapterLabel(p.lastChapter)}（跨度 ${p.activeChapterSpan} 章，覆盖 ${p.chapterCount} 章，提及 ${p.totalMentions} 次${precursorNote}）`,
+      );
+    }
+  }
+
+  if (m.revisitEvents.length > 0) {
+    bodyLines.push('', '## 旧图回访轨迹');
+    for (const rev of m.revisitEvents.slice(0, 8)) {
+      bodyLines.push(
+        `- **${rev.placeName}**：原舞台止于 ${chapterLabel(rev.originalEndChapter)}，后续回访 ${rev.revisitChapters.slice(0, 6).map(chapterLabel).join('、')}`,
+      );
+    }
+  }
+
+  const trimmedNote = input.synthesisNote?.trim();
+  if (trimmedNote) {
+    bodyLines.push('', '## 拆书换图逻辑摘录', trimmedNote);
+  }
+
+  const markdown = `---\n${yaml.stringify(frontmatter, { lineWidth: 0 }).trimEnd()}\n---\n${bodyLines.join('\n')}\n`;
+  return {
+    craftId,
+    craftType,
+    ratingScope,
+    title,
+    tags,
+    summary,
+    markdown,
+  };
+}
+
+/** 地图层级与换图跨度梯手艺卡落盘并触发 reindexCraftDoc。 */
+export async function persistSpatialLadderCraftCard(
+  input: SpatialLadderCraftCardInput & { reindex?: boolean; craftKbUserDir?: string },
+): Promise<
+  { ok: true; craftId: string; filePath: string; indexed: boolean } | { ok: false; error: string }
+> {
+  const doc = buildSpatialLadderCraftCardDocument(input);
+  const rootDir = input.craftKbUserDir ?? getCraftKbUserDir();
+  const targetDir = path.join(rootDir, 'decon');
+  const filePath = path.join(targetDir, `${doc.craftId}.md`);
+  if (!isSafePath(rootDir, filePath))
+    return { ok: false, error: 'invalid spatial_ladder craft card path' };
+  try {
+    mkdirSync(targetDir, { recursive: true });
+    atomicWriteFileSync(filePath, doc.markdown, 'utf-8');
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+  let indexed = false;
+  if (input.reindex !== false) {
+    try {
+      await reindexCraftDoc(filePath, 'user', {
+        resolveModel: () => null,
+        resolveSummaryModel: () => null,
+        force: true,
+      });
+      indexed = true;
+    } catch (err) {
+      getLogger().warn(
+        { craftId: doc.craftId, filePath, err: err instanceof Error ? err.message : String(err) },
+        'decon spatial_ladder: reindexCraftDoc degraded (file persisted)',
+      );
+    }
+  }
+  return { ok: true, craftId: doc.craftId, filePath, indexed };
 }

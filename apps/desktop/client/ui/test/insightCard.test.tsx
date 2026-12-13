@@ -1,7 +1,11 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { InsightCard, insightCodeLabel, toInsightSeverity } from '../src/features/agent-panel/InsightCard';
+import {
+  InsightCard,
+  insightCodeLabel,
+  toInsightSeverity,
+} from '../src/features/agent-panel/InsightCard';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
 
@@ -54,7 +58,9 @@ describe('Story 3.7 — InsightCard 降级矩阵（R1：字段/action 缺失不�
   afterEach(() => cleanup());
 
   it('最小 props（title + source）→ 无 severity 修饰 class、无 grounding、无应用/忽略按钮', () => {
-    const { container } = render(<InsightCard title="线 A 缺汇聚目标" source="agent.insight.sourceStructure" />);
+    const { container } = render(
+      <InsightCard title="线 A 缺汇聚目标" source="agent.insight.sourceStructure" />,
+    );
 
     expect(screen.getByText('线 A 缺汇聚目标')).toBeTruthy();
     expect(screen.getByText('Structure check')).toBeTruthy();
@@ -94,14 +100,22 @@ describe('Story 3.7 — InsightCard 降级矩阵（R1：字段/action 缺失不�
 
   it('无 quote 的 grounding（仅 before/after）→ 折叠态无紧凑行（quote 缺不造数据）', () => {
     const { container } = render(
-      <InsightCard title="t" source="agent.insight.sourceRevisionGuard" grounding={{ before: '改前', after: '改后' }} />,
+      <InsightCard
+        title="t"
+        source="agent.insight.sourceRevisionGuard"
+        grounding={{ before: '改前', after: '改后' }}
+      />,
     );
     expect(container.querySelector('.insight-card-grounding--compact')).toBeNull();
   });
 
   it('仅 before（无 after）→ 箭头不渲染（单侧不误导，mirror Edge-007 精神）', async () => {
     const { container } = render(
-      <InsightCard title="t" source="agent.insight.sourceRevisionGuard" grounding={{ before: '改前' }} />,
+      <InsightCard
+        title="t"
+        source="agent.insight.sourceRevisionGuard"
+        grounding={{ before: '改前' }}
+      />,
     );
     await userEvent.click(screen.getByText('Expand'));
     expect(screen.getByText('改前')).toBeTruthy();
@@ -210,7 +224,14 @@ describe('Story 3.7 — InsightCard 折叠/展开 + 操作', () => {
   it('onApply/onIgnore 回调触发（执行逻辑归接入方，组件零执行）', async () => {
     const onApply = vi.fn();
     const onIgnore = vi.fn();
-    render(<InsightCard title="t" source="agent.insight.sourceReaderAudit" onApply={onApply} onIgnore={onIgnore} />);
+    render(
+      <InsightCard
+        title="t"
+        source="agent.insight.sourceReaderAudit"
+        onApply={onApply}
+        onIgnore={onIgnore}
+      />,
+    );
 
     await userEvent.click(screen.getByText('Apply'));
     expect(onApply).toHaveBeenCalledTimes(1);

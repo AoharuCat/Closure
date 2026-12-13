@@ -23,10 +23,7 @@ function isSelectionReference(value: unknown): value is SelectionReference {
 }
 
 function comparableText(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .replace(/\s+/g, '')
-    .trim();
+  return text.replace(/\r\n?/g, '\n').replace(/\s+/g, '').trim();
 }
 
 function bigrams(s: string): Map<string, number> {
@@ -47,7 +44,7 @@ function diceSimilarity(a: string, b: string): number {
     const other = bb.get(g);
     if (other) overlap += Math.min(count, other);
   }
-  const total = (a.length - 1) + (b.length - 1);
+  const total = a.length - 1 + (b.length - 1);
   return total > 0 ? (2 * overlap) / total : 0;
 }
 
@@ -79,7 +76,11 @@ export function recoverSelectionAnchorFromMessages(
     if (!Array.isArray(refs)) continue;
     for (const ref of refs) {
       if (!isSelectionReference(ref)) continue;
-      const sameSource = chapterId ? ref.chapterId === chapterId : filePath ? ref.filePath === filePath : true;
+      const sameSource = chapterId
+        ? ref.chapterId === chapterId
+        : filePath
+          ? ref.filePath === filePath
+          : true;
       if (!sameSource) continue;
       if (
         isLikelySamePassage(ref.anchor?.quote, originalText) ||

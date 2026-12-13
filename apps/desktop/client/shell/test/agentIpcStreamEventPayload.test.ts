@@ -1,5 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserWindow } from 'electron';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { rmBestEffort } from './rmBestEffort';
 
 const { handle, warn, info, error, send, runtimeState } = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -8,11 +13,13 @@ const { handle, warn, info, error, send, runtimeState } = vi.hoisted(() => ({
   error: vi.fn(),
   send: vi.fn(),
   runtimeState: {
-    session: { id: 's-pp', projectPath: 'C:/proj/alpha' } as { id: string; projectPath: string } | undefined,
+    session: undefined as { id: string; projectPath: string } | undefined,
     streamError: null as Error | null,
   },
 }));
 
+// Dedicated sign-in registration has its own lifecycle/owner integration tests.
+vi.mock('../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle },
   safeStorage: {
@@ -26,8 +33,8 @@ vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info, error }) }));
 
 // Fake runtime：只实现 stream-message handler 需要的面（getSession / streamMessage），
 // 其余 seam（setGenerateTextFn 等）走真实 agent 包（mirror agentIpcStreamDispatch mock 形态）。
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return {
     ...actual,
     createWorkflowRuntime: vi.fn(() => ({
@@ -56,6 +63,14 @@ vi.mock('../main/ipc/configIpc', () => ({
 
 import { registerAgentIpc } from '../main/ipc/agentIpc';
 
+// Exercise real finite main intake on an owned project; runtime event generation remains the unit boundary.
+const UNIT_PROJECT = mkdtempSync(join(tmpdir(), 'agent-event-forwarding-'));
+allowPath(UNIT_PROJECT);
+afterAll(() => {
+  revokePath(UNIT_PROJECT);
+  rmBestEffort(UNIT_PROJECT);
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // dogfood T1 Stage 2（design §3.1 / r7 坑 2 解法 a）：agent:stream-event payload 补
 // projectPath——store 级全局监听（S3）项目隔离的硬前提。删掉 sendEvent 的 projectPath
@@ -64,21 +79,29 @@ import { registerAgentIpc } from '../main/ipc/agentIpc';
 
 // Production registers once for the app lifetime (module `registered` guard) —
 // mirror agentIpcStreamDispatch: register once, then drive the captured handler.
-registerAgentIpc(() => ({ webContents: { send } } as unknown as BrowserWindow));
+registerAgentIpc(() => ({ webContents: { send } }) as unknown as BrowserWindow);
 
 function getStreamMessageHandler() {
   const registration = handle.mock.calls.find(([channel]) => channel === 'agent:stream-message');
   expect(registration).toBeDefined();
-  return registration![1] as (
+  const fn = registration![1] as (
     _event: unknown,
     input: { sessionId: string; content: string },
   ) => Promise<{ status: string; message?: string }>;
+  const mainFrame = { isDestroyed: () => false };
+  return (ev: unknown, input: { sessionId: string; content: string }) => {
+    const normalized =
+      ev && typeof ev === 'object' && 'senderFrame' in (ev as Record<string, unknown>)
+        ? ev
+        : { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+    return fn(normalized, input);
+  };
 }
 
 describe('agentIpc stream-event payload（dogfood T1 Stage 2 projectPath）', () => {
   beforeEach(() => {
     send.mockReset();
-    runtimeState.session = { id: 's-pp', projectPath: 'C:/proj/alpha' };
+    runtimeState.session = { id: 's-pp', projectPath: UNIT_PROJECT };
     runtimeState.streamError = null;
   });
 
@@ -90,7 +113,7 @@ describe('agentIpc stream-event payload（dogfood T1 Stage 2 projectPath）', ()
       type: 'done',
       data: { status: 'completed' },
       sessionId: 's-pp',
-      projectPath: 'C:/proj/alpha',
+      projectPath: UNIT_PROJECT,
     });
   });
 

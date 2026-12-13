@@ -27,16 +27,18 @@ describe('settingsSlice 界面缩放持久化（R8）', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    (window as any).orisonDesktop = {
-      saveUserPreferences: vi.fn().mockResolvedValue(undefined),
-      loadUserPreferences: vi.fn(),
-      listImportedFonts: vi.fn().mockResolvedValue([]),
+    (window as any).closureDesktop = {
+      settings: {
+        saveUserPreferences: vi.fn().mockResolvedValue(undefined),
+        loadUserPreferences: vi.fn(),
+        listImportedFonts: vi.fn().mockResolvedValue([]),
+      },
     };
   });
 
   it('setter 即存快照，payload 携带 interfaceScale（档位原值）', () => {
     useTestStore.getState().setInterfaceScale(1.15);
-    expect((window as any).orisonDesktop.saveUserPreferences).toHaveBeenCalledWith(
+    expect((window as any).closureDesktop.settings.saveUserPreferences).toHaveBeenCalledWith(
       expect.objectContaining({ interfaceScale: 1.15 }),
     );
     expect(useTestStore.getState().interfaceScale).toBe(1.15);
@@ -44,9 +46,9 @@ describe('settingsSlice 界面缩放持久化（R8）', () => {
 
   it('他处偏好 setter 的基座快照携带 interfaceScale（不丢字段）', () => {
     useTestStore.getState().setInterfaceScale(0.85);
-    (window as any).orisonDesktop.saveUserPreferences.mockClear();
+    (window as any).closureDesktop.settings.saveUserPreferences.mockClear();
     useTestStore.getState().setShowWordCount(false);
-    expect((window as any).orisonDesktop.saveUserPreferences).toHaveBeenCalledWith(
+    expect((window as any).closureDesktop.settings.saveUserPreferences).toHaveBeenCalledWith(
       expect.objectContaining({ interfaceScale: 0.85 }),
     );
   });
@@ -61,7 +63,7 @@ describe('settingsSlice 界面缩放持久化（R8）', () => {
   });
 
   it('loadUserPreferences 水合界面缩放；存量文件无键 → 默认 1', async () => {
-    (window as any).orisonDesktop.loadUserPreferences.mockResolvedValue({
+    (window as any).closureDesktop.settings.loadUserPreferences.mockResolvedValue({
       theme: 'system',
       locale: 'system',
       interfaceScale: 1.3,
@@ -69,7 +71,7 @@ describe('settingsSlice 界面缩放持久化（R8）', () => {
     await useTestStore.getState().loadUserPreferences();
     expect(useTestStore.getState().interfaceScale).toBe(1.3);
 
-    (window as any).orisonDesktop.loadUserPreferences.mockResolvedValue({
+    (window as any).closureDesktop.settings.loadUserPreferences.mockResolvedValue({
       theme: 'system',
       locale: 'system',
     });
@@ -77,15 +79,17 @@ describe('settingsSlice 界面缩放持久化（R8）', () => {
     expect(useTestStore.getState().interfaceScale).toBe(1);
 
     // 水合不触发写回（只读水合，避免启动期无谓落盘）。
-    expect((window as any).orisonDesktop.saveUserPreferences).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.settings.saveUserPreferences).not.toHaveBeenCalled();
   });
 });
 
 describe('AppearanceSettingsPage 界面缩放卡（R8）', () => {
-  function renderAppearancePage(opts: { scale?: number; setScale?: ReturnType<typeof vi.fn> }) {
+  function renderAppearancePage(opts: { scale?: number; setScale?: (value: number) => void }) {
     return render(
       <AppearanceSettingsPage
         t={tFake}
+        theme="system"
+        setTheme={vi.fn()}
         editorLineHeight={1.75}
         setEditorLineHeight={vi.fn()}
         readingFontFamily=""
@@ -94,6 +98,7 @@ describe('AppearanceSettingsPage 界面缩放卡（R8）', () => {
         setReadingFontWeight={vi.fn()}
         readingFontScale={1}
         setReadingFontScale={vi.fn()}
+        resetReadingPreferences={vi.fn()}
         wallpaperUrl=""
         setWallpaperUrl={vi.fn()}
         wallpaperOpacity={1}
@@ -101,23 +106,23 @@ describe('AppearanceSettingsPage 界面缩放卡（R8）', () => {
         wallpaperFrostBlur={0}
         setWallpaperFrostBlur={vi.fn()}
         interfaceScale={opts.scale ?? 1}
-        setInterfaceScale={opts.setScale ?? vi.fn()}
+        setInterfaceScale={opts.setScale ?? vi.fn<(value: number) => void>()}
       />,
     );
   }
 
   it('renders the four presets as percent labels with the current one highlighted', () => {
     renderAppearancePage({ scale: 1 });
-    // 同名双现（背景卡同款）：区块标题 + 行标签。
-    expect(screen.getAllByText('settings.interfaceScale')).toHaveLength(2);
+    // W5 设置卡片：标题与说明同在一张卡片（「显示」分组下），不再有区块标题 + 行标签双现。
+    expect(screen.getAllByText('settings.interfaceScale')).toHaveLength(1);
     expect(screen.getByText('settings.interfaceScaleDesc')).toBeInTheDocument();
     for (const pct of ['85%', '100%', '115%', '130%']) {
       expect(screen.getByText(pct)).toBeInTheDocument();
     }
     const active = screen.getByText('100%').closest('button') as HTMLButtonElement;
-    expect(active.className).toContain('is-active');
+    expect(active).toHaveAttribute('aria-pressed', 'true');
     const inactive = screen.getByText('130%').closest('button') as HTMLButtonElement;
-    expect(inactive.className).not.toContain('is-active');
+    expect(inactive).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('clicking a preset calls the setter with the raw preset value', () => {
@@ -131,16 +136,14 @@ describe('AppearanceSettingsPage 界面缩放卡（R8）', () => {
   it('non-preset scale highlights the NEAREST preset (no all-dim row)', () => {
     renderAppearancePage({ scale: 1.2 }); // 落在 1.15 与 1.3 之间，距 1.15 更近
     const active = screen.getByText('115%').closest('button') as HTMLButtonElement;
-    expect(active.className).toContain('is-active');
+    expect(active).toHaveAttribute('aria-pressed', 'true');
     for (const pct of ['85%', '100%', '130%']) {
-      expect((screen.getByText(pct).closest('button') as HTMLButtonElement).className).not.toContain('is-active');
+      expect(screen.getByText(pct).closest('button')).toHaveAttribute('aria-pressed', 'false');
     }
   });
 
   it('lower-half non-preset snaps to the lower neighbour (0.92 → 85%)', () => {
     renderAppearancePage({ scale: 0.92 });
-    expect(
-      (screen.getByText('85%').closest('button') as HTMLButtonElement).className,
-    ).toContain('is-active');
+    expect(screen.getByText('85%').closest('button')).toHaveAttribute('aria-pressed', 'true');
   });
 });

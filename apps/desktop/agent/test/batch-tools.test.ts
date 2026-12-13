@@ -4,10 +4,30 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createSession, deleteSession, getSession } from '../src/agent/session';
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
+import {
+  createSession,
+  deleteSession,
+  evictSession,
+  getSession,
+  getSessionCapabilityMode,
+  loadSession,
+  updateSessionBehaviorMode,
+  updateSessionPermissionMode,
+} from '../src/agent/session';
 import { closeDb } from '../src/agent/persistence';
-import { batchStatusTool, endBatchTool, startBatchTool, setParticipationGearTool } from '../src/tool/batch-tools';
-import { clearActiveBatchStamp, loadBatchRuns, saveBatchRuns, stampBatchOnMessage } from '../src/tool/batch-state';
+import {
+  batchStatusTool,
+  endBatchTool,
+  startBatchTool,
+  setParticipationGearTool,
+} from '../src/tool/batch-tools';
+import {
+  clearActiveBatchStamp,
+  loadBatchRuns,
+  saveBatchRuns,
+  stampBatchOnMessage,
+} from '../src/tool/batch-state';
 import type { ToolContext } from '../src/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -31,10 +51,35 @@ function writeProject(projectPath: string, overrides: Record<string, unknown> = 
       name: 'Test',
       scene_graph: {
         nodes: [
-          { id: 's1', lineTags: ['main'], episodeId: 'ep0', storyTime: 1, presentationOrder: { chapter: 0, pos: 0 } },
-          { id: 's2', lineTags: ['main'], episodeId: 'ep0', storyTime: 2, presentationOrder: { chapter: 0, pos: 1 } },
-          { id: 's3', lineTags: ['main'], episodeId: 'ep1', storyTime: 3, presentationOrder: { chapter: 1, pos: 0 }, role: 'core-anchor', storyTimeLabel: '第3日黄昏' },
-          { id: 'noEp', lineTags: ['side'], storyTime: 9, presentationOrder: { chapter: 9, pos: 0 } },
+          {
+            id: 's1',
+            lineTags: ['main'],
+            episodeId: 'ep0',
+            storyTime: 1,
+            presentationOrder: { chapter: 0, pos: 0 },
+          },
+          {
+            id: 's2',
+            lineTags: ['main'],
+            episodeId: 'ep0',
+            storyTime: 2,
+            presentationOrder: { chapter: 0, pos: 1 },
+          },
+          {
+            id: 's3',
+            lineTags: ['main'],
+            episodeId: 'ep1',
+            storyTime: 3,
+            presentationOrder: { chapter: 1, pos: 0 },
+            role: 'core-anchor',
+            storyTimeLabel: '第3日黄昏',
+          },
+          {
+            id: 'noEp',
+            lineTags: ['side'],
+            storyTime: 9,
+            presentationOrder: { chapter: 9, pos: 0 },
+          },
         ],
         edges: [
           { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' },
@@ -54,7 +99,14 @@ function writeProject(projectPath: string, overrides: Record<string, unknown> = 
       novel: {
         chapters: [
           { id: 'ch-0', title: 'c0', sort_order: 0, sections: [] },
-          { id: 'ch-1', title: 'c1', sort_order: 1, sections: [{ id: 'sec1', title: 's', sort_order: 0, content_file: 'chapters/ch_001.md' }] },
+          {
+            id: 'ch-1',
+            title: 'c1',
+            sort_order: 1,
+            sections: [
+              { id: 'sec1', title: 's', sort_order: 0, content_file: 'chapters/ch_001.md' },
+            ],
+          },
         ],
       },
       creative_brief: { rawRequirement: 'r', commitments: [{ type: 'HE', content: '圆满' }] },
@@ -81,14 +133,21 @@ describe('Story 3.5 — start_batch', () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
 
-    const result = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
+    const result = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('批量已启动');
     expect(result.output).toContain('s1');
     expect(result.output).toContain('s3');
     expect(result.output).toContain('锚点=core-anchor');
     expect(result.output).toContain('[HE] 圆满');
 
-    const meta = result.metadata as { type: string; batch: { orderedSceneIds: string[]; status: string; chapterMap: Record<string, string> }; signals: unknown[] };
+    const meta = result.metadata as {
+      type: string;
+      batch: { orderedSceneIds: string[]; status: string; chapterMap: Record<string, string> };
+      signals: unknown[];
+    };
     expect(meta.type).toBe('batch_started');
     expect(meta.batch.orderedSceneIds).toEqual(['s1', 's2', 's3']);
     expect(meta.batch.status).toBe('running');
@@ -105,14 +164,76 @@ describe('Story 3.5 — start_batch', () => {
   it('readonly 权卫：拒绝启动（批量产 patch 无写权）', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'readonly' });
-    const result = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
+    expect(getSessionCapabilityMode(session.id)).toBe('readonly');
+    expect(session.behaviorMode).toBe('discuss');
+    const result = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('只读');
+  });
+
+  it('readonly 单调守恒：显式 behaviorMode=normal、尝试切换 behaviorMode 或磁盘重载均不可静默升权启动批量', async () => {
+    writeProject(projectPath);
+    const session = createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'readonly',
+      behaviorMode: 'normal',
+    });
+    expect(getSessionCapabilityMode(session.id)).toBe('readonly');
+    // 尝试仅改 behaviorMode 不可突破 readonly
+    updateSessionBehaviorMode(session.id, 'normal');
+    expect(getSessionCapabilityMode(session.id)).toBe('readonly');
+    expect(getSession(session.id)?.behaviorMode).toBe('discuss');
+    const afterBehaviorToggle = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(session.id, projectPath),
+    );
+    expect(afterBehaviorToggle.output).toContain('只读');
+
+    // 模拟旧磁盘 meta.json 写入 legacy permissionMode='readonly' 后重载
+    const legacyId = 'legacy-readonly-session';
+    const sessionsDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions');
+    mkdirSync(sessionsDir, { recursive: true });
+    writeFileSync(
+      path.join(sessionsDir, `${legacyId}.meta.json`),
+      JSON.stringify({
+        id: legacyId,
+        agentName: 'writer',
+        projectPath,
+        permissionMode: 'readonly',
+        behaviorMode: 'normal',
+        createdAt: 1,
+        updatedAt: 1,
+      }),
+      'utf-8',
+    );
+    evictSession(legacyId);
+    const reloaded = loadSession(legacyId, projectPath);
+    expect(reloaded?.permissionMode).toBe('discussion');
+    expect(reloaded?.behaviorMode).toBe('discuss');
+    expect(getSessionCapabilityMode(legacyId)).toBe('readonly');
+    const afterReload = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(legacyId, projectPath),
+    );
+    expect(afterReload.output).toContain('只读');
+    expect(loadBatchRuns(projectPath) ?? []).toHaveLength(0);
   });
 
   it('discuss 权卫：拒绝启动（讨论模式禁写）', async () => {
     writeProject(projectPath);
-    const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'suggest', behaviorMode: 'discuss' });
-    const result = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
+    const session = createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'suggest',
+      behaviorMode: 'discuss',
+    });
+    const result = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('讨论');
   });
 
@@ -120,25 +241,33 @@ describe('Story 3.5 — start_batch', () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
     await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
-    const second = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
+    const second = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(second.output).toContain('已有活跃批量');
   });
 
   it('paused 残留挡新批量（project 级非终态守卫，防双活跃）', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    saveBatchRuns(projectPath, [{
-      batchId: 'batch-paused-x',
-      createdAt: 1,
-      updatedAt: 1,
-      orderedSceneIds: ['s1', 's2', 's3'],
-      doneSceneIds: ['s1'],
-      gear: 'smart',
-      status: 'paused',
-      chapterMap: { s1: 'ch-x', s2: 'ch-x', s3: 'ch-y' },
-      sessionId: session.id,
-    }]);
-    const result = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
+    saveBatchRuns(projectPath, [
+      {
+        batchId: 'batch-paused-x',
+        createdAt: 1,
+        updatedAt: 1,
+        orderedSceneIds: ['s1', 's2', 's3'],
+        doneSceneIds: ['s1'],
+        gear: 'smart',
+        status: 'paused',
+        chapterMap: { s1: 'ch-x', s2: 'ch-x', s3: 'ch-y' },
+        sessionId: session.id,
+      },
+    ]);
+    const result = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('已有活跃批量');
     expect(result.output).toContain('batch-paused-x');
     expect(result.output).toContain('paused');
@@ -149,20 +278,25 @@ describe('Story 3.5 — start_batch', () => {
   it('CR-007：他 会话健在的 running 批量挡新 start_batch（project 级单活跃）且对他会话不可操作', async () => {
     writeProject(projectPath);
     const other = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    saveBatchRuns(projectPath, [{
-      batchId: 'batch-foreign',
-      createdAt: 2,
-      updatedAt: 2,
-      orderedSceneIds: ['s1'],
-      doneSceneIds: [],
-      gear: 'smart',
-      status: 'running',
-      chapterMap: { s1: 'ch-x' },
-      sessionId: other.id,
-    }]);
+    saveBatchRuns(projectPath, [
+      {
+        batchId: 'batch-foreign',
+        createdAt: 2,
+        updatedAt: 2,
+        orderedSceneIds: ['s1'],
+        doneSceneIds: [],
+        gear: 'smart',
+        status: 'running',
+        chapterMap: { s1: 'ch-x' },
+        sessionId: other.id,
+      },
+    ]);
     const mine = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
     // start_batch 被 project 级守卫挡下，提示到属主会话。
-    const start = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(mine.id, projectPath));
+    const start = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(mine.id, projectPath),
+    );
     expect(start.output).toContain('其他会话');
     expect(start.output).toContain('batch-foreign');
     expect(loadBatchRuns(projectPath)).toHaveLength(1); // 未新落盘
@@ -175,28 +309,36 @@ describe('Story 3.5 — start_batch', () => {
   it('CR-007：孤儿批量（属主会话已删）本会话可接管——batch_status 可见、end_batch 可收口、之后 start 放行', async () => {
     writeProject(projectPath);
     const gone = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    saveBatchRuns(projectPath, [{
-      batchId: 'batch-orphan',
-      createdAt: 3,
-      updatedAt: 3,
-      orderedSceneIds: ['s1'],
-      doneSceneIds: [],
-      gear: 'smart',
-      status: 'running',
-      chapterMap: { s1: 'ch-x' },
-      sessionId: gone.id,
-    }]);
+    saveBatchRuns(projectPath, [
+      {
+        batchId: 'batch-orphan',
+        createdAt: 3,
+        updatedAt: 3,
+        orderedSceneIds: ['s1'],
+        doneSceneIds: [],
+        gear: 'smart',
+        status: 'running',
+        chapterMap: { s1: 'ch-x' },
+        sessionId: gone.id,
+      },
+    ]);
     deleteSession(gone.id);
     const mine = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    // 可见：batch_status 呈现该批量（非「无活跃」）。
+    updateSessionPermissionMode(mine.id, 'execution');
     const status = await batchStatusTool.execute({}, makeToolContext(mine.id, projectPath));
     expect(status.output).toContain('batch-orphan');
     // 可收口：end_batch aborted。
-    const end = await endBatchTool.execute({ outcome: 'aborted' }, makeToolContext(mine.id, projectPath));
+    const end = await endBatchTool.execute(
+      { outcome: 'aborted' },
+      makeToolContext(mine.id, projectPath),
+    );
     expect(end.output).toContain('batch-orphan');
     expect(end.output).toContain('中止');
     // 收口后 start_batch 放行（真启动——writeProject 的 main 线可解析）。
-    const start = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(mine.id, projectPath));
+    const start = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(mine.id, projectPath),
+    );
     expect(start.output).toContain('批量已启动');
     expect(loadBatchRuns(projectPath)).toHaveLength(2);
   });
@@ -204,7 +346,10 @@ describe('Story 3.5 — start_batch', () => {
   it('无线锚点 → graceful 需澄清（leader 作一次咨询）', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    const result = await startBatchTool.execute({ lineTag: 'side' }, makeToolContext(session.id, projectPath));
+    const result = await startBatchTool.execute(
+      { lineTag: 'side' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('锚点');
     expect(result.output).toContain('澄清');
     // 未落盘。
@@ -224,7 +369,12 @@ describe('Story 3.5 — start_batch', () => {
           presentationOrder: { chapter: 0, pos: i },
           ...(i === 8 ? { role: 'core-anchor' } : {}),
         })),
-        edges: Array.from({ length: 8 }, (_, i) => ({ id: `e${i}`, from: `g${i}`, to: `g${i + 1}`, type: 'CAUSAL' })),
+        edges: Array.from({ length: 8 }, (_, i) => ({
+          id: `e${i}`,
+          from: `g${i}`,
+          to: `g${i + 1}`,
+          type: 'CAUSAL',
+        })),
         lines: [{ id: 'main', name: '主线' }],
         version: 0,
         updatedBy: 'user',
@@ -234,7 +384,10 @@ describe('Story 3.5 — start_batch', () => {
     };
     writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify(doc), 'utf-8');
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    const result = await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
+    const result = await startBatchTool.execute(
+      { lineTag: 'main' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('超过上限');
   });
 
@@ -243,8 +396,20 @@ describe('Story 3.5 — start_batch', () => {
     writeProject(projectPath, {
       scene_graph: {
         nodes: [
-          { id: 'side-a', lineTags: ['side'], episodeId: 'ep0', storyTime: 1, presentationOrder: { chapter: 0, pos: 0 } },
-          { id: 'noEp', lineTags: ['side'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'secondary-anchor' },
+          {
+            id: 'side-a',
+            lineTags: ['side'],
+            episodeId: 'ep0',
+            storyTime: 1,
+            presentationOrder: { chapter: 0, pos: 0 },
+          },
+          {
+            id: 'noEp',
+            lineTags: ['side'],
+            storyTime: 2,
+            presentationOrder: { chapter: 0, pos: 1 },
+            role: 'secondary-anchor',
+          },
         ],
         edges: [{ id: 'e1', from: 'side-a', to: 'noEp', type: 'CAUSAL' }],
         lines: [{ id: 'side', name: '支线' }],
@@ -253,7 +418,10 @@ describe('Story 3.5 — start_batch', () => {
       },
     });
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    const result = await startBatchTool.execute({ lineTag: 'side' }, makeToolContext(session.id, projectPath));
+    const result = await startBatchTool.execute(
+      { lineTag: 'side' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('需先指派');
     expect(result.output).toContain('noEp');
   });
@@ -261,7 +429,10 @@ describe('Story 3.5 — start_batch', () => {
   it('params.gear 提供时同步会话档位（「切到 X 档跑这条线」语义）', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    await startBatchTool.execute({ lineTag: 'main', gear: 'hands_off' }, makeToolContext(session.id, projectPath));
+    await startBatchTool.execute(
+      { lineTag: 'main', gear: 'hands_off' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(getSession(session.id)?.participationGear).toBe('hands_off');
     expect(loadBatchRuns(projectPath)![0].gear).toBe('hands_off');
   });
@@ -307,6 +478,7 @@ describe('Story 3.5 — batch_status 对账 + end_batch 收口', () => {
   it('对账续跑：磁盘 paused 批量 → batch_status 转 running（崩溃恢复语义）', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    updateSessionPermissionMode(session.id, 'execution');
     await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
     // 模拟崩溃：手动把磁盘状态改 paused。
     const runs = loadBatchRuns(projectPath)!;
@@ -320,9 +492,13 @@ describe('Story 3.5 — batch_status 对账 + end_batch 收口', () => {
   it('end_batch(done)：status=done + 剩余进度 + 收尾协议提示', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    updateSessionPermissionMode(session.id, 'execution');
     await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
 
-    const result = await endBatchTool.execute({ outcome: 'done' }, makeToolContext(session.id, projectPath));
+    const result = await endBatchTool.execute(
+      { outcome: 'done' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('收口');
     expect(result.output).toContain('present_result');
     expect((result.metadata as { batch: { status: string } }).batch.status).toBe('done');
@@ -332,8 +508,12 @@ describe('Story 3.5 — batch_status 对账 + end_batch 收口', () => {
   it('end_batch(aborted)：status=aborted + 清盖章', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    updateSessionPermissionMode(session.id, 'execution');
     await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
-    const result = await endBatchTool.execute({ outcome: 'aborted' }, makeToolContext(session.id, projectPath));
+    const result = await endBatchTool.execute(
+      { outcome: 'aborted' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('中止');
     expect(loadBatchRuns(projectPath)![0].status).toBe('aborted');
     // stamp 清空：后续消息不盖章。
@@ -364,7 +544,9 @@ describe('Story 3.5 — batch_status 对账 + end_batch 收口', () => {
     expect(result.output).toContain('s1');
     expect(result.output).toContain('待作者决断');
     // metadata.batch 携挂起场（BatchReportCard 数据源透出）。
-    expect((result.metadata as { batch: { suspendedSceneIds?: string[] } }).batch.suspendedSceneIds).toEqual(['s1', 's2']);
+    expect(
+      (result.metadata as { batch: { suspendedSceneIds?: string[] } }).batch.suspendedSceneIds,
+    ).toEqual(['s1', 's2']);
   });
 
   it('全部待推进场挂起 → 不误报「全部场已完成」，提示决断挂起章', async () => {
@@ -387,17 +569,23 @@ describe('Story 3.5 — batch_status 对账 + end_batch 收口', () => {
     markSuspended(['s3']); // s3 挂起后决断重写 → 落盘 → 对账。
 
     const result = await batchStatusTool.execute({}, makeToolContext(session.id, projectPath));
-    expect((result.metadata as { batch: { doneSceneIds: string[] } }).batch.doneSceneIds).toEqual(['s3']);
+    expect((result.metadata as { batch: { doneSceneIds: string[] } }).batch.doneSceneIds).toEqual([
+      's3',
+    ]);
     expect(result.output).not.toContain('挂起'); // done 场不再算挂起（suspendedActive 过滤 doneSet）
   });
 
   it('end_batch：挂起未写场进收口报告（批量报告呈现挂起原因通道）', async () => {
     writeProject(projectPath);
     const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    updateSessionPermissionMode(session.id, 'execution');
     await startBatchTool.execute({ lineTag: 'main' }, makeToolContext(session.id, projectPath));
     markSuspended(['s1', 's2']);
 
-    const result = await endBatchTool.execute({ outcome: 'done' }, makeToolContext(session.id, projectPath));
+    const result = await endBatchTool.execute(
+      { outcome: 'done' },
+      makeToolContext(session.id, projectPath),
+    );
     expect(result.output).toContain('其中 2 场挂起未写');
     expect(result.output).toContain('s1');
     expect(result.output).toContain('出发核查');
@@ -427,12 +615,20 @@ describe('Story 3.5 — set_participation_gear（chat 指令调档）', () => {
     expect(getSession(session.id)?.balancedAskCategories).toEqual(['direction_turn']);
     expect(getSession(session.id)?.trustAdjudication).toBe(true);
     // 持久化。
-    const meta = JSON.parse(readFileSync(path.join(projectPath, '.orison', 'sessions', `${session.id}.meta.json`), 'utf-8'));
+    const meta = JSON.parse(
+      readFileSync(
+        path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions', `${session.id}.meta.json`),
+        'utf-8',
+      ),
+    );
     expect(meta.participationGear).toBe('balanced');
   });
 
   it('session 缺 → graceful 告知', async () => {
-    const result = await setParticipationGearTool.execute({ gear: 'steer' }, makeToolContext('no-such', projectPath));
+    const result = await setParticipationGearTool.execute(
+      { gear: 'steer' },
+      makeToolContext('no-such', projectPath),
+    );
     expect(result.output).toContain('会话不存在');
   });
 });

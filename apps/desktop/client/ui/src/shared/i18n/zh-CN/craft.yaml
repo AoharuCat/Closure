@@ -1,3 +1,4 @@
+# ── craft ──
 # 「手艺」页（E10.2b W5，独立左导航页）i18n 全词表。
 # 文案中文化纪律（mirror materials.yaml）：zh 界面零英文术语露出；键名（代码标识符，
 # = 契约字段原样）不受限。
@@ -5,8 +6,11 @@
 # 状态/rank/phase = 契约枚举原样。
 craft:
   title: "手艺"
-  # ── 四 tab（mockup 定稿）──
+  # ── 全局知识与预设中心 Tabs（含 E10.2b 蒸馏卡/词目四 Tab + Wave 10 三大黑洞资产 Tab）──
   tabs:
+    guides: "官方指南与题材库"
+    skills: "写作方法论"
+    packs: "跨书个人预设包"
     queue: "待阅队列"
     all: "全部卡"
     rejected: "废弃区"
@@ -19,7 +23,7 @@ craft:
   # ── 徽章 ──
   badge:
     stale: "讲法待复核"
-    staleHint: "来源材料变更/校对/删除——{count} 条讲法待复核（卡状态不动）"
+    staleHint: "来源待重新核验或可能已变更/校对/删除——{count} 条讲法待复核（卡状态不动）"
     dispute: "分歧"
     disputeHint: "多来源讲法语义相反——保留分歧不裁决，可按 rank 过滤"
     mergeCandidate: "重复候选"
@@ -66,12 +70,20 @@ craft:
   list:
     loading: "加载中…"
     error: "加载失败：{message}"
-    empty: "还没有手艺卡——到材料页对讲义/访谈触发蒸馏"
+    empty: "还没有手艺卡——到材料页对讲义/访谈触发蒸馏，或点击右上角「新建手艺卡」手动录入"
+    searchPlaceholder: "搜索手艺卡标题、标签、主张或词目…"
+    clearSearch: "清空"
+    searchEmpty: "没有匹配当前搜索条件的手艺卡或词目"
   # ── 队列（视图 1）──
   queue:
     unlinkedMaterial: "未关联材料"
     groupCount: "{count} 卡"
-    empty: "队列已清空——待审/分歧/待复核卡与并排任务都会出现在这里"
+    # F8 空态四态（§7.12——按真实池派生：有可蒸馏材料解释下一步 / 蒸馏进行中 / 全部处理完 / 池未知不假称清空）。
+    emptyWithTargets: "有 {count} 份材料可蒸馏——材料 → 蒸馏 → 待阅：点上方「批量蒸馏」，或到材料页逐份触发"
+    emptyRunning: "材料正在蒸馏中——完成后待审卡会出现在这里"
+    emptyDone: "已处理完——没有待审卡、并排任务，也没有可蒸馏的新材料"
+    importMaterialsCta: "前往材料库导入"
+    emptyUnknown: "材料池尚未就绪（未装载或读取失败），无法确认是否还有可蒸馏材料——点「刷新」重试"
   # ── 废弃区（视图 3）──
   rejected:
     empty: "废弃区为空——驳回的卡保留在这里可救回"
@@ -94,6 +106,8 @@ craft:
     tagAdd: "添加"
     tagRemove: "移除标签 {tag}"
     condensed: "主张（保义浓缩）"
+    # §7.12 卡面来源行（CraftCardRow——summary 契约已有 materialIds；场景字段契约无，如实缺省不造数）。
+    sourceMaterials: "来源：{names}"
     points: "操作要点（每行一条）"
     scenarios: "适用场景（每行一条）"
     counterexamples: "反例（每行一条）"
@@ -110,13 +124,42 @@ craft:
     tierOriginal: "原作"
     tierCommunity: "社区"
     tierCriticism: "批评"
-    staleHint: "来源材料已变更/校对/删除——引文快照仍有效，锚点可能漂移"
+    staleHint: "来源材料待重新核验或已变更/校对/删除——引文快照仍有效，锚点可能漂移"
+    mediaStaleBadge: "来源待重新核验"
+    mediaStaleHint: "本次视图尚未重核原媒体文件，或原文件可能已变更/移动——画面观察与已存锚点仍保留，请核对原媒体后再采信"
     anchorJump: "打开原文定位"
     anchorHint: "段落 {para} · 字符 {chars}（材料派生 .md 基面）"
     anchorOpened: "已打开材料原文（段落 {para}）"
     anchorMissing: "材料或派生 .md 不存在（已删除？）——引文快照仍保留在卡上"
     anchorOpenFailed: "打开原文失败"
     anchorPathCopied: "全局库材料路径已复制，请用系统编辑器打开：{path}"
+    originMediaWeb: "网页快照分析"
+    originMediaVideo: "本地视频分析"
+    mediaSourceJump: "定位原媒体文件"
+    mediaSourceJumpHint: "在文件夹中显示原媒体或复制路径（来源：{sourceId}）"
+    mediaSourceMissing: "未找到原媒体文件（可能已移动或删除）——画面观察记录仍保留在卡上"
+    mediaSourceRevealed: "已在文件夹中定位原媒体文件"
+    observationLabel: "研究员画面观察"
+    observationNotQuote: "非原文逐字引文 · 待作者审定"
+    consumedModalitiesLabel: "本次实际消费模态"
+    modality_screenshots: "网页原截图"
+    modality_frames: "视频精确抽帧"
+    modality_subtitles: "外挂字幕时间轴"
+    modalityNoAudio: "未消费原音轨"
+    anchorWebScreenshot: "网页截图锚点 #{id}"
+    anchorVideoFrame: "视频帧 {time}（解码时间 {pts} 秒）"
+    anchorBasisExact: "精确帧锚点"
+    anchorSubtitleCues: "字幕片段 {range}（{count} 条）"
+    anchorCueCalibrated: "已校准时间轴"
+    anchorCueApproximate: "近似时间轴（偏移 {offset} 毫秒）"
+    mediaExpandImage: "展开原图"
+    mediaCollapseImage: "收起原图"
+    mediaPreviewUnavailable: "暂无法读取锚点图像：{path}"
+    mediaPreviewLoading: "正在读取锚点图像…"
+    mediaLimitationsLabel: "证据边界说明"
+    delete: "删除"
+    deleteTitle: "删除手艺卡"
+    deleteConfirm: "确定永久删除手艺卡“{title}”？此操作不可撤销。"
   # ── 标签过滤（R10 人审侧标签面）──
   tagFilterHint: "点击按此标签过滤"
   # ── 并排对比（视图 3——merge review）──
@@ -174,6 +217,9 @@ craft:
     batchRunHint: "把 {count} 份未蒸馏/蒸馏失败的材料加入队列（运行相位见上方运行条）"
     batchEmpty: "没有可蒸馏的材料（材料未就绪，或均已蒸馏/蒸馏进行中）"
     batchQueuedToast: "已批量入队 {count} 份材料"
+    # F8 CR-7：池/清单未就绪时批量头不呈「0 份待蒸馏」矛盾态——计数未知 + tooltip 对齐。
+    batchCountUnknown: "可蒸馏数量未知"
+    batchPoolUnknown: "材料池尚未就绪——点「刷新」重试"
     skip:
       not-found: "材料不存在"
       not-ready: "材料未就绪（pending/failed 不可蒸馏）"
@@ -182,6 +228,268 @@ craft:
   # ── 动作 ──
   action:
     refresh: "刷新"
+    newCard: "新建手艺卡"
+  detail:
+    label: "手艺详情"
+    close: "关闭详情"
+    resize: "调整详情栏宽度"
+  # ── Wave 10 Batch 10.2：全局知识与预设中心（官方指南 / 写作方法论 / 跨书预设包 / 手动建卡）──
+  hub:
+    docType:
+      shuangdian: "爽点机制"
+      jinshouzhi: "金手指体系"
+      playbook: "题材手册"
+      qiaoduan: "桥段单元"
+      jiezou: "节奏范式"
+      liliang: "力量体系"
+      pattern: "结构骨架"
+      character: "角色设计"
+      kaogu: "考据资料"
+      uncategorized: "未分类"
+    source:
+      bundled: "官方内置"
+      user_overlay: "我的覆写"
+      user_research: "AI 研究"
+      decon: "拆书沉淀"
+    guides:
+      detailLabel: "官方指南与知识文档详情"
+      searchPlaceholder: "搜索指南标题、简介、标签或题材…"
+      filterType: "按技法类目筛选"
+      filterSource: "按文档来源筛选"
+      allTypes: "全部类目"
+      allSources: "全部来源"
+      pinnedOnly: "仅看本书已挂载（{count}）"
+      summaryCount: "显示 {shown} / {total} 篇（覆写 {overlays}）"
+      empty: "当前知识库暂无可展示的指南文档"
+      filterEmpty: "没有符合当前筛选条件的文档"
+      overlayBadge: "已自定义覆写"
+      adultBadge: "成人题材"
+      recommendedBadge: "当前题材推荐"
+      pinnedBadge: "已挂载到本书"
+      pinAction: "挂载到当前书"
+      unpinAction: "取消本书挂载"
+      pinNeedsProject: "请先打开一个项目再挂载指南到本书"
+      pinLimitReached: "每本书最多常驻挂载 {max} 篇指南，请先取消一篇再挂载"
+      pinnedToast: "已挂载到当前书，写作参考时将置顶显示"
+      unpinnedToast: "已从当前书取消挂载"
+      quoteInChatAction: "引用到对话"
+      quoteInChatPrompt: "请参考手艺指南《{title}》（ID: {id}）来协助当前创作：{summary}"
+      quotedInChatToast: "已将《{title}》引用到可露希尔对话"
+      editOverlay: "编辑我的全局覆写"
+      cancelEdit: "取消编辑"
+      saveOverlay: "保存为全局覆写"
+      savingOverlay: "正在保存…"
+      resetDefault: "还原官方默认"
+      deleteCustom: "删除自定义文档"
+      overlayEmptyError: "正文内容不能为空"
+      overlaySavedToast: "已保存为我的全局覆写"
+      overlaySaveFailed: "保存覆写失败：{message}"
+      overlayResetToast: "已还原为官方默认版本"
+      customDeletedToast: "已移除自定义文档"
+      overlayResetFailed: "还原失败：{message}"
+      fieldTitle: "文档标题"
+      fieldType: "技法类目"
+      fieldSummary: "摘要简介"
+      fieldTags: "标签（逗号分隔）"
+      fieldBody: "正文（Markdown）"
+      sourceUrlLabel: "参考来源：{url}"
+    skills:
+      detailLabel: "写作方法论详情"
+      searchPlaceholder: "搜索写作方法论名称、用途或参考表…"
+      summaryCount: "共 {count} 项方法论"
+      empty: "暂未发现内置写作方法论"
+      filterEmpty: "没有匹配当前搜索的方法论"
+      refsCount: "{count} 份参考附录"
+      mainDocTab: "主方法论（SKILL.md）"
+      copyAction: "复制全文"
+      copiedToast: "已复制方法论全文到剪贴板"
+      copyFailedToast: "复制失败，请手动选中复制"
+      launchInChatAction: "在对话中启动（@{skillId}）"
+      launchInChatPrompt: "@{skillId} 请按「{title}」方法论协助我分析并推进当前作品："
+      launchedInChatToast: "已在可露希尔对话中载入「{title}」"
+      categories:
+        screenwriting: "编剧工坊与开篇改稿"
+        methodology: "结构与叙事方法论"
+        craftOverlay: "单轮写法增强"
+        coldStart: "新书冷启动向导"
+        custom: "项目结晶与自定义技能"
+      displayNames:
+        screenwritingCraft: "编剧式构思与三景推演"
+        openingThreeChaptersOptimizer: "开篇三章签约诊脉"
+        writersRoomRevisionCoach: "编剧室围读改稿教练"
+        antiCollapseGuardrailsMethod: "长篇防写崩护栏设计"
+        characterArchitect: "角色架构与立体塑造"
+        desireEmotionMethod: "欲望驱动与情绪张力法"
+        fourCausesMethod: "四因叙事推演法"
+        informationGapMethod: "信息差与悬念编织法"
+        pacingRhythmMethod: "节奏控频与爽点编排"
+        sceneDramaMethod: "场景戏剧冲突构造法"
+        sixStepMethod: "六步长篇主线推演法"
+        storyPremiseMethod: "故事前提与高概念提炼"
+        worldBuildingMethod: "世界观与规则体系搭建"
+        worldSystemArchitect: "世界规则与系统表架构"
+        characterNaming: "角色考据命名助手"
+        narrativeDepthArchitect: "叙事纵深与潜台词精修"
+        sceneStorycraftDirector: "单场戏调度与镜头导演"
+        characterCraftArchitect: "人物弧光与言行一致性"
+        coldStartThorough: "冷启动：深度立体建书"
+        coldStartBackbone: "冷启动：主干快速建书"
+        coldStartLightweight: "冷启动：轻量极速开写"
+      descriptions:
+        screenwritingCraft: "用极性翻转、潜台词调度与同题三景演练来构思高张力场景。"
+        openingThreeChaptersOptimizer: "按网文签约标准逐章诊断开篇前三章的钩子、冲突兑现与换地图节点。"
+        writersRoomRevisionCoach: "模拟编剧室多视角围读，对卡稿或平淡草稿做结构诊断与局部重写。"
+        antiCollapseGuardrailsMethod: "为长篇设定边界、反派理性、力量天花板与防降智护栏。"
+        characterArchitect: "建立主角与群像的欲望链、内在缺口、独立议程与关系网张力。"
+        desireEmotionMethod: "拆解人物表层目标、底层渴求与情绪起伏曲线。"
+        fourCausesMethod: "以质料因、形式因、动力因、目的因校验主线与转折的必然性。"
+        informationGapMethod: "编排读者与角色之间的信息差，精准释放悬念与反转。"
+        sixStepMethod: "通过六阶段结构推进主线升级、阶段危机与核心爽点闭环。"
+        worldSystemArchitect: "搭建规则自洽的世界底座、势力博弈与可追踪数值/系统表。"
+        characterNaming: "结合时代背景、阶层气质与音律节奏生成不重样、有辨识度的姓名。"
+        narrativeDepthArchitect: "增强单场戏的潜台词密度、意象呼应与多义性层次。"
+        sceneStorycraftDirector: "聚焦具体一场戏的舞台走位、感官锚点与情绪节拍。"
+        characterCraftArchitect: "校准角色台词腔调、行为动机与成长弧光连贯性。"
+        coldStartThorough: "适合长篇慢工建书：逐项打磨创意简报、世界、群像与分卷大纲。"
+        coldStartBackbone: "适合快速搭骨架：定清核心钩子、主角目标与前三章推进路径。"
+        coldStartLightweight: "适合灵感直写：最小必要设定后即刻进入第一章试写与抽卡。"
+      producesLabels:
+        worldGuardrails: 世界护栏
+        characterEnsemble: 角色群像
+        characterDesign: 角色设计
+        storyPremise: 故事前提
+        informationGap: 悬念信息差
+        pacingRhythm: 节奏编排
+        sceneDrama: 场景冲突
+        outlineArchitecture: 大纲架构
+        writingRules: 写作规范
+    packs:
+      detailLabel: "跨书个人预设包详情"
+      searchPlaceholder: "搜索预设包名称、简介或来源项目…"
+      filterKind: "按预设包类型筛选"
+      allKinds: "全部类型"
+      summaryCount: "共 {count} 个预设包"
+      empty: "还没有跨书个人预设包——可在文风/护栏/节奏/拆书页一键保存到此处"
+      filterEmpty: "没有符合当前筛选条件的预设包"
+      fromProject: "来自《{project}》"
+      payloadLabel: "预设包内容预览（JSON）"
+      copyAction: "复制 JSON"
+      exportAction: "导出文件"
+      deleteAction: "删除预设包"
+      copiedToast: "已复制预设包内容到剪贴板"
+      copyFailedToast: "复制失败"
+      exportedToast: "已导出预设包「{name}」"
+      deleteConfirmTitle: "删除跨书预设包"
+      deleteConfirmMessage: "确认永久删除预设包「{name}」？此操作不影响已应用到其他作品里的配置。"
+      deletedToast: "已删除预设包「{name}」"
+      deleteFailedToast: "删除预设包失败：{message}"
+      kind:
+        writing_rules: "文风与书写规则"
+        guardrails: "护栏与禁忌"
+        plot_ruler: "节奏标尺"
+        card_schema: "设定卡模板"
+        custom_table: "自定义系统表"
+        world_sim: "世界模拟规则"
+        atlas: "图册预设"
+        genre_bundle: "题材组合包"
+        anti_cliche_wordbank: "反套话词库"
+        decon_bundle: "拆书配方包"
+      reuseHint:
+        writing_rules: "在任意项目的「写作规则」页可直接导入复用这套文风与叙事规范。"
+        guardrails: "在项目的护栏设置页套用此包，即可一键同步创作边界与禁词规则。"
+        plot_ruler: "在大纲与节奏面板中可参考或套用本标尺的卷/章节奏配比。"
+        card_schema: "在设定页新建设定卡或自定义字段时可复用这套字段骨架。"
+        custom_table: "在系统表/数值面板中可直接按此表结构初始化新书系统表。"
+        world_sim: "在世界模拟页创建新沙盘时可复用此套势力与推演参数。"
+        atlas: "在世界图册页可复用此套空间图例与分层配置。"
+        genre_bundle: "新建同题材作品时，可将其作为初始化蓝本整体复用。"
+        anti_cliche_wordbank: "在写作规则与风格质检中可启用此词库避免套话重复。"
+        decon_bundle: "包含拆书维度、设定摘要与风格统计，可用于新书开篇标定与文风对照。"
+      openWritingRules: 前往文风与规则
+      openDecon: 前往拆书
+    manualCard:
+      dialogTitle: "手动新建手艺卡"
+      titlePlaceholder: "例如：三步递进反差爽点"
+      summaryPlaceholder: "一句话概括这招解决什么写作问题…"
+      condensedPlaceholder: "写清核心原理与具体写法（将作为手艺卡核心主张保存）…"
+      tagsPlaceholder: "例如：爽点, 铺垫, 悬念（逗号分隔）"
+      ratingScopeLabel: "适用分级"
+      scopeGeneral: "全龄通用"
+      scopeAdult: "仅限成人向（R18）"
+      sectionClaim: "核心主张"
+      sectionPoints: "操作要点"
+      sectionScenarios: "适用场景"
+      sectionCounterexamples: "常见反例"
+      cancel: "取消"
+      submit: "保存到全局手艺库"
+      saving: "正在保存…"
+      createdToast: "已新建手艺卡「{title}」并保存到全局知识库"
+      createFailedToast: "新建手艺卡失败：{message}"
+    terms:
+      preWriteReadiness: 写前完备度检查
+      cognitionGraph: 角色认知视角
+      independentAgenda: 独立行动议程
+      syncIntoStoryFiles: 并自动沉淀到作品设定与大纲档案
+      storyUnits: 剧情单元
+      settingArchive: 对应设定档案
+    experts:
+      sectionTitle: 深挖专家画像（内置与本项目）
+      countSummary: 内置 {builtin} 位 · 项目自定义 {project} 位
+      loadError: 加载专家画像失败：{message}
+      layerBuiltin: 官方内置
+      layerProject: 项目自定义
+      securityWarn: 安全提示
+      securityWarnHint: 该专家画像触发了安全复核提示，请检查其指令边界。
+      securityBlocked: 已安全拦截
+      securityBlockedHint: 该专家画像因触发高风险安全规则而被拦截，不会在深挖调度中生效。
+    learn:
+      openBtn: 从经验结晶技能（/learn）
+      dialogTitle: 从经验结晶项目技能（/learn）
+      dialogSubtitle: 把创作复盘中验证有效的写法与避坑经验沉淀为项目技能，经安全校验后自动纳入可露希尔调度。
+      needsProject: 请先打开一个项目，才能将结晶技能保存到该项目目录。
+      requiredFieldsError: 请完整填写技能名称、简短说明与正文方法论。
+      bridgeUnavailable: 当前桌面技能结晶接口暂不可用，请重启应用或稍后再试。
+      savedToast: 已结晶项目技能「{slug}」
+      saveFailedGeneric: 结晶技能失败，请检查输入内容后重试。
+      successTitle: 已写入项目技能：{slug}
+      savedPathLabel: 落盘路径：
+      descriptionTruncatedHint: 提示：简短说明超出长度上限，已自动裁剪为精简摘要。
+      securityWarningsTitle: 已保存，但触发安全复核提示
+      securityBlockedTitle: 安全扫描已拦截，未写入磁盘
+      alreadyExistsHint: 同名技能「{slug}」已存在。如需更新覆盖，请勾选下方「覆盖同名项目技能」后重新保存。
+      reasonInvalidSlug: 技能名称无法生成有效标识符，请换用更清晰的名称。
+      reasonEmptyBody: 方法论正文不能为空。
+      reasonSecurityBlocked: 内容命中高风险安全拦截规则（如越权指令注入或外泄模式），请移除相关表述后再提交。
+      reasonAlreadyExists: 同名项目技能已存在
+      reasonSandboxReadonly: 当前处于示例沙盒作品（只读模式），不可写入项目技能。
+      reasonPathEscape: 目标路径超出项目安全目录边界，已拒绝写入。
+      reasonRatingTrackBlocked: 当前作品分级轨道不允许写入此类内容。
+      reasonInvalidInput: 提交参数格式无效，请检查字段后重试。
+      fieldName: 技能名称
+      fieldNamePlaceholder: 例如：多势力信息差控频法
+      fieldPermission: 生效权限模式
+      permission_discussion: 讨论共创
+      permission_execution: 执行落地
+      permission_readonly: 仅只读参考
+      permission_suggest: 建议提案
+      permission_auto: 自动协同
+      fieldDescription: 简短触发说明
+      fieldDescriptionHint: 一句话说明何时该调用这条技能（可露希尔检索与路由时使用）。
+      fieldDescriptionPlaceholder: 例如：当章节涉及三方以上信息差博弈或反转铺垫时应用此校验步骤
+      fieldBody: 方法论正文（Markdown）
+      fieldBodyPlaceholder: 写清可复用的判断步骤、反例检查清单与落笔原则…
+      fieldAppliesTo: 适用场景（可选）
+      fieldAppliesToPlaceholder: 例如：权谋章节、高潮反转前
+      fieldProduces: 产出类型（可选）
+      fieldProducesPlaceholder: 例如：场景冲突、悬念信息差
+      fieldSourceSummary: 经验来源简记（可选）
+      fieldSourceSummaryPlaceholder: 例如：第 12 章修稿复盘与活体缺口树第 3 轮深挖结论
+      fieldOverwrite: 如存在同名项目技能则覆盖更新
+      createAnother: 继续结晶下一条
+      cancelBtn: 取消
+      doneBtn: 完成
+      submitBtn: 校验并结晶保存
+      submittingBtn: 正在安全校验并写入…
   # ── toast ──
   toast:
     saved: "已保存"
@@ -199,3 +507,603 @@ craft:
     termApproved: "词目「{name}」已核准"
     termMerged: "词目「{name}」已归并——{count} 张卡改挂目标词目"
     termFailed: "词表操作失败：{message}"
+    deleted: "已删除手艺卡"
+    deleteFailed: "删除手艺卡失败：{message}"
+
+# ── materials ──
+# 「材料」页（Story 10.1 Wave D，D7 独立左导航页）i18n 全词表。
+# 文案中文化纪律（mirror 设定页先例）：zh 界面零英文术语露出；键名（代码标识符，
+# = 契约字段原样）不受限。词表权威源：provenance medium 词表 = contracts/material.ts
+# 注释（V1 六值 + R1 预留五值全量呈现——未知值**原样呈现不推测**：mediumLabel 键回落时
+# 显示原文，非归 medium.other）。
+materials:
+  parser:
+    jobSummary: "{status} · {mode}"
+    historyEntry: "{status} · {mode} · {created}"
+    stoppedLocalNotice: "已停止本地等待。请查询原任务了解实际执行状态；尚未确认取消。"
+    taskRevision: "此任务启动时的设置版本：{revision}"
+    settings: "解析设置"
+    title: "文档解析 · {name}"
+    refresh: "查询解析进度"
+    loading: "正在读取解析记录…"
+    readFailed: "解析记录读取失败：{message}"
+    unavailable: "解析暂不可用：{message}"
+    notStarted: "这份 PDF 尚无解析记录。"
+    startLocal: "开始本地解析"
+    startOnline: "上传并开始官方在线解析"
+    uploadNotice: "将上传这份 PDF 至 MinerU 官方服务。额度与限制以官方说明为准。"
+    localNotice: "在本机解析；失败后不会自动上传。"
+    frozenSettings: "此任务沿用开始时的处理位置和设置。修改设置只影响后续任务。"
+    stages: "解析与导入进度"
+    working: "正在处理文档"
+    retrySuffix: "继续未完成阶段"
+    stopWaiting: "停止等待"
+    stoppedNotice: "已停止本机等待；在线任务可能仍在处理。查询或继续时沿用原任务。"
+    source: "查看原页出处"
+    sourcePage: "第 {page} 页"
+    noPageText: "此页没有可展示的提取文字。"
+    region: "原页区域（PDF 点）：{bounds}"
+    normalizedRegion: "原页区域（归一化坐标）：{bounds}"
+    pageOnly: "未提供可靠区域，仅定位到原页。"
+    confidence: "解析器提供的置信度：{value}"
+    viewFigure: "查看图表资源"
+    viewPageImage: "查看原页图像"
+    noPageImage: "解析器未提供可验证的整页图像；图表资源不代表整页。"
+    loadingImage: "正在读取已保存的图像"
+    imageFailed: "图像读取失败，请重新选择资源。"
+    sourceImage: "第 {page} 页的整页图像"
+    figureImage: "第 {page} 页的图表资源"
+    detailsTruncated: "当前展示省略了部分页或内容；这不代表解析缺页。"
+    history: "解析记录"
+    mode:
+      local: "本地 MinerU"
+      online: "官方在线 MinerU"
+    status:
+      pending: "等待处理"
+      running: "处理中"
+      completed: "解析与导入已完成"
+      failed: "未完成"
+      partial: "仅部分完成"
+      unknown: "上游执行结果待核实"
+      stopped: "已停止等待"
+      stale: "原文件或设置已变化，未发布旧结果"
+    stage:
+      execution: "解析"
+      fetch: "取回结果"
+      persist: "保存结构与资源"
+      import: "导入材料"
+      index: "准备检索索引"
+      notify: "更新通知"
+    stageState:
+      pending: "尚未开始"
+      running: "进行中"
+      done: "已完成"
+      failed: "失败，可查看恢复方式"
+      unknown: "待核实"
+    coverage:
+      partial: "只取得部分页面，未作为整份解析成功。"
+      unknown: "页面覆盖范围尚未确认，未作为整份解析成功。"
+  library:
+    metadataUnavailable: "全局资料库暂不可用。编辑内容会保留在此表单中，请先查看资料库状态再保存。"
+    importUnavailable: "全局资料库暂不可用。输入和已有结果会保留，请先查看资料库状态再导入，或选择本项目。"
+    title: "启用全局资料库"
+    loading: "正在查询全局资料库…"
+    unavailable: "现有资料仍可查看。启用全局资料库后可继续处理资料。"
+    enable: "启用全局资料库"
+    busy: "正在启用…"
+    ready: "全局资料库可使用"
+    confirm: "当前资料库有 {count} 份资料。现有资料、校对内容和来源信息会保留。启用后开始记录新的处理历史；早先的处理历史无法恢复。资料不会在此步骤重新处理。"
+    failed: "全局资料库启用或查询失败：{message}。请刷新查看当前状态。"
+    recovery: "全局资料库需要恢复：{message}"
+  title: "材料"
+  # ── scope 车道切换 ──
+  scope:
+    project: "本项目"
+    global: "全局库"
+    projectDisabledHint: "未打开项目——切到全局库或先打开项目"
+  # ── 列表 ──
+  list:
+    name: "名称"
+    medium: "来源"
+    quality: "质量"
+    chapters: "分章"
+    chars: "字数"
+    time: "摄取时间"
+    empty: "还没有材料——拖入文件或选择文件开始摄取"
+    searchPlaceholder: "搜索材料名称、作者、格式或来源…"
+    clearSearch: "清空"
+    searchEmpty: "没有匹配当前搜索条件的材料"
+    loading: "加载中…"
+    error: "加载失败：{message}"
+    retry: "重试"
+    emptyGuide: 拖入参考小说、设定笔记、考据资料或样章（支持 Markdown、TXT、PDF、DOCX、EPUB），导入后可直接用于 AI 写作检索、拆书分析与提炼手艺卡。
+    emptyBrowse: 选择本地文件
+  preview:
+    paneLabel: "全局材料正文预览"
+    readOnlyBadge: "全局库只读预览"
+    charsInfo: "已显示 {shown} / {total} 字"
+    copyPath: "复制路径"
+    loading: "正在读取全局材料正文…"
+    error: "正文预览加载失败：{message}"
+    truncatedHint: "仅载入前 {shown} 字（共 {total} 字）"
+    loadMore: "继续加载更多"
+    loadingMore: "加载中…"
+    loadMoreFailed: "加载更多正文失败：{message}"
+  # ── 格式徽章（MATERIAL_FORMATS；10.2a += 字幕 srt/ass/vtt）──
+  format:
+    txt: "TXT"
+    md: "MD"
+    docx: "DOCX"
+    pdf: "PDF"
+    epub: "EPUB"
+    srt: "SRT"
+    ass: "ASS"
+    vtt: "VTT"
+    mp4: "MP4"
+    mkv: "MKV"
+    webm: "WEBM"
+    mov: "MOV"
+    m4v: "M4V"
+  # ── 来源类别（provenance.medium 开放词表：V1 六值 + R1 五值预留全呈现）──
+  medium:
+    novel_text: "小说文本"
+    lecture: "讲义"
+    interview: "访谈"
+    criticism: "批评"
+    wiki: "百科社区"
+    other: "其他"
+    game_files: "游戏文件"
+    community_data: "社区转写"
+    runtime_hook: "运行时钩子"
+    screen_capture: "屏幕截取"
+    video: "视频"
+  # ── 来源层级（provenance.tier，10.4 三级来源）──
+  tier:
+    original: "原作"
+    community: "社区"
+    criticism: "批评"
+    unspecified: "未标注"
+  # ── 质量徽章（AC8 诚实标注；failed = 摄取失败登记行 CR-030）──
+  quality:
+    scanned: "扫描件"
+    nonUtf8: "编码可疑"
+    ok: "质量正常"
+    failed: "摄取失败"
+  # ── 分章状态与置信（low-confidence = 章界挂起检索照常，F-09）──
+  chapter:
+    separator: "·"
+    count: "{count} 章"
+    method:
+      regex: "正则分章"
+      llm-fallback: "AI 兜底分章"
+      manual: "人工校对"
+      none: "未分章"
+    confidence:
+      high: "高置信"
+      medium: "中置信"
+      low: "低置信"
+      manual: "人工"
+    lowConfidenceBadge: "章界待校对"
+    lowConfidenceHint: "章界不可信（挂起人工校对），检索不受影响。可编辑派生 .md 里的章标记后重摄取完成校对。"
+  # ── 行操作 ──
+  action:
+    delete: "删除"
+    deletePending: "删除待处理"
+    deletePendingHint: "删除尚未完成，仍存留的文件与原删除请求会保留待核实。刷新可查看状态。"
+    deleteConfirmTitle: "删除材料"
+    deleteConfirmMessage: "确认删除「{name}」？将清除原件、派生 .md 与检索索引。"
+    deleteConfirmLabel: "删除"
+    deleteAgain: "重新确认删除"
+    deleteAgainTitle: "重新确认删除材料"
+    deleteAgainMessage: "上次未完成删除「{name}」。当前文件可能已被修改或替换。
+
+      原件路径：{path}
+
+      确认后将发起新的删除请求，删除当前登记路径的原件、派生 .md 与检索索引。"
+    reingest: "重摄取"
+    openDerived: "打开派生 .md"
+    revealDerived: "在文件夹中显示"
+    revealInFinder: "在访达中显示"
+    editProvenance: "出处信息"
+    refresh: "刷新"
+    import: "导入文件"
+    importHint: "从本地选择文件摄取入库"
+    # F8：材料 → 拆书 预填入口（按拆书资格启用并解释——§7.11「按材料类型启用并解释」）。
+    decon: "拆书"
+    deconHint: "以此材料新建拆解——到拆书页选档位与维度"
+    deconNotEligible: "不可拆：材料未就绪、零章或分章低置信（先重摄取或校对）"
+    deepRead: 在共读 DAG 中深读
+    deepReadHint: 在共读 DAG 工作区与可露希尔一起精读这份材料
+    deepReadNotReady: 材料尚未就绪，待摄取完成后即可在共读 DAG 中深读
+  detail:
+    label: "材料详情与出处"
+    close: "关闭详情栏"
+    resize: "拖拽调整详情栏宽度"
+  # ── 批量导入 ──
+  import:
+    entrySeparator: " — "
+    dropzone: "拖入文件或选择文件开始摄取——文档与字幕 TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT 单份上限 50MB；本地视频 MP4 / MKV / WEBM / MOV / M4V 单份上限 {videoMaxMb}MB（每批最多 250 份）"
+    dropzoneGlobal: "拖入文件或选择文件导入全局库——TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT（每批最多 250 份、单份上限 50MB；本地视频仅支持导入「本项目」）"
+    dropzoneActive: "松开导入"
+    browse: "选择文件…"
+    progress: "导入中 {done}/{total}…"
+    summary: "已导入 {count} 份"
+    rejectedSummary: "拒收 {count} 份"
+    failedSummary: "摄取失败 {count} 份（文件已拷入，请检查后重试）"
+    rejectedKind:
+      unsupported-format: "不支持的格式"
+      video-project-only: "本地视频仅支持导入「本项目」"
+      too-large: "超过 50MB"
+      too-large-video: "超过本地视频上限 {maxMb}MB"
+      batch-overflow: "超过单批 250 份"
+      stem-conflict: "同名异扩展冲突（会覆写派生 .md）"
+      sensitive: "源在敏感目录"
+      missing: "源文件不可访问"
+    failedTitle: "导入失败：{message}"
+    # ── 导入来源引导（C9/F3：反馈区「选来源（可跳过）」——落库复用 update-provenance patch）──
+    source:
+      title: "标注来源（可跳过——列表徽章、检索与拆书立即可用）"
+      skipMedium: "跳过（默认「其他」）"
+      skipTier: "跳过（默认「未标注」）"
+      saved: "已保存"
+    sourceSaveFailed: "来源标注失败：{message}"
+  # ── provenance 表单（F-05 五字段后补；blur/change 落盘——无保存/关闭钮）──
+  # 10.2a += 标题（name 列，materialId 路径身份不变）/ 简介（provenance.description）。
+  provenance:
+    title: "出处信息"
+    nameLabel: "标题"
+    medium: "来源类别"
+    tier: "来源层级"
+    author: "作者"
+    lang: "语言"
+    originDate: "年代"
+    description: "简介"
+    mediumPlaceholder: "选择来源类别"
+    tierPlaceholder: "选择来源层级"
+    saved: "出处信息已更新"
+    nameSaved: "标题已更新"
+    saveFailed: "保存失败：{message}"
+    loading: "读取中…"
+    loadFailed: "读取失败：{message}"
+  # ── 在线导入弹窗（E10.4 W4：URL 直贴 / 关键词搜索两 tab）──
+  online:
+    open: "在线导入"
+    title: "在线导入"
+    tabUrl: "URL 直贴"
+    tabSearch: "关键词搜索"
+    scopeLabel: "导入到"
+    urlLabel: "网页地址"
+    urlPlaceholder: "https://…"
+    categoryLabel: "来源类别"
+    categoryHint: "将预填出处：{medium} · {tier}（导入后可在出处信息中修改）"
+    category:
+      community-wiki: "百科社区"
+      criticism: "批评文章"
+      author-interview: "作者访谈"
+      other: "其他"
+    import: "导入"
+    importing: "导入中…"
+    close: "关闭"
+    queryPlaceholder: "输入关键词，同时搜索网页与百科社区"
+    search: "搜索"
+    searching: "搜索中…"
+    searchFailed: "搜索失败：{message}"
+    searchEmpty: "没有结果——换个关键词试试"
+    importChecked: "导入已选 {count} 条"
+    batchOverflow: "一次最多导入 {max} 条"
+    needProject: "项目车道需要先打开项目——可切到全局库"
+    sourceWeb: "网页"
+    sourceWiki: "百科"
+    resultTitle: "导入结果"
+    outcome:
+      registered: "已导入"
+      reused: "已存在（内容未变，跳过）"
+      orphaned: "源文件在处理中消失，未保留"
+    resultTruncated: "超长截断"
+    resultFailed: "失败"
+    failureKind:
+      bad-url: "网址格式无效——须为 http/https 链接"
+      fetch-failed: "拉取失败——网络错误或地址被安全策略拒绝"
+      empty-content: "未取到正文——页面可能是模板壳或需要脚本渲染"
+      oversize: "页面过大，超出可导入上限"
+      stem-conflict: "与既有材料同名冲突"
+      ingest-failed: "入库处理失败"
+      invalid-input: "输入无效"
+      unregistered: "项目未登记——重新打开项目后重试"
+  # ── toast 反馈 ──
+  toast:
+    deletePending: "“{name}”删除尚未完成，仍存留的文件会保留待核实。"
+    deleted: "已删除「{name}」"
+    deleteFailed: "删除失败：{message}"
+    reingested: "已重新摄取「{name}」"
+    reingestFailed: "重摄取失败：{message}"
+    openDerivedFailed: "打开派生文件失败"
+    derivedMissing: "派生 .md 尚未生成——先重摄取"
+    pathCopied: "路径已复制，请用系统编辑器打开：{path}"
+    pathUnavailable: "未取得文件路径，无法导入——可改用「选择文件…」入口"
+  media:
+    sectionTitle: "媒体与时间锚点证据"
+    anchorStatus_exact: "精确时间锚点"
+    anchorStatus_approximate: "近似时间锚点"
+    anchorStatus_unanchored: "暂无时间锚点"
+    anchorDesc_exact: "已绑定解码帧时间或已校准字幕映射，支持按真实时间点核对原片片段。"
+    anchorDesc_approximate: "当前仅具备字幕原始时间轴或接触表概览，时间定位为近似参考，尚未完成逐帧校准。"
+    anchorDesc_unanchored: "当前仅保留派生文本而无受管媒体或时间轴映射，不提供虚构的时间跳转；可补充原片或重摄取恢复锚点。"
+    kindLocalVideo: "本地视频原件"
+    kindSubtitle: "外挂字幕轨"
+    audioUnanalyzedBadge: "默认不分析原音轨"
+    revealSource: "定位原媒体文件"
+    openDerivedText: "查看派生 .md"
+    reingestForAnchor: "重摄取以刷新锚点"
+    sourcePathLabel: "登记原件路径"
+    videoEvidenceLabel: "受管视频证据"
+    manifestPath: "媒体清单：{path}"
+    viewPath: "概览视图：{path}"
+    sourceDigest: "原件校验值：{hash}"
+    transcriptEvidenceLabel: "受管字幕证据"
+    rawCuesPath: "原始字幕轨：{path}"
+    mappingPath: "时间映射表：{path}"
+    mappingAbsent: "尚未生成段落到时间轴的校准映射"
+    transcriptDigest: "字幕校验值：{hash}"
+    modalityBoundaryNote: "接触表仅作粗略浏览，抽帧分析只覆盖被观察片段；未启用语音识别前不会解读背景音乐、环境声或说话语气。"
+
+# ── kbIndex ──
+kbIndex:
+  pageSubtitle: "查看派生检索索引的状态，并手动重建。索引为派生数据，随时可从源文件重建。"
+  loading: "读取索引状态…"
+  # ── Craft (global) section ──
+  craftTitle: "全局知识与预设库"
+  craftSubtitle: "全局跨项目共享的官方指南、AI 研究笔记、个人覆写与跨书预设包（存于全局知识库目录）。"
+  openPresetHub: "打开全局知识与预设中心"
+  overviewBundled: "内置官方指南"
+  overviewResearch: "AI 研究文档"
+  overviewOverlays: "我的全局覆写"
+  overviewPacks: "跨书预设包"
+  # ── Story (per-project) section ──
+  storyTitle: "当前项目设定索引"
+  storySubtitle: "当前项目的资产（图片等）与设定卡片（角色/地点/…/金手指）派生索引。"
+  noProjectHint: "请先打开一个项目，再查看或重建其设定索引。"
+  # ── Meta cells ──
+  count: "条目数"
+  projectAssets: "资产（图片等）"
+  assetCards: "设定卡片"
+  settingMd: "设定散文（settings/*.md）"
+  # dogfood #42：章源两脸此前在状态里但从未展示。
+  chapterChunks: "章节正文块"
+  chapterSummaries: "章摘要"
+  pending: "待补向量"
+  pendingHint: "待补 {n}"
+  model: "向量模型"
+  modelNone: "暂无已入索引的向量模型"
+  # dogfood #39：model 空且 pending>0 时显示（向量一条没落 ≠ 未配置——dim 降级/重建前
+  # 的中间态，别把配了模型的用户说成没配）。
+  modelPending: "待补向量（{n} 条）"
+  # dogfood #39（T2 C2）：向量降级可见——配置了模型但派生索引降级（待补积压/存量模型
+  # 不符）时的横幅，不再只有 dev 日志知道。degraded 由 shell 判定，此页只渲染。
+  degradedTitle: "向量检索降级中"
+  degradedPending: "有 {n} 条待补向量——这些内容当前只走文本检索。"
+  degradedModel: "存量向量来自「{stored}」，与当前配置的「{configured}」不一致，需重建才能生效。"
+  # CR-T2-006：混合态（存量 DISTINCT 含多个模型）专用行——单模型不符行说不清这种形态。
+  degradedMixed: "存量向量来自 {n} 个不同的模型版本，几何空间混杂——需整体重建才能生效。"
+  degradedAction: "先检查当前检索后端，再重建此索引；必要时先加载模型或连接云端。"
+  # ── Rebuild buttons ──
+  rebuildCraft: "重建 Craft KB"
+  rebuildStory: "重建设定索引"
+  rebuilding: "重建中…"
+  # ── Toasts ──
+  rebuildCraftSuccess: "Craft 知识库已重建，共 {n} 条。"
+  rebuildStorySuccess: "设定索引已重建，共 {n} 条。"
+  indexedSuccess: "设定卡片索引就绪，共 {n} 张。"
+  indexedError: "设定卡片索引出错：{reason}"
+  statusLoadFailed: "读取索引状态失败：{reason}"
+  # ── Rebuild error codes (模式 A) ──
+  errorNoEmbeddingModel: "尚未配置向量模型：请到「模型分工」页指定向量模型（可选的模型需先在「模型」页启用）。"
+  errorNoProjectPath: "找不到当前项目的路径，请重新打开项目后再试。"
+  # CR-T2-005：后台重建扫在途（启动自动对账/换模型迁移）——并发重嵌竞争向量表，拒绝重试。
+  errorSweepInProgress: "后台索引重建正在进行中（启动自动对账），请稍候重试——完成后此页会自动刷新。"
+  errorOperationFailed: "重建过程中发生异常，请查看日志。"
+  rebuildStoryVerificationPending: "索引状态待确认。请查看当前索引状态，目前尚不能确认重建完成。"
+  maintenanceTitle: "全局索引维护与预算"
+  maintenanceSubtitle: "控制跨项目全局素材重建时的单次 Token 预算护栏。"
+
+# ── sourceUpdates ──
+sourceUpdates:
+  title: 作品资料
+  details: 资料详情
+  source: 来源
+  task: 更新任务
+  detailTabs: 资料与任务
+  close: 关闭详情
+  resize: 调整详情宽度
+  refresh: 刷新
+  back: 返回写作
+  loading: 正在核对
+  scanning: 正在逐页核对筛选范围内的来源…
+  preparing: 正在保存并核对来源…
+  awaitingReceipt: 正在等待本次请求的实际回执…
+  search: 搜索章节
+  statusFilter: 状态
+  from: 起始章
+  to: 结束章
+  selected: 已选 {n} 项
+  clear: 清除
+  viewScope: 查看范围
+  selectedScope: 已选来源
+  updateSelected: 补齐所选资料 · {n}
+  updateOne: 补齐当前章资料
+  viewAll: 查看全书资料
+  selectionCleared: 筛选或环节已改变，已清除之前的选择。
+  selectPage: 选择本页可更新的来源
+  selectChapter: 选择第 {n} 章
+  chapter: 第 {n} 章
+  remaining: 待处理环节
+  none: 无
+  page: 第 {page} / {total} 页
+  previous: 上一页
+  next: 下一页
+  noSources: 暂无章节来源
+  noMatches: 没有匹配的来源
+  selectSource: 选择来源查看详情
+  sourceUnavailable: 当前正文无法核对，暂不发起资料更新。
+  diagnosticsReadOnly: 诊断记录独立查看，不参与本次资料补建。
+  actionIdentity: 原始操作：{id}
+  scopeCount: '{n} 份来源'
+  scopeLabelsNote: 当前章号和标题仅用于定位，任务原有来源保持不变。
+  unmappedChapter: 原章节（当前无法定位）
+  actualStatus: 仅展示宿主已记录的状态。停止后，正在进行的结果仍需核对。
+  continue: 开始本次更新
+  resume: 续接未完成的环节
+  resend: 重送原请求
+  stop: 停止后续更新
+  check: 核实结果
+  pendingNotice: 本次请求尚未完全核实。先核对原操作；需要重送时沿用同一请求，不会另建操作或刷新预算。
+  noSelectedTask: 选择一个更新任务
+  recent: 更新记录
+  lastReceipt: 上次环节回执
+  receiptIdentity: '回执所属请求：{id}'
+  previousReceipt: 本次请求尚未结束，以下保留的是上次已收到的回执。
+  historicalQualification: 资格状态记录于执行当时；当前资料状态请在来源详情中刷新核对。
+  absentReceipt: 仅列出已记录的环节；没有列出不代表没有执行。
+  noStageReceipt: 尚无可展示的环节回执，执行结果待核实。
+  resultDetail: 查看环节说明
+  axisUsage:
+    title: 五轴来源资格与历史用量
+    readOnly: 当前来源资格与原执行结算分别显示；来源已变化时，历史已结算用量仍保留。刷新只读取已有记录。
+    chapterScope: '本次轴诊断仅含原章节：{id}'
+    rows: 每轴诊断
+    qualification: 当前来源资格
+    accounting: 历史结算
+    gaps: '诊断缺口：'
+    noGaps: 未报告缺口
+    unavailable: 暂无可核对的诊断或用量，待核对；不代表用量为零或来源仍有效。
+    pending: 待核对
+    callsDetail: '原生调用明细（{n} 组）'
+    step: '原步骤：{id}'
+    callKey: '调用组：{id}'
+    callUsage: '本调用组 · 已记录 {tokens} tokens · {calls} 次调用 · 保留 {held} tokens · 未知用量：{unknown}'
+    attempt: '尝试：{id} · 会话：{conversation} · 任务：{task} · 原生状态：{status}'
+    attemptUsage: '本尝试 · 已记录 {tokens} tokens · 保留 {held} tokens'
+    operationTotal: 原操作总用量
+    operationScope: 覆盖整个原操作的全部章节与调用。每轴调用明细已包含在总量中，不另相加或重复计费。
+    tokens: 已记录 tokens
+    calls: 调用次数
+    held: 保留 tokens
+    hasUnknown: 含未知用量
+    reported: 原生已记录用量；不等于实际账单或实测分词。未知部分未被当作零。
+    estimated: 原生用量含估算；不等于实际账单或实测分词。未知部分未被当作零。
+    violation: 原生用量存在预算违规记录，请核对原操作。
+    unattributed: 未归属到本章轴的调用组
+    unknown:
+      'yes': 是，待核对
+      'no': 否
+    coverage:
+      qualified: 本章轴诊断完整且来源资格已核对。
+      incomplete: 本章轴诊断尚未全部合格；请查看各轴与缺口。
+      no-axis-steps: 原操作在本章没有轴步骤，不据此推断来源有效或用量为零。
+    qualifications:
+      current: 当前有效
+      stale: 来源或配方已变化（过时）
+      unverified: 未核实
+      cancelled: 已取消
+      partial: 部分合格
+      missing: 缺失
+    accountings:
+      settled: 已结算
+      unknown: 未知，待核对
+      not-recorded: 未记录
+      unavailable: 无法读取，待核对
+    gapLabels:
+      native-read-unavailable: 原生事实无法读取
+      native-usage-unavailable: 原生用量无法读取
+      native-usage-owner-mismatch: 原生用量与原操作不匹配
+      native-completed-axis-proof-unavailable: 缺少轴完成证明
+      native-completed-axis-proof-rejected: 轴完成证明未获认可
+      native-completed-axis-proof-mismatch: 轴完成证明不匹配
+      native-facts-changed: 原生事实在核对期间变化
+      operation-not-completed: 原操作尚未完成
+      operation-cancelled: 原操作已取消
+      source-not-current: 来源已变化
+      recipe-not-current: 配方已变化
+      recipe-unavailable: 配方无法核对
+      axis-usage-not-recorded: 轴用量未记录
+      axis-usage-unsettled: 轴用量尚未结算
+      unattributed-native-calls: 存在未归属的原生调用
+  outcomes:
+    current-reused: 沿用已有结果
+    rebuilt: 已执行重建
+    host-required: 需要配置或宿主支持
+    cancelled: 已收到停止信号
+    failed: 执行未成功
+  moreTasks: 下一页记录
+  previousTasks: 上一页记录
+  stages:
+    world: 世界事件
+    summary: 章节摘要
+    index: 检索索引
+    promise: "伏笔承诺"
+    arc: "成长弧线"
+    mention: "出场提及"
+    story-sync: "故事同步"
+    atlas: "地图图集"
+    world-sim: "世界推演"
+  states:
+    current: 已是最新
+    stale: 需要更新
+    partial: 部分完成
+    missing: 待生成
+    unverified: 需要核对
+    unavailable: 暂不可用
+    not-applicable: "暂不适用"
+  filters:
+    all: 全部状态
+    needs: 待更新
+    current: 已是最新
+    blocked: 需核对
+  taskStates:
+    prepared: 已准备
+    running: 更新中
+    completed: 已完成
+    stopped: 已停止后续更新
+    recovery: 结果待核实
+    blocked: 部分完成或需要处理
+  errors:
+    historyReadFailed: 无法读取更新记录，请重试。
+    readFailed: 无法核对当前资料，请刷新重试。
+    saveFailed: 所选来源未能全部保存。修改和选择已保留，尚未创建更新任务。
+    sourceChanged: 来源或章节映射已改变，请核对原操作后再继续。
+    existingAction: 这些来源已有更新任务，已打开原任务。
+    unknown: 请求结果尚未核实，请先查看原操作。
+    scopeChanged: 作品身份已改变，旧资料和选择已清除，请重新打开。
+    selectionLimit: 每次最多选择 128 份来源，请缩小范围。
+  focusedRepair:
+    title: "仅微调本章世界状态"
+    subtitle: "不重提整章，仅按一句话说明对已提取的世界状态做局部纠偏；提交前可预览差异，提交后支持一键撤销。"
+    instructionLabel: "校正说明"
+    instructionPlaceholder: "例如：主角本章已抵达酒馆，左臂轻伤尚未痊愈…"
+    sandboxReadonly: "当前为示例沙盒作品（只读模式），不可运行或写入状态校正。"
+    previewButton: "试跑预览"
+    previewing: "正在试跑预览…"
+    commitButton: "确认写入"
+    committing: "正在写入…"
+    cancelButton: "放弃预览"
+    undoButton: "撤销本次校正"
+    undoing: "正在撤销…"
+    repreviewButton: "重新试跑"
+    previewTitle: "待确认变更"
+    diffCount: "共 {n} 项变更"
+    selectedCount: "已选 {n} 项"
+    beforeLabel: "原值"
+    afterLabel: "改为"
+    emptyValue: "（空）"
+    attemptsNote: "已自动复核并重试（第 {n} 次试跑通过）"
+    committedNotice: "已写入 {n} 项状态校正。"
+    undoneNotice: "已撤销刚才的状态校正并恢复原状。"
+    errors:
+      zero_effective_change: "试跑未产生任何有效状态变化，未作修改。"
+      dry_run_rejected: "本次试跑结果未通过一致性校验，请补充更具体的说明后重试。"
+      cas_conflict: "世界状态在预览期间已发生变化或预览已过期，请重新试跑预览。"
+      undo_cas_conflict: "世界状态在写入后已有新变动，为保护后续修改，无法直接撤销此次校正。"
+      rating_track_blocked: "当前作品分级模式不允许校正此章节的状态。"
+      sandbox_blocked: "示例沙盒作品禁止执行或保存状态校正。"
+      model_unavailable: "当前没有可用的提取模型，请先在「模型」设置中配置并启用模型。"
+      unknown: "状态校正未能完成，请稍后重试。"

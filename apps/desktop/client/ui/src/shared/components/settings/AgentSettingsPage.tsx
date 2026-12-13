@@ -1,35 +1,87 @@
-import type { ModelConfig } from '@orison/shared-contracts';
+import { useEffect } from 'react';
+import { resolveEffectiveLeaderPersonaConfig, type ModelConfig } from '@closure/shared-contracts';
 import { ModelAssignmentSections } from '../../../features/model-settings/ModelAssignmentSections';
+import { Button, FluentIcon } from '../fluent';
+import { resolveActivePersonaShortLabel } from '../../store/agentSettingsSlice';
+import { useAppStore } from '../../store/appStore';
+import { normalizeProjectPathForCompare } from '../../store/projectRunBusy';
+import { SettingsPageHeader } from './SettingsCard';
 
 /**
- * 「Agent」设置页。dogfood 2026-08-21（#43）改版：
- *
- * - 原唯一设置项「补丁模式」（autoApplyPatches 全局建议/自动开关）是 OrisonSpace
- *   遗留死配置——除持久化外零消费者（agent 运行时/补丁审阅链全程不读），实际生效的
- *   是工作台权限轴（微观/协助/全自动，per-session）。整链退役。
- * - 本页改为「模型分工」：任务模型（C3.2 六档路由）+ 向量模型 + 重排模型从模型配置
- *   页迁入——模型配置页回归纯「供应商管理」，本页管「哪个环节用哪个模型」。
+ * 「模型分工」设置页（导航 id 为 `agent`）：首屏直达「预设」与各写作/检索环节模型路由；
+ * 右上角提供当前「对话搭档」状态胶囊，一键跳转独立「对话人设」设置页。
  */
 type Props = {
-  /** 带 vars 插值的 t（thinking 档位元信息用到 {limit}/{min}/{max} 插值）。 */
+  /** 带 vars 插值的 t（思考档位元信息用到 {limit}/{min}/{max} 插值）。 */
   t: (key: string, vars?: Record<string, string | number>) => string;
   modelConfig: ModelConfig;
   setModelConfig: (config: ModelConfig) => Promise<void>;
-  /** C3.2 W2：预设 apply/delete 后的配置重读（store 的 loadModelConfig——只读回不回写）。 */
-  reloadConfig?: () => Promise<void>;
+  /** 预设 apply/delete 后的配置重读（store 的 loadModelConfig——只读回不回写）。 */
+  reloadConfig?: () => Promise<ModelConfig | void>;
+  /** 跳转到「对话人设」分页。 */
+  onOpenPersona?: () => void;
+  /** 外部请求直达「增强生成与尺度策略」子页的递增令牌。 */
+  enhancedFocusRequest?: number;
 };
 
-export function AgentSettingsPage({ t, modelConfig, setModelConfig, reloadConfig }: Props) {
-  return (
-    <div className="settings-page">
-      <div className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('settings.agent')}</h3>
-          <p className="settings-page-subtitle">{t('settings.agentSubtitle')}</p>
-        </div>
-      </div>
+export function AgentSettingsPage({
+  t,
+  modelConfig,
+  setModelConfig,
+  reloadConfig,
+  onOpenPersona,
+  enhancedFocusRequest,
+}: Props) {
+  const projectPath = useAppStore((s) => s.currentProject?.path);
+  const globalLeaderPersona = useAppStore((s) => s.globalLeaderPersona);
+  const projectLeaderPersonaByPath = useAppStore((s) => s.projectLeaderPersonaByPath);
+  const loadLeaderPersonaSettings = useAppStore((s) => s.loadLeaderPersonaSettings);
+  const openSettingsSection = useAppStore((s) => s.openSettingsSection);
 
-      <ModelAssignmentSections t={t} modelConfig={modelConfig} setModelConfig={setModelConfig} reloadConfig={reloadConfig} />
+  useEffect(() => {
+    void loadLeaderPersonaSettings(projectPath);
+  }, [loadLeaderPersonaSettings, projectPath]);
+
+  const normKey = projectPath ? normalizeProjectPathForCompare(projectPath) : null;
+  const projectOverride = normKey ? projectLeaderPersonaByPath[normKey] : undefined;
+  const activePersona =
+    projectPath && projectOverride?.mode === 'override'
+      ? resolveEffectiveLeaderPersonaConfig(globalLeaderPersona, projectOverride)
+      : globalLeaderPersona;
+  const personaShortName = resolveActivePersonaShortLabel(activePersona, t);
+
+  const handleOpenPersona = () => {
+    if (onOpenPersona) {
+      onOpenPersona();
+      return;
+    }
+    openSettingsSection('persona');
+  };
+
+  return (
+    <div className="settings-page model-roles-page">
+      <SettingsPageHeader
+        title={t('settings.agent')}
+        description={t('modelRoles.pageSubtitle')}
+        actions={
+          <Button
+            size="small"
+            appearance="secondary"
+            className="leader-persona-jump-pill"
+            icon={<FluentIcon name="sparkle" />}
+            onClick={handleOpenPersona}
+          >
+            {t('overviewSetup.personaJumpPillLabel', { name: personaShortName })}
+          </Button>
+        }
+      />
+      <ModelAssignmentSections
+        t={t}
+        modelConfig={modelConfig}
+        setModelConfig={setModelConfig}
+        reloadConfig={reloadConfig}
+        enhancedFocusRequest={enhancedFocusRequest}
+      />
     </div>
   );
 }

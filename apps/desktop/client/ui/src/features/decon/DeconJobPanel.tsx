@@ -1,38 +1,48 @@
+import { DeconCostSummary } from './DeconCostSummary';
 /**
- * 拆解会话面板（E10.3b W6，design §8 ③④⑤——右列详情）。
+ * 拆解会话面板（E10.3b W6，design §8 ③④⑤——右列详情 PanelShell）。
  *
  * 结构（自上而下）：
- * - 头行：材料名 + 档位 chip + 状态徽章 + 实际成本 + 动作排（暂停/继续〔capped 带调预算〕/
- *   取消/删除）；
- * - 状态横幅：running（当前 pass/unit + elapsedMs——progress 事件驱动，事件可丢时 get 兜底）
- *   / 闸门暂停（review 行 pending = 待人工确认——design §6「UI 按 review 行区分等审」）/
- *   capped（提示调预算）/ stale（「确认重跑」动作——W7 小补③，以新材料整体重拆）/ failed
- *   （error 文案）；
- * - 人审闸门卡（design §8 ④）：dictionary → 实体/词典展示；canon → 六域抽查；craft →
- *   decon:products p4:* findings 按维分组（insight/elaboration/evidence 引文）；确认按钮 →
- *   approve-review（slice 内确认即续跑——start 续跑零重付）；
- * - pass 进度：pass_state 按 pass 聚合（千 unit 行不整面灌——deconView.summarizeDeconPassStates）
- *   + 当前相位行；
- * - 产出阅读五 tab（读法/章评/细批/风格/canon）+ 手艺卡跳转区 + 风格导出（写前确认列节——
- *   design §8 风格导出）。
+ * - 固定头行（PanelHeader）：材料名 + 档位 chip + 语义状态徽章 + 实际成本 + 主次分层动作排；
+ * - 独立滚动主体（PanelBody）：
+ *   · 状态横幅（running / gate-paused / paused / capped / stale / failed / done / cancelled）；
+ *   · 人审闸门卡（dictionary / canon / craft）；
+ *   · 阶段进度卡（进行中/暂停/失败默认展开；已完成默认折叠为单行摘要条，阶段明细保持挂载可展开，
+ *     消除完成态首屏倒挂）；
+ *   · 产出阅读五 tab（带条目计数徽标）+ 自适应单栏全书书页 / 双栏章评目录阅读器 + 设定域筛选双列卡片；
+ *   · 手艺卡审阅与风格卡导出尾部行动卡。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   parseDeconMaterialRef,
   type DeconReportKind,
   type DeconReportMeta,
+  type DeconReportRow,
   type DeconReviewCheckpoint,
-} from '@orison/shared-contracts';
+  type MaterialDetail,
+} from '@closure/shared-contracts';
+import { Button, Input } from '../../shared/components/fluent';
+import {
+  PanelBody,
+  PanelError,
+  PanelHeader,
+  PanelLoading,
+  PanelShell,
+} from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { renderMarkdown } from '../../shared/utils/markdown';
+import { normalizePath } from '../../shared/utils/paths';
+import { readFile } from '../../shared/api/filesystem';
 import { listCraftCards } from '../../shared/api/craft';
+import { copyMaterialPath, getMaterialDetail } from '../../shared/api/materials';
+import { presetHubApi } from '../../shared/api/presetHubApi';
+import { resolveUiAllowAdult } from '../craft/craftHubNavigation';
 import {
   deconBannerKind,
   deconChapterUnitLabel,
-  deconDimensionLabelKey,
   deconPassEtaMs,
   deconPassLabel,
   deconPendingReview,
@@ -42,7 +52,6 @@ import {
   deconStatusKey,
   deconTierLabelKey,
   deconUnitLabel,
-  formatElapsedMs,
   isDeconCanonPayloadLike,
   isDeconFindingsLike,
   isDeconStylePayloadLike,
@@ -50,6 +59,16 @@ import {
   summarizeDeconPassStates,
   type DeconUnitLabel,
 } from './deconView';
+import {
+  DeconJobHeaderActions,
+  DeconProgressCard,
+  DeconReviewGateCard,
+  DeconStatusBanner,
+  type DeconCraftFindingGroup,
+} from './DeconGateAndProgressView';
+import { DeconOutputReaderView } from './DeconOutputReaderView';
+
+const EMPTY_REPORT_CACHE: Record<string, DeconReportRow> = {};
 
 /** 产出 tab × 报告 kind 映射（canon tab 走 detail.canon 非 report 面）。 */
 const TAB_KINDS: Partial<Record<string, DeconReportKind>> = {
@@ -59,18 +78,18 @@ const TAB_KINDS: Partial<Record<string, DeconReportKind>> = {
   style: 'style_report',
 };
 
-const OUTPUT_TABS: ReadonlyArray<{ id: 'reading' | 'chapters' | 'scenes' | 'style' | 'canon'; labelKey: string }> = [
-  { id: 'reading', labelKey: 'decon.output.tabReading' },
-  { id: 'chapters', labelKey: 'decon.output.tabChapters' },
-  { id: 'scenes', labelKey: 'decon.output.tabScenes' },
-  { id: 'style', labelKey: 'decon.output.tabStyle' },
-  { id: 'canon', labelKey: 'decon.output.tabCanon' },
-];
+const KIND_TABS: Record<DeconReportKind, 'reading' | 'chapters' | 'scenes' | 'style'> = {
+  book_reading: 'reading',
+  chapter_review: 'chapters',
+  scene_annotation: 'scenes',
+  style_report: 'style',
+};
 
 export function DeconJobPanel({ materialNames }: { materialNames: Record<string, string> }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
+  const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const jobId = useAppStore((s) => s.deconSelectedJobId);
   const detail = useAppStore((s) => s.deconDetail);
@@ -91,6 +110,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const fetchDeconProducts = useAppStore((s) => s.fetchDeconProducts);
   const reportMetas = useAppStore((s) => s.deconReportMetas);
   const reportMetasLoadedFor = useAppStore((s) => s.deconReportMetasLoadedFor);
+  const reportCache = useAppStore((s) => s.deconReportCache ?? EMPTY_REPORT_CACHE);
   const reportContent = useAppStore((s) => s.deconReportContent);
   const reportContentKey = useAppStore((s) => s.deconReportContentKey);
   const reportContentLoading = useAppStore((s) => s.deconReportContentLoading);
@@ -98,38 +118,54 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const clearDeconReportContent = useAppStore((s) => s.clearDeconReportContent);
   const exportDeconStyle = useAppStore((s) => s.exportDeconStyle);
   const openCraftForMaterial = useAppStore((s) => s.openCraftForMaterial);
+  const openFile = useAppStore((s) => s.openFile);
   const showToast = useToastStore((s) => s.showToast);
 
   const [actionBusy, setActionBusy] = useState(false);
-  /** capped 调预算续跑展开态。 */
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
-  /** canon 产出 tab「AI 视图」开关（U2/F17——默认人读卡片；开 = JSON 直出，同人消费面）。 */
   const [canonAiView, setCanonAiView] = useState(false);
-  /** 已自动开过首报告的 jobId:tab（F15 latch——防切 tab 清空后 effect 重置回第一篇劫持用户选择）。 */
-  const autoOpenedRef = useRef<Set<string>>(new Set());
+  const [canonDomainFilter, setCanonDomainFilter] = useState<string>('all');
+  const [unitFilter, setUnitFilter] = useState('');
+  const [donePassesExpanded, setDonePassesExpanded] = useState(false);
 
-  // 详情/报告 meta 装载（belt——selectDeconJob/createDeconJob 主路径之外的自取数面：
-  // mirror CraftCardDetail mount effect 形态；slice loadedFor/详情非空守卫去重）。
+  /** 按 `${jobId}:${tab}` 记住各会话各阅读 tab 当前选中的 unit（切 tab / 切卡往返恢复记忆）。 */
+  const selectedUnitByJobTabRef = useRef<Record<string, string>>({});
+  /** 防回包为 null 时在同一 `(jobId, tab, kind:unit, updatedAt)` 上重复发起自动 IPC 请求。 */
+  const autoFetchedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setDonePassesExpanded(false);
+    setBudgetOpen(false);
+    setUnitFilter('');
+    setCanonDomainFilter('all');
+  }, [jobId]);
+
+  useEffect(() => {
+    setUnitFilter('');
+  }, [outputTab]);
+
+  // 详情/报告 meta 装载（selectDeconJob 主路径之外的自取数兜底）。
   useEffect(() => {
     if (jobId === null) return;
     void loadDeconJobDetail(jobId, false);
     void loadDeconReportMetas(jobId, false);
   }, [jobId, loadDeconJobDetail, loadDeconReportMetas]);
 
-  const job = detail?.job ?? null;
-  const reviews = detail?.reviews ?? [];
+  // 仅当 detail 归属当前选中的 jobId 时消费，杜绝切卡瞬间渲染旧卡状态。
+  const activeDetail = detail !== null && detail.job.jobId === jobId ? detail : null;
+  const job = activeDetail?.job ?? null;
+  const reviews = activeDetail?.reviews ?? [];
   const banner = job !== null ? deconBannerKind(job, reviews) : null;
   const pendingReview = deconPendingReview(reviews);
   const liveEvent = jobId !== null ? progressMap[jobId] : undefined;
 
-  const materialId = job !== null ? parseDeconMaterialRef(job.materialRef)?.materialId ?? null : null;
+  const materialId =
+    job !== null ? (parseDeconMaterialRef(job.materialRef)?.materialId ?? null) : null;
   const materialName =
-    materialId !== null ? materialNames[materialId] ?? `${materialId.slice(0, 8)}…` : '';
+    materialId !== null ? (materialNames[materialId] ?? `${materialId.slice(0, 8)}…`) : '';
 
-  // ── craft 闸门 / 产出阅读 findings：p4:* products（CR-8——**按茎拉取**：passStem 'p4'
-  //    走通道前缀过滤〔壳面已落——不再全量拉+客户端过滤〕；'p4' 含 p4:style，风格维排除归
-  //    本消费面按维分组时滤掉）。──
+  // ── craft 闸门 findings：p4:* products ──
   const gateProductsKey = `${jobId ?? ''}:p4`;
   const gateProducts = productsCache[gateProductsKey];
   useEffect(() => {
@@ -154,7 +190,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     return [...byDim.values()];
   }, [gateProducts]);
 
-  // ── 手艺卡跳转区：job done 后查本书材料的手艺卡数（craft:card-list materialId 过滤）。──
+  // ── 手艺卡跳转区：job done 后查本书材料的手艺卡数 ──
   const [craftCount, setCraftCount] = useState<number | null>(null);
   useEffect(() => {
     if (job?.status !== 'done' || materialId === null) {
@@ -170,11 +206,12 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
         if (!cancelled) setCraftCount(null);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [job?.status, materialId]);
 
   // ── 动作 ──
-
   const runTransition = async (
     fn: () => Promise<{ ok: boolean; message?: string; error?: string }>,
   ) => {
@@ -183,11 +220,16 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     try {
       const result = await fn();
       if (!result.ok) {
-        showToast(t('decon.toast.transitionFailed', { message: result.message ?? result.error ?? '' }), 'error');
+        showToast(
+          t('decon.toast.transitionFailed', { message: result.message ?? result.error ?? '' }),
+          'error',
+        );
       }
     } catch (err) {
       showToast(
-        t('decon.toast.transitionFailed', { message: err instanceof Error ? err.message : String(err) }),
+        t('decon.toast.transitionFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         'error',
       );
     } finally {
@@ -207,7 +249,11 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     await runTransition(async () => {
       const result = await deleteDeconJob(job.jobId);
       if (result.ok) showToast(t('decon.toast.deleted'), 'success');
-      else showToast(t('decon.toast.deleteFailed', { message: result.message ?? result.error }), 'error');
+      else
+        showToast(
+          t('decon.toast.deleteFailed', { message: result.message ?? result.error }),
+          'error',
+        );
       return result;
     });
   };
@@ -224,7 +270,9 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
       }
     } catch (err) {
       showToast(
-        t('decon.toast.gateApproveFailed', { message: err instanceof Error ? err.message : String(err) }),
+        t('decon.toast.gateApproveFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         'error',
       );
     } finally {
@@ -240,8 +288,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     await runTransition(() => startDeconJob(job.jobId, { totalTokens: Math.round(parsed) }));
   };
 
-  // stale 确认重跑（W7 小补③——shell 侧 confirm+start 一体：刷新指纹 + 复位产物后续跑，
-  // 同指纹事实层自动复用；不再引导「删除后重拆」）。
   const handleConfirmRerun = async () => {
     if (job === null) return;
     setActionBusy(true);
@@ -254,7 +300,9 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
       }
     } catch (err) {
       showToast(
-        t('decon.toast.confirmRerunFailed', { message: err instanceof Error ? err.message : String(err) }),
+        t('decon.toast.confirmRerunFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         'error',
       );
     } finally {
@@ -266,13 +314,12 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     if (job === null) return;
     await runTransition(async () => {
       const result = await startDeconJob(job.jobId);
-      if (result.ok) showToast(result.noop ? t('decon.toast.startNoop') : t('decon.toast.started'), 'success');
+      if (result.ok)
+        showToast(result.noop ? t('decon.toast.startNoop') : t('decon.toast.started'), 'success');
       return result;
     });
   };
 
-  // ── 风格导出（写前确认列节——design §8；无 p4:style payload 走 IPC 的
-  //    style-payload-missing 诚实报错，此处预检省一次注定失败的写）。──
   const handleExportStyle = async () => {
     const projectId = currentProject?.projectId;
     if (job === null || projectId === undefined || projectId === null) return;
@@ -280,7 +327,10 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
       const rows = await fetchDeconProducts(job.jobId, { pass: 'p4:style' });
       const styleRow = rows.find((r) => r.unit === 'all');
       if (styleRow === undefined || !isDeconStylePayloadLike(styleRow.payload)) {
-        showToast(t('decon.output.styleExportFailed', { message: t('decon.output.styleEmpty') }), 'warning');
+        showToast(
+          t('decon.output.styleExportFailed', { message: t('decon.output.styleEmpty') }),
+          'warning',
+        );
         return;
       }
       const sections = Object.keys(styleRow.payload.sections);
@@ -292,54 +342,128 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
       if (!confirmed) return;
       const result = await exportDeconStyle(job.jobId, projectId);
       if (result.ok) {
-        showToast(t('decon.output.styleExportDone', { count: result.writtenSections.length }), 'success');
+        showToast(
+          t('decon.output.styleExportDone', { count: result.writtenSections.length }),
+          'success',
+        );
       } else {
-        showToast(t('decon.output.styleExportFailed', { message: result.message ?? result.error }), 'error');
+        showToast(
+          t('decon.output.styleExportFailed', { message: result.message ?? result.error }),
+          'error',
+        );
       }
     } catch (err) {
       showToast(
-        t('decon.output.styleExportFailed', { message: err instanceof Error ? err.message : String(err) }),
+        t('decon.output.styleExportFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         'error',
       );
     }
   };
 
+  const [savingPack, setSavingPack] = useState(false);
+
+  const handleSavePresetPack = async () => {
+    if (job === null || activeDetail === null || savingPack) return;
+    setSavingPack(true);
+    try {
+      const styleRows = await fetchDeconProducts(job.jobId, { pass: 'p4:style' }).catch(() => []);
+      const styleRow = styleRows.find((r) => r.unit === 'all');
+      const styleSections =
+        styleRow !== undefined && isDeconStylePayloadLike(styleRow.payload)
+          ? styleRow.payload.sections
+          : null;
+      const styleStatsRow = styleRows.find((r) => r.unit === 'stats');
+      const styleStats =
+        styleStatsRow !== undefined && isDeconStyleStatsLike(styleStatsRow.payload)
+          ? styleStatsRow.payload
+          : null;
+
+      const safeBookName = materialName || job.jobId;
+      const tierLabel = t(deconTierLabelKey(job.tier));
+      const dims = Array.isArray(job.dimensions) ? job.dimensions : [];
+      const canonEntries = activeDetail.canon ?? [];
+      const canonByDomain: Record<string, number> = {};
+      for (const entry of canonEntries) {
+        canonByDomain[entry.domain] = (canonByDomain[entry.domain] ?? 0) + 1;
+      }
+      const allowAdult = resolveUiAllowAdult(currentProject, projectWritingRulesByPath);
+      const packName = t('decon.output.savePackDefaultName', { name: safeBookName });
+      const description = t('decon.output.savePackDesc', {
+        name: safeBookName,
+        tier: tierLabel,
+        dims: dims.length,
+        canon: canonEntries.length,
+      });
+      const res = await presetHubApi.savePack({
+        kind: 'decon_bundle',
+        name: packName,
+        description,
+        genreTags: [],
+        ratingScope: allowAdult ? 'adult_only' : 'general',
+        sourceProjectName: currentProject?.name ?? safeBookName,
+        payload: {
+          bundleOrigin: 'decon_bundle',
+          deconJobId: job.jobId,
+          materialRef: job.materialRef,
+          materialName: safeBookName,
+          tier: job.tier,
+          dimensions: dims,
+          canonCount: canonEntries.length,
+          canonByDomain,
+          craftCardCount: craftCount ?? 0,
+          reportKinds: [...new Set((reportMetas ?? []).map((m) => m.kind))],
+          styleSections,
+          styleStats,
+        },
+      });
+      if (res.ok) {
+        showToast(t('decon.output.savePackDone', { name: res.pack?.name ?? packName }), 'success');
+      } else {
+        showToast(t('decon.output.savePackFailed', { message: res.error ?? '' }), 'error');
+      }
+    } catch (err) {
+      showToast(
+        t('decon.output.savePackFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
+        'error',
+      );
+    } finally {
+      setSavingPack(false);
+    }
+  };
+
   // ── pass 进度聚合 ──
   const passSummaries = useMemo(
-    () => (detail !== null ? summarizeDeconPassStates(detail.passStates) : []),
-    [detail],
+    () => (activeDetail !== null ? summarizeDeconPassStates(activeDetail.passStates) : []),
+    [activeDetail],
   );
 
-  // ── CR-19：U4 pass 覆盖辅行数据面（done===total 的 pass 数 / 聚合后 pass 总数）。──
   const passesCompleted = useMemo(
     () => passSummaries.filter((s) => s.done === s.total).length,
     [passSummaries],
   );
 
-  // ── U4 总进度条数据面：主条 = 当前 pass done/total（running 事件 pass + passStates 聚合）；
-  //    ETA = 已 done 单位 updatedAt 均摊 × 剩余（诚实线性外推，样本不足/已完成省略）。──
   const currentPassSummary =
     liveEvent !== undefined && liveEvent.status === 'running' && liveEvent.pass !== null
-      ? passSummaries.find((s) => s.pass === liveEvent.pass) ?? null
+      ? (passSummaries.find((s) => s.pass === liveEvent.pass) ?? null)
       : null;
   const currentPassEtaMs =
-    currentPassSummary !== null && detail !== null
-      ? deconPassEtaMs(detail.passStates, currentPassSummary.pass)
+    currentPassSummary !== null && activeDetail !== null
+      ? deconPassEtaMs(activeDetail.passStates, currentPassSummary.pass)
       : null;
 
-  // ── C7/F11：failed 续跑落点章（CR-8 条件化——仅失败点确在 p1b〔存在非 done 章号行〕时
-  //    带章号；失败在后续 pass → null 中性「继续拆解」。后端 decon:start 对 failed→retry，
-  //    pass_state 重入零重付）。──
-  const resumeNextChapter = detail !== null ? deconResumeNextChapter(detail.passStates) : null;
+  const resumeNextChapter =
+    activeDetail !== null ? deconResumeNextChapter(activeDetail.passStates) : null;
 
   const passText = (pass: string): string => {
     const label = deconPassLabel(pass);
     return [t(label.stemKey), ...label.suffixKeys.map((k) => t(k))].join('·');
   };
 
-  // ── CR-1 拍板 B：章引用标签单制——detail.chapterLabels（真实章标，壳侧 chapterHeadings
-  //    单源）优先；缺键/detail 未装载回落「材料第 {index} 章」（deconChapterUnitLabel 单源）。──
-  const chapterLabels = detail?.chapterLabels;
+  const chapterLabels = activeDetail?.chapterLabels;
 
   const chapterText = (chapterIndex: number): string => {
     const label = deconChapterUnitLabel(chapterIndex, chapterLabels);
@@ -359,7 +483,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
 
   const unitText = (unit: string): string => {
     const parsed = deconUnitLabel(unit, chapterLabels);
-    if (parsed === null) return unit; // 字面 unit（p2 域名等）原样回显
+    if (parsed === null) return unit;
     return unitLabelText(parsed);
   };
 
@@ -368,49 +492,102 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
 
   const kindText = (kind: string): string => t(`decon.reportKind.${kind}`);
 
-  const tabMetas = (tab: string): DeconReportMeta[] => {
-    const kind = TAB_KINDS[tab];
-    if (kind === undefined) return [];
-    return reportMetas.filter((m) => m.kind === kind);
-  };
+  const activeMetas = useMemo(
+    () => (reportMetasLoadedFor === jobId ? reportMetas : []),
+    [reportMetas, reportMetasLoadedFor, jobId],
+  );
+
+  const tabMetas = useCallback(
+    (tab: string): DeconReportMeta[] => {
+      const kind = TAB_KINDS[tab];
+      if (kind === undefined) return [];
+      return activeMetas.filter((m) => m.kind === kind);
+    },
+    [activeMetas],
+  );
 
   const openReport = useCallback(
-    (meta: DeconReportMeta) => {
+    (meta: DeconReportMeta, force = false) => {
       if (jobId === null) return;
-      void fetchDeconReport(jobId, meta.kind, meta.unit).catch(() => {
+      const tabSlot = KIND_TABS[meta.kind];
+      selectedUnitByJobTabRef.current[`${jobId}:${tabSlot}`] = meta.unit;
+      void fetchDeconReport(jobId, meta.kind, meta.unit, force).catch(() => {
         showToast(t('decon.output.reportFailed', { message: meta.unit }), 'error');
       });
     },
     [jobId, fetchDeconReport, showToast, t],
   );
 
-  // ── F15/U3：done 后自动开首报告（latch 防切 tab 劫持用户选择）。条件全齐才触发：
-  //    选中 job + done + 当前 tab 有对应报告 kind + meta 已装载（loadedFor 对齐——防旧 job
-  //    meta 窗口期误开）+ 无已开内容 + 该 jobId:tab 未自动开过。──
-  useEffect(() => {
-    if (jobId === null || job?.status !== 'done') return;
-    const kind = TAB_KINDS[outputTab];
-    if (kind === undefined) return; // canon tab 走 detail.canon 非 report 面
-    if (reportContentKey !== null || reportMetasLoadedFor !== jobId) return;
-    const first = reportMetas.find((m) => m.kind === kind);
-    if (first === undefined) return;
-    const latchKey = `${jobId}:${outputTab}`;
-    if (autoOpenedRef.current.has(latchKey)) return;
-    autoOpenedRef.current.add(latchKey);
-    openReport(first);
-  }, [jobId, job?.status, outputTab, reportContentKey, reportMetas, reportMetasLoadedFor, openReport]);
+  // 当前 tab 的有效报告正文：校验 jobId 与 kind 一致，避免切 tab / 切卡时清空缓存或闪现异类内容。
+  const activeKind = TAB_KINDS[outputTab];
+  const activeTabReport =
+    reportContent !== null &&
+    reportContent.jobId === jobId &&
+    (activeKind === undefined || reportContent.kind === activeKind)
+      ? reportContent
+      : null;
 
-  // ── U34：完成横幅「打开读法」——切 reading tab + 开首份书级读法（与自动开共用 openReport；
-  //    用户显式点击不受 latch 约束；meta 未装载时由上方 effect 到点接力）。──
+  // ── 统一 tab / 会话卡往返恢复与已完成会话首报告自动展示 ──
+  useEffect(() => {
+    if (jobId === null || activeKind === undefined) return;
+
+    // 若当前 store 已持有本 (jobId, activeKind) 的有效报告（含测试直接预植态），同步记入槽位并保持不重拉。
+    if (activeTabReport !== null && reportContentKey === `${activeKind}:${activeTabReport.unit}`) {
+      if (selectedUnitByJobTabRef.current[`${jobId}:${outputTab}`] === undefined) {
+        selectedUnitByJobTabRef.current[`${jobId}:${outputTab}`] = activeTabReport.unit;
+      }
+      return;
+    }
+
+    if (reportMetasLoadedFor !== jobId || job === null || job.jobId !== jobId) return;
+
+    const metas = activeMetas.filter((m) => m.kind === activeKind);
+    if (metas.length === 0) return;
+
+    const savedUnit = selectedUnitByJobTabRef.current[`${jobId}:${outputTab}`];
+    const savedMeta = savedUnit !== undefined ? metas.find((m) => m.unit === savedUnit) : undefined;
+    const targetMeta = savedMeta ?? (job.status === 'done' ? metas[0] : undefined);
+    if (targetMeta === undefined) return;
+
+    const targetKey = `${targetMeta.kind}:${targetMeta.unit}`;
+    if (reportContentLoading && reportContentKey === targetKey) return;
+
+    const cacheKey = `${jobId}:${targetKey}`;
+    if (reportCache[cacheKey] !== undefined) {
+      openReport(targetMeta, false);
+      return;
+    }
+
+    const autoFetchKey = `${jobId}:${outputTab}:${targetKey}:${targetMeta.updatedAt}`;
+    if (autoFetchedRef.current.has(autoFetchKey)) return;
+    autoFetchedRef.current.add(autoFetchKey);
+    openReport(targetMeta, false);
+  }, [
+    jobId,
+    job,
+    outputTab,
+    activeKind,
+    activeMetas,
+    reportMetasLoadedFor,
+    activeTabReport,
+    reportCache,
+    reportContentKey,
+    reportContentLoading,
+    openReport,
+  ]);
+
+  // ── U34：完成横幅「打开读法」——显式动作传 force=true 强刷首份书级读法 ──
   const handleOpenReading = useCallback(() => {
     setOutputTab('reading');
-    clearDeconReportContent();
-    const first = reportMetas.find((m) => m.kind === 'book_reading');
-    if (first !== undefined) openReport(first);
-  }, [setOutputTab, clearDeconReportContent, reportMetas, openReport]);
+    const first = activeMetas.find((m) => m.kind === 'book_reading');
+    if (first !== undefined) {
+      openReport(first, true);
+    } else {
+      clearDeconReportContent();
+    }
+  }, [setOutputTab, activeMetas, openReport, clearDeconReportContent]);
 
-  // ── F18：风格 tab 无 style_report（粗拆档不产）时回落 p3b stats 行的 styleStats 摘要。
-  //    拉取走 fetchDeconProducts 缓存键 `${jobId}:p3b`（handleExportStyle 同款手法）。──
+  // ── F18：风格 tab 无 style_report 时回落 p3b stats 行摘要 ──
   const styleMetas = tabMetas('style');
   const styleStatsKey = `${jobId ?? ''}:p3b`;
   const styleStatsRows = productsCache[styleStatsKey];
@@ -418,9 +595,10 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     if (jobId === null || outputTab !== 'style') return;
     if (styleMetas.length > 0 || styleStatsRows !== undefined) return;
     void fetchDeconProducts(jobId, { pass: 'p3b' }).catch(() => {
-      // 拉取失败回落 styleEmpty 空态（服务端数据为准）。
+      // 拉取失败回落 styleEmpty 空态。
     });
   }, [jobId, outputTab, styleMetas.length, styleStatsRows, fetchDeconProducts]);
+
   const styleStats = useMemo(() => {
     if (styleMetas.length > 0) return null;
     const statsRow = (styleStatsRows ?? []).find((row) => row.unit === 'stats');
@@ -429,859 +607,257 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     return isDeconStyleStatsLike(statsRow.payload.styleStats) ? statsRow.payload.styleStats : null;
   }, [styleMetas.length, styleStatsRows]);
 
-  // ── 报告详情正文（U1——markdown 渲染：renderMarkdown〔shared 单源，必过 DOMPurify〕+
-  //    锚点区——CR-25 E2E「锚点可追」落物）：报告行 anchors 的章标〔chapterText——CR-1 真实
-  //    章标优先，缺键回落材料第 N 章〕/段落区间列表 + 引文摘要（有则显示——契约 DeconSpan
-  //    今日不带 quote 字段，防御读留「有则显示」面）。scene_annotation/style_report 的 anchors
-  //    同一落位（四 kind 共用单取行）。──
+  const tabCounts = useMemo(
+    () => ({
+      reading: tabMetas('reading').length,
+      chapters: tabMetas('chapters').length,
+      scenes: tabMetas('scenes').length,
+      style: styleMetas.length > 0 ? styleMetas.length : styleStats !== null ? 1 : 0,
+      canon: activeDetail?.canon.length ?? 0,
+    }),
+    [tabMetas, styleMetas.length, styleStats, activeDetail?.canon.length],
+  );
+
   const reportHtml = useMemo(
-    () => (reportContent !== null ? renderMarkdown(reportContent.contentMd) : null),
-    [reportContent],
+    () => (activeTabReport !== null ? renderMarkdown(activeTabReport.contentMd) : null),
+    [activeTabReport],
   );
 
-  const renderReportBody = () => {
-    if (reportContentLoading) {
-      return <div className="materials-form-loading">{t('decon.output.loading')}</div>;
+  // ── F8 锚点来源跳转 ──
+  const handleAnchorJump = async (anchor: DeconReportRow['anchors'][number]) => {
+    if (materialId === null) {
+      showToast(t('decon.output.anchorMissing'), 'warning');
+      return;
     }
-    if (reportContent === null) return null;
-    return (
-      <>
-        {reportContent.anchors.length > 0 && (
-          <div className="decon-anchors" data-decon-report-anchors={reportContent.anchors.length}>
-            <div className="craft-grouphead">
-              <span className="craft-grouphead-name">{t('decon.output.anchorsTitle')}</span>
-            </div>
-            {reportContent.anchors.map((anchor, idx) => {
-              const quote = (anchor as { quote?: unknown }).quote;
-              return (
-                <div key={idx} className="decon-anchor" data-decon-anchor={idx}>
-                  <span className="decon-anchor-range">
-                    {t('decon.output.anchorRow', {
-                      chapter: chapterText(anchor.chapterIndex),
-                      start: anchor.paraStart,
-                      end: anchor.paraEnd,
-                    })}
-                  </span>
-                  {typeof quote === 'string' && quote.length > 0 && (
-                    <blockquote className="craft-compare-quote">{quote}</blockquote>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <div
-          className="decon-reportmd agent-msg-md"
-          data-decon-report-md="true"
-          dangerouslySetInnerHTML={{ __html: reportHtml ?? '' }}
-        />
-      </>
-    );
-  };
-
-  // ── 闸门卡内容渲染 ──
-
-  /** 截断提示行（CR-11 诚实人层面：截断展示后补「+N 条未展示」——确认前知悉存在未见项）。 */
-  const renderTruncated = (total: number, shown: number) => {
-    if (total <= shown) return null;
-    return (
-      <div className="decon-truncated" data-decon-truncated={total - shown}>
-        {t('decon.review.truncatedHint', { count: total - shown })}
-      </div>
-    );
-  };
-
-  const renderGateBody = (checkpoint: DeconReviewCheckpoint) => {
-    if (checkpoint === 'dictionary') {
-      const dictionary = detail?.dictionary ?? null;
-      const entities = detail?.entities ?? [];
-      return (
-        <>
-          <div className="decon-gate-section" data-decon-gate-dictionary={dictionary?.entries.length ?? 0}>
-            <div className="craft-grouphead">
-              <span className="craft-grouphead-name">
-                {t('decon.review.dictionaryEntries', { count: dictionary?.entries.length ?? 0 })}
-              </span>
-            </div>
-            <div className="materials-cell">
-              {(dictionary?.entries ?? []).slice(0, 50).map((entry, idx) => (
-                <span key={`${entry.name}-${idx}`} className="materials-chip">
-                  {t('decon.review.dictionaryRow', { name: entry.name, type: t(`decon.entityType.${entry.type}`) })}
-                </span>
-              ))}
-              {renderTruncated(dictionary?.entries.length ?? 0, 50)}
-            </div>
-          </div>
-          <div className="decon-gate-section" data-decon-gate-entities={entities.length}>
-            <div className="craft-grouphead">
-              <span className="craft-grouphead-name">{t('decon.review.entities', { count: entities.length })}</span>
-            </div>
-            <div className="materials-cell">
-              {entities.slice(0, 50).map((entity) => (
-                <span key={entity.canonicalName} className="materials-chip">
-                  {t('decon.review.entityRow', {
-                    name: entity.canonicalName,
-                    type: t(`decon.entityType.${entity.type}`),
-                    count: entity.mentionsTotal,
-                  })}
-                </span>
-              ))}
-              {renderTruncated(entities.length, 50)}
-            </div>
-          </div>
-        </>
-      );
+    let matDetail: MaterialDetail | null = null;
+    try {
+      matDetail = await getMaterialDetail(materialId);
+    } catch {
+      matDetail = null;
     }
-    if (checkpoint === 'canon') {
-      const canon = detail?.canon ?? [];
-      const domains = new Map<string, typeof canon>();
-      for (const entry of canon) {
-        const bucket = domains.get(entry.domain) ?? [];
-        bucket.push(entry);
-        domains.set(entry.domain, bucket);
-      }
-      return (
-        <div className="decon-gate-section" data-decon-gate-canon={canon.length}>
-          {[...domains.entries()].map(([domain, entries]) => (
-            <div key={domain} className="decon-gate-domain">
-              <div className="craft-grouphead">
-                <span className="craft-grouphead-name">
-                  {t('decon.review.canonEntries', { domain: t(`decon.canonDomain.${domain}`), count: entries.length })}
-                </span>
-              </div>
-              <div className="materials-cell">
-                {entries.slice(0, 20).map((entry) => (
-                  <span key={entry.name} className="materials-chip" title={entry.name}>
-                    {entry.name}
-                  </span>
-                ))}
-                {renderTruncated(entries.length, 20)}
-              </div>
-            </div>
-          ))}
-          {canon.length === 0 && <div className="materials-form-loading">{t('decon.output.canonEmpty')}</div>}
-        </div>
-      );
+    const abs = matDetail?.derivedAbsPath ?? null;
+    if (abs === null) {
+      showToast(t('decon.output.anchorMissing'), 'warning');
+      return;
     }
-    // craft：p4 findings 按维分组（insight/elaboration/evidence 引文）。
-    return (
-      <div className="decon-gate-section" data-decon-gate-craft={craftFindings.length}>
-        {craftFindings.map((group) => (
-          <div key={group.dim} className="decon-gate-domain">
-            <div className="craft-grouphead">
-              <span className="craft-grouphead-name">
-                {t('decon.review.findingsFor', { dim: t(deconDimensionLabelKey(group.dim)), count: group.findings.length })}
-              </span>
-            </div>
-            {group.findings.map((finding, idx) => (
-              <div key={idx} className="decon-finding" data-decon-finding={`${group.dim}:${idx}`}>
-                <div className="decon-finding-insight">{finding.insight}</div>
-                <div className="decon-finding-elaboration">{finding.elaboration}</div>
-                {finding.evidence.map((ev, evIdx) => (
-                  <blockquote key={evIdx} className="craft-compare-quote">
-                    {ev.quote}
-                    <span className="decon-finding-para">
-                      {t('decon.review.evidencePara', { start: ev.paraRange.start, end: ev.paraRange.end })}
-                    </span>
-                  </blockquote>
-                ))}
-                {finding.craftHint !== null && finding.craftHint.category !== undefined && (
-                  <span className="materials-chip materials-chip--tier">
-                    {t('decon.review.craftHintChip', { category: t(`craft.category.${finding.craftHint.category}`) })}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        ))}
-        {craftFindings.length === 0 && (
-          <div className="materials-form-loading">{t('decon.review.noFindings')}</div>
-        )}
-      </div>
-    );
-  };
-
-  // ── U2/F17：canon 按域字段卡片。payload 是 `{evidence} + passthrough`（域内形状落注释
-  //    不实施）——逐字段形态守卫，字段不在即折叠，勿假设必在；「AI 视图」开关回 JSON 直出
-  //    （同人消费面）。生产形状（p2Canon）：character 画像字段嵌 `portrait`（无则平铺兜底）、
-  //    relationship 嵌 `pair`、timeline 带 consistency/events/conflictNote。──
-  const canonText = (value: unknown): string | null =>
-    typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
-
-  const renderCanonField = (slug: string, labelKey: string, value: string) => (
-    <div key={slug} className="decon-canonfield" data-decon-canon-field={slug}>
-      <span className="decon-canonfield-label">{t(labelKey)}</span>
-      <span className="decon-canonfield-value">{value}</span>
-    </div>
-  );
-
-  const CANON_TEXT_FIELDS: ReadonlyArray<readonly [string, string]> = [
-    ['identity', 'decon.canonCard.identity'],
-    ['speechPattern', 'decon.canonCard.speechPattern'],
-    ['abilities', 'decon.canonCard.abilities'],
-    ['arc', 'decon.canonCard.arc'],
-    ['coreTrauma', 'decon.canonCard.coreTrauma'],
-    ['pillars', 'decon.canonCard.pillars'],
-    ['voiceAnchors', 'decon.canonCard.voiceAnchors'],
-    ['antiVoice', 'decon.canonCard.antiVoice'],
-    ['neverDo', 'decon.canonCard.neverDo'],
-  ];
-
-  const renderCanonEntryFields = (domain: string, payload: Record<string, unknown>): ReactNode => {
-    switch (domain) {
-      case 'world': {
-        const summary = canonText(payload.summary);
-        return summary !== null ? renderCanonField('summary', 'decon.canonCard.summary', summary) : null;
-      }
-      case 'rule': {
-        const statement = canonText(payload.statement) ?? canonText(payload.summary);
-        return statement !== null ? renderCanonField('statement', 'decon.canonCard.statement', statement) : null;
-      }
-      case 'tone': {
-        const baseline = canonText(payload.baseline) ?? canonText(payload.summary);
-        return baseline !== null ? renderCanonField('baseline', 'decon.canonCard.baseline', baseline) : null;
-      }
-      case 'relationship': {
-        const pair = isDeconCanonPayloadLike(payload.pair) ? payload.pair : null;
-        if (pair === null) return null;
-        const from = canonText(pair.from);
-        const to = canonText(pair.to);
-        const kind = canonText(pair.kind);
-        if (from === null || to === null) return null;
-        const nodes: ReactNode[] = [
-          renderCanonField('pair', 'decon.canonCard.pair', `${from} → ${to}${kind !== null ? `·${kind}` : ''}`),
-        ];
-        const pairEvidence = isDeconCanonPayloadLike(pair.evidence) ? pair.evidence : null;
-        const edgeCount =
-          pairEvidence !== null &&
-          typeof pairEvidence.edgeCount === 'number' &&
-          Number.isFinite(pairEvidence.edgeCount)
-            ? pairEvidence.edgeCount
-            : null;
-        if (edgeCount !== null) {
-          nodes.push(
-            renderCanonField('edgeCount', 'decon.canonCard.edgeCount', t('decon.canonCard.edgeCountValue', { count: edgeCount })),
-          );
+    const quote = (anchor as { quote?: unknown }).quote;
+    const quoteText = typeof quote === 'string' && quote.length > 0 ? quote : undefined;
+    if (matDetail !== null && matDetail.material.scope === 'project' && currentProject !== null) {
+      try {
+        const content = await readFile(abs);
+        if (content === null) {
+          showToast(t('decon.output.anchorMissing'), 'warning');
+          return;
         }
-        return nodes;
-      }
-      case 'timeline': {
-        const nodes: ReactNode[] = [];
-        const consistency = canonText(payload.consistency);
-        const consistencyKey =
-          consistency === 'exact' ? 'decon.canonCard.consistencyExact'
-            : consistency === 'intentional_loose' ? 'decon.canonCard.consistencyLoose'
-              : consistency === 'conflict' ? 'decon.canonCard.consistencyConflict'
-                : null;
-        if (consistencyKey !== null) {
-          nodes.push(renderCanonField('consistency', 'decon.canonCard.consistency', t(consistencyKey)));
-        }
-        const conflictNote = canonText(payload.conflictNote);
-        if (conflictNote !== null) {
-          nodes.push(renderCanonField('conflictNote', 'decon.canonCard.conflictNote', conflictNote));
-        }
-        if (Array.isArray(payload.events) && payload.events.length > 0) {
-          const rows = payload.events
-            .slice(0, 20)
-            .map((raw): string | null => {
-              if (raw === null || typeof raw !== 'object') return null;
-              const ev = raw as Record<string, unknown>;
-              if (typeof ev.chapterIndex !== 'number' || !Number.isFinite(ev.chapterIndex)) return null;
-              const label = canonText(ev.storyTimeLabel);
-              return label !== null
-                ? t('decon.canonCard.eventRow', { chapter: ev.chapterIndex, label })
-                : t('decon.canonCard.eventUnannotated', { chapter: ev.chapterIndex });
-            })
-            .filter((row): row is string => row !== null);
-          nodes.push(
-            <div className="decon-canonfield" data-decon-canon-field="events" key="events">
-              <span className="decon-canonfield-label">
-                {t('decon.canonCard.events', { count: payload.events.length })}
-              </span>
-              <div className="decon-canonlist">
-                {rows.map((row, i) => (
-                  <div key={i} className="decon-canonlist-row">{row}</div>
-                ))}
-              </div>
-            </div>,
-          );
-          if (payload.events.length > 20) nodes.push(renderTruncated(payload.events.length, 20));
-        }
-        return nodes;
-      }
-      case 'character': {
-        const nodes: ReactNode[] = [];
-        const portrait = isDeconCanonPayloadLike(payload.portrait) ? payload.portrait : payload;
-        for (const [slug, labelKey] of CANON_TEXT_FIELDS) {
-          const value = canonText(portrait[slug]);
-          if (value !== null) nodes.push(renderCanonField(slug, labelKey, value));
-        }
-        const traits: Array<{ name: string; mutability: string; note: string | null }> = [];
-        if (Array.isArray(portrait.traits)) {
-          for (const raw of portrait.traits) {
-            if (raw === null || typeof raw !== 'object') continue;
-            const tr = raw as Record<string, unknown>;
-            const name = canonText(tr.name);
-            if (name === null) continue;
-            traits.push({
-              name,
-              mutability: typeof tr.mutability === 'string' ? tr.mutability : '',
-              note: canonText(tr.note),
-            });
-          }
-        }
-        if (traits.length > 0) {
-          nodes.push(
-            <div className="decon-canonfield" data-decon-canon-field="traits" key="traits">
-              <span className="decon-canonfield-label">{t('decon.canonCard.traits')}</span>
-              <div className="decon-canontraits">
-                {traits.map((tr, i) => (
-                  <div key={`${tr.name}-${i}`} className="decon-canontrait" data-decon-canon-trait={tr.name}>
-                    <span className="decon-canontrait-name">{tr.name}</span>
-                    {(tr.mutability === 'immutable' || tr.mutability === 'evolvable') && (
-                      <span className="materials-chip materials-chip--muted">
-                        {t(
-                          tr.mutability === 'immutable'
-                            ? 'decon.canonCard.traitImmutable'
-                            : 'decon.canonCard.traitEvolvable',
-                        )}
-                      </span>
-                    )}
-                    {tr.note !== null && <span className="decon-canontrait-note">{tr.note}</span>}
-                  </div>
-                ))}
-              </div>
-            </div>,
-          );
-        }
-        const aliases = Array.isArray(payload.aliases)
-          ? payload.aliases.filter((a): a is string => typeof a === 'string' && a.length > 0)
-          : [];
-        if (aliases.length > 0) {
-          nodes.push(renderCanonField('aliases', 'decon.canonCard.aliases', aliases.join('、')));
-        }
-        const mentions = isDeconCanonPayloadLike(payload.mentions) ? payload.mentions : null;
-        if (
-          mentions !== null &&
-          typeof mentions.total === 'number' &&
-          Number.isFinite(mentions.total) &&
-          mentions.total > 0
-        ) {
-          nodes.push(renderCanonField('mentions', 'decon.canonCard.mentions', String(mentions.total)));
-        }
-        if (payload.portraitDegraded === true) {
-          nodes.push(
-            <div className="decon-canonfield" data-decon-canon-field="portraitDegraded" key="portraitDegraded">
-              <span className="decon-canonfield-value decon-canonfield-value--muted">
-                {t('decon.canonCard.portraitDegraded')}
-              </span>
-            </div>,
-          );
-        }
-        return nodes;
-      }
-      default:
-        return null;
-    }
-  };
-
-  // ── 产出 tab 内容渲染 ──
-  const renderTabContent = () => {
-    switch (outputTab) {
-      case 'canon': {
-        const canon = detail?.canon ?? [];
-        const domains = new Map<string, typeof canon>();
-        for (const entry of canon) {
-          const bucket = domains.get(entry.domain) ?? [];
-          bucket.push(entry);
-          domains.set(entry.domain, bucket);
-        }
-        if (canon.length === 0) {
-          return <div className="materials-empty" data-decon-tab-empty="canon">{t('decon.output.canonEmpty')}</div>;
-        }
-        return (
-          <div className="decon-canonbrowse" data-decon-canon-domains={domains.size}>
-            <div className="decon-canonviewtoggle">
-              <button
-                type="button"
-                className={`materials-crafttag${canonAiView ? ' is-active' : ''}`}
-                onClick={() => setCanonAiView((v) => !v)}
-                data-decon-canon-view={canonAiView ? 'ai' : 'human'}
-              >
-                {t('decon.canonCard.aiView')}
-              </button>
-            </div>
-            {[...domains.entries()].map(([domain, entries]) => (
-              <div key={domain} className="decon-gate-domain">
-                <div className="craft-grouphead">
-                  <span className="craft-grouphead-name">
-                    {t('decon.review.canonEntries', { domain: t(`decon.canonDomain.${domain}`), count: entries.length })}
-                  </span>
-                </div>
-                {entries.map((entry) => {
-                  const payloadOk = isDeconCanonPayloadLike(entry.payload);
-                  return (
-                    <div key={`${domain}-${entry.name}`} className="decon-canonentry" data-decon-canon-entry={entry.name}>
-                      <div className="decon-canonentry-head">
-                        <span className="decon-canonentry-name">{entry.name}</span>
-                        <span
-                          className={`materials-chip${entry.payload.evidence === 'exact' ? ' materials-chip--tier' : ' materials-chip--muted'}`}
-                          data-decon-canon-evidence={entry.payload.evidence}
-                        >
-                          {t(
-                            entry.payload.evidence === 'exact'
-                              ? 'decon.canonCard.evidenceExact'
-                              : 'decon.canonCard.evidenceInferred',
-                          )}
-                        </span>
-                      </div>
-                      {canonAiView ? (
-                        <span className="decon-canonentry-payload">{JSON.stringify(entry.payload)}</span>
-                      ) : (
-                        payloadOk && renderCanonEntryFields(domain, entry.payload)
-                      )}
-                      <div className="decon-canonmeta" data-decon-canon-meta="true">
-                        {t('decon.canonCard.anchorsCount', { count: entry.anchors.length })}
-                        {entry.provenance.bookTitle !== null
-                          ? `·${t('decon.canonCard.provenance', { book: entry.provenance.bookTitle })}`
-                          : ''}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+        const normalized = normalizePath(abs);
+        openFile(normalized, normalized.split('/').pop() ?? 'material.md', content, {
+          reveal: { line: 1, ...(quoteText !== undefined ? { text: quoteText } : {}) },
+        });
+        showToast(
+          t('decon.output.anchorOpened', { para: `${anchor.paraStart}–${anchor.paraEnd}` }),
+          'success',
         );
+      } catch {
+        showToast(t('decon.output.anchorOpenFailed'), 'error');
       }
-      case 'style': {
-        return (
-          <>
-            {styleMetas.length === 0 ? (
-              // F18：无 style_report（粗拆档不产）→ 回落 p3b stats 行的 styleStats 三数字摘要。
-              styleStats !== null ? (
-                <div className="decon-stylestats" data-decon-style-stats="true">
-                  <div className="craft-grouphead">
-                    <span className="craft-grouphead-name">{t('decon.output.styleStatsTitle')}</span>
-                  </div>
-                  <div className="decon-canonfield" data-decon-style-stat="sentence">
-                    <span className="decon-canonfield-label">{t('decon.output.styleSentenceLabel')}</span>
-                    <span className="decon-canonfield-value">
-                      {t('decon.output.styleDistribution', {
-                        count: styleStats.sentenceChars.count,
-                        avg: Math.round(styleStats.sentenceChars.avg),
-                        max: styleStats.sentenceChars.max,
-                      })}
-                    </span>
-                  </div>
-                  <div className="decon-canonfield" data-decon-style-stat="paragraph">
-                    <span className="decon-canonfield-label">{t('decon.output.styleParagraphLabel')}</span>
-                    <span className="decon-canonfield-value">
-                      {t('decon.output.styleDistribution', {
-                        count: styleStats.paragraphChars.count,
-                        avg: Math.round(styleStats.paragraphChars.avg),
-                        max: styleStats.paragraphChars.max,
-                      })}
-                    </span>
-                  </div>
-                  <div className="decon-canonfield" data-decon-style-stat="dialogue">
-                    <span className="decon-canonfield-label">{t('decon.output.styleDialogueLabel')}</span>
-                    <span className="decon-canonfield-value">
-                      {t('decon.output.styleDialogueRatio', {
-                        ratio: Math.round(styleStats.dialogueLineRatio * 100),
-                      })}
-                    </span>
-                  </div>
-                  <div className="materials-form-loading" data-decon-style-needs-fine="true">
-                    {t('decon.output.styleNeedsFine')}
-                  </div>
-                </div>
-              ) : (
-                <div className="materials-empty" data-decon-tab-empty="style">{t('decon.output.styleEmpty')}</div>
-              )
-            ) : (
-              <div className="decon-reportview">
-                <div className="decon-reportlist">
-                  {styleMetas.map((meta) => (
-                    <button
-                      key={`${meta.kind}:${meta.unit}`}
-                      type="button"
-                      className={`decon-reportrow${reportContentKey === `${meta.kind}:${meta.unit}` ? ' is-active' : ''}`}
-                      onClick={() => openReport(meta)}
-                      data-decon-report-row={`${meta.kind}:${meta.unit}`}
-                    >
-                      {kindText(meta.kind)}
-                    </button>
-                  ))}
-                </div>
-                <div className="decon-reportbody">{renderReportBody()}</div>
-              </div>
-            )}
-            {/* 风格导出（F-06——无当前项目禁用 + 提示；写前确认列节）。 */}
-            <div className="decon-styleexport" data-decon-style-export="true">
-              <button
-                type="button"
-                className="materials-browsebtn"
-                disabled={currentProject === null}
-                title={currentProject === null ? t('decon.output.styleExportNoProject') : undefined}
-                onClick={() => { void handleExportStyle(); }}
-                data-decon-action="export-style"
-              >
-                {t('decon.output.styleExport')}
-              </button>
-              {currentProject === null && (
-                <span className="materials-form-loading">{t('decon.output.styleExportNoProject')}</span>
-              )}
-            </div>
-          </>
-        );
-      }
-      case 'reading':
-      case 'chapters':
-      case 'scenes': {
-        const metas = tabMetas(outputTab);
-        if (metas.length === 0) {
-          const emptyKey =
-            outputTab === 'reading' ? 'decon.output.readingEmpty'
-              : outputTab === 'chapters' ? 'decon.output.chaptersEmpty'
-                : 'decon.output.scenesEmpty';
-          return (
-            <div className="materials-empty" data-decon-tab-empty={outputTab}>
-              {t(emptyKey)}
-              {/* U5：粗拆档会话的章评/细批空态注明档位解锁（章评细拆+ / 细批深度档）。 */}
-              {job?.tier === 'coarse' && (outputTab === 'chapters' || outputTab === 'scenes') && (
-                <div className="materials-form-loading" data-decon-coarse-locked="true">
-                  {t('decon.output.coarseLockedHint')}
-                </div>
-              )}
-            </div>
-          );
-        }
-        // U5：reading 正文区空态 hint（点行才加载——F15 自动开为正路，hint 作 belt）。
-        const hintKey = outputTab === 'reading' ? 'decon.output.selectReport'
-          : outputTab === 'chapters' ? 'decon.output.selectChapter'
-            : 'decon.output.selectScene';
-        return (
-          <div className="decon-reportview">
-            <div className="decon-reportlist">
-              {metas.map((meta) => (
-                <button
-                  key={`${meta.kind}:${meta.unit}`}
-                  type="button"
-                  className={`decon-reportrow${reportContentKey === `${meta.kind}:${meta.unit}` ? ' is-active' : ''}`}
-                  onClick={() => openReport(meta)}
-                  data-decon-report-row={`${meta.kind}:${meta.unit}`}
-                >
-                  {reportText(meta)}
-                </button>
-              ))}
-            </div>
-            <div className="decon-reportbody">
-              {!reportContentLoading && reportContent === null && (
-                <div className="materials-empty">{t(hintKey)}</div>
-              )}
-              {renderReportBody()}
-            </div>
-          </div>
-        );
-      }
+      return;
+    }
+    const copied = await copyMaterialPath(abs);
+    if (copied) {
+      showToast(t('decon.output.anchorPathCopied', { path: abs }), 'info');
+    } else {
+      showToast(t('decon.output.anchorOpenFailed'), 'error');
     }
   };
 
   if (jobId === null) return null;
 
   return (
-    <div className="decon-jobpanel" data-decon-panel={jobId}>
-      {/* 头行：材料 + 档位 + 状态 + 成本 + 动作排。 */}
-      <div className="materials-toolbar">
-        <h3 className="materials-title">{materialName}</h3>
-        {job !== null && (
+    <PanelShell as="div" surface="layer" fill className="decon-jobpanel" data-decon-panel={jobId}>
+      <PanelHeader
+        className="decon-jobpanel-header"
+        titleAs="h3"
+        title={materialName}
+        subtitle={
+          job !== null ? (
+            <span className="decon-jobpanel-meta">
+              <span className="materials-chip materials-chip--tier">
+                {t(deconTierLabelKey(job.tier))}
+              </span>
+              <span
+                className={`materials-badge ${deconStatusBadgeClass(job.status)}`}
+                data-decon-status={job.status}
+              >
+                {t(deconStatusKey(job.status))}
+              </span>
+              <DeconCostSummary
+                cost={job.cost}
+                verificationFailed={Boolean(job.error)}
+                locale={resolvedLocale}
+              />
+            </span>
+          ) : undefined
+        }
+        extra={
+          <DeconJobHeaderActions
+            job={job}
+            actionBusy={actionBusy}
+            resumeNextChapter={resumeNextChapter}
+            chapterText={chapterText}
+            onPause={() => {
+              if (job) void runTransition(() => pauseDeconJob(job.jobId));
+            }}
+            onStart={() => {
+              void handleStart();
+            }}
+            onToggleBudget={() => setBudgetOpen((v) => !v)}
+            onCancel={() => {
+              if (job) void runTransition(() => cancelDeconJob(job.jobId));
+            }}
+            onConfirmRerun={() => {
+              void handleConfirmRerun();
+            }}
+            onDelete={() => {
+              void handleDelete();
+            }}
+            t={t}
+          />
+        }
+      />
+
+      <PanelBody className="decon-jobpanel-body" fadeEdges={false}>
+        {budgetOpen && job?.status === 'capped' && (
+          <div
+            className="materials-form materials-form--card decon-budget-bar"
+            data-decon-budget-form="true"
+          >
+            <div className="materials-form-row">
+              <label className="materials-form-field decon-budget-field">
+                <span className="materials-form-label">{t('decon.budgetPrompt')}</span>
+                <Input
+                  type="number"
+                  size="small"
+                  value={budgetInput}
+                  onChange={(_e, data) => setBudgetInput(data.value)}
+                  input={{ 'data-decon-field': 'resume-budget' } as Record<string, string>}
+                />
+              </label>
+              <Button
+                size="small"
+                appearance="primary"
+                onClick={() => {
+                  void handleResumeWithBudget();
+                }}
+                data-decon-action="budget-apply"
+              >
+                {t('decon.budgetApply')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {banner !== null && (
+          <DeconStatusBanner
+            banner={banner}
+            job={job}
+            liveEvent={liveEvent}
+            pendingReview={pendingReview}
+            passText={passText}
+            unitText={unitText}
+            onOpenReading={handleOpenReading}
+            t={t}
+          />
+        )}
+
+        {(detailLoading || activeDetail === null) && detailError === null && (
+          <PanelLoading
+            className="materials-state"
+            rows={4}
+            twoLine
+            label={t('decon.list.loading')}
+          />
+        )}
+        {detailError !== null && (
+          <PanelError
+            className="materials-state"
+            title={t('decon.list.error', { message: detailError })}
+          />
+        )}
+        {activeDetail !== null && (
           <>
-            <span className="materials-chip materials-chip--tier">{t(deconTierLabelKey(job.tier))}</span>
-            <span className={`materials-badge ${deconStatusBadgeClass(job.status)}`} data-decon-status={job.status}>
-              {t(deconStatusKey(job.status))}
-            </span>
-            <span className="materials-chip materials-chip--muted">
-              {t('decon.costLabel', { tokens: job.cost.totalTokens.toLocaleString() })}
-            </span>
+            {banner === 'gate-paused' && pendingReview !== null && (
+              <DeconReviewGateCard
+                checkpoint={pendingReview.checkpoint}
+                activeDetail={activeDetail}
+                craftFindings={craftFindings}
+                actionBusy={actionBusy}
+                onApprove={(checkpoint) => {
+                  void handleApprove(checkpoint);
+                }}
+                t={t}
+              />
+            )}
+
+            <DeconProgressCard
+              job={job}
+              passSummaries={passSummaries}
+              passesCompleted={passesCompleted}
+              currentPassSummary={currentPassSummary}
+              currentPassEtaMs={currentPassEtaMs}
+              liveEvent={liveEvent}
+              donePassesExpanded={donePassesExpanded}
+              onToggleDonePassesExpanded={() => setDonePassesExpanded((v) => !v)}
+              passText={passText}
+              unitText={unitText}
+              t={t}
+            />
+
+            <DeconOutputReaderView
+              job={job}
+              outputTab={outputTab}
+              onSelectOutputTab={setOutputTab}
+              tabCounts={tabCounts}
+              tabMetas={tabMetas}
+              styleMetas={styleMetas}
+              styleStats={styleStats}
+              activeTabReport={activeTabReport}
+              reportContentKey={reportContentKey}
+              reportContentLoading={reportContentLoading}
+              reportHtml={reportHtml}
+              unitFilter={unitFilter}
+              onChangeUnitFilter={setUnitFilter}
+              onOpenReport={openReport}
+              onAnchorJump={(anchor) => {
+                void handleAnchorJump(anchor);
+              }}
+              chapterText={chapterText}
+              reportText={reportText}
+              kindText={kindText}
+              canon={activeDetail.canon}
+              canonDomainFilter={canonDomainFilter}
+              onSelectCanonDomainFilter={setCanonDomainFilter}
+              canonAiView={canonAiView}
+              onToggleCanonAiView={() => setCanonAiView((v) => !v)}
+              currentProjectName={currentProject?.name ?? null}
+              onExportStyle={() => {
+                void handleExportStyle();
+              }}
+              craftCount={craftCount}
+              materialId={materialId}
+              onJumpCraft={() => {
+                if (materialId === null) return;
+                openCraftForMaterial(materialId);
+                setActivePage('craft');
+              }}
+              savingPack={savingPack}
+              onSavePresetPack={() => {
+                void handleSavePresetPack();
+              }}
+              t={t}
+            />
           </>
         )}
-        <span style={{ flex: 1 }} />
-        {job?.status === 'running' && (
-          <button type="button" className="materials-browsebtn" disabled={actionBusy} onClick={() => { void runTransition(() => pauseDeconJob(job.jobId)); }} data-decon-action="pause">
-            {t('decon.action.pause')}
-          </button>
-        )}
-        {(job?.status === 'pending' || job?.status === 'paused' || job?.status === 'capped' || job?.status === 'failed') && (
-          <button type="button" className="materials-browsebtn" disabled={actionBusy} onClick={() => { void handleStart(); }} data-decon-action="resume">
-            {job?.status === 'pending'
-              ? t('decon.wizard.start')
-              : job?.status === 'failed'
-                // CR-8：失败点确在 p1b 才带章号（chapterText 真实章标——CR-1）；后续 pass 失败
-                // 用中性「继续拆解」（重入点归后端 pass_state 台账，不假造章号）。
-                ? (resumeNextChapter !== null
-                    ? t('decon.action.resumeFromChapter', { chapter: chapterText(resumeNextChapter) })
-                    : t('decon.action.resumeDecon'))
-                : t('decon.action.resume')}
-          </button>
-        )}
-        {job?.status === 'capped' && (
-          <button type="button" className="materials-browsebtn" disabled={actionBusy} onClick={() => setBudgetOpen((v) => !v)} data-decon-action="resume-budget">
-            {t('decon.action.resumeWithBudget')}
-          </button>
-        )}
-        {(job?.status === 'running' || job?.status === 'paused') && (
-          <button type="button" className="materials-browsebtn" disabled={actionBusy} onClick={() => { void runTransition(() => cancelDeconJob(job.jobId)); }} data-decon-action="cancel">
-            {t('decon.action.cancel')}
-          </button>
-        )}
-        {job?.status === 'stale' && (
-          <button type="button" className="materials-browsebtn" disabled={actionBusy} onClick={() => { void handleConfirmRerun(); }} data-decon-action="confirm-rerun">
-            {t('decon.action.confirmRerun')}
-          </button>
-        )}
-        {/* 删除降次按钮（U35——失败恢复动线里「继续」是主 CTA，删除是破坏性兜底）。 */}
-        <button
-          type="button"
-          className="materials-browsebtn decon-action--secondary"
-          disabled={actionBusy}
-          onClick={() => { void handleDelete(); }}
-          data-decon-action="delete"
-        >
-          {t('decon.action.delete')}
-        </button>
-      </div>
-
-      {/* capped 调预算续跑展开行。 */}
-      {budgetOpen && job?.status === 'capped' && (
-        <div className="materials-form" data-decon-budget-form="true">
-          <div className="materials-form-row">
-            <label className="materials-form-field" style={{ flex: 1 }}>
-              <span className="materials-form-label">{t('decon.budgetPrompt')}</span>
-              <input
-                type="number"
-                className="materials-form-input"
-                value={budgetInput}
-                onChange={(e) => setBudgetInput(e.target.value)}
-                data-decon-field="resume-budget"
-              />
-            </label>
-            <button type="button" className="materials-browsebtn" onClick={() => { void handleResumeWithBudget(); }} data-decon-action="budget-apply">
-              {t('decon.budgetApply')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 状态横幅（运行相位可见硬要求——闸门暂停优先）。 */}
-      {banner !== null && (
-        <div className={`decon-banner decon-banner--${banner}`} data-decon-banner={banner}>
-          {banner === 'pending' && t('decon.banner.pending')}
-          {banner === 'running' && liveEvent !== undefined && liveEvent.pass !== null && (
-            <>
-              {t('decon.banner.running', {
-                phase: `${passText(liveEvent.pass)}${liveEvent.unit != null && liveEvent.unit !== '' ? `·${unitText(liveEvent.unit)}` : ''}`,
-                elapsed: formatElapsedMs(liveEvent.elapsedMs ?? 0),
-              })}
-            </>
-          )}
-          {banner === 'running' && (liveEvent === undefined || liveEvent.pass === null) && t('decon.status.running')}
-          {banner === 'gate-paused' && pendingReview !== null && (
-            t('decon.banner.gate-paused', { checkpoint: t(`decon.review.${pendingReview.checkpoint}`) })
-          )}
-          {banner === 'paused' && t('decon.banner.paused')}
-          {banner === 'capped' && t('decon.banner.capped')}
-          {banner === 'stale' && t('decon.banner.stale')}
-          {banner === 'failed' && t('decon.banner.failed', { message: job?.error ?? '' })}
-          {banner === 'done' && (
-            <>
-              {t('decon.banner.done')}
-              {/* U34：完成横幅内嵌「打开读法」——切 reading tab + 开首份书级读法（与 F15
-                  自动开共用 openReport）。 */}
-              <button
-                type="button"
-                className="decon-banner-open"
-                onClick={handleOpenReading}
-                data-decon-action="open-reading"
-              >
-                {t('decon.banner.openReading')}
-              </button>
-            </>
-          )}
-          {banner === 'cancelled' && t('decon.banner.cancelled')}
-          {/* note 软提示（CR-10——闸门暂停「待人工确认」等常规预期态注记）：事件 best-effort
-              可丢——丢则只有上行判定文案；error 只显真失败（failed/capped 横幅），互不混用。 */}
-          {liveEvent?.note != null && liveEvent.note !== '' && (
-            <div className="decon-banner-note" data-decon-banner-note="true">{liveEvent.note}</div>
-          )}
-        </div>
-      )}
-
-      {detailLoading && detail === null && <div className="materials-empty">{t('decon.list.loading')}</div>}
-      {detailError !== null && (
-        <div className="materials-empty materials-empty--error">{t('decon.list.error', { message: detailError })}</div>
-      )}
-      {detail !== null && (
-        <>
-          {/* 人审闸门卡（pending 闸门 + 暂停态——审阅 + 确认即续跑）。 */}
-          {banner === 'gate-paused' && pendingReview !== null && (
-            <div className="decon-gate materials-form" data-decon-gate={pendingReview.checkpoint}>
-              <div className="materials-toolbar">
-                <span className="materials-form-title">
-                  {t('decon.review.gateTitle', { checkpoint: t(`decon.review.${pendingReview.checkpoint}`) })}
-                </span>
-                <span style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  className="materials-browsebtn"
-                  disabled={actionBusy}
-                  onClick={() => { void handleApprove(pendingReview.checkpoint); }}
-                  data-decon-action="approve-review"
-                >
-                  {t('decon.review.approve')}
-                </button>
-              </div>
-              {renderGateBody(pendingReview.checkpoint)}
-            </div>
-          )}
-
-          {/* pass 进度（U4 总进度条 + 聚合行 + 当前相位）。 */}
-          <div className="decon-progress" data-decon-progress={passSummaries.length}>
-            {currentPassSummary !== null && (
-              <div className="decon-progress-total" data-decon-progress-total={currentPassSummary.pass}>
-                <div
-                  className="decon-progress-total-bar"
-                  style={{
-                    width: `${
-                      currentPassSummary.total === 0
-                        ? 0
-                        : Math.round((currentPassSummary.done / currentPassSummary.total) * 100)
-                    }%`,
-                  }}
-                />
-                <span className="decon-progress-total-text">
-                  {t('decon.progress.total', {
-                    done: currentPassSummary.done,
-                    total: currentPassSummary.total,
-                  })}
-                  {currentPassEtaMs !== null
-                    ? `·${t('decon.progress.eta', { eta: formatElapsedMs(currentPassEtaMs) })}`
-                    : ''}
-                </span>
-              </div>
-            )}
-            {liveEvent !== undefined && liveEvent.status === 'running' && liveEvent.pass !== null && (
-              <div className="decon-progress-current" data-decon-progress-current={liveEvent.pass}>
-                <span className="material-symbols-outlined" aria-hidden="true">progress_activity</span>
-                {passText(liveEvent.pass)}
-                {liveEvent.unit != null && liveEvent.unit !== ''
-                  ? `·${
-                      currentPassSummary !== null && /^[0-9]+$/.test(liveEvent.unit)
-                        ? t('decon.progress.unitOfTotal', {
-                            unit: unitText(liveEvent.unit),
-                            total: currentPassSummary.total,
-                          })
-                        : unitText(liveEvent.unit)
-                    }`
-                  : ''}
-                {`·${formatElapsedMs(liveEvent.elapsedMs ?? 0)}`}
-              </div>
-            )}
-            {/* CR-19：U4 pass 覆盖辅行（已完成 pass 数/总 pass 数——X = done===total 的 pass，
-                Y = 聚合后 pass 总数；化石-only pass 已在聚合层滤除）。 */}
-            {passSummaries.length > 0 && (
-              <div
-                className="decon-progress-coverage"
-                data-decon-progress-passes={`${passesCompleted}/${passSummaries.length}`}
-              >
-                {t('decon.progress.passCoverage', {
-                  done: passesCompleted,
-                  total: passSummaries.length,
-                })}
-              </div>
-            )}
-            {passSummaries.map((summary) => (
-              <div key={summary.pass} className="decon-progress-row" data-decon-pass={summary.pass}>
-                <span className="decon-progress-name">{passText(summary.pass)}</span>
-                <span className="decon-progress-count">
-                  {summary.done}/{summary.total}
-                </span>
-                <span
-                  className={`decon-progress-dot decon-progress-dot--${
-                    summary.failed > 0 ? 'failed'
-                      : summary.capped > 0 ? 'capped'
-                        : summary.running > 0 ? 'running'
-                          : summary.done === summary.total ? 'done'
-                            : 'pending'
-                  }`}
-                />
-              </div>
-            ))}
-            {passSummaries.length === 0 && (
-              <div className="materials-form-loading">{t('decon.list.loading')}</div>
-            )}
-          </div>
-
-          {/* 产出阅读五 tab。 */}
-          <div className="materials-scopetabs" role="tablist">
-            {OUTPUT_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={outputTab === tab.id}
-                className={`materials-scopetab${outputTab === tab.id ? ' is-active' : ''}`}
-                onClick={() => {
-                  setOutputTab(tab.id);
-                  clearDeconReportContent();
-                }}
-                data-decon-tab={tab.id}
-              >
-                {t(tab.labelKey)}
-              </button>
-            ))}
-          </div>
-          {renderTabContent()}
-
-          {/* 手艺卡跳转区（craft 条目 → 手艺页人审）。 */}
-          <div className="decon-craftzone" data-decon-craft-zone="true">
-            <span className="craft-grouphead-name">{t('decon.output.craftZoneTitle')}</span>
-            {craftCount !== null ? (
-              <>
-                <span className="materials-chip">{t('decon.output.craftZoneCount', { count: craftCount })}</span>
-                <button
-                  type="button"
-                  className="materials-browsebtn"
-                  disabled={materialId === null}
-                  onClick={() => {
-                    if (materialId === null) return;
-                    openCraftForMaterial(materialId);
-                    setActivePage('craft');
-                  }}
-                  data-decon-action="jump-craft"
-                >
-                  {t('decon.output.craftZoneJump')}
-                </button>
-              </>
-            ) : (
-              <span className="materials-form-loading">{t('decon.output.craftZoneEmpty')}</span>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+      </PanelBody>
+    </PanelShell>
   );
 }
-
-/** craft 闸门分组（dim → findings 聚合——同维多 unit 行合并展示）。 */
-type DeconCraftFindingGroup = {
-  dim: string;
-  findings: DeconFindingLike[];
-};
-
-type DeconFindingLike = {
-  insight: string;
-  elaboration: string;
-  evidence: Array<{ paraRange: { start: number; end: number }; quote: string }>;
-  craftHint: { category?: string; termHint?: string; tags?: string[] } | null;
-};

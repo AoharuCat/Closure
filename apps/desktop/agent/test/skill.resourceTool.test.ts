@@ -18,7 +18,11 @@ describe('skill resource tools', () => {
     mkdirSync(path.join(skillDir, 'references'), { recursive: true });
     mkdirSync(path.join(skillDir, 'scripts'), { recursive: true });
     mkdirSync(path.join(skillDir, 'assets'), { recursive: true });
-    writeFileSync(path.join(skillDir, 'references', 'voice.md'), 'Use concrete sentences.', 'utf-8');
+    writeFileSync(
+      path.join(skillDir, 'references', 'voice.md'),
+      'Use concrete sentences.',
+      'utf-8',
+    );
     writeFileSync(path.join(skillDir, 'scripts', 'check.js'), 'export {};', 'utf-8');
     writeFileSync(path.join(skillDir, 'assets', 'sample.txt'), 'asset body', 'utf-8');
     writeFileSync(path.join(root, 'secret.md'), 'do not read', 'utf-8');
@@ -57,27 +61,42 @@ describe('skill resource tools', () => {
   });
 
   it('lists and reads only registered resources for a skill', async () => {
-    const { skillResourceListTool, skillResourceReadTool } = await import('../src/tool/skill_resource');
+    const { skillResourceListTool, skillResourceReadTool } = await import(
+      '../src/tool/skill_resource'
+    );
 
     const listed = await skillResourceListTool.execute({ skill: 'brand-voice' }, ctx);
     expect(listed.output).toContain('references/voice.md');
     expect(listed.output).toContain('scripts/check.js');
     expect(listed.output).toContain('assets/sample.txt');
 
-    const read = await skillResourceReadTool.execute({
-      skill: 'brand-voice',
-      path: 'references/voice.md',
-    }, ctx);
+    const read = await skillResourceReadTool.execute(
+      {
+        skill: 'brand-voice',
+        path: 'references/voice.md',
+      },
+      ctx,
+    );
     expect(read.output).toContain('Use concrete sentences.');
 
-    await expect(skillResourceReadTool.execute({
-      skill: 'brand-voice',
-      path: '../secret.md',
-    }, ctx)).rejects.toThrow(/registered resource/i);
+    await expect(
+      skillResourceReadTool.execute(
+        {
+          skill: 'brand-voice',
+          path: '../secret.md',
+        },
+        ctx,
+      ),
+    ).rejects.toThrow(/registered resource/i);
 
-    await expect(skillResourceReadTool.execute({
-      skill: 'brand-voice',
-      path: 'SKILL.md',
-    }, ctx)).rejects.toThrow(/registered resource/i);
+    await expect(
+      skillResourceReadTool.execute(
+        {
+          skill: 'brand-voice',
+          path: 'SKILL.md',
+        },
+        ctx,
+      ),
+    ).rejects.toThrow(/registered resource/i);
   });
 });

@@ -1,0 +1,460 @@
+# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
+
+cocreation:
+  common:
+    actionFailed: Action failed. Please try again.
+    back: Back
+    bridgeUnavailableDesc: Open a local project to use this co-creation feature.
+    bridgeUnavailableTitle: Co-Creation Kernel Unavailable
+    cancel: Cancel
+    chapterNumber: Ch. {order}
+    close: Close
+    collapse: Collapse
+    delete: Delete
+    expand: Expand
+    loadFailed: Failed to load
+    loading: Loading...
+    openModelSettings: Open Model Settings
+    refresh: Refresh
+    save: Save
+    saving: Saving...
+    track:
+      adult_only: Adult Track
+      all_ages: All Ages
+      dual_track_adult: Dual Track (Adult)
+      dual_track_public: Dual Track (Public)
+  entry:
+    drawMode: Draw Mode Multi-Draft
+    finalContextInspector: 5-Slot Context Inspector
+    foreshadowGantt: Suspense Gantt Chart
+    recallPreview: 0-LLM Recall Preview
+    safeRename: Safe Global Rename
+    safeRenameTooltip: Safely rename an entity across chapters and settings with conflict guards and one-click undo
+    styleLearning: Style Learning
+    volumeRetrospective: Volume Retrospective & POV Audit
+    writingMenu: Co-Create
+    writingMenuTooltip: Open Style Learning, 0-LLM Recall Preview, Suspense Gantt, Volume Retrospective, and Draw Mode
+  style:
+    afterTextLabel: Author Final
+    afterTextPlaceholder: Paste or enter your revised final excerpt...
+    approve: Approve
+    authorNoteLabel: Author Note (Optional)
+    authorNotePlaceholder: e.g., Trim abstract summary; show via action
+    beforeTextLabel: AI Draft
+    beforeTextPlaceholder: Paste or enter the original AI draft excerpt...
+    chapterTitleLabel: Source Chapter
+    chapterTitlePlaceholder: "e.g., Chapter 12: Rainy Confrontation"
+    charRatioBadge: Length {ratio}x
+    deleteConfirmMessage: This removes the sample permanently from the project style library.
+    deleteConfirmTitle: Delete Style Sample?
+    emptyDesc: Record before/after edits of AI drafts to distill your pacing and voice preferences.
+    emptyTitle: No Style Learning Samples Yet
+    filter:
+      all: All
+      approved: Approved
+      pending: Pending
+      rejected: Rejected
+    formValidationEmpty: Please enter both the AI draft and the author revision.
+    hideFewShot: Hide Few-Shot Prompt
+    kpi:
+      approved: Approved
+      charRatio: Avg Length Ratio
+      pending: Pending
+      slopReduction: AI-Slop Drop
+    modelStandbyHint: No text model is enabled yet. You can still record and review samples offline; they will inject once a model is configured.
+    notePrefix: "Author note: {note}"
+    previewFewShot: Preview Few-Shot Prompt
+    profileTitle: Book Style Profile
+    recordButton: Record Sample
+    recordFormTitle: Record Revision Comparison
+    recordHint: Extracts changed excerpts and quantitative signals locally at zero token cost.
+    reject: Reject
+    sampleCount: "{count} sample(s)"
+    slopDropBadge: Slop -{value}
+    status:
+      approved: Approved
+      pending: Pending
+      rejected: Rejected
+    submitRecord: Save Sample
+    subtitle: Distill voice preferences from author revision diffs and approve samples for future drafting
+    title: Style Learning
+    toast:
+      approve: Sample approved for future style injection
+      delete: Style sample deleted
+      noDiff: No difference detected between draft and final text
+      note: Sample note updated
+      recorded: Revision sample recorded for review
+      reject: Sample rejected
+    trait:
+      crispSentences: Prefers crisp sentences and brisk pacing
+      expandedDetail: Prefers expanded sensory detail and action
+      flowingSentences: Prefers flowing, unhurried sentences
+      moreDialogue: Prefers dialogue-driven exchanges
+      reducedAiSlop: Actively strips AI clichés and summary tails
+      restrainedNarration: Prefers restrained narration with subtext
+      tighterProse: Prefers tighter prose with less filler
+    untitledSample: Untitled Sample
+  recall:
+    assembledPromptTitle: Assembled 4-Tier Context Preview
+    backfilledTitle: Backfilled Gap Items ({count})
+    budgetLabel: Token Budget
+    budgetOption: "{tokens} Tokens"
+    channel:
+      fts5: FTS5 Lexical
+      storyGraph: StoryGraph
+      vecPrimary: Primary Vector
+      vecResidual: Residual Vector
+    channelsTitle: 3-Way Orthogonal Retrieval
+    delimitersBalanced: Delimiters Balanced
+    delimitersUnbalanced: Delimiters Unbalanced
+    excludedBadge: "Horizon/Track Filtered: {count}"
+    graphFallback: Graph Fallback Active
+    hitsTitle: Retrieved Hits ({count})
+    horizonChapterOption: Ch. {order} · {title}
+    horizonLabel: Chapter Time Horizon (Anti-Spoiler)
+    idleDesc: Enter a character, prop, or plot query to inspect 3-way recall and 4-tier budgets at zero LLM cost.
+    idleTitle: Ready to Preview Recall
+    llmCallsCount: "{count} LLM Calls"
+    noHits: No retrieval hits matched this query within the selected horizon.
+    queryLabel: Recall Query
+    queryPlaceholder: Enter a character, prop, foreshadowing thread, or scene cue...
+    rrfScore: RRF {score}
+    runPreview: Run 0-LLM Preview
+    subtitle: Inspect FTS5, semantic vector, and StoryGraph recall with anti-spoiler horizons
+    tier:
+      L0: L0 Core
+      L1: L1 Cards
+      L2: L2 Recent
+      L3: L3 Recall
+    tiersTitle: 4-Tier Token Budget
+    title: 0-LLM Recall Preview
+    totalTokensBadge: Est. {tokens} Tokens
+    trackBadge: "Track: {track}"
+    truncated: Truncated
+    zeroCostHint: Runs purely on local indices with zero LLM calls or billing.
+    zeroLlmBadge: 0-LLM Free
+  inspector:
+    clearAction: Clear Slots
+    clearConfirmMessage: Clears cached context snapshots in memory for this session without affecting chat history.
+    clearConfirmTitle: Clear Context Snapshots?
+    emptyDesc: Once the agent runs, the last {maxSlots} redacted final contexts are retained here in memory.
+    emptyTitle: No Context Snapshots Yet
+    kpi:
+      compaction: Compaction Epoch
+      redactions: Redactions
+      tokens: Est. / Window
+      utilization: Utilization
+    noSessionDesc: Open a project with an active assistant session first.
+    noSessionTitle: No Active Session
+    payloadTitle: Sanitized Final Context Payload
+    prunedTitle: Pruned Items ({count})
+    sanitizedBadge: Secrets Redacted
+    savedTokens: -{tokens} Tokens
+    slotLabel: "Slot #{seq} · {percent}%"
+    slotsAria: Recent context snapshot slots
+    subtitle: In-memory ring buffer of the last {maxSlots} final model contexts and tier budgets
+    tierBreakdownTitle: 4-Tier Share Breakdown
+    tierStat: "{tokens}t ({percent}%) · {items} items"
+    title: 5-Slot FinalContext Inspector
+    toast:
+      cleared: Cleared session context snapshot slots
+    turnMeta: Turn {turnId} · SHA {sha}
+  foreshadow:
+    addButton: Add Thread
+    badge:
+      dueSoon: Due Soon {count}
+      infoGap: Info Gap {count}
+      overdue: Overdue {count}
+    currentCursor: Current Ch. {order}
+    deadlineNote: "Deadline: Ch. {chapter}"
+    detailLine: Ch. {start} → Ch. {end} ({span} ch span)
+    emptyDesc: Track planted foreshadowing, promises, or character info gaps on a clean timeline.
+    emptyTitle: No Foreshadowing Threads Yet
+    field:
+      deadlineChapter: Target Resolution Ch. (Optional)
+      deadlinePlaceholder: e.g., 25
+      holderCharacter: Knowing Character (Info Gap)
+      holderPlaceholder: Who holds this secret?
+      kind: Kind
+      plantedChapter: "Planted Chapter #"
+      status: Status
+      summary: Summary (Optional)
+      summaryPlaceholder: Describe planting context or payoff plan...
+      title: Title
+      titlePlaceholder: e.g., Poisoned Tea Seal / Missing Silver Key
+    footer:
+      clear: No urgent foreshadowing or overdue promises for this chapter
+      dueSoonPart: "{count} due soon"
+      infoGapPart: "{count} active info gap(s)"
+      openTooltip: Click to open the full-book Suspense Gantt chart
+      overduePart: "{count} overdue"
+      withTop: "{summary} · Focus: {title}"
+      withTopAndHolder: "{summary} · Focus: {title} (Holder: {holder})"
+    formHint: Saved to project SQLite continuity ledger with rating-track and lock guards.
+    formTitle: Record Foreshadowing / Info Gap
+    ganttSubtitle: Pure-CSS chapter swimlanes highlighting overdue payoffs and first-class info gaps
+    ganttTitle: Suspense Gantt Chart
+    holderBadge: "Holder: {name}"
+    kind:
+      foreshadow: Foreshadow
+      info_gap: Info Gap
+      mystery: Mystery
+      promise: Promise
+    legend:
+      infoGap: Info Gap
+      overdue: Overdue
+      planted: Planted
+      resolved: Resolved
+    spanLabel: Ch.{start}–{end}
+    status:
+      abandoned: Abandoned
+      echoed: Echoed
+      overdue: Overdue
+      planted: Planted
+      resolved: Resolved
+    threadColumn: Thread
+    toast:
+      saved: Foreshadowing thread saved
+  retro:
+    buildButton: Build Retrospective
+    carryOverCount: "{count} carry-over item(s)"
+    field:
+      endChapter: End Chapter
+      startChapter: Start Chapter
+      volumeIndex: "Volume #"
+      volumeTitle: Volume Title (Optional)
+      volumeTitlePlaceholder: "e.g., Volume 1: Shadows Rising"
+    growthTitle: Volume Character Growth Transitions
+    handoffTitle: Next-Volume Handoff Prompt Preview
+    kpi:
+      fulfillment: Promise Fulfillment
+      growthCount: Character Shifts
+      infoGaps: Open Info Gaps
+      unresolved: Unresolved Threads
+    loadNextOpening: Preview Next-Volume Opening
+    nextOpeningTitle: Volume {volume} Opening Context
+    pacing:
+      empty: No archived chapter word-count telemetry in this volume range yet.
+      summary: "{chapterCount} chapters, avg {avgWordCountPerChapter} words ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} open thread(s)."
+    pacingTitle: Structured Pacing Summary
+    subtitle: Aggregate open foreshadowing, character state shifts, fulfillment rate, and next-volume handoff
+    title: Volume Retrospective & Continuity
+    toast:
+      built: Volume retrospective built and saved
+      noOpeningContext: No previous-volume handoff found for the next volume
+    unresolvedListTitle: Open Threads Carrying Over
+  pov:
+    chapterTextLabel: Chapter Text to Audit
+    chapterTextPlaceholder: Paste chapter prose to inspect for omniscient leaks...
+    characterLabel: Character Name
+    characterPlaceholder: e.g., Lin Mo
+    checkedSummary: Checked {checked} claim(s); skipped {skipped} unverified quote(s).
+    knowledgeKeyLabel: Knowledge Key
+    knowledgeKeyPlaceholder: e.g., poison_source
+    leakTitle: "{count} POV Omniscient Leak(s) Detected"
+    leakType:
+      mistaken-belief-violation: Mistaken Belief Violation
+      unacquired-knowledge: Unacquired Knowledge Leak
+    passTitle: No POV Omniscient Leaks Found
+    quoteLabel: Verbatim Quote (Optional)
+    quotePlaceholder: Leave blank to sample from the chapter prose
+    runButton: Run 4-Verb POV Audit
+    subtitle: Verifies character knowledge boundaries at the current chapter horizon to block omniscient leaks.
+    title: 4-Verb POV Omniscient Leak Audit
+  draw:
+    addDirection: Add Direction
+    adoptAction: Adopt & Write
+    adoptConfirmMessage: Adopt "{label}" and write it to the target chapter? Unselected variants will be discarded.
+    adoptConfirmTitle: Adopt Candidate Variant?
+    adoptedLabel: Adopted
+    avgSentence: Avg {value} chars/sent
+    basePromptLabel: Base Scene Prompt
+    basePromptPlaceholder: Describe the scene conflict, characters, and story beats...
+    charsBadge: "{count} chars"
+    defaultChapterPrompt: Draft multiple prose directions for "{title}" while keeping continuity and character voice.
+    dialogueRatio: Dialogue {percent}%
+    directionLabelAria: Direction {index} label
+    directionLabelPlaceholder: Direction name
+    directionStyleAria: Direction {index} style prompt
+    directionStylePlaceholder: Style & pacing instructions...
+    directionsTitle: Candidate Directions ({count}/10)
+    errorBadge: Failed
+    generating: Generating variants...
+    generatingDesc: Running {count} text-only prose directions in parallel...
+    latencyMs: "{ms} ms"
+    noModelBadge: Text Model Required
+    noModelDesc: Enable at least one text model in Model Settings to use Draw Mode.
+    noModelTitle: No Enabled Text Model Found
+    preset:
+      atmosphereLabel: Atmospheric Depth
+      atmospherePrompt: Emphasize sensory detail, mood, and subtext; avoid overt exposition.
+      dialogueLabel: Sharp Dialogue
+      dialoguePrompt: Drive the beat through tense banter and subtext with crisp action tags.
+      extraLabel: Direction {index}
+      extraPrompt: Explore an alternative narrative angle and pacing.
+      tensionLabel: High Tension
+      tensionPrompt: Tighten pacing with crisper sentences and immediate physical tension.
+    removeDirection: Remove direction
+    resultsTitle: Candidate Comparison ({count})
+    runButton: Draw {count} Variants
+    subtitle: Generate 2–10 prose variants, run Opening Arena blind ranking or Scenario Pivot staging, then adopt, blend, or regenerate
+    textOnlyBadge: Text-Only · No Image Gen
+    title: Draw Mode Multi-Candidate Drafts
+    toast:
+      adopted: Adopted "{label}" ({chars} chars written)
+    winnerBadge: Winner
+    targetChapterLabel: Target chapter
+    targetChapterPlaceholder: Select a target chapter
+    noTargetChapterHint: No chapter file is available in this project yet. Create a chapter before adopting a variant.
+    arena:
+      modeAria: Draw mode selector
+      modeStandard: Standard Draw
+      modeOpening: Opening Arena
+      modeScenarioPivot: Scenario Pivot
+      variantCountLabel: Variants
+      variantCountOption: "{count} variants"
+      openingModeHint: Runs 5 orthogonal opening strategies with anti-cliché filtering, grounded story context, blind ranking, and Ch.1–3 signing rubric scores.
+      antiClicheLabel: Extra anti-cliché phrases (optional, comma-separated)
+      antiClichePlaceholder: e.g. let out a breath they didn't know they were holding, eyes widened...
+      directorPresetsTitle: Director Staging Constraints (Optional)
+      selectedCount: "{count}/4 active"
+      preset:
+        lower_volume_undercurrent: Lower-Volume Undercurrent
+        zero_psych_pure_action: Zero-Psych Pure Action
+        foil_noise_buffer: Foil Noise Buffer
+        moving_stage: Moving Stage
+      optionalConstraintsToggle: Scenario Anchors (Time/Space, Pressure, Prop, Sensory)
+      optionalConstraintsHeader: Scenario Pivot Anchors
+      optTimeSpace: Time & Space
+      optTimeSpacePlaceholder: e.g. Rainy station concourse, ten minutes before the last train
+      optRelationshipPressure: Relationship Pressure
+      optRelationshipPressurePlaceholder: e.g. Polite former partners hiding conflicting agendas
+      optCorePropOrSecret: Core Prop or Secret
+      optCorePropOrSecretPlaceholder: e.g. A stopped brass pocket watch hidden in the coat
+      optSensoryAnchor: Sensory Anchor
+      optSensoryAnchorPlaceholder: e.g. Wet rust smell and low fluorescent hum
+      cancelRun: Cancel Run
+      cancelledToast: Cancelled active variant generation
+      autoCreateCh1Hint: No chapter exists yet; adopting an Opening Arena draft will automatically create Chapter 1 and bind outline references.
+      adoptCreateCh1Action: Adopt & Create Ch.1
+      rankingBlindPairwise: Blind Pairwise Rank
+      rankingRubricRank: Signing & Prose Rank
+      groundedBadge: Story & Style Grounded
+      sortByRank: Sort by Blind Rank
+      sideBySideCompare: Side-by-Side Compare
+      pickForCompareOrHybrid: Select "{label}" for comparison or hybrid synthesis
+      rankBadge: "Rank #{rank}"
+      signingScoreBadge: "Signing {score}"
+      hybridAction: Hybrid Blend ({count})
+      hybridTitle: Hybrid Multi-Variant Synthesis
+      hybridSelectedBadge: "{count} selected (need 2+)"
+      hybridInstructionsLabel: Blend & Beat Instructions (Optional)
+      hybridInstructionsPlaceholder: e.g. Keep Variant 1's opening hook and blend in Variant 3's dialogue tempo...
+      hybridHint: Pick at least 2 candidates to synthesize into one draft and write atomically.
+      hybridSubmit: Synthesize & Write
+      hybridSuccessToast: Synthesized hybrid draft and wrote ({chars} chars)
+      critiqueAction: Critique & Redraw
+      critiqueTitle: Critique → Retain Preference & Regenerate
+      critiqueLabel: What to fix in the next round
+      critiquePlaceholder: e.g. Slow opening exposition and too much inner monologue—open directly on action...
+      positiveReplacementLabel: Preferred direction (optional)
+      positiveReplacementPlaceholder: e.g. Anchor the first 150 words in concrete physical action and sensory contrast
+      critiqueHint: Saves this feedback to your author memory and immediately regenerates a fresh round.
+      critiqueSubmit: Retain & Regenerate
+      critiqueRegenToast: Saved your preference and generated a fresh round
+      critiqueSavedNotice: "Saved author preference: {summary}"
+  rename:
+    blockersTitle: Blocking Conflicts Detected
+    committedSummary: Transactionally renamed "{oldName}" to "{newName}" across {files} file(s).
+    committedTitle: Safe Global Rename Complete
+    currentNameBadge: "Current: {name}"
+    diag:
+      emptyName: New name cannot be empty.
+      lockedCard: Entity card "{oldName}" is locked and protected from rename.
+      lockedGraphNode: Relationship graph node ({nodeId}) is locked.
+      manualReviewItems: "{count} sibling card description(s) mention the old name and warrant manual review."
+      newNameCollision: New name "{newName}" collides with {count} existing entity card(s).
+      oldNameCollision: Old name "{oldName}" appears on {count} other card(s); auto-rename is blocked to prevent false replacements.
+      sameName: New name matches current name "{name}".
+      sandboxReadonly: Showcase sandbox is read-only; global rename is disabled.
+      siblingCardMention: Mentioned inside another card description
+      snapshotsKeepHistory: Historical snapshots retain the original name for audit integrity.
+    entitySelectLabel: Target Entity
+    executeAction: Execute Transactional Rename
+    fileChangesTitle: Affected Files ({count})
+    hitsCount: "{count} hit(s)"
+    kpi:
+      chapterHits: Chapter Hits
+      files: Files Affected
+      manualReview: Manual Review
+    newNameLabel: New Name
+    newNamePlaceholder: Enter the new canonical name...
+    noEntitiesDesc: Create at least one entity card in Settings before running a global rename.
+    noEntitiesTitle: No Renamable Entities Found
+    patchIdLabel: "Main-process undo patch: {patchId}"
+    previewAction: Preview Impact
+    scanning: Scanning chapters and settings...
+    step:
+      committed: Committed & Undo
+      configure: Configure
+      preview: Impact Preview
+    step1Hint: Preview is strictly read-only; execution uses CAS baseline verification and main-process undo.
+    stepperAria: Safe rename steps
+    subtitle: Transactional rename across chapters, settings, and graphs with boundary guards and one-click undo
+    title: Safe Global Entity Rename
+    toast:
+      executed: Updated {files} file(s) ({replacements} replacement(s))
+      undoComplete: Rename undone; restored {restored} file(s)
+      undoPartial: Restored {restored} file(s); safely skipped {skipped} manually edited file(s)
+    undoAction: Undo This Rename
+    undoCardTitle: One-Click Transactional Undo
+    undoResultSummary: "Undo result: {restored} restored, {skipped} safely skipped."
+    warningsTitle: Warnings
+  turnUndo:
+    button: Undo Turn Writes ({count})
+    confirmAction: Reverse Undo
+    confirmMessage: Safely undo {count} file write(s) from this turn in reverse order? Any file you edited manually afterward will be skipped to protect your work.
+    confirmTitle: Reverse Undo This Turn?
+    skipNoticeDesc: "The following file(s) changed after this turn and were safely skipped so your edits are preserved:"
+    skipNoticeTitle: Protected {skipped} file(s) from overwrite ({restored} restored)
+    skipReason:
+      target-missing-on-disk: Missing on disk
+      user-modified-after-turn: Manually edited after turn
+    toast:
+      allRestored: Reverse-undid all {count} file write(s) from this turn
+      failed: Failed to restore {count} file(s) during undo
+      partialWithSkips: Restored {restored} file(s); safely skipped {skipped} modified file(s)
+    tooltip: Reverse-undo {count} file write(s) from this turn
+  errors:
+    permissionDenied: Current session permission does not allow this write action. Switch to a writable mode or retry from the author workspace.
+    showcaseWriteDenied: Showcase sandbox (00000) is read-only. This write action was blocked.
+    showcaseBillingDenied: Showcase sandbox (00000) blocks billable model calls.
+    ratingTrackBlocked: This action was blocked by the active rating-track safety boundary.
+    drawTargetRequired: Select a valid target chapter file before adopting this draft.
+    bridgeUnavailable: Co-creation kernel bridge is unavailable. Ensure a project is open.
+  enums:
+    entityKind:
+      character: Character
+      location: Location
+      prop: Prop
+      organization: Organization
+      lore: Lore
+      rule: Rule
+      codex: Codex
+      unknown: Entity
+    targetKind:
+      projectYaml: Project YAML
+      chapterMd: Chapter Markdown
+      settingMd: Setting Markdown
+      chapter: Chapter
+      memory: Story Memory
+      other: Project File
+    pruneReason:
+      budget: Token budget limit
+      horizon: Beyond chapter spoiler horizon
+      ratingTrack: Filtered by rating track
+      duplicate: Deduplicated
+      covered: Already covered in context
+      stale: Stale context pruned
+      compacted: Compacted
+      other: Pruned by policy

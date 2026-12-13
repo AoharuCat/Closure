@@ -1,6 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { listSkillResourcePaths } from '../skill/payload';
 import type { NormalizedSkill } from '../skill/types';
 import type { ToolContext } from '../types';
@@ -17,7 +18,9 @@ export const skillResourceListTool = defineTool({
     const resources = listSkillResourcePaths(skill);
     return {
       title: `skill_resource_list: ${skill.name}`,
-      output: resources.length ? resources.map((resource) => `- ${resource}`).join('\n') : '(no resources)',
+      output: resources.length
+        ? resources.map((resource) => `- ${resource}`).join('\n')
+        : '(no resources)',
     };
   },
 });
@@ -27,12 +30,22 @@ export const skillResourceReadTool = defineTool({
   description: 'Read one registered resource file from inside a skill directory.',
   parameters: z.object({
     skill: z.string().describe('Exact skill name'),
-    path: z.string().describe('Resource path from the skill root, as shown by skill_resource_list or the loaded skill payload'),
+    path: z
+      .string()
+      .describe(
+        'Resource path from the skill root, as shown by skill_resource_list or the loaded skill payload',
+      ),
   }),
   async execute(params, ctx) {
     const skill = await loadSkill(ctx, params.skill);
     const resourcePath = resolveRegisteredResource(skill, params.path);
-    const content = await readFile(resourcePath, 'utf-8');
+    const content = ctx.referenceReader
+      ? await ctx.referenceReader({
+          skillName: skill.name,
+          skillDir: skill.location,
+          referencePath: params.path,
+        })
+      : await readFile(resourcePath, 'utf-8');
     const relative = path.relative(skill.location, resourcePath).replace(/\\/g, '/');
     return {
       title: `skill_resource_read: ${skill.name}/${relative}`,
@@ -68,17 +81,28 @@ function resolveRegisteredResource(skill: NormalizedSkill, requestedPath: string
   return match;
 }
 
+/** Called with the freshly loaded catalog skill, never a caller directory grant. */
+export async function resolveNativeRegisteredSkillResource(
+  skill: NormalizedSkill,
+  requestedPath: string,
+): Promise<string> {
+  const registered = resolveRegisteredResource(skill, requestedPath);
+  const [root, target] = await Promise.all([realpath(skill.location), realpath(registered)]);
+  const relative = path.relative(root, target);
+  if (
+    !relative ||
+    relative === '..' ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  )
+    throw new Error('native-enhanced-skill-resource-outside-catalog');
+  return target;
+}
+
 function allResourcePaths(skill: NormalizedSkill): string[] {
-  return [
-    ...skill.assets.references,
-    ...skill.assets.scripts,
-    ...(skill.assets.assets ?? []),
-  ];
+  return [...skill.assets.references, ...skill.assets.scripts, ...(skill.assets.assets ?? [])];
 }
 
 function samePath(left: string, right: string): boolean {
-  if (process.platform === 'win32') {
-    return left.toLowerCase() === right.toLowerCase();
-  }
-  return left === right;
+  return foldPathForDenyOrKey(left) === foldPathForDenyOrKey(right);
 }

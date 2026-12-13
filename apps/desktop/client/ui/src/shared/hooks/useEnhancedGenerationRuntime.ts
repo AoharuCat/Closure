@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import type { EnhancedRuntimeBudgetUnits } from '@closure/shared-contracts';
+import {
+  useEnhancedGenerationRuntimeStore,
+  enhancedRuntimeScopeKey,
+  EMPTY_ENHANCED_RUNTIME_SNAPSHOT,
+  type EnhancedRuntimeScope,
+  type EnhancedRuntimeEntry,
+  type EnhancedRuntimeSnapshot,
+} from '../store/enhancedGenerationRuntimeStore';
+import { deriveEnhancedGoalState } from '../components/enhanced/enhancedGoalState';
+
+const EMPTY_RAW_ENTRIES: readonly EnhancedRuntimeEntry[] = [];
+const EMPTY_GOALS: readonly EnhancedRuntimeGoalDisplay[] = [];
+
+export type { EnhancedRuntimeScope } from '../store/enhancedGenerationRuntimeStore';
+export interface EnhancedRuntimeGoalDisplay extends EnhancedRuntimeEntry {
+  /** Disable Continue whenever busy is non-null. Each invocation is a new
+   * explicit author action; additionalBudget adds to the original TOTAL caps. */
+  onContinue(additionalBudget?: EnhancedRuntimeBudgetUnits): Promise<void>;
+  /** Remains usable while busy === 'continue'; disable only for busy ===
+   * 'cancel' or a completed/cancelled goal. Reads the live host revision before
+   * Cancel. A late Continue response or its cleanup cannot undo this action. */
+  onCancel(): Promise<void>;
+}
+export interface EnhancedGenerationRuntimeDisplay extends Omit<EnhancedRuntimeSnapshot, 'refs'> {
+  goals: readonly EnhancedRuntimeGoalDisplay[];
+  refresh(): Promise<void>;
+}
+
+const ACTIVE_POLL_MS = 2000;
+const EMPTY_BACKOFF_BASE_MS = 10_000;
+const ERROR_BACKOFF_BASE_MS = 8_000;
+const MAX_IDLE_BACKOFF_ATTEMPTS = 3;
+
+function entryNeedsActivePolling(entry: EnhancedRuntimeEntry): boolean {
+  if (entry.busy !== null || entry.goal.running) return true;
+  const state = deriveEnhancedGoalState(entry.goal, entry.busy);
+  if (state.isCancelled || state.isTerminalFailed) return false;
+  if (state.isCompleted) return state.hasOriginalWorkflowPending;
+  return true;
+}
+
+export function computeNextEnhancedPollDelayMs(
+  snapshot: EnhancedRuntimeSnapshot | undefined,
+  entries: Record<string, EnhancedRuntimeEntry>,
+  idleAttempts: number,
+): { delayMs: number | null; nextIdleAttempts: number } {
+  if (!snapshot) return { delayMs: null, nextIdleAttempts: idleAttempts };
+
+  if (snapshot.status === 'unavailable') {
+    if (snapshot.reason === 'not-armed' || snapshot.reason === 'host-unavailable') {
+      return { delayMs: null, nextIdleAttempts: idleAttempts };
+    }
+    if (idleAttempts >= MAX_IDLE_BACKOFF_ATTEMPTS) {
+      return { delayMs: null, nextIdleAttempts: idleAttempts };
+    }
+    return {
+      delayMs: ERROR_BACKOFF_BASE_MS * 2 ** idleAttempts,
+      nextIdleAttempts: idleAttempts + 1,
+    };
+  }
+
+  if (snapshot.status === 'error') {
+    if (idleAttempts >= MAX_IDLE_BACKOFF_ATTEMPTS) {
+      return { delayMs: null, nextIdleAttempts: idleAttempts };
+    }
+    return {
+      delayMs: ERROR_BACKOFF_BASE_MS * 2 ** idleAttempts,
+      nextIdleAttempts: idleAttempts + 1,
+    };
+  }
+
+  if (snapshot.status === 'available') {
+    const liveEntries = snapshot.refs
+      .map((refKey) => entries[refKey])
+      .filter((entry): entry is EnhancedRuntimeEntry => entry !== undefined);
+    if (liveEntries.length === 0) {
+      if (idleAttempts >= MAX_IDLE_BACKOFF_ATTEMPTS) {
+        return { delayMs: null, nextIdleAttempts: idleAttempts };
+      }
+      return {
+        delayMs: EMPTY_BACKOFF_BASE_MS * 2 ** idleAttempts,
+        nextIdleAttempts: idleAttempts + 1,
+      };
+    }
+    if (liveEntries.some(entryNeedsActivePolling)) {
+      return { delayMs: ACTIVE_POLL_MS, nextIdleAttempts: 0 };
+    }
+    return { delayMs: null, nextIdleAttempts: idleAttempts };
+  }
+
+  return { delayMs: null, nextIdleAttempts: idleAttempts };
+}
+
+/** Mount only on a real business session/activity or a host-issued operation. Polls are
+ * readonly; Continue/Cancel are separate explicit author callbacks. */
+export function useEnhancedGenerationRuntime(
+  scope: EnhancedRuntimeScope | null,
+): EnhancedGenerationRuntimeDisplay {
+  const key = scope ? enhancedRuntimeScopeKey(scope) : null;
+  const stableScope = useMemo(() => scope, [key]);
+  const snapshot = useEnhancedGenerationRuntimeStore((s) =>
+    key ? (s.snapshots[key] ?? EMPTY_ENHANCED_RUNTIME_SNAPSHOT) : EMPTY_ENHANCED_RUNTIME_SNAPSHOT,
+  );
+  const scopedEntries = useEnhancedGenerationRuntimeStore(
+    useShallow((s) => {
+      const snap = key ? s.snapshots[key] : undefined;
+      if (!snap || snap.refs.length === 0) return EMPTY_RAW_ENTRIES;
+      const matched: EnhancedRuntimeEntry[] = [];
+      for (const refKey of snap.refs) {
+        const entry = s.entries[refKey];
+        if (entry) matched.push(entry);
+      }
+      return matched.length === 0 ? EMPTY_RAW_ENTRIES : matched;
+    }),
+  );
+  const control = useEnhancedGenerationRuntimeStore((s) => s.control);
+  const runnerRef = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    if (!stableScope || !key) {
+      runnerRef.current = null;
+      return;
+    }
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let idleAttempts = 0;
+
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+
+    const read = async (resetBackoff = false) => {
+      if (resetBackoff) {
+        idleAttempts = 0;
+        clearTimer();
+      }
+      await useEnhancedGenerationRuntimeStore.getState().refresh(stableScope);
+      if (disposed) return;
+      const storeState = useEnhancedGenerationRuntimeStore.getState();
+      const next = computeNextEnhancedPollDelayMs(
+        storeState.snapshots[key],
+        storeState.entries,
+        idleAttempts,
+      );
+      idleAttempts = next.nextIdleAttempts;
+      clearTimer();
+      if (next.delayMs !== null) {
+        timer = setTimeout(() => {
+          void read(false);
+        }, next.delayMs);
+      }
+    };
+
+    runnerRef.current = () => read(true);
+    void read(true);
+    return () => {
+      disposed = true;
+      runnerRef.current = null;
+      clearTimer();
+    };
+  }, [stableScope, key]);
+
+  const refresh = useCallback(async () => {
+    if (!stableScope) return;
+    if (runnerRef.current) {
+      await runnerRef.current();
+      return;
+    }
+    await useEnhancedGenerationRuntimeStore.getState().refresh(stableScope);
+  }, [stableScope]);
+
+  const goals = useMemo<readonly EnhancedRuntimeGoalDisplay[]>(() => {
+    if (scopedEntries.length === 0) return EMPTY_GOALS;
+    return scopedEntries.map((entry) => ({
+      ...entry,
+      onContinue: (additionalBudget?: EnhancedRuntimeBudgetUnits) =>
+        control(entry.goal.ref, 'continue', additionalBudget),
+      onCancel: () => control(entry.goal.ref, 'cancel'),
+    }));
+  }, [scopedEntries, control]);
+
+  return useMemo(
+    () => ({
+      status: snapshot.status,
+      reason: snapshot.reason,
+      error: snapshot.error,
+      goals,
+      refresh,
+    }),
+    [snapshot.status, snapshot.reason, snapshot.error, goals, refresh],
+  );
+}

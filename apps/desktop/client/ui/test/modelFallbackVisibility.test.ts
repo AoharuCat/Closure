@@ -20,7 +20,7 @@ const apiMocks = vi.hoisted(() => ({
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionParticipationGear: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(async () => []),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
 }));
@@ -34,7 +34,10 @@ import {
   type AgentStreamWireEvent,
 } from '../src/shared/store/agentEvents';
 import { applyChainModelFallback } from '../src/shared/store/chainStreamBuffer';
-import { createAgentSessionSlice, type AgentSessionSlice } from '../src/shared/store/agentSessionSlice';
+import {
+  createAgentSessionSlice,
+  type AgentSessionSlice,
+} from '../src/shared/store/agentSessionSlice';
 import { useAppStore } from '../src/shared/store/appStore';
 import { __clearAgentStreamBuffers } from '../src/shared/store/agentStreamBuffer';
 
@@ -51,18 +54,25 @@ type SliceState = AgentSessionSlice & {
 
 // 真跑 agentSessionSlice（清面/reset 面是真行为——mock 掉就没测到 forget 链），diff/patch/
 // review 槽用结构面 stub（mirror agentEventsDispatch.test.ts 同款取舍）。
-const useTestStore = create<SliceState & AgentDispatchState>()((...args) => ({
-  currentProject: { path: 'C:\\proj\\a' },
-  activeChapterId: null,
-  resolvedLocale: 'zh-CN',
-  clearSessionPending: vi.fn(),
-  clearPausedReviewFor: vi.fn(),
-  clearPendingPatchFor: vi.fn(),
-  clearReviewLocalStateFor: vi.fn(),
-  ...createAgentSessionSlice(...args),
-}) as never);
+const useTestStore = create<SliceState & AgentDispatchState>()(
+  (...args) =>
+    ({
+      currentProject: { path: 'C:\\proj\\a' },
+      activeChapterId: null,
+      resolvedLocale: 'zh-CN',
+      clearSessionPending: vi.fn(),
+      clearPausedReviewFor: vi.fn(),
+      clearPendingPatchFor: vi.fn(),
+      clearReviewLocalStateFor: vi.fn(),
+      ...createAgentSessionSlice(...args),
+    }) as never,
+);
 
-function ev(event: AgentStreamEvent, sessionId: string, projectPath?: string): AgentStreamWireEvent {
+function ev(
+  event: AgentStreamEvent,
+  sessionId: string,
+  projectPath?: string,
+): AgentStreamWireEvent {
   return { ...event, sessionId, ...(projectPath !== undefined ? { projectPath } : {}) };
 }
 
@@ -72,7 +82,9 @@ const SWITCH = { from: FROM, to: TO, reason: 'quota: HTTP 429: rate limited', at
 
 beforeEach(() => {
   __clearAgentStreamBuffers();
-  (window as unknown as { orisonDesktop: unknown }).orisonDesktop = { abortAgentRun: vi.fn() };
+  (window as unknown as { closureDesktop: unknown }).closureDesktop = {
+    agent: { abortAgentRun: vi.fn() },
+  };
   apiMocks.streamAgentMessage.mockClear();
   apiMocks.deleteAgentSession.mockClear();
   useTestStore.setState({
@@ -91,7 +103,14 @@ beforeEach(() => {
 
 describe('model-fallback 事件分发（agentEvents）', () => {
   it('leader 车道（无 nodeId）→ 通知写入 + activeModelBySession 翻转为接管模型', () => {
-    handleAgentStreamEvent(useTestStore, ev({ type: 'model-fallback', data: { ...SWITCH } } as AgentStreamEvent, 'sess-a', 'C:\\proj\\a'));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        { type: 'model-fallback', data: { ...SWITCH } } as AgentStreamEvent,
+        'sess-a',
+        'C:\\proj\\a',
+      ),
+    );
 
     const state = useTestStore.getState();
     expect(state.modelFallbackNotices['sess-a']).toHaveLength(1);
@@ -105,14 +124,35 @@ describe('model-fallback 事件分发（agentEvents）', () => {
   it('链车道（带 nodeId）→ 链卡 modelSwitch 写入 + 项目锚登记；chip（activeModel）不翻', () => {
     // 先建卡（delta 驱动——切换可能先于首条 delta，但无卡时 applyChainModelFallback 防御跳过；
     // 有卡是生产主流路径）。
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'chain-delta',
-      data: { nodeId: 'draft-writer-agent', role: 'draft-writer-agent', phase: 'writing', messageId: 'm1', delta: '文', seq: 0 },
-    }, 'sess-a', 'C:\\proj\\a'));
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'model-fallback',
-      data: { ...SWITCH, nodeId: 'draft-writer-agent', role: 'draft-writer-agent' },
-    } as AgentStreamEvent, 'sess-a', 'C:\\proj\\a'));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        {
+          type: 'chain-delta',
+          data: {
+            nodeId: 'draft-writer-agent',
+            role: 'draft-writer-agent',
+            phase: 'writing',
+            messageId: 'm1',
+            delta: '文',
+            seq: 0,
+          },
+        },
+        'sess-a',
+        'C:\\proj\\a',
+      ),
+    );
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        {
+          type: 'model-fallback',
+          data: { ...SWITCH, nodeId: 'draft-writer-agent', role: 'draft-writer-agent' },
+        } as AgentStreamEvent,
+        'sess-a',
+        'C:\\proj\\a',
+      ),
+    );
 
     const state = useTestStore.getState();
     const run = state.chainRunBySession['sess-a'];
@@ -128,16 +168,23 @@ describe('model-fallback 事件分发（agentEvents）', () => {
 
   it('child 通道冒泡 → 通知带子代理角色标签；chip 不翻', () => {
     useTestStore.setState({ agentSessionId: 'sess-a' });
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'child',
-      data: {
-        source: 'subagent',
-        role: 'researcher-agent',
-        sessionId: 'child-1',
-        depth: 1,
-        event: { type: 'model-fallback', data: { ...SWITCH } },
-      },
-    }, 'sess-a', 'C:\\proj\\a'));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        {
+          type: 'child',
+          data: {
+            source: 'subagent',
+            role: 'researcher-agent',
+            sessionId: 'child-1',
+            depth: 1,
+            event: { type: 'model-fallback', data: { ...SWITCH } },
+          },
+        },
+        'sess-a',
+        'C:\\proj\\a',
+      ),
+    );
 
     const state = useTestStore.getState();
     expect(state.modelFallbackNotices['sess-a']).toHaveLength(1);
@@ -147,10 +194,17 @@ describe('model-fallback 事件分发（agentEvents）', () => {
 
   it(`通知 cap ${MODEL_FALLBACK_NOTICE_CAP}：超出裁最旧`, () => {
     for (let i = 0; i < MODEL_FALLBACK_NOTICE_CAP + 3; i += 1) {
-      handleAgentStreamEvent(useTestStore, ev({
-        type: 'model-fallback',
-        data: { ...SWITCH, attempt: i + 1 },
-      }, 'sess-a', 'C:\\proj\\a'));
+      handleAgentStreamEvent(
+        useTestStore,
+        ev(
+          {
+            type: 'model-fallback',
+            data: { ...SWITCH, attempt: i + 1 },
+          },
+          'sess-a',
+          'C:\\proj\\a',
+        ),
+      );
     }
     const notices = useTestStore.getState().modelFallbackNotices['sess-a']!;
     expect(notices).toHaveLength(MODEL_FALLBACK_NOTICE_CAP);
@@ -159,7 +213,14 @@ describe('model-fallback 事件分发（agentEvents）', () => {
   });
 
   it('deleteAgentSession → 通知与 chip 随会话清（防悬空）', async () => {
-    handleAgentStreamEvent(useTestStore, ev({ type: 'model-fallback', data: { ...SWITCH } } as AgentStreamEvent, 'sess-a', 'C:\\proj\\a'));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        { type: 'model-fallback', data: { ...SWITCH } } as AgentStreamEvent,
+        'sess-a',
+        'C:\\proj\\a',
+      ),
+    );
     expect(useTestStore.getState().modelFallbackNotices['sess-a']).toHaveLength(1);
 
     await useTestStore.getState().deleteAgentSession('sess-a');
@@ -169,7 +230,14 @@ describe('model-fallback 事件分发（agentEvents）', () => {
   });
 
   it('sendAgentMessage → 回退通知与上下文占用 last 值随新 run 清（CR-14——stale bar 防线）', async () => {
-    handleAgentStreamEvent(useTestStore, ev({ type: 'model-fallback', data: { ...SWITCH } } as AgentStreamEvent, 'sess-a', 'C:\\proj\\a'));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        { type: 'model-fallback', data: { ...SWITCH } } as AgentStreamEvent,
+        'sess-a',
+        'C:\\proj\\a',
+      ),
+    );
     useTestStore.setState({
       contextUsageBySession: {
         'sess-a': { usedTokens: 12345, windowTokens: 200000, redlinePercent: 95, updatedAt: 1 },
@@ -187,7 +255,10 @@ describe('model-fallback 事件分发（agentEvents）', () => {
 
 describe('applyChainModelFallback 防御面（chainStreamBuffer）', () => {
   it('无卡不建（建卡归 delta/步进事件——切换先到不抢跑出空卡）', () => {
-    applyChainModelFallback(useTestStore as never, 'sess-b', { ...SWITCH, nodeId: 'draft-writer-agent' });
+    applyChainModelFallback(useTestStore as never, 'sess-b', {
+      ...SWITCH,
+      nodeId: 'draft-writer-agent',
+    });
     expect(useTestStore.getState().chainRunBySession['sess-b']).toBeUndefined();
   });
 });

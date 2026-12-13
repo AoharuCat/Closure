@@ -13,8 +13,7 @@ module.exports = {
     },
     {
       name: 'renderer-no-electron-node-fs',
-      comment:
-        'renderer 不得直接依赖 electron / node fs；必须走 preload IPC。',
+      comment: 'renderer 不得直接依赖 electron / node fs；必须走 preload IPC。',
       severity: 'error',
       from: {
         path: 'apps/desktop/client/ui/src',
@@ -23,11 +22,12 @@ module.exports = {
       to: { path: '^(electron|fs|node:fs|node:path)$' },
     },
     {
-      name: 'renderer-no-local-bff',
-      comment: 'renderer 不得直接 import local-bff，写入必须走 preload→shell→local-bff。',
+      name: 'renderer-no-shell-main',
+      comment:
+        'renderer 不得直接 import shell/main（原 local-bff 已并入 shell/main/sync & atlas），写入必须走 preload→shell。',
       severity: 'error',
       from: { path: 'apps/desktop/client/ui/src' },
-      to: { path: 'apps/desktop/local-bff' },
+      to: { path: 'apps/desktop/client/shell/main' },
     },
     // agent-no-legacy-engine-nodes 已删（08-28 release prep）：OrisonSpace 时代的规则，
     // 前提是「engine/nodes 为弃用死代码」。Closure 的写章链节点（nodes/chapter-chain、

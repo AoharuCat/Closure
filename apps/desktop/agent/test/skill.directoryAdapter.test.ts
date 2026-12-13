@@ -21,7 +21,9 @@ describe('skill directory adapter', () => {
     mkdirSync(path.join(skillDir, 'references'), { recursive: true });
     mkdirSync(path.join(skillDir, 'scripts'), { recursive: true });
 
-    writeFileSync(path.join(skillDir, 'SKILL.md'), `---
+    writeFileSync(
+      path.join(skillDir, 'SKILL.md'),
+      `---
 name: story-setup
 description: |
   Prepare long-form story context
@@ -35,7 +37,9 @@ description: |
 Load references and collect planning inputs.
 
 Call Skill("story-long-write") when the project is ready.
-`, 'utf-8');
+`,
+      'utf-8',
+    );
     writeFileSync(path.join(skillDir, 'references', 'world.md'), '# World', 'utf-8');
     writeFileSync(path.join(skillDir, 'scripts', 'bootstrap.ts'), 'export {};', 'utf-8');
 
@@ -60,7 +64,9 @@ Call Skill("story-long-write") when the project is ready.
     mkdirSync(path.join(skillDir, '_reference'), { recursive: true });
     mkdirSync(path.join(skillDir, 'reference'), { recursive: true });
 
-    writeFileSync(path.join(skillDir, 'SKILL.md'), `---
+    writeFileSync(
+      path.join(skillDir, 'SKILL.md'),
+      `---
 name: oh-story
 description: oh-story style skill
 ---
@@ -70,17 +76,21 @@ description: oh-story style skill
 ## Phase 1
 
 Do the thing.
-`, 'utf-8');
+`,
+      'utf-8',
+    );
     writeFileSync(path.join(skillDir, '_reference', 'style.md'), '# Style', 'utf-8');
     writeFileSync(path.join(skillDir, 'reference', 'lore.md'), '# Lore', 'utf-8');
 
     const { loadDirectorySkill } = await import('../src/skill/runtime/directoryAdapter');
     const skill = await loadDirectorySkill(skillDir);
 
-    expect(skill.assets.references).toEqual(expect.arrayContaining([
-      path.join(skillDir, '_reference', 'style.md'),
-      path.join(skillDir, 'reference', 'lore.md'),
-    ]));
+    expect(skill.assets.references).toEqual(
+      expect.arrayContaining([
+        path.join(skillDir, '_reference', 'style.md'),
+        path.join(skillDir, 'reference', 'lore.md'),
+      ]),
+    );
     expect(skill.compiledPlan).toBeUndefined();
   });
 });

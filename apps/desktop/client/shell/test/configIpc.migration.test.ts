@@ -2,14 +2,14 @@ import path from 'node:path';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stringifyFlatYaml, type ModelConfig } from '@orison/shared-contracts';
+import { stringifyFlatYaml, type ModelConfig } from '@closure/shared-contracts';
 
 const { handle, safeStorage } = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
-    isEncryptionAvailable: vi.fn(() => false),
-    encryptString: vi.fn(),
-    decryptString: vi.fn(),
+    isEncryptionAvailable: vi.fn(() => true),
+    encryptString: vi.fn((value: string) => Buffer.from(`v10${value}`, 'utf-8')),
+    decryptString: vi.fn((buf: Buffer) => buf.toString('utf-8').slice(3)),
   },
 }));
 
@@ -59,10 +59,15 @@ describe('config IPC migration profiles -> keys', () => {
       'utf-8',
     );
 
+    const mainFrameEvent = () => {
+      const mainFrame = { isDestroyed: () => false };
+      return { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+    };
+
     registerConfigIpc();
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
     const [, loadHandler] = loadCall!;
-    const config = (await loadHandler({})) as ModelConfig;
+    const config = (await loadHandler(mainFrameEvent())) as ModelConfig;
 
     expect(config.keys).toHaveLength(1);
     const key = config.keys[0]!;
@@ -78,10 +83,15 @@ describe('config IPC migration profiles -> keys', () => {
   });
 
   it('returns empty config when no profiles/ and no keys/ exist', async () => {
+    const mainFrameEvent = () => {
+      const mainFrame = { isDestroyed: () => false };
+      return { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+    };
+
     registerConfigIpc();
     const loadCall = handle.mock.calls.find(([channel]) => channel === 'config:load-model');
     const [, loadHandler] = loadCall!;
-    const config = (await loadHandler({})) as ModelConfig;
+    const config = (await loadHandler(mainFrameEvent())) as ModelConfig;
 
     expect(config.keys).toEqual([]);
   });

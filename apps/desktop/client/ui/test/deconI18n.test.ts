@@ -10,7 +10,7 @@
  * 6. **nav.decon 两 locale 在位** + translate 通道冒烟（eager glob 真见到新文件）。
  */
 import { describe, expect, it } from 'vitest';
-import yaml from 'js-yaml';
+import { parse as loadYaml } from 'yaml';
 import {
   DECON_CANON_DOMAINS,
   DECON_DIMENSION_IDS,
@@ -18,11 +18,11 @@ import {
   DECON_JOB_STATUSES,
   DECON_REPORT_KINDS,
   DECON_REVIEW_CHECKPOINTS,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import zhRaw from '../src/shared/i18n/zh-CN/decon.yaml?raw';
 import enRaw from '../src/shared/i18n/en-US/decon.yaml?raw';
-import navZhRaw from '../src/shared/i18n/zh-CN/nav.yaml?raw';
-import navEnRaw from '../src/shared/i18n/en-US/nav.yaml?raw';
+import navZhRaw from '../src/shared/i18n/zh-CN/workspace.yaml?raw';
+import navEnRaw from '../src/shared/i18n/en-US/workspace.yaml?raw';
 import { translate } from '../src/shared/i18n/useI18n';
 
 function flattenEntries(node: unknown, prefix: string, out: Map<string, unknown>): void {
@@ -35,8 +35,8 @@ function flattenEntries(node: unknown, prefix: string, out: Map<string, unknown>
   }
 }
 
-const zhDoc = yaml.load(zhRaw) as Record<string, unknown>;
-const enDoc = yaml.load(enRaw) as Record<string, unknown>;
+const zhDoc = loadYaml(zhRaw) as Record<string, unknown>;
+const enDoc = loadYaml(enRaw) as Record<string, unknown>;
 const zhEntries = new Map<string, unknown>();
 const enEntries = new Map<string, unknown>();
 flattenEntries(zhDoc.decon, '', zhEntries);
@@ -51,53 +51,201 @@ const SHELL_KEYS = [
   ...DECON_DIMENSION_IDS.map((d) => `dim.${d}`),
   ...DECON_DIMENSION_IDS.map((d) => `dimGranularity.${d}`),
   ...DECON_JOB_STATUSES.map((s) => `status.${s}`),
-  ...(['pending', 'running', 'gate-paused', 'paused', 'capped', 'stale', 'failed', 'done', 'cancelled', 'openReading'] as const).map(
-    (k) => `banner.${k}`,
-  ),
+  ...(
+    [
+      'pending',
+      'running',
+      'gate-paused',
+      'paused',
+      'capped',
+      'stale',
+      'failed',
+      'done',
+      'cancelled',
+      'openReading',
+    ] as const
+  ).map((k) => `banner.${k}`),
   ...(['p1a', 'p1b', 'p1c', 'p2', 'p3a', 'p3b', 'p4', 'p5', 'p6'] as const).map((p) => `pass.${p}`),
-  ...(['materialChapter', 'arc', 'scene', 'all', 'arcs', 'stats', 'literal'] as const).map((u) => `unit.${u}`),
-  ...(['total', 'eta', 'unitOfTotal', 'passCoverage'] as const).map((k) => `progress.${k}`),
-  ...([
-    'title', 'material', 'materialPlaceholder', 'materialEmpty', 'materialExcludedHint', 'tier',
-    'dimensions', 'dimFineCount', 'dimCoarseHint', 'dimDeepHint', 'dimCoarseMore', 'dimPreviewShow',
-    'dimPreviewHide', 'invalidDims', 'reviewGates',
-    'gatesOn', 'gatesOff', 'budget', 'budgetPlaceholder', 'budgetNaN', 'budgetInvalid', 'create',
-    'cancel', 'estimateTitle', 'estimateTotal', 'estimateInherited', 'start', 'createFailed',
-  ] as const).map((k) => `wizard.${k}`),
-  // CR-17：预估行通俗说明（pass slug 键——deconEstimateNoteKey 路由的穷举面）。
-  ...(['p1a', 'p1b', 'p1c', 'p2', 'p3a', 'p4', 'p4style', 'p5book', 'p5chapter', 'p5scene', 'p6'] as const).map(
-    (p) => `wizard.estimateNote.${p}`,
+  ...(['materialChapter', 'arc', 'scene', 'all', 'arcs', 'stats', 'literal'] as const).map(
+    (u) => `unit.${u}`,
   ),
+  ...(['total', 'eta', 'unitOfTotal', 'passCoverage'] as const).map((k) => `progress.${k}`),
+  ...(
+    [
+      // F8 三步分组 + 模型诚实注记 + 估算来源/假设行（§7.13）。
+      'stepMaterial',
+      'stepGoal',
+      'stepBudget',
+      'modelNote',
+      'estimateBasis',
+      'title',
+      'material',
+      'materialPlaceholder',
+      'materialEmpty',
+      'materialExcludedHint',
+      'tier',
+      'dimensions',
+      'dimFineCount',
+      'dimCoarseHint',
+      'dimDeepHint',
+      'dimCoarseMore',
+      'dimPreviewShow',
+      'dimPreviewHide',
+      'invalidDims',
+      'reviewGates',
+      'gatesOn',
+      'gatesOff',
+      'budget',
+      'budgetPlaceholder',
+      'budgetNaN',
+      'budgetInvalid',
+      'create',
+      'cancel',
+      'estimateTitle',
+      'estimateTotal',
+      'estimateInherited',
+      'start',
+      'createFailed',
+    ] as const
+  ).map((k) => `wizard.${k}`),
+  // CR-17：预估行通俗说明（pass slug 键——deconEstimateNoteKey 路由的穷举面）。
+  ...(
+    [
+      'p1a',
+      'p1b',
+      'p1c',
+      'p2',
+      'p3a',
+      'p4',
+      'p4style',
+      'p5book',
+      'p5chapter',
+      'p5scene',
+      'p6',
+    ] as const
+  ).map((p) => `wizard.estimateNote.${p}`),
   ...DECON_REVIEW_CHECKPOINTS.map((c) => `review.${c}`),
-  ...([
-    'gateTitle', 'approve', 'entities', 'entityRow', 'dictionaryEntries', 'dictionaryRow',
-    'canonEntries', 'findingsFor', 'evidencePara', 'craftHintChip', 'noFindings', 'truncatedHint',
-    'approved', 'off', 'approveFailed',
-  ] as const).map((k) => `review.${k}`),
-  ...([
-    'tabReading', 'tabChapters', 'tabScenes', 'tabStyle', 'tabCanon', 'loading', 'readingEmpty',
-    'chaptersEmpty', 'scenesEmpty', 'styleEmpty', 'styleStatsTitle', 'styleSentenceLabel',
-    'styleParagraphLabel', 'styleDialogueLabel', 'styleDistribution', 'styleDialogueRatio',
-    'styleNeedsFine', 'canonEmpty', 'selectReport', 'selectChapter', 'selectScene',
-    'coarseLockedHint', 'styleExport', 'styleExportNoProject', 'styleExportConfirmTitle',
-    'styleExportConfirmBody', 'styleExportDone', 'styleExportFailed', 'craftZoneTitle',
-    'craftZoneCount', 'craftZoneEmpty', 'craftZoneJump', 'reportFailed', 'anchorsTitle',
-    'anchorRow',
-  ] as const).map((k) => `output.${k}`),
+  ...(
+    [
+      'gateTitle',
+      'approve',
+      'entities',
+      'entityRow',
+      'dictionaryEntries',
+      'dictionaryRow',
+      'canonEntries',
+      'findingsFor',
+      'evidencePara',
+      'craftHintChip',
+      'noFindings',
+      'truncatedHint',
+      'approved',
+      'off',
+      'approveFailed',
+    ] as const
+  ).map((k) => `review.${k}`),
+  ...(
+    [
+      'tabReading',
+      'tabChapters',
+      'tabScenes',
+      'tabStyle',
+      'tabCanon',
+      'loading',
+      'readingEmpty',
+      'chaptersEmpty',
+      'scenesEmpty',
+      'styleEmpty',
+      'styleStatsTitle',
+      'styleSentenceLabel',
+      'styleParagraphLabel',
+      'styleDialogueLabel',
+      'styleDistribution',
+      'styleDialogueRatio',
+      'styleNeedsFine',
+      'canonEmpty',
+      'selectReport',
+      'selectChapter',
+      'selectScene',
+      'coarseLockedHint',
+      'styleExport',
+      'styleExportNoProject',
+      'styleExportConfirmTitle',
+      'styleExportConfirmBody',
+      'styleExportDone',
+      'styleExportFailed',
+      'craftZoneTitle',
+      'craftZoneCount',
+      'craftZoneEmpty',
+      'craftZoneJump',
+      'reportFailed',
+      'anchorsTitle',
+      // F8 锚点来源跳转（项目车道应用内定位 / 全局车道路径复制兜底；CR-4b 成功 toast parity）。
+      'anchorRow',
+      'anchorJump',
+      'anchorJumpHint',
+      'anchorOpened',
+      'anchorPathCopied',
+      'anchorMissing',
+      'anchorOpenFailed',
+    ] as const
+  ).map((k) => `output.${k}`),
   ...DECON_REPORT_KINDS.map((k) => `reportKind.${k}`),
   ...DECON_ENTITY_TYPES.map((t) => `entityType.${t}`),
   ...DECON_CANON_DOMAINS.map((d) => `canonDomain.${d}`),
-  ...([
-    'aiView', 'evidenceExact', 'evidenceInferred', 'anchorsCount', 'provenance', 'summary',
-    'statement', 'baseline', 'identity', 'speechPattern', 'traits', 'traitImmutable',
-    'traitEvolvable', 'abilities', 'arc', 'coreTrauma', 'pillars', 'voiceAnchors', 'antiVoice',
-    'neverDo', 'aliases', 'mentions', 'portraitDegraded', 'consistency', 'consistencyExact',
-    'consistencyLoose', 'consistencyConflict', 'events', 'eventRow', 'eventUnannotated',
-    'conflictNote', 'pair', 'edgeCount', 'edgeCountValue',
-  ] as const).map((k) => `canonCard.${k}`),
-  ...(['refresh', 'pause', 'resume', 'resumeDecon', 'resumeFromChapter', 'resumeWithBudget', 'cancel', 'delete', 'confirmRerun'] as const).map(
-    (a) => `action.${a}`,
-  ),
+  ...(
+    [
+      'aiView',
+      'evidenceExact',
+      'evidenceInferred',
+      'anchorsCount',
+      'provenance',
+      'summary',
+      'statement',
+      'baseline',
+      'identity',
+      'speechPattern',
+      'traits',
+      'traitImmutable',
+      'traitEvolvable',
+      'abilities',
+      'arc',
+      'coreTrauma',
+      'pillars',
+      'voiceAnchors',
+      'antiVoice',
+      'neverDo',
+      'aliases',
+      'mentions',
+      'portraitDegraded',
+      'consistency',
+      'consistencyExact',
+      'consistencyLoose',
+      'consistencyConflict',
+      'events',
+      'eventRow',
+      'eventUnannotated',
+      'conflictNote',
+      'pair',
+      'edgeCount',
+      'edgeCountValue',
+    ] as const
+  ).map((k) => `canonCard.${k}`),
+  // F8 窄窗单面返回会话清单（backToList）。
+  ...(
+    [
+      'refresh',
+      'pause',
+      'resume',
+      'resumeDecon',
+      'resumeFromChapter',
+      'resumeWithBudget',
+      'cancel',
+      'delete',
+      'confirmRerun',
+      'backToList',
+    ] as const
+  ).map((a) => `action.${a}`),
   'deleteConfirmTitle',
   'deleteConfirmMessage',
   'deleteConfirmLabel',
@@ -105,10 +253,20 @@ const SHELL_KEYS = [
   'budgetApply',
   'costLabel',
   'materialMissing',
-  ...([
-    'started', 'startNoop', 'startFailed', 'transitionFailed', 'deleted', 'deleteFailed',
-    'gateApproved', 'gateApproveFailed', 'confirmRerunStarted', 'confirmRerunFailed',
-  ] as const).map((k) => `toast.${k}`),
+  ...(
+    [
+      'started',
+      'startNoop',
+      'startFailed',
+      'transitionFailed',
+      'deleted',
+      'deleteFailed',
+      'gateApproved',
+      'gateApproveFailed',
+      'confirmRerunStarted',
+      'confirmRerunFailed',
+    ] as const
+  ).map((k) => `toast.${k}`),
 ];
 
 describe('decon 页 i18n 齐平（zh/en）', () => {
@@ -119,7 +277,10 @@ describe('decon 页 i18n 齐平（zh/en）', () => {
   });
 
   it('所有叶子值均为非空字符串', () => {
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const [key, value] of entries) {
         expect(typeof value, `${locale} ${key} 值须为字符串`).toBe('string');
         expect(String(value).trim().length, `${locale} ${key} 存在空文案值`).toBeGreaterThan(0);
@@ -128,7 +289,10 @@ describe('decon 页 i18n 齐平（zh/en）', () => {
   });
 
   it('页面壳键逐键在位（组件实际消费清单——缺键显裸键名）', () => {
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const key of SHELL_KEYS) {
         expect(entries.has(key), `${locale} 缺页面壳键 ${key}`).toBe(true);
       }
@@ -142,7 +306,10 @@ describe('decon 页 i18n 齐平（zh/en）', () => {
     expect(DECON_ENTITY_TYPES.length).toBe(5);
     expect(DECON_CANON_DOMAINS.length).toBe(6);
     expect(DECON_REVIEW_CHECKPOINTS.length).toBe(3);
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const id of DECON_DIMENSION_IDS) {
         expect(entries.has(`dim.${id}`), `${locale} 缺维度键 ${id}`).toBe(true);
       }
@@ -156,7 +323,9 @@ describe('decon 页 i18n 齐平（zh/en）', () => {
         expect(entries.has(`entityType.${type}`), `${locale} 缺实体类型键 ${type}`).toBe(true);
       }
       for (const domain of DECON_CANON_DOMAINS) {
-        expect(entries.has(`canonDomain.${domain}`), `${locale} 缺 canon 域键 ${domain}`).toBe(true);
+        expect(entries.has(`canonDomain.${domain}`), `${locale} 缺 canon 域键 ${domain}`).toBe(
+          true,
+        );
       }
       for (const checkpoint of DECON_REVIEW_CHECKPOINTS) {
         expect(entries.has(`review.${checkpoint}`), `${locale} 缺闸门键 ${checkpoint}`).toBe(true);
@@ -224,6 +393,9 @@ describe('decon 页 i18n 齐平（zh/en）', () => {
       ['output.anchorRow', '{chapter}'],
       ['output.anchorRow', '{start}'],
       ['output.anchorRow', '{end}'],
+      // F8 CR-4b：项目车道成功 toast 携段落区间（mirror craft anchorOpened）。
+      ['output.anchorOpened', '{para}'],
+      ['output.anchorPathCopied', '{path}'],
       ['costLabel', '{tokens}'],
       ['toast.startFailed', '{message}'],
       ['toast.transitionFailed', '{message}'],
@@ -231,24 +403,36 @@ describe('decon 页 i18n 齐平（zh/en）', () => {
       ['toast.gateApproveFailed', '{message}'],
       ['toast.confirmRerunFailed', '{message}'],
     ];
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const [key, placeholder] of placeholders) {
-        expect(String(entries.get(key)), `${locale} ${key} 丢 ${placeholder} 占位`).toContain(placeholder);
+        expect(String(entries.get(key)), `${locale} ${key} 丢 ${placeholder} 占位`).toContain(
+          placeholder,
+        );
       }
     }
   });
 
   it('craft 来源徽章两键两 locale 在位（craft.yaml additive）', async () => {
-    const craftZh = yaml.load(
-      (await import('../src/shared/i18n/zh-CN/craft.yaml?raw')).default,
-    ) as { craft?: Record<string, unknown> };
-    const craftEn = yaml.load(
-      (await import('../src/shared/i18n/en-US/craft.yaml?raw')).default,
-    ) as { craft?: Record<string, unknown> };
-    for (const [locale, doc] of [['zh-CN', craftZh], ['en-US', craftEn]] as const) {
-      const card = (doc.craft as Record<string, unknown>)?.card as Record<string, unknown> | undefined;
+    const craftZh = loadYaml((await import('../src/shared/i18n/zh-CN/craft.yaml?raw')).default) as {
+      craft?: Record<string, unknown>;
+    };
+    const craftEn = loadYaml((await import('../src/shared/i18n/en-US/craft.yaml?raw')).default) as {
+      craft?: Record<string, unknown>;
+    };
+    for (const [locale, doc] of [
+      ['zh-CN', craftZh],
+      ['en-US', craftEn],
+    ] as const) {
+      const card = (doc.craft as Record<string, unknown>)?.card as
+        | Record<string, unknown>
+        | undefined;
       expect(typeof card?.originDecon, `${locale} craft.card.originDecon 缺失`).toBe('string');
-      expect(typeof card?.originDeconNoTitle, `${locale} craft.card.originDeconNoTitle 缺失`).toBe('string');
+      expect(typeof card?.originDeconNoTitle, `${locale} craft.card.originDeconNoTitle 缺失`).toBe(
+        'string',
+      );
       expect(String(card?.originDecon)).toContain('{book}');
     }
   });
@@ -256,9 +440,12 @@ describe('decon 页 i18n 齐平（zh/en）', () => {
 
 describe('nav.decon（icon-rail 新钮）', () => {
   it('两 locale 在位非空（yaml 直读）', () => {
-    const navZh = yaml.load(navZhRaw) as { nav?: Record<string, unknown> };
-    const navEn = yaml.load(navEnRaw) as { nav?: Record<string, unknown> };
-    for (const [locale, doc] of [['zh-CN', navZh], ['en-US', navEn]] as const) {
+    const navZh = loadYaml(navZhRaw) as { nav?: Record<string, unknown> };
+    const navEn = loadYaml(navEnRaw) as { nav?: Record<string, unknown> };
+    for (const [locale, doc] of [
+      ['zh-CN', navZh],
+      ['en-US', navEn],
+    ] as const) {
       const val = doc.nav?.decon;
       expect(typeof val, `${locale} nav.decon 缺失`).toBe('string');
       expect(String(val).trim().length, `${locale} nav.decon 不得为空`).toBeGreaterThan(0);

@@ -4,8 +4,8 @@ import type {
   DeconEntityType,
   DeconJob,
   Material,
-} from '@orison/shared-contracts';
-import { DECON_PASS_UNIT_ALL } from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { DECON_PASS_UNIT_ALL } from '@closure/shared-contracts';
 import {
   getDeconPassState,
   listDeconChapterFacts,
@@ -21,15 +21,22 @@ import {
   deconErrMsg,
   estimateDeconCallTokens,
   failDeconUnit,
+  isDeconLengthExhaustedError,
   loadRunningDeconJob,
   readDeconDerivedTextFor,
   resolveDeconActualTokens,
   sha256DeconContent,
   writeDeconCost,
+  deconGenerateSubjectFromMaterial,
 } from './deconRun';
 import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
 import { accumulateDeconCost, wouldExceedDeconBudget } from './deconBudget';
-import { decideDeconPassReentry, extractMaterialId, hashDeconEntitiesOutput, transitionDeconJob } from './deconJob';
+import {
+  decideDeconPassReentry,
+  extractMaterialId,
+  hashDeconEntitiesOutput,
+  transitionDeconJob,
+} from './deconJob';
 
 // ── E10.3a（task 09-05）W5：P1c 跨章聚合消歧（parent design §2.1 P1c / §3 消歧三件套）──
 //
@@ -115,9 +122,10 @@ export interface DeconEntityObservation {
  * facts 行 → 观测聚合（纯代码）：同名跨章合并条目数与类型票。集体引用词观测整条丢弃
  * （droppedCollective 计数诚实回报——泛称不是实体）。
  */
-export function buildDeconEntityObservations(
-  factsRows: readonly DeconChapterFacts[],
-): { observations: DeconEntityObservation[]; droppedCollective: number } {
+export function buildDeconEntityObservations(factsRows: readonly DeconChapterFacts[]): {
+  observations: DeconEntityObservation[];
+  droppedCollective: number;
+} {
   const byName = new Map<string, DeconEntityObservation>();
   let droppedCollective = 0;
   for (const row of factsRows) {
@@ -126,13 +134,19 @@ export function buildDeconEntityObservations(
         droppedCollective += 1;
         continue;
       }
-      const obs = byName.get(e.name) ?? { name: e.name, chapters: new Map<number, number>(), typeVotes: {} };
+      const obs = byName.get(e.name) ?? {
+        name: e.name,
+        chapters: new Map<number, number>(),
+        typeVotes: {},
+      };
       obs.chapters.set(row.chapterIndex, (obs.chapters.get(row.chapterIndex) ?? 0) + 1);
       obs.typeVotes[e.type] = (obs.typeVotes[e.type] ?? 0) + 1;
       byName.set(e.name, obs);
     }
   }
-  const observations = [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const observations = [...byName.values()].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
   return { observations, droppedCollective };
 }
 
@@ -188,7 +202,12 @@ export interface DeconAliasPairDecision {
   a: string;
   b: string;
   tier: DeconAliasTier;
-  reason: 'containment' | 'edit-distance-1' | 'type-conflict' | 'co-occurrence-review' | 'apposition';
+  reason:
+    | 'containment'
+    | 'edit-distance-1'
+    | 'type-conflict'
+    | 'co-occurrence-review'
+    | 'apposition';
 }
 
 /** 聚类候选产出：自动并对（high）+ 待裁决对（medium）+ 全部判定审计。 */
@@ -210,7 +229,9 @@ export interface DeconAliasCandidates {
  *   （「杨戬，人称二郎神」），共现强度即通道信号。
  * - 集体引用词在观测面已丢弃（对级仅防御跳过）。
  */
-export function clusterDeconAliasCandidates(observations: readonly DeconEntityObservation[]): DeconAliasCandidates {
+export function clusterDeconAliasCandidates(
+  observations: readonly DeconEntityObservation[],
+): DeconAliasCandidates {
   const obsByName = new Map(observations.map((o) => [o.name, o]));
   const names = [...observations.map((o) => o.name)].sort(); // 字典序——对枚举序确定性
   const autoPairs: DeconAliasCandidates['autoPairs'] = [];
@@ -267,14 +288,26 @@ export function clusterDeconAliasCandidates(observations: readonly DeconEntityOb
       }
       // 不相似名对：同位语通道候选（同型 + 双方多章 + 确有共现）——top-K 强度排序后进裁决。
       if (typeA === null || typeB === null || typeA !== typeB) continue;
-      if (obsA.chapters.size < DECON_P1C_APPOSITION_MIN_CHAPTERS || obsB.chapters.size < DECON_P1C_APPOSITION_MIN_CHAPTERS) continue;
+      if (
+        obsA.chapters.size < DECON_P1C_APPOSITION_MIN_CHAPTERS ||
+        obsB.chapters.size < DECON_P1C_APPOSITION_MIN_CHAPTERS
+      )
+        continue;
       if (cooc < 1) continue;
       const strength = cooc / Math.min(obsA.chapters.size, obsB.chapters.size);
       appositionPool.push({ a, b, strength });
     }
   }
   appositionPool.sort((x, y) =>
-    y.strength - x.strength !== 0 ? y.strength - x.strength : x.a < y.a ? -1 : x.a > y.a ? 1 : x.b < y.b ? -1 : 1,
+    y.strength - x.strength !== 0
+      ? y.strength - x.strength
+      : x.a < y.a
+        ? -1
+        : x.a > y.a
+          ? 1
+          : x.b < y.b
+            ? -1
+            : 1,
   );
   for (const { a, b } of appositionPool.slice(0, DECON_P1C_APPOSITION_MAX_PAIRS)) {
     decisions.push({ a, b, tier: 'medium', reason: 'apposition' });
@@ -284,7 +317,10 @@ export function clusterDeconAliasCandidates(observations: readonly DeconEntityOb
 }
 
 /** 并查集合并（纯代码——approved 对并组；组按字典序输出确定性）。 */
-export function mergeDeconAliasGroups(names: readonly string[], pairs: ReadonlyArray<{ a: string; b: string }>): string[][] {
+export function mergeDeconAliasGroups(
+  names: readonly string[],
+  pairs: ReadonlyArray<{ a: string; b: string }>,
+): string[][] {
   const parent = new Map<string, string>(names.map((n) => [n, n]));
   const find = (n: string): string => {
     let root = n;
@@ -310,7 +346,9 @@ export function mergeDeconAliasGroups(names: readonly string[], pairs: ReadonlyA
     group.push(n);
     groups.set(root, group);
   }
-  return [...groups.values()].map((g) => [...g].sort()).sort((x, y) => (x[0]! < y[0]! ? -1 : x[0]! > y[0]! ? 1 : 0));
+  return [...groups.values()]
+    .map((g) => [...g].sort())
+    .sort((x, y) => (x[0]! < y[0]! ? -1 : x[0]! > y[0]! ? 1 : 0));
 }
 
 // ── 约束式 LLM 裁决（spec core/creative-vs-mechanical.md Pattern——候选行约束式镜像）──
@@ -344,7 +382,9 @@ export function buildDeconAdjudicationUserPrompt(
     ...pairs.map((p) => `${p.pairId} | ${contextRow(p.a)} | ${contextRow(p.b)}`),
     '',
     `共 ${pairs.length} 对。对每一对判定是否为同一实体，输出 JSON 数组。`,
-    ...(corrective ? ['', '注意：上一次输出包含未知编号或坏形状条目，已被整体拒收。只能对给出的编号作判定。'] : []),
+    ...(corrective
+      ? ['', '注意：上一次输出包含未知编号或坏形状条目，已被整体拒收。只能对给出的编号作判定。']
+      : []),
   ].join('\n');
 }
 
@@ -492,14 +532,24 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
       return { status: 'failed', message };
     }
     const verdicts = new Map<string, boolean>();
-    for (let batchStart = 0; batchStart < candidates.pendingAdjudication.length; batchStart += DECON_P1C_ADJUDICATE_BATCH_SIZE) {
-      const batch = candidates.pendingAdjudication.slice(batchStart, batchStart + DECON_P1C_ADJUDICATE_BATCH_SIZE);
+    for (
+      let batchStart = 0;
+      batchStart < candidates.pendingAdjudication.length;
+      batchStart += DECON_P1C_ADJUDICATE_BATCH_SIZE
+    ) {
+      const batch = candidates.pendingAdjudication.slice(
+        batchStart,
+        batchStart + DECON_P1C_ADJUDICATE_BATCH_SIZE,
+      );
       const pairIds = new Set(batch.map((p) => p.pairId));
       let batchVerdicts: Map<string, boolean> | null = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         const user = buildDeconAdjudicationUserPrompt(batch, observations, attempt > 0);
         // C3：attempt>0 升帽 ×2（JSON 纠偏环语义保留——升帽给截断重试留输出余量；est 按当次帽过门）。
-        const cap = attempt > 0 ? DECON_P1C_ADJUDICATE_MAX_TOKENS * DECON_LLM_RETRY_ESCALATE : DECON_P1C_ADJUDICATE_MAX_TOKENS;
+        const cap =
+          attempt > 0
+            ? DECON_P1C_ADJUDICATE_MAX_TOKENS * DECON_LLM_RETRY_ESCALATE
+            : DECON_P1C_ADJUDICATE_MAX_TOKENS;
         const est = estimateDeconCallTokens(DECON_P1C_ADJUDICATE_SYSTEM_PROMPT, user, cap);
         if (wouldExceedDeconBudget(job.budget, cost, 'p1c', est)) {
           const note = `p1c 别名裁决预算超限（本次预估 ${est} tokens，已累计 ${cost.totalTokens}）——已诚实挂起（不烧 token），调整预算后续跑`;
@@ -509,20 +559,40 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
         attempts += 1;
         let text = '';
         let finishReason: string | undefined;
-        let usage: { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined;
+        let usage:
+          | { promptTokens?: number; completionTokens?: number; totalTokens?: number }
+          | undefined;
+        let nativeCost: typeof cost | undefined;
         try {
           const response = await generate({
             slot: 'review-judge',
             system: DECON_P1C_ADJUDICATE_SYSTEM_PROMPT,
             user,
             maxTokens: cap,
+            requestKey: `p1c:batch:${batchStart}`,
+            attempt: attempt + 1,
+            // MR-3 D5：project 车道身份（runDeconLlmCall 脚手架同源单源 helper）。
+            ...(deconGenerateSubjectFromMaterial(material) ?? {}),
           });
           text = (response?.text ?? '').trim();
           finishReason = response?.finishReason;
           usage = response?.usage;
+          nativeCost = response?.nativeCost;
         } catch (err) {
+          if (isDeconLengthExhaustedError(err)) {
+            cost = accumulateDeconCost(
+              cost,
+              'p1c',
+              estimateDeconCallTokens(DECON_P1C_ADJUDICATE_SYSTEM_PROMPT, user, cap),
+              1,
+              true,
+            );
+            writeDeconCost(jobId, job, cost, nowIso());
+          }
           if (attempt > 0) {
-            const message = `别名裁决调用失败：${deconErrMsg(err)}`;
+            const message = isDeconLengthExhaustedError(err)
+              ? '别名裁决输出因 token 上限截断（finishReason=length）——已挂起'
+              : `别名裁决调用失败：${deconErrMsg(err)}`;
             failDeconUnit(jobId, 'p1c', DECON_PASS_UNIT_ALL, message, nowIso());
             return { status: 'failed', message };
           }
@@ -530,8 +600,16 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
         }
         // 实际记账（调用已发生——provider usage 真值优先 CR-13）并落 job 行（writeDeconCost
         // 单源：行已删抛 DeconJobGoneError 静默中止，不 `?? job` 复活）。
-        const actual = resolveDeconActualTokens(DECON_P1C_ADJUDICATE_SYSTEM_PROMPT, user, text, usage);
-        cost = accumulateDeconCost(cost, 'p1c', actual.tokens, 1, actual.estimated);
+        if (nativeCost !== undefined) cost = nativeCost;
+        else {
+          const actual = resolveDeconActualTokens(
+            DECON_P1C_ADJUDICATE_SYSTEM_PROMPT,
+            user,
+            text,
+            usage,
+          );
+          cost = accumulateDeconCost(cost, 'p1c', actual.tokens, 1, actual.estimated);
+        }
         writeDeconCost(jobId, job, cost, nowIso());
         if (finishReason === 'length') {
           if (attempt > 0) {
@@ -552,11 +630,15 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
         const parsed = parseDeconAdjudicationResponse(text, pairIds);
         if (parsed === null) {
           if (attempt > 0) {
-            const message = '别名裁决两次整体拒收（集外/重复编号或坏形状——约束式校验失败），不硬给归并';
+            const message =
+              '别名裁决两次整体拒收（集外/重复编号或坏形状——约束式校验失败），不硬给归并';
             failDeconUnit(jobId, 'p1c', DECON_PASS_UNIT_ALL, message, nowIso());
             return { status: 'failed', message };
           }
-          getLogger().warn({ jobId }, 'decon p1c: adjudication response rejected (out-of-set, duplicate or malformed) - retrying once');
+          getLogger().warn(
+            { jobId },
+            'decon p1c: adjudication response rejected (out-of-set, duplicate or malformed) - retrying once',
+          );
           continue;
         }
         batchVerdicts = parsed;
@@ -609,7 +691,8 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
       const obs = obsByName.get(name);
       if (obs === undefined) continue;
       for (const [ch, count] of obs.chapters) mentions.set(ch, (mentions.get(ch) ?? 0) + count);
-      for (const [type, count] of Object.entries(obs.typeVotes)) typeVotes[type] = (typeVotes[type] ?? 0) + count;
+      for (const [type, count] of Object.entries(obs.typeVotes))
+        typeVotes[type] = (typeVotes[type] ?? 0) + count;
     }
     let type: DeconEntityType = 'concept'; // 零票防御（观测必带 type——不可达路径的确定值）
     let bestCount = -1;
@@ -622,7 +705,8 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
 
     // 幻觉过滤：canonical + 全部别名（剔除后）均不见于原文 → 行保留 + audit 标记（观测面），
     // 下游消费（canon 装配/实体抽样）按 audit.hallucinationFiltered 排除。
-    const filtered = !derived.includes(canonical) && aliases.every((alias) => !derived.includes(alias));
+    const filtered =
+      !derived.includes(canonical) && aliases.every((alias) => !derived.includes(alias));
     if (filtered) hallucinationFiltered += 1;
     if (others.length > 0) mergedClusters += 1;
 
@@ -642,7 +726,9 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
       },
     });
   }
-  entities.sort((a, b) => (a.canonicalName < b.canonicalName ? -1 : a.canonicalName > b.canonicalName ? 1 : 0));
+  entities.sort((a, b) =>
+    a.canonicalName < b.canonicalName ? -1 : a.canonicalName > b.canonicalName ? 1 : 0,
+  );
 
   const stats: DeconP1cStats = {
     observedNames: observations.length,

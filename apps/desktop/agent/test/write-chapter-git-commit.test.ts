@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -73,25 +74,59 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
   });
 
   function writeTwoEpisodeProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomLine: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: {
-        nodes: [
-          { id: 's1', episodeId: 'ep2', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor' },
-          { id: 's2', episodeId: 'ep2', storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomLine: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
         ],
-        edges: [],
-        lines: [],
-      },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [
-        { id: 'ep1', index: 0, title: '开篇' },
-        { id: 'ep2', index: 1, title: '第二章' },
-      ],
-    }), 'utf8');
+        scene_graph: {
+          nodes: [
+            {
+              id: 's1',
+              episodeId: 'ep2',
+              storyTime: 0,
+              presentationOrder: { chapter: 0, pos: 0 },
+              role: 'core-anchor',
+            },
+            {
+              id: 's2',
+              episodeId: 'ep2',
+              storyTime: 1,
+              presentationOrder: { chapter: 0, pos: 1 },
+              role: 'normal',
+            },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [
+          { id: 'ep1', index: 0, title: '开篇' },
+          { id: 'ep2', index: 1, title: '第二章' },
+        ],
+      }),
+      'utf8',
+    );
   }
 
   const SUMMARY_ACCEPT: RunSnapshotSummary = {
@@ -111,7 +146,18 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
         verdict: 'pass',
         summary: '上章通过',
         dimensions: [
-          { name: 'narrative-feature', findings: [{ severity: 'warn', quote: '中段太平无悬念', location: '段 3', explanation: '悬念不足', subClass: 'no-suspense' }] },
+          {
+            name: 'narrative-feature',
+            findings: [
+              {
+                severity: 'warn',
+                quote: '中段太平无悬念',
+                location: '段 3',
+                explanation: '悬念不足',
+                subClass: 'no-suspense',
+              },
+            ],
+          },
         ],
       },
       producedAt: '2026-08-12T00:00:00Z',
@@ -123,7 +169,11 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
     emotionPoints: [],
     emotionTarget: { emotion: '期待' },
     atomicEditProposals: [
-      { op: { op: 'add_suspense', atSceneId: 's1', resolveTowardsSceneId: 's2' }, sourceIssueRef: 'no-suspense', rationale: '中段太平需悬念钩子' },
+      {
+        op: { op: 'add_suspense', atSceneId: 's1', resolveTowardsSceneId: 's2' },
+        sourceIssueRef: 'no-suspense',
+        rationale: '中段太平需悬念钩子',
+      },
     ],
   };
 
@@ -135,9 +185,27 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
 
   const PROJECTED_GRAPH = {
     nodes: [
-      { id: 's1', episodeId: 'ep2', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor' },
-      { id: 's2', episodeId: 'ep2', storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-      { id: 's_suspense', episodeId: 'ep2', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' },
+      {
+        id: 's1',
+        episodeId: 'ep2',
+        storyTime: 0,
+        presentationOrder: { chapter: 0, pos: 0 },
+        role: 'core-anchor',
+      },
+      {
+        id: 's2',
+        episodeId: 'ep2',
+        storyTime: 1,
+        presentationOrder: { chapter: 0, pos: 1 },
+        role: 'normal',
+      },
+      {
+        id: 's_suspense',
+        episodeId: 'ep2',
+        storyTime: 0,
+        presentationOrder: { chapter: 0, pos: 0 },
+        role: 'normal',
+      },
     ],
     edges: [],
     lines: [],
@@ -172,9 +240,22 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
   async function registerSceneGraphUpdateTool(): Promise<void> {
     const execute = vi.fn().mockImplementation(async (params: { autoApply?: boolean }) => {
       if (params.autoApply) {
-        return { title: 'scene_graph_update: mock', output: 'Auto-applied', metadata: { applied: true, data: PROJECTED_GRAPH } };
+        return {
+          title: 'scene_graph_update: mock',
+          output: 'Auto-applied',
+          metadata: { applied: true, data: PROJECTED_GRAPH },
+        };
       }
-      return { title: 'scene_graph_update: mock', output: 'Awaiting review', metadata: { type: 'field_patch', field: 'scene_graph', action: 'set', data: PROJECTED_GRAPH } };
+      return {
+        title: 'scene_graph_update: mock',
+        output: 'Awaiting review',
+        metadata: {
+          type: 'field_patch',
+          field: 'scene_graph',
+          action: 'set',
+          data: PROJECTED_GRAPH,
+        },
+      };
     });
     await registerTool('scene_graph_update', execute);
   }
@@ -217,7 +298,7 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
     await registerPromiseLedgerUpdateTool();
     const gitCommitExecute = await registerGitTools(3); // working tree 有变更
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
@@ -247,7 +328,7 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
     await registerFeedbackReadTool(PREV_EP1_ENTRIES);
     const gitCommitExecute = await registerGitTools(0);
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
@@ -269,7 +350,7 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
     // git_status 返 count=0（模拟 working tree clean——环 A redo 纯 in-memory 场景）。
     const gitCommitExecute = await registerGitTools(0);
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
@@ -290,9 +371,12 @@ describe('write_chapter Story 7.4 Step 6 git 版本节点落地', () => {
     await registerPromiseLedgerUpdateTool();
     // 不注册 git_commit / git_status → commitRevisionNode graceful skip。
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const result = await writeChapterTool.execute({ episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep2', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
 
     // 链段照跑（不崩）。
     expect(result.output).toContain('status: completed');

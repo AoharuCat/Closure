@@ -30,9 +30,11 @@ vi.mock('../src/skill/discovery', () => ({
 /** generate mock 第 1 参 messages 里的 session_state_note 注记（interaction 段迁居处）。 */
 function findSessionStateNote(messages: unknown): { content: string } | undefined {
   if (!Array.isArray(messages)) return undefined;
-  return messages.find((m) => (m as { kind?: string } | null)?.kind === 'session_state_note') as
-    | { content: string }
-    | undefined;
+  return messages.find(
+    (m) =>
+      (m as { content?: string } | null)?.content?.includes('<session_state readonly="true">') ===
+      true,
+  ) as { content: string } | undefined;
 }
 
 describe('Story 3.4 Phase 4.1 — 涟漪执行路由引导 segment injection', { timeout: 30_000 }, () => {
@@ -63,11 +65,30 @@ describe('Story 3.4 Phase 4.1 — 涟漪执行路由引导 segment injection', {
   }
 
   /** Build runtime with given permissionMode + capture session state note via generate mock. */
-  async function captureSessionStateNote(permissionMode?: 'readonly' | 'suggest' | 'auto') {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+  async function captureSessionStateNote(
+    permissionMode?: 'readonly' | 'suggest' | 'auto' | 'discussion' | 'execution',
+  ) {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    if (permissionMode === 'readonly') {
+      const { registerBuiltinTools } = await import('../src/tool/builtin');
+      registerBuiltinTools();
+    }
     let capturedNote: { content: string } | undefined;
     const generate = vi.fn(async (messages: unknown, _system: string) => {
       capturedNote = findSessionStateNote(messages);
+      if (permissionMode === 'readonly') {
+        return {
+          content: 'ok',
+          finishReason: 'tool-use',
+          toolCalls: [
+            {
+              id: 'pr-1',
+              name: 'present_result',
+              arguments: JSON.stringify({ awaiting_intent_confirmation: false, summary: 'done' }),
+            },
+          ],
+        };
+      }
       return { content: 'ok', finishReason: 'stop' };
     });
     const runtime = createWorkflowRuntime({ generate });
@@ -76,6 +97,9 @@ describe('Story 3.4 Phase 4.1 — 涟漪执行路由引导 segment injection', {
       projectPath,
       ...(permissionMode ? { mode: permissionMode } : {}),
     });
+    if (permissionMode === 'execution') {
+      session.permissionMode = 'execution';
+    }
     await runtime.sendMessage({
       sessionId: session.id,
       content: 'Check impact.',
@@ -134,24 +158,24 @@ describe('Story 3.4 Phase 4.1 — 涟漪执行路由引导 segment injection', {
     expect(note?.content).not.toContain('涟漪执行路由');
   });
 
-  it('autonomy=auto → 执行路由段含「全权模式」+ 直接执行 hint', async () => {
+  it('autonomy=execution → 执行路由段含真实授权范围直接修改 hint', async () => {
     writeProjectYaml(['scene_graph']);
-    const note = await captureSessionStateNote('auto');
-    expect(note?.content).toContain('全权模式');
-    expect(note?.content).toContain('直接调 bounded-action 工具');
+    const note = await captureSessionStateNote('execution');
+    expect(note?.content).toContain('在当前真实授权范围内直接修改');
+    expect(note?.content).toContain('遇到目标冲突或超出范围时专门问清');
   });
 
-  it('autonomy=suggest → 执行路由段含「半自动模式」+ PatchReview hint', async () => {
+  it('autonomy=suggest（discussion 态）→ 执行路由段含讨论草稿与先问许可 hint', async () => {
     writeProjectYaml(['scene_graph']);
     const note = await captureSessionStateNote('suggest');
-    expect(note?.content).toContain('半自动模式');
-    expect(note?.content).toContain('PatchReview');
+    expect(note?.content).toContain('只讨论与保存会话草稿');
+    expect(note?.content).toContain('开始正式修改前专门问清许可与范围');
   });
 
-  it('autonomy=readonly → 执行路由段含「微操模式」+ 只提建议 hint', async () => {
+  it('autonomy=readonly（discuss 态）→ 执行路由段含讨论草稿与先问许可 hint', async () => {
     writeProjectYaml(['scene_graph']);
     const note = await captureSessionStateNote('readonly');
-    expect(note?.content).toContain('微操模式');
-    expect(note?.content).toContain('只提建议');
+    expect(note?.content).toContain('只讨论与保存会话草稿');
+    expect(note?.content).toContain('开始正式修改前专门问清许可与范围');
   });
 });

@@ -18,7 +18,11 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import type { AgentChildStreamEvent, AgentStreamEvent, AgentMessage } from '../src/shared/api/agent';
+import type {
+  AgentChildStreamEvent,
+  AgentStreamEvent,
+  AgentMessage,
+} from '../src/shared/api/agent';
 
 const apiMocks = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(async () => ({ id: 'sess-a', status: 'idle', messages: [] })),
@@ -29,7 +33,11 @@ vi.mock('../src/shared/api/agent', async (importOriginal) => {
   return { ...original, ...apiMocks };
 });
 
-import { handleAgentStreamEvent, __clearAgentEventTracks, type AgentStreamWireEvent } from '../src/shared/store/agentEvents';
+import {
+  handleAgentStreamEvent,
+  __clearAgentEventTracks,
+  type AgentStreamWireEvent,
+} from '../src/shared/store/agentEvents';
 import {
   __clearAgentStreamBuffers,
   setStreamFlushIntervalMs,
@@ -43,7 +51,9 @@ import { useToastStore } from '../src/shared/store/toastStore';
 
 // ── 测试基建 ──────────────────────────────────────────────────────────────────
 
-function msg(partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] }): AgentMessage {
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
   return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
 }
 
@@ -60,7 +70,12 @@ function toolMsg(id: string, toolName: string): AgentMessage {
 
 function childEvent(
   inner: AgentChildStreamEvent['event'],
-  opts: { role?: string; childSessionId?: string; depth?: number; source?: 'subagent' | 'skill' } = {},
+  opts: {
+    role?: string;
+    childSessionId?: string;
+    depth?: number;
+    source?: 'subagent' | 'skill';
+  } = {},
 ): AgentStreamEvent {
   return {
     type: 'child',
@@ -74,7 +89,11 @@ function childEvent(
   };
 }
 
-function childDelta(messageId: string, delta: string, channel: 'text' | 'reasoning' = 'text'): AgentChildStreamEvent['event'] {
+function childDelta(
+  messageId: string,
+  delta: string,
+  channel: 'text' | 'reasoning' = 'text',
+): AgentChildStreamEvent['event'] {
   return { type: 'delta', data: { messageId, channel, delta } };
 }
 
@@ -90,9 +109,15 @@ type TestState = {
   activeSessionRunning: boolean;
   agentError: string | null;
   currentProject: { path?: string } | null;
-  agentRunStates: Record<string, { sessionId: string; phase: string; projectPath?: string; activity?: string; updatedAt: number }>;
+  agentRunStates: Record<
+    string,
+    { sessionId: string; phase: string; projectPath?: string; activity?: string; updatedAt: number }
+  >;
   chainRunBySession: Record<string, never>;
-  setAgentRunState: (sessionId: string, patch: { phase?: string; projectPath?: string; activity?: string }) => void;
+  setAgentRunState: (
+    sessionId: string,
+    patch: { phase?: string; projectPath?: string; activity?: string },
+  ) => void;
   setPendingToolConfirm: () => void;
   pushPendingDiff: () => void;
   setPausedReview: () => void;
@@ -108,12 +133,19 @@ const useTestStore = create<TestState>()((set) => ({
   currentProject: { path: '/proj-a' },
   agentRunStates: {},
   chainRunBySession: {},
-  setAgentRunState: (sessionId, patch) => set((s) => ({
-    agentRunStates: {
-      ...s.agentRunStates,
-      [sessionId]: { sessionId, phase: patch.phase ?? 'idle', projectPath: patch.projectPath, activity: patch.activity, updatedAt: Date.now() },
-    },
-  })),
+  setAgentRunState: (sessionId, patch) =>
+    set((s) => ({
+      agentRunStates: {
+        ...s.agentRunStates,
+        [sessionId]: {
+          sessionId,
+          phase: patch.phase ?? 'idle',
+          projectPath: patch.projectPath,
+          activity: patch.activity,
+          updatedAt: Date.now(),
+        },
+      },
+    })),
   setPendingToolConfirm: () => {},
   pushPendingDiff: () => {},
   setPausedReview: () => {},
@@ -154,23 +186,45 @@ afterEach(() => {
 // ── 缓冲与分发（store 面，fake-timer） ────────────────────────────────────────
 
 describe('组内流式：child 占位创建 → flush → 终帧替换', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-  it('child delta 首条建带分组前缀的占位（groupChildTags 识别）；250ms flush 前缀不丢', () => {
+  it('child delta 首条建带分组前缀的占位并立即落入首条正文（groupChildTags 识别）；250ms flush 前缀不丢', () => {
     handleAgentStreamEvent(useTestStore, ev(childEvent(childDelta('cm1', '检索到'))));
     const first = useTestStore.getState().agentMessages;
     expect(first).toHaveLength(1);
-    expect(first[0]).toMatchObject({ id: 'cm1', role: 'assistant', streaming: true, content: TAG });
+    expect(first[0]).toMatchObject({
+      id: 'cm1',
+      role: 'assistant',
+      streaming: true,
+      content: `${TAG} 检索到`,
+    });
 
-    vi.advanceTimersByTime(250);
+    handleAgentStreamEvent(useTestStore, ev(childEvent(childDelta('cm1', '更多'))));
     expect(useTestStore.getState().agentMessages[0].content).toBe(`${TAG} 检索到`);
+    vi.advanceTimersByTime(250);
+    expect(useTestStore.getState().agentMessages[0].content).toBe(`${TAG} 检索到更多`);
     // 分组归属：与既有 child tool 消息同前缀 → groupChildTags 归同组（进 ChildExecutionGroup）。
-    handleAgentStreamEvent(useTestStore, ev(childEvent({ type: 'tool', data: { id: 'ct1', results: [{ toolName: 'search', output: 'ok' }] } })));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        childEvent({
+          type: 'tool',
+          data: { id: 'ct1', results: [{ toolName: 'search', output: 'ok' }] },
+        }),
+      ),
+    );
     const grouped = groupChildTags(useTestStore.getState().agentMessages);
     expect(grouped).toHaveLength(1);
     expect(grouped[0].type).toBe('child-group');
-    expect((grouped[0] as { messages: AgentMessage[] }).messages.map((m) => m.id)).toEqual(['cm1', 'ct1']);
+    expect((grouped[0] as { messages: AgentMessage[] }).messages.map((m) => m.id)).toEqual([
+      'cm1',
+      'ct1',
+    ]);
   });
 
   it('reasoning delta 进 reasoning 字段（child 折叠块数据源）', () => {
@@ -184,10 +238,15 @@ describe('组内流式：child 占位创建 → flush → 终帧替换', () => {
   it('child 终帧 assistant 同 id 整条替换占位（content 带前缀 + reasoning 透传 + streaming:false）', () => {
     handleAgentStreamEvent(useTestStore, ev(childEvent(childDelta('cm1', '半段'))));
     vi.advanceTimersByTime(250);
-    handleAgentStreamEvent(useTestStore, ev(childEvent({
-      type: 'assistant',
-      data: { id: 'cm1', content: '完整检索报告', toolCalls: [], reasoning: '思考全文' },
-    })));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        childEvent({
+          type: 'assistant',
+          data: { id: 'cm1', content: '完整检索报告', toolCalls: [], reasoning: '思考全文' },
+        }),
+      ),
+    );
     const messages = useTestStore.getState().agentMessages;
     expect(messages).toHaveLength(1); // 替换非追加
     expect(messages[0]).toMatchObject({
@@ -200,7 +259,10 @@ describe('组内流式：child 占位创建 → flush → 终帧替换', () => {
   });
 
   it('非流式 child 零回归：无占位时 child assistant 事件照旧 append', () => {
-    handleAgentStreamEvent(useTestStore, ev(childEvent({ type: 'assistant', data: { id: 'cm9', content: '直接结果' } })));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(childEvent({ type: 'assistant', data: { id: 'cm9', content: '直接结果' } })),
+    );
     const messages = useTestStore.getState().agentMessages;
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({ id: 'cm9', content: `${TAG} 直接结果`, streaming: false });
@@ -208,8 +270,12 @@ describe('组内流式：child 占位创建 → flush → 终帧替换', () => {
 });
 
 describe('child 占位废弃规则（S2 打回坑 child 侧）', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('同 childSessionId 新 messageId 首条 delta 废弃旧占位', () => {
     handleAgentStreamEvent(useTestStore, ev(childEvent(childDelta('cm1', '废稿'))));
@@ -224,9 +290,18 @@ describe('child 占位废弃规则（S2 打回坑 child 侧）', () => {
   });
 
   it('并行不同 child 互不废弃（childSessionId 维度跟踪）', () => {
-    handleAgentStreamEvent(useTestStore, ev(childEvent(childDelta('cm1', 'A 流'), { childSessionId: 'child-1' })));
-    handleAgentStreamEvent(useTestStore, ev(childEvent(childDelta('cm2', 'B 流'), { childSessionId: 'child-2' })));
-    const ids = useTestStore.getState().agentMessages.map((m) => m.id).sort();
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(childEvent(childDelta('cm1', 'A 流'), { childSessionId: 'child-1' })),
+    );
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(childEvent(childDelta('cm2', 'B 流'), { childSessionId: 'child-2' })),
+    );
+    const ids = useTestStore
+      .getState()
+      .agentMessages.map((m) => m.id)
+      .sort();
     expect(ids).toEqual(['cm1', 'cm2']);
   });
 
@@ -249,14 +324,23 @@ describe('child 占位废弃规则（S2 打回坑 child 侧）', () => {
 // ── dogfood 第二轮 findings #3：started 起点占位（派发 → 首批输出间的空窗信号） ──
 
 describe('started 起点占位（dogfood 第二轮 findings #3）', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('child started → 建 live 占位（`child-start:` 前缀合成 id + streaming:true + 分组前缀 content），幂等', () => {
     handleAgentStreamEvent(useTestStore, ev(childEvent(childStarted())));
     const messages = useTestStore.getState().agentMessages;
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toMatchObject({ id: 'child-start:child-1', role: 'assistant', streaming: true, content: TAG });
+    expect(messages[0]).toMatchObject({
+      id: 'child-start:child-1',
+      role: 'assistant',
+      streaming: true,
+      content: TAG,
+    });
     // 幂等：重复 started 不重复插入（createChildPlaceholder 内部判重）。
     handleAgentStreamEvent(useTestStore, ev(childEvent(childStarted())));
     expect(useTestStore.getState().agentMessages).toHaveLength(1);
@@ -267,14 +351,17 @@ describe('started 起点占位（dogfood 第二轮 findings #3）', () => {
     handleAgentStreamEvent(useTestStore, ev(childEvent(childDelta('cm1', '首批输出'))));
     const messages = useTestStore.getState().agentMessages;
     expect(messages).toHaveLength(1); // 替换非并存
-    expect(messages[0]).toMatchObject({ id: 'cm1', streaming: true, content: TAG });
+    expect(messages[0]).toMatchObject({ id: 'cm1', streaming: true, content: `${TAG} 首批输出` });
     vi.advanceTimersByTime(250);
     expect(useTestStore.getState().agentMessages[0].content).toBe(`${TAG} 首批输出`);
   });
 
   it('首批终帧 assistant（非流式车道无 delta）→ started 占位显式废弃，终帧照旧 append', () => {
     handleAgentStreamEvent(useTestStore, ev(childEvent(childStarted())));
-    handleAgentStreamEvent(useTestStore, ev(childEvent({ type: 'assistant', data: { id: 'cm9', content: '直接结果' } })));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(childEvent({ type: 'assistant', data: { id: 'cm9', content: '直接结果' } })),
+    );
     const messages = useTestStore.getState().agentMessages;
     expect(messages.map((m) => m.id)).toEqual(['cm9']); // started 占位不滞留（防永转 caret 假活）
     expect(messages[0]).toMatchObject({ content: `${TAG} 直接结果`, streaming: false });
@@ -319,14 +406,20 @@ function renderGroup(messages: AgentMessage[]) {
 
 describe('自动展开 / 收起时机', () => {
   it('活跃（组内 streaming 占位）→ 自动展开', async () => {
-    const { container } = renderGroup([toolMsg('ct1', 'search'), msg({ id: 'cm1', role: 'assistant', content: `${TAG} 正在写`, streaming: true })]);
+    const { container } = renderGroup([
+      toolMsg('ct1', 'search'),
+      msg({ id: 'cm1', role: 'assistant', content: `${TAG} 正在写`, streaming: true }),
+    ]);
     await act(async () => {});
     expect(container.querySelector('.agent-child-group--active')).not.toBeNull();
     expect(container.querySelector('.agent-child-group-body')).not.toBeNull();
   });
 
   it('完成（占位终帧替换，无 streaming）→ 自动收起 + success 状态点一闪', async () => {
-    const active = [toolMsg('ct1', 'search'), msg({ id: 'cm1', role: 'assistant', content: `${TAG} 正在写`, streaming: true })];
+    const active = [
+      toolMsg('ct1', 'search'),
+      msg({ id: 'cm1', role: 'assistant', content: `${TAG} 正在写`, streaming: true }),
+    ];
     const { container, rerender } = renderGroup(active);
     await act(async () => {});
     expect(container.querySelector('.agent-child-group-body')).not.toBeNull();
@@ -336,7 +429,10 @@ describe('自动展开 / 收起时机', () => {
         source="subagent"
         role="researcher"
         depth={1}
-        messages={[toolMsg('ct1', 'search'), msg({ id: 'cm1', role: 'assistant', content: `${TAG} 完稿` })]}
+        messages={[
+          toolMsg('ct1', 'search'),
+          msg({ id: 'cm1', role: 'assistant', content: `${TAG} 完稿` }),
+        ]}
       />,
     );
     await act(async () => {});
@@ -345,7 +441,10 @@ describe('自动展开 / 收起时机', () => {
   });
 
   it('用户手动展开的组：完成后不自动收（所有权保留）', async () => {
-    const inactive = [toolMsg('ct1', 'search'), msg({ id: 'cm1', role: 'assistant', content: `${TAG} 完稿` })];
+    const inactive = [
+      toolMsg('ct1', 'search'),
+      msg({ id: 'cm1', role: 'assistant', content: `${TAG} 完稿` }),
+    ];
     const { container, rerender } = renderGroup(inactive);
     await act(async () => {});
     expect(container.querySelector('.agent-child-group-body')).toBeNull(); // 非流式默认折叠（零回归）
@@ -361,7 +460,10 @@ describe('自动展开 / 收起时机', () => {
         source="subagent"
         role="researcher"
         depth={1}
-        messages={[...inactive, msg({ id: 'cm2', role: 'assistant', content: `${TAG} 新一轮`, streaming: true })]}
+        messages={[
+          ...inactive,
+          msg({ id: 'cm2', role: 'assistant', content: `${TAG} 新一轮`, streaming: true }),
+        ]}
       />,
     );
     await act(async () => {});
@@ -381,13 +483,18 @@ describe('自动展开 / 收起时机', () => {
   });
 
   it('收起态活跃：活动点留头部右侧，「当前动作」chip 隐藏', async () => {
-    const { container } = renderGroup([toolMsg('ct1', 'search'), msg({ id: 'cm1', role: 'assistant', content: `${TAG} 正在写`, streaming: true })]);
+    const { container } = renderGroup([
+      toolMsg('ct1', 'search'),
+      msg({ id: 'cm1', role: 'assistant', content: `${TAG} 正在写`, streaming: true }),
+    ]);
     await act(async () => {});
     // 自动展开后用户手动收起。
     fireEvent.click(container.querySelector('.agent-child-group-header') as HTMLElement);
     await act(async () => {});
     expect(container.querySelector('.agent-child-group-body')).toBeNull();
-    expect(container.querySelector('.agent-child-group-dot:not(.agent-child-group-dot--done)')).not.toBeNull();
+    expect(
+      container.querySelector('.agent-child-group-dot:not(.agent-child-group-dot--done)'),
+    ).not.toBeNull();
     expect(container.querySelector('.agent-child-group-action')).toBeNull();
   });
 });
@@ -407,7 +514,9 @@ describe('「当前动作」标签派生（第 N 步 · 工具名）', () => {
   });
 
   it('首个生成期（尚无 tool 消息）回落「启动中…」chip（dogfood 第二轮 findings #3）；完成后隐藏', async () => {
-    const { container, rerender } = renderGroup([msg({ id: 'cm1', role: 'assistant', content: `${TAG} 第一段`, streaming: true })]);
+    const { container, rerender } = renderGroup([
+      msg({ id: 'cm1', role: 'assistant', content: `${TAG} 第一段`, streaming: true }),
+    ]);
     await act(async () => {});
     const chip = container.querySelector('.agent-child-group-action') as HTMLElement;
     expect(chip).not.toBeNull();
@@ -418,7 +527,10 @@ describe('「当前动作」标签派生（第 N 步 · 工具名）', () => {
         source="subagent"
         role="researcher"
         depth={1}
-        messages={[toolMsg('ct1', 'search'), msg({ id: 'cm1', role: 'assistant', content: `${TAG} 第一段完` })]}
+        messages={[
+          toolMsg('ct1', 'search'),
+          msg({ id: 'cm1', role: 'assistant', content: `${TAG} 第一段完` }),
+        ]}
       />,
     );
     await act(async () => {});
@@ -464,19 +576,25 @@ describe('组内流式与既有 child 渲染（AgentMessages 集成）', () => {
     await act(async () => {});
     // R2 #29：说话者标签行承载身份（子代理 · 角色名，词表外角色回落原文）；assistant
     // 消息不再叠 ChildBadge（去重）。
-    expect(container.querySelector('.agent-msg-label--child')?.textContent).toContain('子代理 · researcher');
+    expect(container.querySelector('.agent-msg-label--child')?.textContent).toContain(
+      '子代理 · researcher',
+    );
     expect(container.querySelector('.agent-child-badge')).toBeNull();
     // isLatest + 500ms 窗内 → 打字机回放（既有行为零回归）——等终态 MD 落位再断言正文。
     await vi.waitFor(() => {
       expect(container.querySelector('.agent-msg-md')?.textContent).toContain('检索完成');
     });
-    expect(container.querySelector('.agent-msg-md')?.textContent).not.toContain('[subagent:researcher]');
+    expect(container.querySelector('.agent-msg-md')?.textContent).not.toContain(
+      '[subagent:researcher]',
+    );
 
     const settled = [
       msg({ id: 'ca1', role: 'assistant', content: `${TAG} 检索完成` }),
       toolMsg('ct1', 'search'),
     ];
-    const { container: c2 } = render(<AgentMessages messages={settled} loading={false} error={null} />);
+    const { container: c2 } = render(
+      <AgentMessages messages={settled} loading={false} error={null} />,
+    );
     await act(async () => {});
     expect(c2.querySelector('.agent-child-group')).not.toBeNull();
     expect(c2.querySelector('.agent-child-group-body')).toBeNull(); // 默认折叠（零回归）
@@ -484,12 +602,15 @@ describe('组内流式与既有 child 渲染（AgentMessages 集成）', () => {
 
   // dogfood 第二轮 findings #3：派发 → 首批输出间的空窗期（started 占位是组内唯一消息）——
   // 单条带前缀消息平铺 ChildBadge + 三点 loading（agentMsgItem 空正文流式态），面板非全空白。
-  it('started 空窗期（单条 started 占位）：身份标签行 + 三点 loading 承载「已派发、正在跑」', async () => {
-    const messages = [msg({ id: 'child-start:child-1', role: 'assistant', content: TAG, streaming: true })];
+  it('started 空窗期（单条 started 占位）：统一思考进度行承载运行态，不出现空壳重复气泡', async () => {
+    const messages = [
+      msg({ id: 'child-start:child-1', role: 'assistant', content: TAG, streaming: true }),
+    ];
     const { container } = render(<AgentMessages messages={messages} loading={true} error={null} />);
     await act(async () => {});
-    expect(container.querySelector('.agent-msg-label--child')?.textContent).toContain('子代理 · researcher');
-    expect(container.querySelector('.agent-message-loading')).not.toBeNull(); // 空正文流式态三点
+    const thinkingRow = container.querySelector('.agent-turn-thinking-row');
+    expect(thinkingRow).not.toBeNull();
+    expect(thinkingRow?.querySelector('.closure-status-indicator')).not.toBeNull();
   });
 });
 
@@ -497,7 +618,12 @@ describe('组内流式与既有 child 渲染（AgentMessages 集成）', () => {
 
 describe('deriveChildActivity 纯派生', () => {
   it('无 streaming 占位 → null（空闲不占位）', () => {
-    expect(deriveChildActivity([toolMsg('ct1', 'search'), msg({ id: 'ca1', role: 'assistant', content: `${TAG} 完` })])).toBeNull();
+    expect(
+      deriveChildActivity([
+        toolMsg('ct1', 'search'),
+        msg({ id: 'ca1', role: 'assistant', content: `${TAG} 完` }),
+      ]),
+    ).toBeNull();
     expect(deriveChildActivity([])).toBeNull();
   });
 
@@ -506,7 +632,12 @@ describe('deriveChildActivity 纯派生', () => {
       toolMsg('ct1', 'search'),
       msg({ id: 'cm1', role: 'assistant', content: `${TAG} A 流`, streaming: true }),
       msg({ id: 'leader', role: 'assistant', content: 'leader 中间话' }), // 断开连续段
-      msg({ id: 'ct2', role: 'tool', content: '[subagent:writer]', toolResults: [{ toolCallId: 'c2', toolName: 'chapter_read', output: 'ok' }] }),
+      msg({
+        id: 'ct2',
+        role: 'tool',
+        content: '[subagent:writer]',
+        toolResults: [{ toolCallId: 'c2', toolName: 'chapter_read', output: 'ok' }],
+      }),
       msg({ id: 'cm2', role: 'assistant', content: '[subagent:writer] B 流', streaming: true }),
     ];
     const summary = deriveChildActivity(messages);
@@ -523,7 +654,12 @@ describe('deriveChildActivity 纯派生', () => {
 describe('AgentPanel 头部活跃 child 徽标', () => {
   beforeEach(() => {
     useAppStore.setState({
-      currentProject: { projectId: 'p1', name: 'Cold City', path: 'I:/echo/project', type: 'novel' },
+      currentProject: {
+        projectId: 'p1',
+        name: 'Cold City',
+        path: 'I:/echo/project',
+        type: 'novel',
+      },
       resolvedLocale: 'zh-CN',
       agentMessages: [],
       activeSessionRunning: false,
@@ -539,10 +675,10 @@ describe('AgentPanel 头部活跃 child 徽标', () => {
     } as any);
   });
 
-  it('活跃 child 组：progress_activity 图标 + 角色 chip + 「第 N 步」；空闲不占位', async () => {
+  it('活跃 child 组：页头后台任务胶囊显现运行计数；空闲不占位', async () => {
     const { container, rerender } = render(<AgentPanel />);
     await act(async () => {});
-    expect(container.querySelector('.agent-panel-child-activity')).toBeNull(); // 空闲不占位
+    expect(container.querySelector('.wb-task-capsule')).toBeNull(); // 空闲不占位
 
     useAppStore.setState({
       agentMessages: [
@@ -553,12 +689,9 @@ describe('AgentPanel 头部活跃 child 徽标', () => {
     } as any);
     rerender(<AgentPanel />);
     await act(async () => {});
-    const badge = container.querySelector('.agent-panel-child-activity') as HTMLElement;
-    expect(badge).not.toBeNull();
-    expect(badge.querySelector('.material-symbols-outlined')?.textContent).toBe('progress_activity');
-    // CR-T1-046：chip 补 source 维度（sourceLabel · role，与 ChildBadge/组头同款）。
-    expect(badge.querySelector('.agent-child-activity-chip')?.textContent).toBe('子代理 · researcher');
-    expect(badge.textContent).toContain('第 2 步');
+    const capsule = container.querySelector('.wb-task-capsule') as HTMLElement;
+    expect(capsule).not.toBeNull();
+    expect(capsule.textContent).toContain('1 项进行中');
   });
 });
 // ── dogfood T1 CR-T1-036/039/046：组级活跃（整次派发级）+ 展开所有权 + 旋转收敛 ──
@@ -571,15 +704,27 @@ function settledChildMsg(id: string): AgentMessage {
 }
 /** 组级活性源：分发一个 child 事件（活跃视图分支写 agentEvents 的组活性迟滞 Map）。 */
 function touchGroupActivity(): void {
-  handleAgentStreamEvent(useTestStore, ev(childEvent({
-    type: 'tool',
-    data: { id: `ct-${Math.random().toString(36).slice(2, 8)}`, results: [{ toolName: 'search', output: 'ok' }] },
-  })));
+  handleAgentStreamEvent(
+    useTestStore,
+    ev(
+      childEvent({
+        type: 'tool',
+        data: {
+          id: `ct-${Math.random().toString(36).slice(2, 8)}`,
+          results: [{ toolName: 'search', output: 'ok' }],
+        },
+      }),
+    ),
+  );
 }
 
 describe('CR-T1-036 组级活跃（整次派发级——turn 间隙不误判完成）', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('child turn 间隙（终帧替换占位、无 streaming）+ leader 在途 → 保持活跃展开，不误发完成点', async () => {
     useAppStore.setState({ activeSessionRunning: true } as any);
@@ -658,7 +803,9 @@ describe('CR-T1-036 组级活跃（整次派发级——turn 间隙不误判完�
     expect(container.querySelector('.agent-child-group--active')).not.toBeNull();
 
     // 越窗（CHILD_DISPATCH_GRACE_MS = 10s）：到期复核定时器强制重渲 → 迟滞失效。
-    await act(async () => { vi.advanceTimersByTime(10_500); });
+    await act(async () => {
+      vi.advanceTimersByTime(10_500);
+    });
     expect(container.querySelector('.agent-child-group--active')).toBeNull();
     expect(container.querySelector('.agent-child-group-body')).toBeNull();
   });
@@ -736,7 +883,12 @@ describe('CR-T1-046 同类旋转动画至多一处（§7.7 收敛）', () => {
       toolMsg('ct1', 'search'),
       msg({ id: 'cm1', role: 'assistant', content: `${TAG} A 流`, streaming: true }),
       msg({ id: 'leader', role: 'assistant', content: 'leader 中间话' }), // 断开连续段
-      msg({ id: 'ct2', role: 'tool', content: '[subagent:writer]', toolResults: [{ toolCallId: 'c2', toolName: 'chapter_read', output: 'ok' }] }),
+      msg({
+        id: 'ct2',
+        role: 'tool',
+        content: '[subagent:writer]',
+        toolResults: [{ toolCallId: 'c2', toolName: 'chapter_read', output: 'ok' }],
+      }),
       msg({ id: 'cm2', role: 'assistant', content: '[subagent:writer] B 流', streaming: true }),
     ];
     const { container } = render(<AgentMessages messages={messages} loading={true} error={null} />);
@@ -747,12 +899,18 @@ describe('CR-T1-046 同类旋转动画至多一处（§7.7 收敛）', () => {
     // 两个组都活跃（live 占位在）。
     expect(groups[0].classList.contains('agent-child-group--active')).toBe(true);
     expect(groups[1].classList.contains('agent-child-group--active')).toBe(true);
-    // 但旋转图标只有首个组一处。
-    expect(container.querySelectorAll('.agent-child-group-icon--spin')).toHaveLength(1);
+    // 但旋转图标只有首个组一处（F4 fluent2：bundleIcon 渲染 filled+regular 两个叠层
+    // svg 且都带 className——按「含旋转图标的组」计数，语义不变）。
+    const spinningGroups = [...container.querySelectorAll('.agent-child-group')].filter(
+      (g) => g.querySelector('.agent-child-group-icon--spin') !== null,
+    );
+    expect(spinningGroups).toHaveLength(1);
     expect(groups[0].querySelector('.agent-child-group-icon--spin')).not.toBeNull();
     expect(groups[1].querySelector('.agent-child-group-icon--spin')).toBeNull();
     // 非 foremost 活跃组仍以静态 progress_activity 图标承载活跃语义。
-    expect(groups[1].querySelector('.agent-child-group-icon')?.textContent).toBe('progress_activity');
+    // F4 fluent2：图标迁 Fluent svg——非 foremost 活跃组仍以静态 progress 图标承载语义。
+    expect(groups[1].querySelector('.agent-child-group-icon')).not.toBeNull();
+    expect(groups[1].querySelector('.agent-child-group-icon--spin')).toBeNull();
   });
 });
 
@@ -771,7 +929,12 @@ describe('CR-T1-036 deriveChildActivity 组级活跃（面板徽标数据源）'
 
   it('无事件记录的历史组（另一 tag）即使 leader 在途也不活跃', () => {
     const writerSettled = [
-      msg({ id: 'wt1', role: 'tool', content: '[subagent:writer]', toolResults: [{ toolCallId: 'c1', toolName: 'chapter_read', output: 'ok' }] }),
+      msg({
+        id: 'wt1',
+        role: 'tool',
+        content: '[subagent:writer]',
+        toolResults: [{ toolCallId: 'c1', toolName: 'chapter_read', output: 'ok' }],
+      }),
       msg({ id: 'wa1', role: 'assistant', content: '[subagent:writer] 历史完稿' }),
     ];
     expect(deriveChildActivity(writerSettled, true)).toBeNull();

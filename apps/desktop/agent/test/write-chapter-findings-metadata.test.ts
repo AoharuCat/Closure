@@ -1,9 +1,11 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { fixtureChapterTool } from './chapterToolFixture';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ToolContext } from '../src/types';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { z } from 'zod';
+import type { SkillExecutorRef, ToolContext } from '../src/types';
 import type { RunSnapshotSummary } from '../src/contracts/run';
 import type { SessionState } from '../src/types';
 
@@ -78,39 +80,83 @@ const ADJUDICATION_ACCEPT_JSON = JSON.stringify({
 
 describe('write_chapter Story 3.7 findings metadata 透传', () => {
   let projectPath = '';
-  let runChapterChain: ReturnType<typeof vi.fn>;
-  let runAgentWithExplicitSystem: ReturnType<typeof vi.fn>;
+  let runChapterChain: Mock<NonNullable<SkillExecutorRef['runChapterChain']>>;
+  let runAgentWithExplicitSystem: Mock<NonNullable<SkillExecutorRef['runAgentWithExplicitSystem']>>;
   let adjudicatorContent: string;
   let ctx: ToolContext;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-write-chapter-findings-'));
-    runChapterChain = vi.fn();
+    runChapterChain = vi.fn<NonNullable<SkillExecutorRef['runChapterChain']>>();
     adjudicatorContent = '{}'; // 默认 parse 失败 → adjudication null（graceful 分支）
-    runAgentWithExplicitSystem = vi.fn(async (_sid: string, role: string) => {
-      if (role === 'director-agent') {
-        return { content: JSON.stringify({ infoRelease: [], emotion: { points: [] }, atomicEdits: null }) };
-      }
-      if (role === 'revision-optimizer-agent') {
+    runAgentWithExplicitSystem = vi.fn<NonNullable<SkillExecutorRef['runAgentWithExplicitSystem']>>(
+      async (_sid, role) => {
+        if (role === 'director-agent') {
+          return {
+            content: JSON.stringify({
+              infoRelease: [],
+              emotion: { points: [] },
+              atomicEdits: null,
+            }),
+          };
+        }
+        if (role === 'revision-optimizer-agent') {
+          return {
+            content: JSON.stringify({
+              change: { summary: '补强主角动机' },
+              lockedItems: [],
+              rationale: { source: 'audit-finding', note: 'auto_revise route decision' },
+              provenance: { rawUserInstruction: '据审核发现修订', compilerNote: 'A-trigger' },
+            }),
+          };
+        }
+        if (role === 'adjudicator-agent') {
+          return { content: adjudicatorContent };
+        }
+        return { content: '{}' };
+      },
+    );
+    // This metadata unit fixture has no registered world database. Exercise the
+    // production read/provenance consumer with the shell's explicit absence result.
+    const { registry } = await import('../src/tool/registry');
+    registry.__clearForTest();
+    registry.register({
+      id: 'build_world_snapshot',
+      description: 'Read the isolated fixture world source',
+      parameters: z.object({ projection: z.enum(['state', 'cognition', 'presence']) }),
+      execute: async (_params, context) => {
+        expect(context.projectPath).toBe(projectPath);
         return {
-          content: JSON.stringify({
-            change: { summary: '补强主角动机' },
-            lockedItems: [],
-            rationale: { source: 'audit-finding', note: 'auto_revise route decision' },
-            provenance: { rawUserInstruction: '据审核发现修订', compilerNote: 'A-trigger' },
-          }),
+          title: 'build_world_snapshot',
+          output: '',
+          metadata: { ok: false, reason: 'project_not_registered' },
         };
-      }
-      if (role === 'adjudicator-agent') {
-        return { content: adjudicatorContent };
-      }
-      return { content: '{}' };
+      },
     });
+    const prepareChapterOperation: NonNullable<
+      SkillExecutorRef['prepareChapterOperation']
+    > = async (sessionId, artifacts, control) => {
+      expect(sessionId).toBe('leader-session-1');
+      expect(control.basis).toEqual({
+        version: 1,
+        project: JSON.parse(readFileSync(path.join(projectPath, 'project.yaml'), 'utf8')),
+        style: { state: 'absent' },
+        world: { state: 'absent' },
+        priorChapters: [],
+      });
+      expect(artifacts.native_chapter_source_basis).toEqual(control.basis);
+    };
     ctx = {
       sessionId: 'leader-session-1',
       projectPath,
       abort: new AbortController().signal,
-      skillExecutor: { runChapterChain, runSubagent: vi.fn(), executeSkillByName: vi.fn(), runAgentWithExplicitSystem },
+      skillExecutor: {
+        runChapterChain,
+        runSubagent: vi.fn(),
+        executeSkillByName: vi.fn(),
+        runAgentWithExplicitSystem,
+        prepareChapterOperation: vi.fn(prepareChapterOperation),
+      },
     };
     mockedGetSession.mockReset();
   });
@@ -121,15 +167,43 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
   });
 
   function writeReadyProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }], edges: [], lines: [] },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
+        ],
+        scene_graph: {
+          nodes: [
+            { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   function makeEscalateSummary(withFindings = true): RunSnapshotSummary {
@@ -186,28 +260,30 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
 
   // ─── a) W1a：escalate-pause（灰区裁决暂停）→ findings 透传（裁决 UI 消费面）───
 
-  it('suggest mode + escalate-pause → metadata.findings 透传 + 无 chapter_review 卡（escalate-pause ≠ stage pause）', async () => {
+  it('suggest mode + escalate-pause → metadata.findings 透传 + workbench-chapter-draft（escalate-pause ≠ stage pause）', async () => {
     writeReadyProject();
     setSession('suggest');
     runChapterChain.mockResolvedValueOnce(makeEscalatePauseSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterId: 'ch-7', chapterBrief: { goal: 'g' } },
       ctx,
     );
 
-    const meta = result.metadata as { type?: string; findings?: { source: string; route: string; chapterId?: string; items: unknown[] } };
-    // escalate-pause 不产 chapter_review（resume 路径是裁决分派非三动作审阅卡）
-    expect(meta.type).toBeUndefined();
+    const meta = result.metadata as {
+      type?: string;
+      findings?: { source: string; route: string; chapterId?: string; items: unknown[] };
+    };
+    expect(meta.type).toBe('workbench-chapter-draft');
     expect(meta.findings).toEqual({
       source: 'reader-audit',
       route: 'escalate_user',
       chapterId: 'ch-7',
       items: FINDINGS,
     });
-    // 待裁决指引文案在（R4b）
-    expect(result.output).toContain('已暂停待裁决');
+    expect(result.output).toContain('审读问题（仅供当前作者决断）');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
   });
 
   it('escalate-pause 不传 chapterId → findings 无 chapterId 键（optional，mirror paused metadata 形态）', async () => {
@@ -215,8 +291,11 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
     setSession('suggest');
     runChapterChain.mockResolvedValueOnce(makeEscalatePauseSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     const meta = result.metadata as { findings?: Record<string, unknown> };
     expect(meta.findings).toBeDefined();
@@ -225,25 +304,33 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
 
   // ─── b) escalate 呈现路径 ───
 
-  it('suggest mode + escalate → metadata.findings route=escalate_user + 文字输出不变', async () => {
+  it('suggest mode + escalate → metadata.findings route=escalate_user + 作者决断文案保留', async () => {
     writeReadyProject();
     setSession('suggest');
     runChapterChain.mockResolvedValueOnce(makeEscalateSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterId: 'ch-8', chapterBrief: { goal: 'g' } },
       ctx,
     );
 
-    const meta = result.metadata as { findings?: { source: string; route: string; chapterId?: string; items: unknown[] } };
+    const meta = result.metadata as {
+      findings?: { source: string; route: string; chapterId?: string; items: unknown[] };
+    };
     expect(meta.findings).toEqual({
       source: 'reader-audit',
       route: 'escalate_user',
       chapterId: 'ch-8',
       items: FINDINGS,
     });
-    expect(result.output).toBe(PRECHANGE_ESCALATE_OUTPUT);
+    expect(result.output).toContain('status: completed');
+    expect(result.output).toContain('route: escalate_user — 灰区难断');
+    expect(result.output).toContain(FINDINGS[0].quote);
+    expect(result.output).toContain(
+      '裁决器参考分析暂不可用；原始问题与候选仍保留，不自动采信或重跑。',
+    );
+    expect(result.output).toContain('灰区内容问题尚需作者决断；完整候选保留，尚未落盘');
   });
 
   // ─── c) escalate 空 findings ───
@@ -253,43 +340,68 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
     setSession('suggest');
     runChapterChain.mockResolvedValueOnce(makeEscalateSummary(false));
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     const meta = result.metadata as { findings?: { items: unknown[] } };
     expect(meta.findings).toBeDefined();
     expect(meta.findings!.items).toEqual([]);
   });
 
-  // ─── d) 放手档 auto-trust accept ───
+  // ─── d) 放手档/trust 设置也不自动采信（当前作者始终拥有内容裁决权）───
 
-  it('auto + hands_off + trust + 裁决器 accept → findings 不透传（决策已定跳过噪声，mirror 文字路径）', async () => {
+  it('auto + hands_off + trust + 裁决器 accept → 不自动采信，仍保留 findings 与参考分析供作者决断', async () => {
     writeReadyProject();
     setSession('auto', 'hands_off', true);
     adjudicatorContent = ADJUDICATION_ACCEPT_JSON;
     runChapterChain.mockResolvedValueOnce(makeEscalateSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    const meta = result.metadata as { findings?: unknown };
-    expect(meta.findings).toBeUndefined();
-    // 文字路径同语义：全自动采信文案在（既有行为零回归）。
-    expect(result.output).toContain('【全自动采信】');
+    const meta = result.metadata as {
+      type?: string;
+      findings?: { route: string; items: unknown[] };
+    };
+    expect(meta.type).toBe('workbench-chapter-draft');
+    expect(meta.findings).toEqual({
+      source: 'reader-audit',
+      route: 'escalate_user',
+      items: FINDINGS,
+    });
+    expect(result.output).toContain('裁决器参考分析');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
+    expect(result.output).not.toContain('【全自动采信】');
   });
 
   // ─── e) paused 不加 ───
 
-  it('paused（即便携带 escalate routeDecision）→ metadata.type=chapter_review 且无 findings（D5：双源冗余）', async () => {
+  it('stage pause（即便携带 escalate routeDecision）→ metadata.type=workbench-chapter-draft 且无 findings（避免双源冗余）', async () => {
     writeReadyProject();
     setSession('readonly');
     runChapterChain.mockResolvedValueOnce(makePausedEscalateSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    const meta = result.metadata as { type?: string; findings?: unknown };
-    expect(meta.type).toBe('chapter_review');
+    const meta = result.metadata as {
+      type?: string;
+      stage?: string;
+      readonly?: boolean;
+      findings?: unknown;
+    };
+    expect(meta.type).toBe('workbench-chapter-draft');
+    expect(meta.stage).toBe('draft');
+    expect(meta.readonly).toBe(true);
     expect(meta.findings).toBeUndefined();
   });
 
@@ -300,8 +412,11 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
     setSession('suggest');
     runChapterChain.mockResolvedValueOnce(makeAcceptSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     const meta = result.metadata as { findings?: unknown };
     expect(meta.findings).toBeUndefined();
@@ -311,14 +426,19 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
 
   it('cap 超限强制 escalate-pause（chainRunner 产）→ findings 透传（escalateFindings 链内已抽）', async () => {
     writeReadyProject();
-    setSession('auto'); // gear 缺省 smart → 非 optIn → 不 auto-trust，走 escalate 呈现
-    // W1a：cap 耗尽的强制 escalate 由 chainRunner 链内产出（escalate-pause 形态）——入口层直接消费。
+    setSession('auto');
     runChapterChain.mockResolvedValue(makeEscalatePauseSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    const meta = result.metadata as { findings?: { route: string; items: unknown[] }; summary?: RunSnapshotSummary };
+    const meta = result.metadata as {
+      findings?: { route: string; items: unknown[] };
+      summary?: RunSnapshotSummary;
+    };
     expect(meta.summary?.routeDecision?.decision).toBe('escalate_user');
     expect(meta.findings).toBeDefined();
     expect(meta.findings!.route).toBe('escalate_user');

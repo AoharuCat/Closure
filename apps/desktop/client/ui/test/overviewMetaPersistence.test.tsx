@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewPage } from '../src/features/overview/OverviewPage';
 import { gitCreateNode, gitLog } from '../src/shared/api/git';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useToastStore } from '../src/shared/store/toastStore';
 
 vi.mock('../src/shared/api/git', () => ({
   gitIsRepo: vi.fn(async () => false),
@@ -13,7 +14,9 @@ vi.mock('../src/shared/api/git', () => ({
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => { resolve = res; });
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
   return { promise, resolve };
 }
 
@@ -32,10 +35,11 @@ describe('Overview 项目元数据持久化', () => {
       projectWordCount: 0,
       openFiles: [],
     } as any);
-    (window as any).orisonDesktop = {
-      saveProjectMeta: vi.fn(async () => undefined),
-      wordCount: vi.fn(async () => 0),
+    (window as any).closureDesktop = {
+      project: { saveProjectMeta: vi.fn(async () => ({ ok: true })) },
+      fs: { wordCount: vi.fn(async () => 0) },
     };
+    useToastStore.setState({ toasts: [] });
   });
 
   afterEach(() => {
@@ -51,7 +55,7 @@ describe('Overview 项目元数据持久化', () => {
 
     expect(useAppStore.getState().currentProject?.name).toBe('Project A edited');
     view.unmount();
-    expect((window as any).orisonDesktop.saveProjectMeta).toHaveBeenCalledWith(
+    expect((window as any).closureDesktop.project.saveProjectMeta).toHaveBeenCalledWith(
       '/project-a',
       expect.objectContaining({ name: 'Project A edited' }),
     );
@@ -59,8 +63,10 @@ describe('Overview 项目元数据持久化', () => {
 
   it('选择封面期间切换项目时不写入新项目', async () => {
     const picked = deferred<string | null>();
-    (window as any).orisonDesktop.pickCoverImage = vi.fn(() => picked.promise);
-    (window as any).orisonDesktop.copyCoverImage = vi.fn(async () => '/project-a/cover.png');
+    (window as any).closureDesktop.project.pickCoverImage = vi.fn(() => picked.promise);
+    (window as any).closureDesktop.project.copyCoverImage = vi.fn(
+      async () => '/project-a/cover.png',
+    );
 
     render(<OverviewPage />);
     fireEvent.click(screen.getByTitle('Set cover'));
@@ -78,8 +84,28 @@ describe('Overview 项目元数据持久化', () => {
       await picked.promise;
     });
 
-    expect((window as any).orisonDesktop.copyCoverImage).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.project.copyCoverImage).not.toHaveBeenCalled();
     expect(useAppStore.getState().currentProject?.coverImage).toBeUndefined();
+  });
+
+  it('封面元数据写失败保留待存封面与重试状态，反馈不泄露临时路径', async () => {
+    (window as any).closureDesktop.project.pickCoverImage = vi.fn(
+      async () => '/external/cover.png',
+    );
+    (window as any).closureDesktop.project.copyCoverImage = vi.fn(
+      async () => '/project-a/cover.png',
+    );
+    (window as any).closureDesktop.project.saveProjectMeta = vi.fn(async () => ({
+      ok: false,
+      error: 'EPERM C:/tmp/project.yaml.tmp',
+    }));
+    render(<OverviewPage />);
+    await act(async () => {
+      fireEvent.click(screen.getByTitle('Set cover'));
+    });
+    expect(useAppStore.getState().currentProject?.coverImage).toBe('/project-a/cover.png');
+    expect(useAppStore.getState().saveStatus).toBe('error');
+    expect(useToastStore.getState().toasts.at(-1)?.message).not.toContain('C:/tmp');
   });
 
   it('快照完成时不把旧项目记录渲染到新项目', async () => {

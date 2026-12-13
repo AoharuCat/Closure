@@ -23,18 +23,51 @@
  * settingPageI18n / worldStateI18n 注记）。
  */
 import { describe, expect, it } from 'vitest';
-import yaml from 'js-yaml';
+import { parse as loadYaml } from 'yaml';
+import ts from 'typescript';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+/** Prefix declarations are not leaves; direct calls and all other literals remain checked. */
+function staticTranslationKeys(src: string, file: string): string[] {
+  const source = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const prefixOffsets = new Set<number>();
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'keyBase' &&
+      node.initializer &&
+      ts.isConditionalExpression(node.initializer)
+    ) {
+      const branches = [node.initializer.whenTrue, node.initializer.whenFalse];
+      if (
+        branches.every(
+          (branch) =>
+            ts.isStringLiteral(branch) &&
+            ['writing.review.escalate', 'writing.review.planEscalate'].includes(branch.text),
+        )
+      ) {
+        for (const branch of branches) prefixOffsets.add(branch.getStart(source));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return [...src.matchAll(/['"`](writing|chain|agent)\.[A-Za-z0-9_.-]+['"`]/g)]
+    .filter((match) => !prefixOffsets.has(match.index))
+    .map((match) => match[0].slice(1, -1));
+}
 import { dirname, join } from 'node:path';
 import zhWritingRaw from '../src/shared/i18n/zh-CN/writing.yaml?raw';
 import enWritingRaw from '../src/shared/i18n/en-US/writing.yaml?raw';
-import zhChainRaw from '../src/shared/i18n/zh-CN/chain.yaml?raw';
-import enChainRaw from '../src/shared/i18n/en-US/chain.yaml?raw';
+import zhChainRaw from '../src/shared/i18n/zh-CN/writing.yaml?raw';
+import enChainRaw from '../src/shared/i18n/en-US/writing.yaml?raw';
 import zhAgentRaw from '../src/shared/i18n/zh-CN/agent.yaml?raw';
 import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
 import { translate } from '../src/shared/i18n/useI18n';
 import { CHAIN_NODE_CATALOG, CHAIN_NODE_SEGMENTS } from '../src/features/writing/nodeCatalog';
+import { CHAIN_COMPACT_NODE_ORDER, CHAIN_NODE_ORDER } from '../src/shared/store/chainStreamBuffer';
 import type { OutcomeCountRow } from '../src/features/writing/chainTimelineView';
 
 function flattenEntries(node: unknown, prefix: string, out: Map<string, unknown>): void {
@@ -48,16 +81,31 @@ function flattenEntries(node: unknown, prefix: string, out: Map<string, unknown>
 }
 
 function localeEntries(raw: string, root: string): Map<string, unknown> {
-  const doc = yaml.load(raw) as Record<string, unknown>;
+  const doc = loadYaml(raw) as Record<string, unknown>;
   const out = new Map<string, unknown>();
   flattenEntries(doc?.[root], '', out);
   return out;
 }
 
 const NAMESPACES = [
-  { name: 'writing', zh: localeEntries(zhWritingRaw, 'writing'), en: localeEntries(enWritingRaw, 'writing'), floor: 70 },
-  { name: 'chain', zh: localeEntries(zhChainRaw, 'chain'), en: localeEntries(enChainRaw, 'chain'), floor: 60 },
-  { name: 'agent', zh: localeEntries(zhAgentRaw, 'agent'), en: localeEntries(enAgentRaw, 'agent'), floor: 430 },
+  {
+    name: 'writing',
+    zh: localeEntries(zhWritingRaw, 'writing'),
+    en: localeEntries(enWritingRaw, 'writing'),
+    floor: 70,
+  },
+  {
+    name: 'chain',
+    zh: localeEntries(zhChainRaw, 'chain'),
+    en: localeEntries(enChainRaw, 'chain'),
+    floor: 60,
+  },
+  {
+    name: 'agent',
+    zh: localeEntries(zhAgentRaw, 'agent'),
+    en: localeEntries(enAgentRaw, 'agent'),
+    floor: 430,
+  },
 ] as const;
 
 const nsIndex: Record<string, (typeof NAMESPACES)[number]> = Object.fromEntries(
@@ -80,11 +128,19 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
 
   it('所有叶子值均为非空字符串（两 locale）', () => {
     for (const ns of NAMESPACES) {
-      for (const [locale, entries] of [['zh-CN', ns.zh], ['en-US', ns.en]] as const) {
-        expect(entries.size, `${ns.name}/${locale} 键树为空（yaml 解析失败守门）`).toBeGreaterThan(0);
+      for (const [locale, entries] of [
+        ['zh-CN', ns.zh],
+        ['en-US', ns.en],
+      ] as const) {
+        expect(entries.size, `${ns.name}/${locale} 键树为空（yaml 解析失败守门）`).toBeGreaterThan(
+          0,
+        );
         for (const [key, value] of entries) {
           expect(typeof value, `${ns.name}/${locale} ${key} 值须为字符串`).toBe('string');
-          expect(String(value).trim().length, `${ns.name}/${locale} ${key} 存在空文案值`).toBeGreaterThan(0);
+          expect(
+            String(value).trim().length,
+            `${ns.name}/${locale} ${key} 存在空文案值`,
+          ).toBeGreaterThan(0);
         }
       }
     }
@@ -99,10 +155,13 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
       try {
         const viaUrl = fileURLToPath(new URL('../src', import.meta.url));
         if (existsSync(viaUrl)) return viaUrl;
-      } catch { /* fallthrough——非 file: scheme */ }
+      } catch {
+        /* fallthrough——非 file: scheme */
+      }
       let dir = process.cwd();
       for (let i = 0; i < 8; i++) {
-        if (existsSync(join(dir, 'vitest.config.ts')) && existsSync(join(dir, 'src/shared/i18n'))) return join(dir, 'src');
+        if (existsSync(join(dir, 'vitest.config.ts')) && existsSync(join(dir, 'src/shared/i18n')))
+          return join(dir, 'src');
         const parent = dirname(dir);
         if (parent === dir) break;
         dir = parent;
@@ -111,8 +170,7 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
     };
     const rootDir = resolveSrcRoot();
     const scanDirs = [join(rootDir, 'features/writing')];
-    const scanFiles = [join(rootDir, 'features/agent-panel/ReviewPendingNotice.tsx'), join(rootDir, 'shared/store/chapterReviewSlice.ts')];
-    const keyRe = /['"`](writing|chain|agent)\.[A-Za-z0-9_.-]+['"`]/g;
+    const scanFiles = [join(rootDir, 'shared/store/chapterReviewSlice.ts')];
     const found = new Set<string>();
     const walk = (dir: string): void => {
       for (const name of readdirSync(dir, { withFileTypes: true })) {
@@ -124,7 +182,7 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
     for (const dir of scanDirs) walk(dir);
     for (const file of scanFiles) {
       const src = readFileSync(file, 'utf8');
-      for (const m of src.matchAll(keyRe)) found.add(m[0].slice(1, -1));
+      for (const key of staticTranslationKeys(src, file)) found.add(key);
     }
     expect(found.size, '源扫描应见到键（0 = 扫描路径/正则失效）').toBeGreaterThan(100);
     const missing: string[] = [];
@@ -133,17 +191,32 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
       const ns = nsIndex[nsName];
       const shortKey = rest.join('.');
       if (!ns) continue; // 非本任务三命名空间的引用不在此守卫（novelChapter.* 等另有归属）
-      if (!ns.zh.has(shortKey) || !ns.en.has(shortKey)) missing.push(`${key}（zh:${ns.zh.has(shortKey)} en:${ns.en.has(shortKey)}）`);
+      if (!ns.zh.has(shortKey) || !ns.en.has(shortKey))
+        missing.push(`${key}（zh:${ns.zh.has(shortKey)} en:${ns.en.has(shortKey)}）`);
     }
     expect(missing, `静态消费键缺 yaml 条目：\n${missing.join('\n')}`).toEqual([]);
   });
 
-  it('动态键域全在位（23 节点表 / 段 / severity / phase / run 状态 / pauseKind / 快捷理由 / 勾选）', () => {
-    // 23 节点名表：nodeCatalog 单源 import（对拍 gate 在 test/chainTimeline.test.ts——此处
-    // 守 i18n 落值侧；节点数 = 设计常量 23，链序变更时两测试同步红）。
-    expect(Object.keys(CHAIN_NODE_CATALOG).length).toBe(23);
+  it('namespace declarations do not hide direct prefix calls or incorrect leaf paths', () => {
+    const src =
+      "const keyBase = isPlan ? 'writing.review.planEscalate' : 'writing.review.escalate';" +
+      " t('writing.review.escalate'); t('writing.review.planEscalate.typo');";
+    expect(staticTranslationKeys(src, 'fixture.tsx')).toEqual([
+      'writing.review.escalate',
+      'writing.review.planEscalate.typo',
+    ]);
+  });
+
+  it('动态键域全在位（25 节点表 / 段 / severity / phase / run 状态 / pauseKind / 快捷理由 / 勾选）', () => {
+    // 25 节点名表（23 完整链 + 2 精简写后）：nodeCatalog 单源 import（对拍 gate 在
+    // test/chainTimeline.test.ts——此处守 i18n 落值侧，链序变更时两测试同步红）。
+    const expectedNodeCount = new Set([...CHAIN_NODE_ORDER, ...CHAIN_COMPACT_NODE_ORDER]).size;
+    expect(Object.keys(CHAIN_NODE_CATALOG).length).toBe(expectedNodeCount);
+    expect(expectedNodeCount).toBe(25);
     for (const [nodeId, entry] of Object.entries(CHAIN_NODE_CATALOG)) {
-      expect(entry.i18nKey, `nodeCatalog ${nodeId} i18nKey 应为 chain.node.<id>`).toBe(`chain.node.${nodeId}`);
+      expect(entry.i18nKey, `nodeCatalog ${nodeId} i18nKey 应为 chain.node.<id>`).toBe(
+        `chain.node.${nodeId}`,
+      );
       expect(nsIndex.chain.zh.has(`node.${nodeId}`), `chain.node.${nodeId} zh 缺`).toBe(true);
       expect(nsIndex.chain.en.has(`node.${nodeId}`), `chain.node.${nodeId} en 缺`).toBe(true);
     }
@@ -152,7 +225,10 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
       expect(i18nKey).toBe(`chain.segment.${id}`);
       expect(nsIndex.chain.zh.has(`segment.${id}`)).toBe(true);
       expect(nsIndex.chain.en.has(`segment.${id}`)).toBe(true);
-      expect(nsIndex.chain.zh.has(`segment.${id}Info`), `chain.segment.${id}Info zh 缺（SegmentHead 说明行）`).toBe(true);
+      expect(
+        nsIndex.chain.zh.has(`segment.${id}Info`),
+        `chain.segment.${id}Info zh 缺（SegmentHead 说明行）`,
+      ).toBe(true);
       expect(nsIndex.chain.en.has(`segment.${id}Info`)).toBe(true);
     }
     // severity 词表（mirror chainTimelineView.severityLabel known 集）。
@@ -185,6 +261,28 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
       expect(nsIndex.writing.zh.has(`review.escalate.pick.${pick}`)).toBe(true);
       expect(nsIndex.writing.en.has(`review.escalate.pick.${pick}`)).toBe(true);
     }
+    // Both concrete keyBase branches: no namespace itself is a translatable leaf.
+    for (const prefix of ['review.escalate', 'review.planEscalate']) {
+      for (const leaf of [
+        'title',
+        'hint',
+        'itemsTitle',
+        'pick.accept',
+        'pick.revise',
+        'pick.ignore',
+      ]) {
+        expect(nsIndex.writing.zh.has(`${prefix}.${leaf}`), `writing.${prefix}.${leaf} zh 缺`).toBe(
+          true,
+        );
+        expect(nsIndex.writing.en.has(`${prefix}.${leaf}`), `writing.${prefix}.${leaf} en 缺`).toBe(
+          true,
+        );
+      }
+    }
+    for (const action of ['continue', 'revise']) {
+      expect(nsIndex.writing.zh.has(`review.planEscalate.${action}`)).toBe(true);
+      expect(nsIndex.writing.en.has(`review.planEscalate.${action}`)).toBe(true);
+    }
     // 终态产物区 outcome metric + unit 键（ChainOutcome 模板拼键 `writing.outcome.${row.metric}`
     // ——静态扫描见不到模板字面量，故入域枚举）。清单 mirror chainTimelineView
     // .OutcomeCountRow 的 metric union（counts 行两值；notes 行是预渲染 line 透传不拼键，
@@ -195,7 +293,9 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
       promises: 'unitItems',
     };
     for (const metric of OUTCOME_COUNT_KEYS) {
-      expect(nsIndex.writing.zh.has(`outcome.${metric}`), `writing.outcome.${metric} zh 缺`).toBe(true);
+      expect(nsIndex.writing.zh.has(`outcome.${metric}`), `writing.outcome.${metric} zh 缺`).toBe(
+        true,
+      );
       expect(nsIndex.writing.en.has(`outcome.${metric}`)).toBe(true);
       const unit = OUTCOME_UNIT_BY_METRIC[metric];
       expect(nsIndex.writing.zh.has(`outcome.${unit}`), `writing.outcome.${unit} zh 缺`).toBe(true);
@@ -236,7 +336,10 @@ describe('写作页 i18n 齐平（zh/en × writing/chain/agent）', () => {
     ];
     for (const [nsName, key, placeholders] of expectations) {
       const ns = nsIndex[nsName];
-      for (const [locale, entries] of [['zh-CN', ns.zh], ['en-US', ns.en]] as const) {
+      for (const [locale, entries] of [
+        ['zh-CN', ns.zh],
+        ['en-US', ns.en],
+      ] as const) {
         const value = String(entries.get(key));
         for (const name of placeholders) {
           expect(value, `${nsName}.${key} ${locale} 丢 {${name}} 占位`).toContain(`{${name}}`);
@@ -252,7 +355,9 @@ describe('translate 冒烟（新 yaml 文件进 eager glob 加载链）', () => 
     expect(translate('zh-CN', 'chain.node.route-agent')).not.toBe('chain.node.route-agent');
     expect(translate('en-US', 'chain.sev.under-developed')).not.toBe('chain.sev.under-developed');
     expect(translate('zh-CN', 'writing.chapters.title')).not.toBe('writing.chapters.title');
-    expect(translate('en-US', 'writing.review.pauseKind.stub')).not.toBe('writing.review.pauseKind.stub');
+    expect(translate('en-US', 'writing.review.pauseKind.stub')).not.toBe(
+      'writing.review.pauseKind.stub',
+    );
     expect(translate('zh-CN', 'agent.reviewPendingJump')).not.toBe('agent.reviewPendingJump');
     expect(translate('en-US', 'agent.reviewPendingJump')).not.toBe('agent.reviewPendingJump');
   });

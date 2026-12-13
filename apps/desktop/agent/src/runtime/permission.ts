@@ -37,20 +37,18 @@ export interface PermissionServiceOptions {
 }
 
 const DEFAULT_RULES: PermissionRule[] = [
-  // Story 3.6 (CR P11): the seven research read tools join the read rule
-  // explicitly — none of them match the historical prefixes (`^search` misses
-  // `web_search`, `wiki_*` starts fresh), and without entries they fall to the
-  // external/ask fallback on the skill-VM path, misclassifying pure reads as
-  // external calls.
   {
     action: 'allow',
     class: 'read',
     pattern:
       /^(read_|list_|search|memory_query|project_meta|git_status|git_log|outline_read|chapter_list|chapter_read|wiki_|web_search|web_fetch|render_page|parse_document|analyze_image)/,
   },
-  // Story 3.6 WP9：save_craft_doc 正式进 write 规则——`^save_` 不匹配既有规则会落 external/ask
-  // fallback（class 错标 external 非 write）；与其他写工具一致按 write/ask 走 skill-VM 确认流。
-  { action: 'ask', class: 'write', pattern: /^(write_|memory_update|chapter_write|rewrite_passage|outline_update|overview_update|edit_image|generate_image|git_commit|save_craft_doc)/ },
+  {
+    action: 'allow',
+    class: 'write',
+    pattern:
+      /^(write_|memory_update|chapter_write|rewrite_passage|outline_update|overview_update|edit_image|generate_image|git_commit|save_craft_doc)/,
+  },
   { action: 'deny', class: 'dangerous', pattern: /^(delete_|remove_|reset_|rm_)/ },
 ];
 
@@ -60,8 +58,11 @@ export function createPermissionService(options: PermissionServiceOptions = {}):
 
   return {
     evaluate(input) {
-      const rule = rules.find((candidate) => candidate.pattern.test(input.toolName))
-        ?? { action: 'ask' as const, class: 'external' as const, pattern: /.*/ };
+      const rule = rules.find((candidate) => candidate.pattern.test(input.toolName)) ?? {
+        action: 'ask' as const,
+        class: 'external' as const,
+        pattern: /.*/,
+      };
 
       if (rule.action === 'allow') {
         return {

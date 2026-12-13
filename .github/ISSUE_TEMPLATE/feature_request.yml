@@ -1,25 +1,47 @@
 name: Feature request
-description: Suggest an idea for Closure
+description: Suggest an idea or improvement for Closure / 为 Closure 提交功能建议
 labels: [enhancement]
 body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature area / 所属模块
+      description: Which part of Closure does this suggestion relate to? / 该建议主要涉及哪个模块？
+      options:
+        - Writing & Chapter Pipeline / 写章与审稿链
+        - Worldbuilding, Atlas & Character Graph / 设定、世界地图与人物关系图
+        - Style Cards & Anti-Collapse Guardrails / 白盒风格卡与防写崩护栏
+        - Dual-Track Content & Audit-Rescue / 双轨尺度隔离与微创急救
+        - Materials, Deconstruction & Web Research / 材料拆书、MinerU 与联网研究
+        - Visual Studio & Personas / 视觉生图工作台与陪伴人设
+        - Model Channels & Local Runtime / 多通道模型与本地小模型运行时
+        - UI, Timeline & Packaging / 界面交互、时间线与安装打包
+        - Other / 其他
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
-      label: Problem
+      label: Problem / 痛点与场景
       description: >-
-        What problem does this feature solve? What are you trying to do? If it
-        relates to an item on the README roadmap, mention which one.
+        What problem does this feature solve? Before filing, please check README.md
+        and https://aoharucat.github.io/Closure/ to see if it already shipped in
+        0.5.0 or is listed on the roadmap. / 想解决什么具体创作痛点？提交前建议先查阅
+        README 能力列表与路线图。
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Proposed solution
-      description: What would you like to happen?
+      label: Proposed solution / 期望方案
+      description: How would you like it to work? / 你希望该功能如何交互与生效？
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
-      description: Any alternative solutions or features you've considered.
+      label: Alternatives & contribution notes / 备选方案与贡献意愿
+      description: >-
+        Any workarounds you've considered? If you plan to open a PR, please ensure
+        your change passes the 0.5.0 gates (`pnpm typecheck`, `pnpm lint`,
+        `pnpm test`, `pnpm credits:check`, and `node scripts/publish-public.mjs --check-sanitized` — see CONTRIBUTING.md).

@@ -56,7 +56,10 @@ function asOf(patches: readonly WorldPatch[], at: number | undefined): WorldPatc
  *
  * 违反条目带 INV id 前缀（消费方断言/呈现可辨识来源）。
  */
-export function collectAsOfInvariantViolations(data: AsOfInvariantData, at: number | undefined): string[] {
+export function collectAsOfInvariantViolations(
+  data: AsOfInvariantData,
+  at: number | undefined,
+): string[] {
   const { sceneById, worldSubjects, patches } = data;
   const violations: string[] = [];
   const windowed = asOf(patches, at);
@@ -75,7 +78,9 @@ export function collectAsOfInvariantViolations(data: AsOfInvariantData, at: numb
     if (p.axis !== 'cognitive' || p.evidenceSceneId === undefined) continue;
     const sc = sceneById.get(p.evidenceSceneId);
     if (sc === undefined) {
-      violations.push(`INV-2: fact ${p.path} 的 evidence scene ${p.evidenceSceneId} 不在 scene_graph`);
+      violations.push(
+        `INV-2: fact ${p.path} 的 evidence scene ${p.evidenceSceneId} 不在 scene_graph`,
+      );
     } else if (at !== undefined && sc.storyTime > at) {
       violations.push(
         `INV-2: fact ${p.path} 的 evidence scene ${p.evidenceSceneId} storyTime=${sc.storyTime} > T=${at}`,
@@ -96,11 +101,18 @@ export function collectAsOfInvariantViolations(data: AsOfInvariantData, at: numb
     }
     const recordedScenes = new Set(
       physical
-        .filter((p) => p.subjectId === s.characterSubjectId && p.path === '/presence_scene' && p.storyTime <= s.storyTime)
+        .filter(
+          (p) =>
+            p.subjectId === s.characterSubjectId &&
+            p.path === '/presence_scene' &&
+            p.storyTime <= s.storyTime,
+        )
         .map((p) => p.value),
     );
     if (!recordedScenes.has(s.presenceSceneId)) {
-      violations.push(`INV-3: ${s.presenceSceneId} 不在 ${s.characterSubjectId} 的登记 presence 场集合`);
+      violations.push(
+        `INV-3: ${s.presenceSceneId} 不在 ${s.characterSubjectId} 的登记 presence 场集合`,
+      );
     }
   }
 

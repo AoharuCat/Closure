@@ -1,3 +1,7 @@
+import {
+  WORKSPACE_DIRECTORY_NAME,
+  LEGACY_WORKSPACE_DIRECTORY_NAME,
+} from '../../../../../packages/shared-contracts/src/contracts/workspace-paths';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import path from 'node:path';
@@ -28,11 +32,35 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
 vi.mock('../main/ipc/toolNotify', () => ({ notifyUI }));
 
 import { readFileHandler } from '../main/ipc/toolHandlers/fileHandlers';
+import { nativeReadContextSchema } from '@closure/shared-contracts';
 
 const TMP = path.join(process.cwd(), 'test-tmp-file-handlers-read');
 
+// r4 D-C（unknown operands author-POV-only）：未知操作数无阅读范围一律拒；本文件的
+// 编码/翻页机制断言改在作者整书范围下读（作者自己的材料——机制断言面不变）。
+const AUTHOR_SCOPE = nativeReadContextSchema.parse({
+  version: 1,
+  projectPath: path.resolve(TMP),
+  sessionId: 's1',
+  workId: 'work-file-read',
+  originalRequestId: 'req-1',
+  target: { episodeId: 'ep-1' },
+  presentationOrder: { orderedEpisodeIds: ['ep-1'], witnessSha256: 'a'.repeat(64) },
+  h: { kind: 'whole-book-author-plan' },
+  t: { kind: 'unknown', reason: 'author-story-time-unspecified' },
+  pov: { kind: 'author' },
+  provenance: { source: 'manual-chapter', manualActionId: 'action-1' },
+  contextSha256: 'a'.repeat(64),
+});
+
 function ctx() {
-  return { params: {} as Record<string, unknown>, projectDir: TMP, sessionId: 's1', abort: new AbortController().signal };
+  return {
+    params: {} as Record<string, unknown>,
+    projectDir: TMP,
+    sessionId: 's1',
+    abort: new AbortController().signal,
+    readContext: AUTHOR_SCOPE,
+  };
 }
 
 describe('read_file 读侧编码/行尾归一（多 OS R3 / FS#3）', () => {
@@ -160,20 +188,33 @@ describe('read_file 翻页界面（F10 修复批 R2/R3）', () => {
   it('剩余行数恰等于 limit（非末页）→ hasMore 真且 nextOffset 指向下一页，output 携模型可见尾注', async () => {
     writeFileSync(path.join(TMP, 'six.txt'), SIX_LINES, 'utf8');
 
-    const res = await readFileHandler({ ...ctx(), params: { filePath: 'six.txt', offset: 0, limit: 3 } });
+    const res = await readFileHandler({
+      ...ctx(),
+      params: { filePath: 'six.txt', offset: 0, limit: 3 },
+    });
 
     // 正文逐字仍是编号行；尾注追加在其后且只在 hasMore=true 时出现——它是**模型可读**的
     // 续读信号（metadata 到不了模型：桥回帧只带 output 文本、纯文本车道只序列化 content）。
-    expect(res.output).toBe('1\tl1\n2\tl2\n3\tl3\n_共 6 行，本次显示第 1-3 行——还有更多，翻下一页传 offset=3。_');
+    expect(res.output).toBe(
+      '1\tl1\n2\tl2\n3\tl3\n_共 6 行，本次显示第 1-3 行——还有更多，翻下一页传 offset=3。_',
+    );
     expect(res.output).toContain('还有更多');
     expect(res.output).toContain('offset=3');
-    expect(res.metadata).toMatchObject({ totalLines: 6, returned: 3, hasMore: true, nextOffset: 3 });
+    expect(res.metadata).toMatchObject({
+      totalLines: 6,
+      returned: 3,
+      hasMore: true,
+      nextOffset: 3,
+    });
   });
 
   it('末页切片恰等于 limit 时不误判为非末页（判据非 sliced.length === limit），且无尾注', async () => {
     writeFileSync(path.join(TMP, 'five.txt'), 'l1\nl2\nl3\nl4\nl5', 'utf8');
 
-    const res = await readFileHandler({ ...ctx(), params: { filePath: 'five.txt', offset: 2, limit: 3 } });
+    const res = await readFileHandler({
+      ...ctx(),
+      params: { filePath: 'five.txt', offset: 2, limit: 3 },
+    });
 
     // output 硬钉逐字节（hasMore=false ⇒ 无尾注，与加信号前完全一致——兼容性红线）。
     expect(res.output).toBe('3\tl3\n4\tl4\n5\tl5');
@@ -193,4 +234,32 @@ describe('read_file 翻页界面（F10 修复批 R2/R3）', () => {
     expect(res.metadata).toMatchObject({ totalLines: 6, returned: 6, hasMore: false });
     expect(res.metadata).not.toHaveProperty('nextOffset');
   });
+});
+
+describe('current and legacy workspace raw operand boundary', () => {
+  afterEach(() => rmBestEffort(TMP));
+  it.each([WORKSPACE_DIRECTORY_NAME, LEGACY_WORKSPACE_DIRECTORY_NAME])(
+    'classifies %s as internal before decoding',
+    async (directory) => {
+      mkdirSync(path.join(TMP, directory), { recursive: true });
+      const secret = 'INTERNAL_WORKSPACE_BYTES_MUST_NOT_ESCAPE';
+      writeFileSync(path.join(TMP, directory, 'retained.txt'), secret);
+      const readContext = nativeReadContextSchema.parse({
+        ...AUTHOR_SCOPE,
+        target: { ...AUTHOR_SCOPE.target, targetOrdinal: 0 },
+        h: { kind: 'chapter-bounded', targetOrdinal: 0, includeTargetPreEdit: false },
+        pov: { kind: 'reader' },
+      });
+      const result = await readFileHandler({
+        ...ctx(),
+        readContext,
+        params: { filePath: `${directory}/retained.txt` },
+      });
+      expect(result.metadata).toMatchObject({
+        ok: false,
+        reason: 'read-context-bounded-projection-unavailable',
+      });
+      expect(result.output).not.toContain(secret);
+    },
+  );
 });

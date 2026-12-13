@@ -25,7 +25,9 @@ describe('antigravityCli compose', () => {
 
   it('message segments: user（string / parts）/ assistant（+toolCalls）/ tool 注记', () => {
     expect(composeMessageSegment({ role: 'user', content: '写第一章' })).toBe('【用户】\n写第一章');
-    expect(composeMessageSegment({ role: 'assistant', content: '好的。' })).toBe('【助手】\n好的。');
+    expect(composeMessageSegment({ role: 'assistant', content: '好的。' })).toBe(
+      '【助手】\n好的。',
+    );
     expect(
       composeMessageSegment({
         role: 'assistant',
@@ -33,9 +35,9 @@ describe('antigravityCli compose', () => {
         toolCalls: [{ id: 'tc1', name: 'query_world', arguments: '{"axis":"physical"}' }],
       }),
     ).toBe('【助手】\n查一下\n[助手工具调用 query_world] {"axis":"physical"}');
-    expect(
-      composeMessageSegment({ role: 'tool', toolCallId: 'tc1', content: '结果正文' }),
-    ).toBe('【工具结果 tc1】\n结果正文');
+    expect(composeMessageSegment({ role: 'tool', toolCallId: 'tc1', content: '结果正文' })).toBe(
+      '【工具结果 tc1】\n结果正文',
+    );
     // parts 形态：text part 逐段拼接；image part 占位（不丢形状、不伪造内容）。
     expect(
       composeMessageSegment({

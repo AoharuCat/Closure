@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "fixture": "TEST-image.png.base64",
+  "fixtureSha256": "9e90e776f95b6054bfa37360d434e865986a397517ef4709ec4e11145530e18f",
+  "nativeEntryRelativeToWorkspace": ".trellis/tasks/10-17-local-embedding-runtime/research/electron-component03-20261029/sharp-plan/staging-win32-x64-01/release.partial/runtime/node_modules/sharp/dist/index.mjs",
+  "nativeEntrySha256": "0e8f955c68a1b0bccf0ba5343c924dbfa6a46a76a0d491ec27fe6b328311363e",
+  "sharpVersion": "0.35.4",
+  "nativeBoundary": "Existing admitted read-only Sharp runtime. No dependency payload is copied. Default locator is relative to a workspace ancestor, never a user profile or global module search. Missing native fixture fails explicitly; no skip or numerical decoder substitution.",
+  "inputProvenance": "C:\\AI\\Closure\\.trellis\\tasks\\10-17-local-embedding-runtime\\research\\current-image-app-preparation-20261031\\inputs\\TEST-image-01.png",
+  "inheritedNativeTCB": "C:\\AI\\Closure\\.trellis\\tasks\\10-17-local-embedding-runtime\\research\\electron-component03-20261029\\sharp-plan\\staging-win32-x64-01\\release.partial\\runtime"
+}

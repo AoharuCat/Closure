@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -17,7 +18,7 @@ describe('JSONL per-line fault tolerance (dogfood T1 Stage 4)', () => {
 
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-jsonl-tolerance-'));
-    const sessionsDir = path.join(projectPath, '.orison', 'sessions');
+    const sessionsDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions');
     mkdirSync(sessionsDir, { recursive: true });
   });
 
@@ -29,17 +30,31 @@ describe('JSONL per-line fault tolerance (dogfood T1 Stage 4)', () => {
   });
 
   function writeJsonl(body: string): void {
-    writeFileSync(path.join(projectPath, '.orison', 'sessions', `${sessionId}.jsonl`), body, 'utf8');
+    writeFileSync(
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions', `${sessionId}.jsonl`),
+      body,
+      'utf8',
+    );
   }
 
   it('坏 JSON 行（半行截断）skip 不整体 throw——好行照常加载', async () => {
     const { loadMessagesFromFile } = await import('../src/agent/persistence');
-    const warn = vi.spyOn((await import('../src/logger')).logger, 'warn').mockImplementation(() => {});
-    writeJsonl([
-      JSON.stringify({ id: 'm1', role: 'user', content: '第一条', createdAt: 1 }),
-      '{"id":"m2","role":"assistant","content":"半行截断——没写完', // 崩溃残留半行
-      JSON.stringify({ id: 'm3', role: 'assistant', content: '第三条', createdAt: 3, reasoning: '思考' }),
-    ].join('\n') + '\n');
+    const warn = vi
+      .spyOn((await import('../src/logger')).logger, 'warn')
+      .mockImplementation(() => {});
+    writeJsonl(
+      [
+        JSON.stringify({ id: 'm1', role: 'user', content: '第一条', createdAt: 1 }),
+        '{"id":"m2","role":"assistant","content":"半行截断——没写完', // 崩溃残留半行
+        JSON.stringify({
+          id: 'm3',
+          role: 'assistant',
+          content: '第三条',
+          createdAt: 3,
+          reasoning: '思考',
+        }),
+      ].join('\n') + '\n',
+    );
 
     const messages = loadMessagesFromFile(projectPath, sessionId);
     expect(messages).toHaveLength(2);
@@ -51,12 +66,16 @@ describe('JSONL per-line fault tolerance (dogfood T1 Stage 4)', () => {
 
   it('parse 得非对象标量行（形态守卫）skip', async () => {
     const { loadMessagesFromFile } = await import('../src/agent/persistence');
-    const warn = vi.spyOn((await import('../src/logger')).logger, 'warn').mockImplementation(() => {});
-    writeJsonl([
-      '123', // 半行截断恰好 parse 成数字
-      JSON.stringify({ id: 'm1', role: 'user', content: '有效行', createdAt: 1 }),
-      'null',
-    ].join('\n') + '\n');
+    const warn = vi
+      .spyOn((await import('../src/logger')).logger, 'warn')
+      .mockImplementation(() => {});
+    writeJsonl(
+      [
+        '123', // 半行截断恰好 parse 成数字
+        JSON.stringify({ id: 'm1', role: 'user', content: '有效行', createdAt: 1 }),
+        'null',
+      ].join('\n') + '\n',
+    );
 
     const messages = loadMessagesFromFile(projectPath, sessionId);
     expect(messages).toHaveLength(1);
@@ -67,11 +86,15 @@ describe('JSONL per-line fault tolerance (dogfood T1 Stage 4)', () => {
 
   it('全部行完好 → 零 warn 零丢失（既有行为不变）', async () => {
     const { loadMessagesFromFile } = await import('../src/agent/persistence');
-    const warn = vi.spyOn((await import('../src/logger')).logger, 'warn').mockImplementation(() => {});
-    writeJsonl([
-      JSON.stringify({ id: 'm1', role: 'user', content: 'a', createdAt: 1 }),
-      JSON.stringify({ id: 'm2', role: 'assistant', content: 'b', createdAt: 2 }),
-    ].join('\n') + '\n');
+    const warn = vi
+      .spyOn((await import('../src/logger')).logger, 'warn')
+      .mockImplementation(() => {});
+    writeJsonl(
+      [
+        JSON.stringify({ id: 'm1', role: 'user', content: 'a', createdAt: 1 }),
+        JSON.stringify({ id: 'm2', role: 'assistant', content: 'b', createdAt: 2 }),
+      ].join('\n') + '\n',
+    );
 
     const messages = loadMessagesFromFile(projectPath, sessionId);
     expect(messages).toHaveLength(2);

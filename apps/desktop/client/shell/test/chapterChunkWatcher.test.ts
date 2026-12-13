@@ -22,15 +22,14 @@ vi.mock('electron', () => ({
   },
 }));
 const { reindexChapter, rebuildChapterChunks } = vi.hoisted(() => ({
-  reindexChapter: vi.fn(
-    async (_projectId: string, _projectDir: string, _chapterId: string) => ({
-      outcome: 'written',
-      chunkCount: 1,
-    }),
-  ),
-  rebuildChapterChunks: vi.fn(
-    async (_projectId: string, _projectDir: string) => ({ reindexed: 1, orphaned: 0 }),
-  ),
+  reindexChapter: vi.fn(async (_projectId: string, _projectDir: string, _chapterId: string) => ({
+    outcome: 'written',
+    chunkCount: 1,
+  })),
+  rebuildChapterChunks: vi.fn(async (_projectId: string, _projectDir: string) => ({
+    reindexed: 1,
+    orphaned: 0,
+  })),
 }));
 vi.mock('../main/db/chapterChunkIndexer', () => ({ reindexChapter, rebuildChapterChunks }));
 vi.mock('../main/db/projectRepository', () => ({
@@ -38,10 +37,7 @@ vi.mock('../main/db/projectRepository', () => ({
 }));
 
 import { allowPath } from '../main/ipc/pathGuard';
-import {
-  startChapterChunkWatcher,
-  stopChapterChunkWatcher,
-} from '../main/db/chapterChunkWatcher';
+import { startChapterChunkWatcher, stopChapterChunkWatcher } from '../main/db/chapterChunkWatcher';
 import { setWatchFactory, type WatchFn } from '../main/fs/watchFactory';
 
 // ── fake watch 源（注入缝）：捕获 watcher 注册的回调，测试合成事件驱动 ──

@@ -25,12 +25,14 @@ describe('useToolEvents cli:text-agent-fallback', () => {
     // 刻意不设 currentProject：降级是机器级事实，无工程打开也必须可见（auth-dead 同族）。
     useAppStore.setState({ currentProject: null, resolvedLocale: 'zh-CN' } as any);
     useToastStore.setState({ toasts: [] });
-    (window as any).orisonDesktop = {
-      onToolEvent: vi.fn((callback) => {
-        emitToolEvent = callback;
-        return vi.fn();
-      }),
-      wordCount: vi.fn(async () => 0),
+    (window as any).closureDesktop = {
+      agent: {
+        onToolEvent: vi.fn((callback) => {
+          emitToolEvent = callback;
+          return vi.fn();
+        }),
+      },
+      fs: { wordCount: vi.fn(async () => 0) },
     };
   });
 
@@ -59,6 +61,22 @@ describe('useToolEvents cli:text-agent-fallback', () => {
       emitToolEvent?.({ type: 'cli:text-agent-fallback', projectPath: '/some/project' });
     });
     expect(useToastStore.getState().toasts).toHaveLength(1);
+  });
+
+  it('工作区注入写失败事件（09-25 通道切换）→ warning toast，文案按新键（无 projectPath）', () => {
+    render(<ToolEventsHarness />);
+    act(() => {
+      emitToolEvent?.({ type: 'cli:text-agent-workspace-write-failed' });
+    });
+    const toasts = useToastStore.getState().toasts;
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].level).toBe('warning');
+    expect(toasts[0].message).toBe(
+      translate('zh-CN', 'notifications.cliTextAgentWorkspaceWriteFailed'),
+    );
+    expect(toasts[0].message).toContain('写入失败');
+    // 时限与降级带同款（15s 知情窗）。
+    expect(toasts[0].duration).toBe(15_000);
   });
 
   it('其他未知机器级事件不弹 toast', () => {

@@ -1,7 +1,14 @@
+import { useAppStore } from '../../shared/store/appStore';
+import { formatShortcut } from '../../shared/platform/macosShortcuts';
+import { dispatchOnboardingAction } from '../tour/tourStore';
+
+export type CommandCategory = 'creative' | 'navigate' | 'workspace' | 'system';
+
 export type CommandEntry = {
   id: string;
   label: string;
-  icon?: string;
+  category?: CommandCategory;
+  aliases?: string[];
   /** Optional keyboard shortcut hint displayed on the right. */
   shortcut?: string;
   handler: () => void;
@@ -10,11 +17,17 @@ export type CommandEntry = {
 /**
  * Build the full command list from the current app state.
  * Called each time the palette opens so commands reflect live state.
+ * High-frequency creative & navigation commands come first; system maintenance
+ * (Settings / Check for Updates / About) sits at the bottom (M-P2-24).
  */
 export function buildCommandRegistry(actions: {
   t: (key: string) => string;
   openSettings: () => void;
   openAbout: () => void;
+  openGuide?: () => void;
+  reopenFullOnboarding?: () => void;
+  openWhatsNewGuide?: () => void;
+  openShowcaseTour?: () => void;
   checkForUpdate: () => void;
   toggleProjectTree: () => void;
   toggleBottomPanel: () => void;
@@ -25,26 +38,253 @@ export function buildCommandRegistry(actions: {
   reopenClosed: () => void;
   exportProject?: () => void;
   saveVersion?: () => void;
+  navigate?: (
+    page:
+      | 'overview'
+      | 'outline'
+      | 'structure'
+      | 'writing'
+      | 'writing_rules'
+      | 'setting'
+      | 'character_graph'
+      | 'world_map'
+      | 'materials'
+      | 'craft'
+      | 'decon'
+      | 'assets'
+      | 'image_gen',
+  ) => void;
+  showSidebar?: (panel: 'explorer' | 'search' | 'timeline' | 'world') => void;
+  showWorkbench?: () => void;
 }): CommandEntry[] {
   const { t } = actions;
   const cmds: CommandEntry[] = [
-    { id: 'settings', label: t('topbar.settings'), icon: 'settings', handler: actions.openSettings },
-    { id: 'about', label: t('topbar.about'), icon: 'info', handler: actions.openAbout },
-    { id: 'checkUpdate', label: t('topbar.checkForUpdate'), icon: 'update', handler: actions.checkForUpdate },
-    { id: 'toggleTree', label: t('topbar.toggleProjectTree'), icon: 'folder', shortcut: 'Ctrl+B', handler: actions.toggleProjectTree },
-    { id: 'toggleBottom', label: t('topbar.toggleBottomPanel'), icon: 'bottom_panel_open', shortcut: 'Ctrl+J', handler: actions.toggleBottomPanel },
-    { id: 'newProject', label: t('topbar.newProject'), icon: 'add', shortcut: 'Ctrl+N', handler: actions.newProject },
-    { id: 'openProject', label: t('topbar.openProject'), icon: 'folder_open', shortcut: 'Ctrl+O', handler: actions.openProject },
-    { id: 'save', label: t('topbar.save'), icon: 'save', shortcut: 'Ctrl+S', handler: actions.saveFile },
-    { id: 'closeTab', label: t('fileEditor.close'), icon: 'close', shortcut: 'Ctrl+W', handler: actions.closeFile },
-    { id: 'reopenClosed', label: t('fileEditor.reopenClosed'), icon: 'history', shortcut: 'Ctrl+Shift+T', handler: actions.reopenClosed },
+    // 1. Creative & file operations (highest daily frequency)
+    {
+      id: 'save',
+      label: t('topbar.save'),
+      category: 'creative',
+      shortcut: formatShortcut({ mod: true, key: 'S' }),
+      handler: actions.saveFile,
+    },
+    {
+      id: 'newProject',
+      label: t('topbar.newProject'),
+      category: 'creative',
+      shortcut: formatShortcut({ mod: true, key: 'N' }),
+      handler: actions.newProject,
+    },
+    {
+      id: 'openProject',
+      label: t('topbar.openProject'),
+      category: 'creative',
+      shortcut: formatShortcut({ mod: true, key: 'O' }),
+      handler: actions.openProject,
+    },
   ];
-  if (actions.exportProject) {
-    cmds.push({ id: 'export', label: t('topbar.export'), icon: 'download', handler: actions.exportProject });
-  }
   if (actions.saveVersion) {
-    cmds.push({ id: 'saveVersion', label: t('statusBar.saveVersion'), icon: 'commit', handler: actions.saveVersion });
+    cmds.push({
+      id: 'saveVersion',
+      label: t('statusBar.saveVersion'),
+      category: 'creative',
+      handler: actions.saveVersion,
+    });
   }
+  if (actions.exportProject) {
+    cmds.push({
+      id: 'export',
+      label: t('topbar.export'),
+      category: 'creative',
+      handler: actions.exportProject,
+    });
+  }
+  cmds.push(
+    {
+      id: 'closeTab',
+      label: t('fileEditor.close'),
+      category: 'creative',
+      shortcut: formatShortcut({ mod: true, key: 'W' }),
+      handler: actions.closeFile,
+    },
+    {
+      id: 'reopenClosed',
+      label: t('fileEditor.reopenClosed'),
+      category: 'creative',
+      shortcut: formatShortcut({ mod: true, shift: true, key: 'T' }),
+      handler: actions.reopenClosed,
+    },
+  );
+
+  // 2. Navigation jumps (core writing workflow first)
+  if (actions.navigate) {
+    for (const [id, key, aliases] of [
+      ['writing', 'nav.writing', ['chapter']],
+      ['writing_rules', 'nav.writing_rules', ['rules', 'style', 'prose']],
+      ['outline', 'nav.outline', ['story']],
+      // CR-10-07（09-27 F2 审查）：structure 不再别名「timeline」——nav.timeline（侧栏）
+      // 是版本历史（逐页方案 §7.15 命名），结构页的叙事时间线/因果图用「storyline」消歧。
+      ['structure', 'nav.structure', ['storyline']],
+      ['overview', 'nav.overview', ['home']],
+      ['setting', 'nav.setting', ['world']],
+      ['character_graph', 'characterGraph.title', ['relationships', 'characters']],
+      ['world_map', 'atlas.title', ['map', 'atlas']],
+      ['assets', 'nav.assets', ['media']],
+      ['materials', 'nav.materials', ['reference']],
+      ['craft', 'nav.craft', ['method']],
+      ['decon', 'nav.decon', ['analysis']],
+      ['image_gen', 'nav.imageGen', ['image']],
+    ] as const) {
+      cmds.push({
+        id: `page:${id}`,
+        label: t(key),
+        category: 'navigate',
+        aliases: [...aliases],
+        handler: () => actions.navigate!(id),
+      });
+    }
+  }
+
+  // 3. Workspace & sidebars
+  if (actions.showWorkbench) {
+    cmds.push({
+      id: 'workbench',
+      label: t('workspace.agentPanel'),
+      category: 'workspace',
+      aliases: ['assistant', 'agent'],
+      handler: actions.showWorkbench,
+    });
+  }
+  cmds.push(
+    {
+      id: 'toggleTree',
+      label: t('topbar.toggleProjectTree'),
+      category: 'workspace',
+      shortcut: formatShortcut({ mod: true, key: 'B' }),
+      handler: actions.toggleProjectTree,
+    },
+    {
+      id: 'toggleBottom',
+      label: t('topbar.toggleBottomPanel'),
+      category: 'workspace',
+      shortcut: formatShortcut({ mod: true, key: 'J' }),
+      handler: actions.toggleBottomPanel,
+    },
+  );
+  if (actions.showSidebar) {
+    for (const [id, key] of [
+      ['explorer', 'nav.explorer'],
+      ['search', 'nav.search'],
+      ['timeline', 'nav.timeline'],
+      ['world', 'nav.world'],
+    ] as const) {
+      cmds.push({
+        id: `sidebar:${id}`,
+        label: t(key),
+        category: 'workspace',
+        aliases: [id],
+        handler: () => actions.showSidebar!(id),
+      });
+    }
+  }
+
+  // 4. Settings, guidance & system maintenance (at the bottom)
+  const settingsLabel = t('topbar.settings');
+  const isAsciiEnglish =
+    /^[\x00-\x7F]+$/.test(settingsLabel) && settingsLabel !== 'topbar.settings';
+  const resolveLabel = (key: string, fallback: string): string => {
+    const raw = t(key);
+    if (!raw || raw === key || raw.includes(key)) return fallback;
+    return raw;
+  };
+  cmds.push({
+    id: 'settings',
+    label: t('topbar.settings'),
+    category: 'system',
+    handler: actions.openSettings,
+  });
+  const resolvedTourLabel = resolveLabel(
+    'guide.v2.openShowcaseTour',
+    isAsciiEnglish ? 'Open Magical Girl Rice Shower Live Tour' : '打开《魔法少女米浴》实景导览',
+  );
+  cmds.push({
+    id: 'showcaseTour',
+    label: resolvedTourLabel,
+    category: 'system',
+    aliases: [
+      '打开《魔法少女米浴》实景导览',
+      '打开示范工程 6 站导览',
+      'Open Magical Girl Rice Shower Live Tour',
+      'Open 6-Stop Demo Tour',
+      '魔法少女米浴',
+      '实景导览',
+      '示范沙盒',
+      'showcase',
+      'tour',
+      'sandbox',
+      'rice shower',
+    ],
+    handler:
+      actions.openShowcaseTour ?? (() => dispatchOnboardingAction({ type: 'start-showcase-tour' })),
+  });
+  const resolvedWhatsNewLabel = resolveLabel(
+    'guide.v3.openWhatsNew',
+    isAsciiEnglish ? 'Open Feature Overview (What’s New)' : '打开全功能速览（新版导览）',
+  );
+  cmds.push({
+    id: 'whatsNewGuide',
+    label: resolvedWhatsNewLabel,
+    category: 'system',
+    aliases: [
+      '全功能速览',
+      '新版功能导览',
+      '查看全功能速览',
+      '0.5.0 新版功能导览',
+      'Feature Overview',
+      'What’s New',
+      "What's New",
+      'whats new',
+      'whats-new',
+      'features',
+      '功能导览',
+    ],
+    handler: actions.openWhatsNewGuide ?? (() => useAppStore.getState().openWhatsNewGuide()),
+  });
+  const openFullOnboardingHandler = actions.reopenFullOnboarding ?? actions.openGuide;
+  if (openFullOnboardingHandler) {
+    const legacyGuideLabel = resolveLabel(
+      'guide.reopen',
+      isAsciiEnglish ? 'Reopen first-launch setup wizard' : '重新打开首启配置向导',
+    );
+    const resolvedWizardLabel = isAsciiEnglish
+      ? resolveLabel('guide.v2.reopenWizard', legacyGuideLabel)
+      : resolveLabel('guide.v2.reopenWizard', '重新打开首启配置向导');
+    cmds.push({
+      id: 'guide',
+      label: resolvedWizardLabel,
+      category: 'system',
+      aliases: [
+        legacyGuideLabel,
+        '重新打开首启配置向导',
+        '重新打开新手引导向导',
+        '新手引导',
+        'Reopen first-launch setup wizard',
+        'Reopen First-Run Setup Wizard',
+        'Reopen Onboarding Guide',
+        'onboarding',
+        'wizard',
+      ],
+      handler: openFullOnboardingHandler,
+    });
+  }
+  cmds.push(
+    {
+      id: 'checkUpdate',
+      label: t('topbar.checkForUpdate'),
+      category: 'system',
+      handler: actions.checkForUpdate,
+    },
+    { id: 'about', label: t('topbar.about'), category: 'system', handler: actions.openAbout },
+  );
   return cmds;
 }
 

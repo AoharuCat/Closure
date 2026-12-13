@@ -18,11 +18,27 @@
  * mock 形态 mirror fetchHandlers.test.ts：electron + configIpc db-imports + logger；
  * turndown 走真件（预解包矩阵吃真转换器）。
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { ONLINE_IMPORT_MAX_TEXT_CHARS } from '@orison/shared-contracts';
+import { DEFAULT_SEARCH_CONFIG, ONLINE_IMPORT_MAX_TEXT_CHARS } from '@closure/shared-contracts';
+import * as pageService from '../main/research/searchBoostPageService';
+import * as searchConfig from '../main/research/searchConfig';
+import type { SearchBoostPageReadResult } from '../main/research/searchBoostPageService';
 
-const { handle, safeStorage, setProxy, reindexAll, reindexAllCraft, reindexAssetCards, reindexAllSettingMd, getProjectById, getProject, getDb, warn, info } = vi.hoisted(() => ({
+const {
+  handle,
+  safeStorage,
+  setProxy,
+  reindexAll,
+  reindexAllCraft,
+  reindexAssetCards,
+  reindexAllSettingMd,
+  getProjectById,
+  getProject,
+  getDb,
+  warn,
+  info,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => false),
@@ -60,6 +76,10 @@ vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 import { ResearchNetworkError } from '../main/research/netFetch';
 import { SsrfBlockedError } from '../main/research/netGuard';
+import {
+  createSearchBoostPageCache,
+  SearchBoostPageError,
+} from '../main/research/searchBoostPageService';
 import type { FetchedPage, PageFetcher } from '../main/ipc/toolHandlers/fetchHandlers';
 import { htmlToMarkdown } from '../main/ipc/toolHandlers/fetchHandlers';
 import {
@@ -83,6 +103,9 @@ import {
 // ── Fixtures ──
 
 const URL_A = 'https://zh.moegirl.org.cn/明日方舟';
+const originalPageRead = pageService.readSearchBoostPage;
+const pageReadSpy = vi.spyOn(pageService, 'readSearchBoostPage');
+const configReadSpy = vi.spyOn(searchConfig, 'readSearchConfig');
 
 /** 证据形态 fixture（W0 spike 萌娘官方站页结构合成：唯一 template
  * open/close 对、#mw-content-text 位于 template 内部——W0 spike 根因形态）。 */
@@ -104,7 +127,9 @@ function pageFixture(overrides: Partial<FetchedPage> = {}): FetchedPage {
     finalUrl: URL_A,
     contentType: 'text/html; charset=utf-8',
     // 正文长度 > ONLINE_EMPTY_CONTENT_MIN_CHARS（近空守卫阈）。
-    body: moeSkinPage(`<h2>第一章</h2><p>${'罗德岛干员正文段落，足够长以通过近空守卫。'.repeat(4)}</p>`),
+    body: moeSkinPage(
+      `<h2>第一章</h2><p>${'罗德岛干员正文段落，足够长以通过近空守卫。'.repeat(4)}</p>`,
+    ),
     ...overrides,
   };
 }
@@ -113,7 +138,9 @@ function passGuard(): (url: string, allowlist: readonly string[]) => Promise<voi
   return async () => {};
 }
 
-function fetchDeps(overrides: Partial<OnlineFetchDeps> & { fetchPage?: PageFetcher } = {}): OnlineFetchDeps {
+function fetchDeps(
+  overrides: Partial<OnlineFetchDeps> & { fetchPage?: PageFetcher } = {},
+): OnlineFetchDeps {
   return {
     fetchPage: overrides.fetchPage ?? (async () => pageFixture()),
     guard: overrides.guard ?? passGuard(),
@@ -124,6 +151,13 @@ function fetchDeps(overrides: Partial<OnlineFetchDeps> & { fetchPage?: PageFetch
 
 beforeEach(() => {
   vi.clearAllMocks();
+  pageReadSpy.mockReset().mockImplementation(originalPageRead);
+  // Consumer tests never read the user's real saved credentials/config.
+  configReadSpy.mockReset().mockReturnValue(DEFAULT_SEARCH_CONFIG);
+});
+afterAll(() => {
+  pageReadSpy.mockRestore();
+  configReadSpy.mockRestore();
 });
 
 // ── MoeSkin template 预解包 ──
@@ -235,9 +269,18 @@ describe('unpackMoeSkinTemplate', () => {
 
 describe('categoryToProvenanceDefaults', () => {
   it('四档类别 → medium/tier 映射矩阵（design §1.1 表）', () => {
-    expect(categoryToProvenanceDefaults('community-wiki')).toEqual({ medium: 'wiki', tier: 'community' });
-    expect(categoryToProvenanceDefaults('criticism')).toEqual({ medium: 'criticism', tier: 'criticism' });
-    expect(categoryToProvenanceDefaults('author-interview')).toEqual({ medium: 'interview', tier: 'original' });
+    expect(categoryToProvenanceDefaults('community-wiki')).toEqual({
+      medium: 'wiki',
+      tier: 'community',
+    });
+    expect(categoryToProvenanceDefaults('criticism')).toEqual({
+      medium: 'criticism',
+      tier: 'criticism',
+    });
+    expect(categoryToProvenanceDefaults('author-interview')).toEqual({
+      medium: 'interview',
+      tier: 'original',
+    });
     expect(categoryToProvenanceDefaults('other')).toEqual({ medium: 'other', tier: 'unspecified' });
   });
 });
@@ -307,14 +350,22 @@ describe('onlineStemForUrl / onlineFileNameFor / urlTitleSegment', () => {
 
 describe('extractPageTitle / extractPageMeta', () => {
   it('title 剥已知站名后缀（CR-9 白名单）；未知后缀保留全名（首破折号不误截）', () => {
-    expect(extractPageTitle('<title>明日方舟 - 萌娘百科 万物皆可萌的百科全书</title>', URL_A)).toBe('明日方舟');
+    expect(extractPageTitle('<title>明日方舟 - 萌娘百科 万物皆可萌的百科全书</title>', URL_A)).toBe(
+      '明日方舟',
+    );
     // 未知后缀（非站名）不剥——旧「首个破折号前段」启发会把本例误截成「明日方舟」。
-    expect(extractPageTitle('<title>明日方舟 - 剧情分析</title>', URL_A)).toBe('明日方舟 - 剧情分析');
+    expect(extractPageTitle('<title>明日方舟 - 剧情分析</title>', URL_A)).toBe(
+      '明日方舟 - 剧情分析',
+    );
     // 末位分隔语义：多段标题剥到站名段为止。
-    expect(extractPageTitle('<title>A - B - 萌娘百科 万物皆可萌的百科全书</title>', URL_A)).toBe('A - B');
+    expect(extractPageTitle('<title>A - B - 萌娘百科 万物皆可萌的百科全书</title>', URL_A)).toBe(
+      'A - B',
+    );
     // 白名单其余形态（下划线百度百科 / Wikipedia）。
     expect(extractPageTitle('<title>剧情考据_百度百科</title>', URL_A)).toBe('剧情考据');
-    expect(extractPageTitle('<title>Attack on Titan - Wikipedia</title>', URL_A)).toBe('Attack on Titan');
+    expect(extractPageTitle('<title>Attack on Titan - Wikipedia</title>', URL_A)).toBe(
+      'Attack on Titan',
+    );
     expect(extractPageTitle('<html><body>无标题</body></html>', URL_A)).toBe('明日方舟');
     expect(extractPageTitle('<html></html>', 'https://example.com/')).toBe('在线材料');
   });
@@ -338,7 +389,10 @@ describe('extractPageTitle / extractPageMeta', () => {
       '<meta property="article:published_time" content="2024-05-01T08:00:00Z">',
       '</head>',
     ].join('');
-    expect(extractPageMeta(withMeta)).toEqual({ author: '评论作者', originDate: '2024-05-01T08:00:00Z' });
+    expect(extractPageMeta(withMeta)).toEqual({
+      author: '评论作者',
+      originDate: '2024-05-01T08:00:00Z',
+    });
     expect(extractPageMeta('<html></html>')).toEqual({ author: null, originDate: null });
 
     const bloated = `<meta name="author" content="${'长'.repeat(900)}">`;
@@ -362,15 +416,29 @@ describe('fetchOnlinePageAsMarkdown', () => {
   });
 
   it('非 MoeSkin HTML（无 template）正常抽取；纯文本 content-type 直用 body', async () => {
-    const plainHtml = await fetchOnlinePageAsMarkdown('https://example.com/a', fetchDeps({
-      fetchPage: async () => pageFixture({ body: `<html><body><p>${'普通文章正文，足够长不判近空。'.repeat(5)}</p></body></html>`, finalUrl: 'https://example.com/a' }),
-    }));
+    const plainHtml = await fetchOnlinePageAsMarkdown(
+      'https://example.com/a',
+      fetchDeps({
+        fetchPage: async () =>
+          pageFixture({
+            body: `<html><body><p>${'普通文章正文，足够长不判近空。'.repeat(5)}</p></body></html>`,
+            finalUrl: 'https://example.com/a',
+          }),
+      }),
+    );
     expect(plainHtml.ok).toBe(true);
     if (plainHtml.ok) expect(plainHtml.content).toContain('普通文章正文');
 
-    const plainText = await fetchOnlinePageAsMarkdown('https://example.com/a.txt', fetchDeps({
-      fetchPage: async () => pageFixture({ contentType: 'text/plain; charset=utf-8', body: `纯文本来源正文，足够长不判近空。${'补充段落内容。'.repeat(5)}` }),
-    }));
+    const plainText = await fetchOnlinePageAsMarkdown(
+      'https://example.com/a.txt',
+      fetchDeps({
+        fetchPage: async () =>
+          pageFixture({
+            contentType: 'text/plain; charset=utf-8',
+            body: `纯文本来源正文，足够长不判近空。${'补充段落内容。'.repeat(5)}`,
+          }),
+      }),
+    );
     expect(plainText.ok).toBe(true);
     if (plainText.ok) expect(plainText.content).toContain('纯文本来源正文');
   });
@@ -388,76 +456,104 @@ describe('fetchOnlinePageAsMarkdown', () => {
 
   it('SSRF 入口拒（SsrfBlockedError）→ fetch-failed 可读回报，拉取不触达', async () => {
     const fetchPage = vi.fn(async () => pageFixture());
-    const out = await fetchOnlinePageAsMarkdown('http://127.0.0.1:8888/', fetchDeps({
-      guard: async (url) => {
-        throw new SsrfBlockedError(url, 'private-ip', '私网地址已拦截：127.0.0.1');
-      },
-      fetchPage,
-    }));
+    const out = await fetchOnlinePageAsMarkdown(
+      'http://127.0.0.1:8888/',
+      fetchDeps({
+        guard: async (url) => {
+          throw new SsrfBlockedError(url, 'private-ip', '私网地址已拦截：127.0.0.1');
+        },
+        fetchPage,
+      }),
+    );
     expect(out).toMatchObject({ ok: false, error: 'fetch-failed' });
     if (!out.ok) expect(out.message).toContain('安全策略拦截');
     expect(fetchPage).not.toHaveBeenCalled();
   });
 
   it('非 2xx → fetch-failed（HTTP 状态可读）；传输错（超时）→ fetch-failed', async () => {
-    const non2xx = await fetchOnlinePageAsMarkdown(URL_A, fetchDeps({
-      fetchPage: async () => pageFixture({ ok: false, status: 403 }),
-    }));
+    const non2xx = await fetchOnlinePageAsMarkdown(
+      URL_A,
+      fetchDeps({
+        fetchPage: async () => pageFixture({ ok: false, status: 403 }),
+      }),
+    );
     expect(non2xx).toMatchObject({ ok: false, error: 'fetch-failed' });
     if (!non2xx.ok) expect(non2xx.message).toContain('403');
 
-    const timeout = await fetchOnlinePageAsMarkdown(URL_A, fetchDeps({
-      fetchPage: async () => {
-        throw new ResearchNetworkError('timeout', '请求超时（10000ms）');
-      },
-    }));
+    const timeout = await fetchOnlinePageAsMarkdown(
+      URL_A,
+      fetchDeps({
+        fetchPage: async () => {
+          throw new ResearchNetworkError('timeout', '请求超时（10000ms）');
+        },
+      }),
+    );
     expect(timeout).toMatchObject({ ok: false, error: 'fetch-failed' });
   });
 
   it('body 超 2MB cap（body-too-large）→ oversize 档（契约：整页不可用，不静默截断）', async () => {
-    const out = await fetchOnlinePageAsMarkdown(URL_A, fetchDeps({
-      fetchPage: async () => {
-        throw new ResearchNetworkError('body-too-large', '响应体过大（Content-Length 3000000 字节）');
-      },
-    }));
+    const out = await fetchOnlinePageAsMarkdown(
+      URL_A,
+      fetchDeps({
+        fetchPage: async () => {
+          throw new ResearchNetworkError(
+            'body-too-large',
+            '响应体过大（Content-Length 3000000 字节）',
+          );
+        },
+      }),
+    );
     expect(out).toMatchObject({ ok: false, error: 'oversize' });
   });
 
   it('重定向终址复验：finalUrl 换址且守卫拒 → fetch-failed（netGuard 逐跳契约）', async () => {
     const guardedUrls: string[] = [];
-    const out = await fetchOnlinePageAsMarkdown('https://example.com/redirect', fetchDeps({
-      guard: async (url) => {
-        guardedUrls.push(url);
-        if (url !== 'https://example.com/redirect') {
-          throw new SsrfBlockedError(url, 'private-ip', '私网地址已拦截：10.0.0.5');
-        }
-      },
-      fetchPage: async () => pageFixture({ finalUrl: 'http://10.0.0.5/private' }),
-    }));
+    const out = await fetchOnlinePageAsMarkdown(
+      'https://example.com/redirect',
+      fetchDeps({
+        guard: async (url) => {
+          guardedUrls.push(url);
+          if (url !== 'https://example.com/redirect') {
+            throw new SsrfBlockedError(url, 'private-ip', '私网地址已拦截：10.0.0.5');
+          }
+        },
+        fetchPage: async () => pageFixture({ finalUrl: 'http://10.0.0.5/private' }),
+      }),
+    );
     expect(out).toMatchObject({ ok: false, error: 'fetch-failed' });
     expect(guardedUrls).toEqual(['https://example.com/redirect', 'http://10.0.0.5/private']);
   });
 
   it('抽取近空 → empty-content 档（模板壳/JS 渲染页）', async () => {
-    const out = await fetchOnlinePageAsMarkdown(URL_A, fetchDeps({
-      fetchPage: async () => pageFixture({ body: '<html><body><div id="app"></div></body></html>' }),
-    }));
+    const out = await fetchOnlinePageAsMarkdown(
+      URL_A,
+      fetchDeps({
+        fetchPage: async () =>
+          pageFixture({ body: '<html><body><div id="app"></div></body></html>' }),
+      }),
+    );
     expect(out).toMatchObject({ ok: false, error: 'empty-content' });
   });
 
   it('PDF/图片等类型 → fetch-failed 可读指引（在线导入仅支持 HTML/文本页）', async () => {
-    const out = await fetchOnlinePageAsMarkdown(URL_A, fetchDeps({
-      fetchPage: async () => pageFixture({ contentType: 'application/pdf' }),
-    }));
+    const out = await fetchOnlinePageAsMarkdown(
+      URL_A,
+      fetchDeps({
+        fetchPage: async () => pageFixture({ contentType: 'application/pdf' }),
+      }),
+    );
     expect(out).toMatchObject({ ok: false, error: 'fetch-failed' });
     if (!out.ok) expect(out.message).toContain('PDF');
   });
 
   it('长页截断如实：超帽保留前 ONLINE_IMPORT_MAX_TEXT_CHARS 字符 + 尾注（成功行 truncated 标记）', async () => {
     const huge = '长'.repeat(ONLINE_IMPORT_MAX_TEXT_CHARS + 1000);
-    const out = await fetchOnlinePageAsMarkdown(URL_A, fetchDeps({
-      extract: () => huge,
-    }));
+    const out = await fetchOnlinePageAsMarkdown(
+      URL_A,
+      fetchDeps({
+        extract: () => huge,
+      }),
+    );
     expect(out.ok).toBe(true);
     if (!out.ok) return;
     expect(out.truncated).toBe(true);
@@ -468,14 +564,18 @@ describe('fetchOnlinePageAsMarkdown', () => {
   });
 
   it('元数据透传：author/originDate 在场时进抽取结果（provenance 预填供给面）', async () => {
-    const out = await fetchOnlinePageAsMarkdown(URL_A, fetchDeps({
-      fetchPage: async () => pageFixture({
-        body: moeSkinPage(`<p>${'正文内容填充段落。'.repeat(10)}</p>`).replace(
-          '</head>',
-          '<meta name="author" content="考据作者"></head>',
-        ),
+    const out = await fetchOnlinePageAsMarkdown(
+      URL_A,
+      fetchDeps({
+        fetchPage: async () =>
+          pageFixture({
+            body: moeSkinPage(`<p>${'正文内容填充段落。'.repeat(10)}</p>`).replace(
+              '</head>',
+              '<meta name="author" content="考据作者"></head>',
+            ),
+          }),
       }),
-    }));
+    );
     expect(out.ok).toBe(true);
     if (out.ok) expect(out.author).toBe('考据作者');
   });
@@ -492,10 +592,19 @@ describe('searchOnlineSourcesCore', () => {
       {
         wikiHosts,
         runWiki: async () => [
-          { title: '明日方舟', url: 'https://zh.moegirl.org.cn/明日方舟', snippet: '词条', site: 'moegirl-cn' },
+          {
+            title: '明日方舟',
+            url: 'https://zh.moegirl.org.cn/明日方舟',
+            snippet: '词条',
+            site: 'moegirl-cn',
+          },
         ],
         runWeb: async () => [
-          { title: '萌娘词条（web 命中）', url: 'https://zh.moegirl.org.cn/初音未来', snippet: 's1' },
+          {
+            title: '萌娘词条（web 命中）',
+            url: 'https://zh.moegirl.org.cn/初音未来',
+            snippet: 's1',
+          },
           { title: '普通评论', url: 'https://example.com/review', snippet: 's2' },
         ],
       },
@@ -518,7 +627,9 @@ describe('searchOnlineSourcesCore', () => {
       { query: 'q' },
       {
         wikiHosts,
-        runWiki: async () => [{ title: 'w', url: 'https://same.example/x', snippet: '', site: 'moegirl-cn' }],
+        runWiki: async () => [
+          { title: 'w', url: 'https://same.example/x', snippet: '', site: 'moegirl-cn' },
+        ],
         runWeb: async () => [
           { title: 'dup', url: 'https://same.example/x', snippet: '' },
           { title: 'b', url: 'https://b.example/', snippet: '' },
@@ -531,7 +642,9 @@ describe('searchOnlineSourcesCore', () => {
       { query: 'q', limit: 1 },
       {
         wikiHosts,
-        runWiki: async () => [{ title: 'w', url: 'https://a.example/', snippet: '', site: 'moegirl-cn' }],
+        runWiki: async () => [
+          { title: 'w', url: 'https://a.example/', snippet: '', site: 'moegirl-cn' },
+        ],
         runWeb: async () => [{ title: 'b', url: 'https://b.example/', snippet: '' }],
       },
     );
@@ -541,7 +654,9 @@ describe('searchOnlineSourcesCore', () => {
       { query: 'q', limit: 10_000 },
       {
         wikiHosts,
-        runWiki: async () => [{ title: 'w', url: 'https://a.example/', snippet: '', site: 'moegirl-cn' }],
+        runWiki: async () => [
+          { title: 'w', url: 'https://a.example/', snippet: '', site: 'moegirl-cn' },
+        ],
         runWeb: async () => [{ title: 'b', url: 'https://b.example/', snippet: '' }],
       },
     );
@@ -554,7 +669,9 @@ describe('searchOnlineSourcesCore', () => {
       { query: 'q' },
       {
         wikiHosts,
-        runWiki: async () => [{ title: 'w', url: 'https://a.example/', snippet: '', site: 'moegirl-cn' }],
+        runWiki: async () => [
+          { title: 'w', url: 'https://a.example/', snippet: '', site: 'moegirl-cn' },
+        ],
         runWeb: async () => {
           throw new Error('engine chain exploded');
         },
@@ -630,4 +747,345 @@ describe.skipIf(process.env.E104_ONLINE_SMOKE !== '1')('E10.4 真网冒烟（W0 
     expect(out.truncated).toBe(false);
     expect(out.title.length).toBeGreaterThan(0);
   }, 60_000);
+});
+
+// ── 10-11 fetch child: shared full-body page service consumer ──
+
+describe('fetchOnlinePageAsMarkdown — shared page service path (10-11 fetch child)', () => {
+  it('production path (no injected fetch/extract) reads via the service: full body + own storage cap + metadata', async () => {
+    const longBody =
+      '<html><head><title>服务页标题</title><meta name="author" content="作者甲"></head><body>' +
+      '<p>共享服务正文事实。</p>'.repeat(50) +
+      '</body></html>';
+    const calls: string[] = [];
+    const result = await fetchOnlinePageAsMarkdown('https://example.com/material', {
+      loadAllowlist: () => [],
+      guard: async () => {},
+      serviceDeps: {
+        guard: async () => {},
+        hasSessionCookies: async () => false,
+        cache: createSearchBoostPageCache(),
+        httpGet: async (url: string) => {
+          calls.push(url);
+          return {
+            status: 200,
+            ok: true,
+            finalUrl: url,
+            contentType: 'text/html',
+            bytes: Buffer.from(longBody),
+            setCookie: [],
+            cacheControl: 'public',
+            vary: null,
+          };
+        },
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.content).toContain('共享服务正文事实。');
+    expect(result.title).toBe('服务页标题'); // raw-body metadata via the service's rawBody
+    expect(result.author).toBe('作者甲');
+    expect(result.finalUrl).toBe('https://example.com/material');
+    expect(result.truncated).toBe(false); // under the 400k material cap
+    expect(calls).toEqual(['https://example.com/material']);
+  });
+
+  it('material NEVER consumes a focus excerpt: no focus reaches the service read', async () => {
+    // (The service path hard-codes windowChars=Infinity and passes NO focus —
+    // asserted structurally: even a page with focus-like terms returns full.)
+    const body =
+      '<html><body>' +
+      '<p>closure 段落。</p>'.repeat(5) +
+      '<p>无关段落。</p>'.repeat(5) +
+      '</body></html>';
+    const result = await fetchOnlinePageAsMarkdown('https://example.com/m2', {
+      loadAllowlist: () => [],
+      guard: async () => {},
+      serviceDeps: {
+        guard: async () => {},
+        hasSessionCookies: async () => false,
+        cache: createSearchBoostPageCache(),
+        httpGet: async (url: string) => ({
+          status: 200,
+          ok: true,
+          finalUrl: url,
+          contentType: 'text/html',
+          bytes: Buffer.from(body),
+          setCookie: [],
+          cacheControl: 'public',
+          vary: null,
+        }),
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.content).toContain('无关段落。'); // full body — nothing filtered
+  });
+
+  it('service error taxonomy maps to the material failure classes', async () => {
+    const oversize = await fetchOnlinePageAsMarkdown('https://example.com/big', {
+      loadAllowlist: () => [],
+      guard: async () => {},
+      serviceDeps: {
+        guard: async () => {},
+        hasSessionCookies: async () => false,
+        cache: createSearchBoostPageCache(),
+        httpGet: async () => {
+          throw new SearchBoostPageError('oversize', '页面过大', true);
+        },
+      },
+    });
+    expect(oversize).toMatchObject({ ok: false, error: 'oversize' });
+
+    const empty = await fetchOnlinePageAsMarkdown('https://example.com/empty', {
+      loadAllowlist: () => [],
+      guard: async () => {},
+      serviceDeps: {
+        guard: async () => {},
+        hasSessionCookies: async () => false,
+        cache: createSearchBoostPageCache(),
+        httpGet: async (url: string) => ({
+          status: 200,
+          ok: true,
+          finalUrl: url,
+          contentType: 'text/html',
+          bytes: Buffer.from('<p>短</p>'),
+          setCookie: [],
+          cacheControl: 'public',
+          vary: null,
+        }),
+      },
+    });
+    expect(empty).toMatchObject({ ok: false, error: 'empty-content' });
+  });
+});
+
+describe('material reader provenance (root integration)', () => {
+  const sourceUrl = 'https://example.com/material';
+  const endpoint = 'https://r.jina.ai/https://example.com/material';
+  const fetchedAt = '2026-10-19T01:02:03.000Z';
+
+  function readerPage(
+    overrides: Partial<SearchBoostPageReadResult> = {},
+  ): SearchBoostPageReadResult {
+    const content =
+      overrides.content ?? `${'Source paragraph evidence.\n\n'.repeat(1000)}SOURCE-END`;
+    return {
+      requestedUrl: sourceUrl,
+      finalUrl: sourceUrl,
+      via: 'reader',
+      kind: 'markdown',
+      contentType: 'text/markdown',
+      content,
+      wordCount: 3001,
+      totalChars: content.length,
+      sourceTotalChars: content.length,
+      filteredByFocus: false,
+      focusMiss: false,
+      offset: 0,
+      nextOffset: null,
+      windowNote: null,
+      truncated: false,
+      cacheHit: false,
+      compatibilityRetry: false,
+      fetchedAt,
+      tookMs: 1,
+      readerEndpoint: endpoint,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() =>
+    configReadSpy.mockReturnValue({ ...DEFAULT_SEARCH_CONFIG, jinaFallbackEnabled: true }),
+  );
+
+  it('retains the complete body, original URL and actual relay/time in the saved text', async () => {
+    const read = readerPage({ readerReportedSourceUrl: 'https://unverified.example/claim' });
+    pageReadSpy.mockResolvedValue(read);
+    const out = await fetchOnlinePageAsMarkdown(sourceUrl, {
+      loadAllowlist: () => [],
+      guard: async () => {},
+    });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.content).toContain('SOURCE-END'); // beyond the tool's 16k window
+    expect(out.content).toContain(endpoint);
+    expect(out.content).toContain(fetchedAt);
+    expect(out.content.startsWith('> 正文经Jina')).toBe(true);
+    expect(out.content).not.toContain('unverified.example');
+    expect(out.finalUrl).toBe(sourceUrl);
+    expect(out.originalChars).toBe(read.content.length);
+    expect(out.truncated).toBe(false);
+    expect(out.retrievalNotes?.[0]).toContain('正文经Jina');
+    expect(pageReadSpy.mock.calls[0][1]).toMatchObject({ windowChars: Infinity });
+    expect(pageReadSpy.mock.calls[0][1]).not.toHaveProperty('focus');
+  });
+
+  it('keeps identical stored text and original retrieval time when the page is cached', async () => {
+    pageReadSpy
+      .mockResolvedValueOnce(readerPage())
+      .mockResolvedValueOnce(readerPage({ via: 'cache', cacheHit: true }));
+    const deps = { loadAllowlist: () => [], guard: async () => {} };
+    const first = await fetchOnlinePageAsMarkdown(sourceUrl, deps);
+    const cached = await fetchOnlinePageAsMarkdown(sourceUrl, deps);
+    expect(first.ok && cached.ok).toBe(true);
+    if (!first.ok || !cached.ok) return;
+    expect(cached.content).toBe(first.content);
+    expect(cached.retrievalNotes).toEqual(first.retrievalNotes);
+  });
+
+  it('preserves the actual service cache record through a second material read', async () => {
+    pageReadSpy.mockImplementation(originalPageRead);
+    let now = Date.parse(fetchedAt);
+    const cache = createSearchBoostPageCache({ now: () => now });
+    const httpGet = vi.fn(async (url: string) => ({
+      status: 200,
+      ok: true,
+      finalUrl: url,
+      contentType: 'text/plain',
+      bytes: Buffer.from(
+        url.startsWith('https://r.jina.ai/')
+          ? 'Full evidence paragraph. '.repeat(100)
+          : 'Short original source. '.repeat(3),
+      ),
+      setCookie: [],
+      cacheControl: 'public',
+      vary: null,
+    }));
+    const deps = {
+      loadAllowlist: () => [],
+      guard: async () => {},
+      serviceDeps: {
+        httpGet,
+        cache,
+        now: () => now,
+        hasSessionCookies: async () => false,
+        pageContextToken: async () => 'fixture-anonymous-context',
+      },
+    };
+    const first = await fetchOnlinePageAsMarkdown(sourceUrl, deps);
+    expect(first.ok).toBe(true);
+    expect(cache.size()).toBe(1);
+    expect(httpGet).toHaveBeenCalledTimes(2);
+    now += 60_000;
+    const cached = await fetchOnlinePageAsMarkdown(sourceUrl, deps);
+    expect(cached.ok).toBe(true);
+    expect(httpGet).toHaveBeenCalledTimes(2);
+    if (!first.ok || !cached.ok) return;
+    expect(cached.content).toBe(first.content);
+    expect(cached.retrievalNotes).toEqual(first.retrievalNotes);
+    expect(cached.content).toContain(fetchedAt);
+  });
+
+  it('distinguishes a failed reader attempt from a reader-sourced body', async () => {
+    pageReadSpy.mockResolvedValue(
+      readerPage({
+        via: 'origin',
+        content: '原站短文。'.repeat(12),
+        limitation: { kind: 'reader-unavailable', message: 'fixture' },
+      }),
+    );
+    const out = await fetchOnlinePageAsMarkdown(sourceUrl, {
+      loadAllowlist: () => [],
+      guard: async () => {},
+    });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.retrievalNotes?.[0]).toContain('正文仍采用原站结果');
+    expect(out.retrievalNotes?.[0]).not.toContain('正文经');
+  });
+
+  it('keeps a normal origin import unchanged and rejects near-empty text before adding notes', async () => {
+    const body = 'A public origin paragraph. '.repeat(10);
+    pageReadSpy.mockResolvedValueOnce(
+      readerPage({ via: 'origin', readerEndpoint: undefined, content: body }),
+    );
+    const out = await fetchOnlinePageAsMarkdown(sourceUrl, {
+      loadAllowlist: () => [],
+      guard: async () => {},
+    });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.content).toBe(body);
+    expect(out).not.toHaveProperty('retrievalNotes');
+    pageReadSpy.mockResolvedValueOnce(readerPage({ content: 'tiny' }));
+    expect(
+      await fetchOnlinePageAsMarkdown(sourceUrl, {
+        loadAllowlist: () => [],
+        guard: async () => {},
+      }),
+    ).toMatchObject({ ok: false, error: 'empty-content' });
+  });
+
+  it('bounds URL records, escapes Markdown and preserves storage truncation truth', async () => {
+    pageReadSpy.mockResolvedValue(
+      readerPage({
+        content: 'x'.repeat(ONLINE_IMPORT_MAX_TEXT_CHARS + 1000),
+        finalUrl: `https://example.com/${'a'.repeat(5000)}`,
+        readerEndpoint: 'https://r.jina.ai/https://example.com/[not-link](https://other.example)',
+      }),
+    );
+    const out = await fetchOnlinePageAsMarkdown(sourceUrl, {
+      loadAllowlist: () => [],
+      guard: async () => {},
+    });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.truncated).toBe(true);
+    expect(out.originalChars).toBe(ONLINE_IMPORT_MAX_TEXT_CHARS + 1000);
+    expect(out.retainedChars).toBeLessThan(ONLINE_IMPORT_MAX_TEXT_CHARS);
+    expect(out.content).toContain('网址记录已截断');
+    expect(out.content).toContain('\\[not-link\\]\\(https://other.example\\)');
+    expect(out.content.length).toBeLessThan(ONLINE_IMPORT_MAX_TEXT_CHARS + 100);
+    expect(out.retrievalNotes!.every((note) => note.length < 2200)).toBe(true);
+  });
+
+  it('records request and final URLs before an unfinished source fence and rejects malformed timestamp metadata', async () => {
+    const content = `\`\`\`text\n${'A source paragraph. '.repeat(20)}<!-- unfinished`;
+    pageReadSpy.mockResolvedValue(
+      readerPage({
+        content,
+        finalUrl: 'https://example.com/redirected',
+        fetchedAt: 'bad\n> forged',
+      }),
+    );
+    const out = await fetchOnlinePageAsMarkdown(sourceUrl, {
+      loadAllowlist: () => [],
+      guard: async () => {},
+    });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.retrievalNotes).toContain(`请求网址：${sourceUrl}`);
+    expect(out.retrievalNotes).toContain('原站网址：https://example.com/redirected');
+    expect(out.retrievalNotes).toContain('原始读取时间：未记录');
+    expect(out.content.indexOf(endpoint)).toBeLessThan(out.content.indexOf('```'));
+    expect(out.content.endsWith(content)).toBe(true);
+    expect(out.content).not.toContain('forged');
+  });
+
+  it('keeps the exact body reservation boundary and reports the actual retained count', async () => {
+    const deps = { loadAllowlist: () => [], guard: async () => {} };
+    const body = 'x'.repeat(200);
+    pageReadSpy.mockResolvedValue(readerPage({ content: body }));
+    const baseline = await fetchOnlinePageAsMarkdown(sourceUrl, deps);
+    expect(baseline.ok).toBe(true);
+    if (!baseline.ok) return;
+    const bodyBudget = ONLINE_IMPORT_MAX_TEXT_CHARS - (baseline.content.length - body.length);
+    for (const excess of [-1, 0, 1]) {
+      pageReadSpy.mockResolvedValue(readerPage({ content: 'x'.repeat(bodyBudget + excess) }));
+      const out = await fetchOnlinePageAsMarkdown(sourceUrl, deps);
+      expect(out.ok).toBe(true);
+      if (!out.ok) continue;
+      expect(out.truncated).toBe(excess > 0);
+      expect(out.originalChars).toBe(bodyBudget + excess);
+      if (excess > 0) {
+        expect(out.retainedChars).toBe(bodyBudget);
+        expect(onlineTruncationNote(out.originalChars, out.retainedChars)).toContain(
+          `保留前 ${bodyBudget} 字符`,
+        );
+      } else {
+        expect(out.content.length).toBe(ONLINE_IMPORT_MAX_TEXT_CHARS + excess);
+      }
+    }
+  });
 });

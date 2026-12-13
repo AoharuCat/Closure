@@ -6,6 +6,9 @@ import {
   PATTERN_SEEDS,
   instantiatePattern,
   formatPatternGuide,
+  validateSceneGraph,
+  analyzeFiveFamilyPlotLines,
+  inferPlotLineFamily,
   type StructurePattern,
 } from '../src';
 
@@ -17,6 +20,15 @@ const SIX_PATTERNS = [
   'parallel-weak',
   'triple-interactive',
 ] as const;
+
+const FOUR_WEBNOVEL_FIVE_FAMILY_PATTERNS = [
+  'webnovel-prerequisite-ladder',
+  'webnovel-dual-interleave',
+  'webnovel-mystery-foreshadow-web',
+  'webnovel-ensemble-faction-weave',
+] as const;
+
+const ALL_TEN_PATTERNS = [...SIX_PATTERNS, ...FOUR_WEBNOVEL_FIVE_FAMILY_PATTERNS] as const;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Step 1a: structurePatternSchema enum（7 值：6 pattern + blank）
@@ -61,7 +73,7 @@ describe('creative_brief.structure_pattern 字段（Story 1.4 §2）', () => {
 
   it('拒绝非法 structure_pattern 值', () => {
     expect(() =>
-      creativeBriefSchema.parse({ rawRequirement: 'x', structure_pattern: 'not-a-pattern' })
+      creativeBriefSchema.parse({ rawRequirement: 'x', structure_pattern: 'not-a-pattern' }),
     ).toThrow();
   });
 });
@@ -69,9 +81,9 @@ describe('creative_brief.structure_pattern 字段（Story 1.4 §2）', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Step 2a: 6 PATTERN_SEEDS 形态合法（引用一致 + enum 合法 + edges 全 CAUSAL）
 // ─────────────────────────────────────────────────────────────────────────────
-describe('PATTERN_SEEDS 6 骨架形态合法（Story 1.4 §1.2）', () => {
-  it('PATTERN_SEEDS 覆盖 6 pattern（exhaustive，无 blank）', () => {
-    expect(Object.keys(PATTERN_SEEDS).sort()).toEqual([...SIX_PATTERNS].sort());
+describe('PATTERN_SEEDS 6 既有骨架 + 4 网文五族模板形态合法（Story 1.4 §1.2 + Wave 8 V3）', () => {
+  it('PATTERN_SEEDS 覆盖 10 pattern（6 既有 + 4 网文五族，exhaustive，无 blank）', () => {
+    expect(Object.keys(PATTERN_SEEDS).sort()).toEqual([...ALL_TEN_PATTERNS].sort());
   });
 
   for (const id of SIX_PATTERNS) {
@@ -89,7 +101,9 @@ describe('PATTERN_SEEDS 6 骨架形态合法（Story 1.4 §1.2）', () => {
         const lineIds = seed.skeleton.lines.map((l) => l.id);
         expect(new Set(lineIds).size).toBe(lineIds.length); // 唯一
         for (const l of seed.skeleton.lines) {
-          expect(['converging', 'parallel-worldview', 'offline', 'if-branch', 'side']).toContain(l.topology_role);
+          expect(['converging', 'parallel-worldview', 'offline', 'if-branch', 'side']).toContain(
+            l.topology_role,
+          );
         }
       });
 
@@ -129,7 +143,9 @@ describe('PATTERN_SEEDS 6 骨架形态合法（Story 1.4 §1.2）', () => {
   });
 
   it('triple-interactive 暗藏线 visibility hidden-until', () => {
-    const hidden = PATTERN_SEEDS['triple-interactive'].skeleton.lines.find((l) => l.id === 'l_hidden');
+    const hidden = PATTERN_SEEDS['triple-interactive'].skeleton.lines.find(
+      (l) => l.id === 'l_hidden',
+    );
     expect(hidden?.visibility).toEqual({ status: 'hidden-until', target: 'n_reveal' });
   });
 
@@ -167,7 +183,9 @@ describe('PATTERN_SEEDS 6 骨架形态合法（Story 1.4 §1.2）', () => {
     expect(hidden?.topology_role).toBe('converging');
     expect(hidden?.visibility).toEqual({ status: 'hidden-until', target: 'n_reveal' });
     // 独立单元不与主线/暗藏线交汇：n_reveal 仅 main+hidden 汇聚，independent 不带 tag
-    const reveal = PATTERN_SEEDS['triple-interactive'].skeleton.nodes.find((n) => n.id === 'n_reveal');
+    const reveal = PATTERN_SEEDS['triple-interactive'].skeleton.nodes.find(
+      (n) => n.id === 'n_reveal',
+    );
     expect(reveal?.lineTags).toEqual(['l_main', 'l_hidden']);
     expect(reveal?.lineTags).not.toContain('l_independent');
   });
@@ -186,7 +204,13 @@ describe('instantiatePattern（Story 1.4 §1.3）', () => {
       const result = instantiatePattern(id);
       expect(result).not.toBeNull();
       // 投影后整体 sceneGraph schema-valid（落盘 reload 不 corrupt）
-      expect(() => sceneGraphSchema.parse({ nodes: result!.nodes, edges: result!.edges, lines: result!.lines })).not.toThrow();
+      expect(() =>
+        sceneGraphSchema.parse({
+          nodes: result!.nodes,
+          edges: result!.edges,
+          lines: result!.lines,
+        }),
+      ).not.toThrow();
     });
   }
 
@@ -261,7 +285,11 @@ describe('instantiatePattern（Story 1.4 §1.3）', () => {
     const { validateSceneGraph } = await import('../src');
     for (const id of SIX_PATTERNS) {
       const result = instantiatePattern(id)!;
-      const g = sceneGraphSchema.parse({ nodes: result.nodes, edges: result.edges, lines: result.lines });
+      const g = sceneGraphSchema.parse({
+        nodes: result.nodes,
+        edges: result.edges,
+        lines: result.lines,
+      });
       const issues = validateSceneGraph(g);
       // 骨架是 seed，可能缺 convergence_target 等 warning，但不应有 error（因果环）
       expect(issues.some((i) => i.severity === 'error')).toBe(false);
@@ -310,7 +338,76 @@ describe('formatPatternGuide（Story 1.4 §4）', () => {
 
   it('确定性：同 id 调两次返回相同文本', () => {
     for (const id of SIX_PATTERNS) {
-      expect(formatPatternGuide(id as StructurePattern)).toBe(formatPatternGuide(id as StructurePattern));
+      expect(formatPatternGuide(id as StructurePattern)).toBe(
+        formatPatternGuide(id as StructurePattern),
+      );
     }
   });
+});
+
+describe('Wave 8 V3 — 4 套网文五族多线编织模板（PATTERN_SEEDS 增量扩展）', () => {
+  it('structurePatternSchema 与 creativeBriefSchema 接受 4 套新模板', () => {
+    for (const id of FOUR_WEBNOVEL_FIVE_FAMILY_PATTERNS) {
+      expect(structurePatternSchema.parse(id)).toBe(id);
+      const brief = creativeBriefSchema.parse({
+        rawRequirement: '网文长篇测试',
+        structure_pattern: id,
+      });
+      expect(brief.structure_pattern).toBe(id);
+    }
+  });
+
+  for (const id of FOUR_WEBNOVEL_FIVE_FAMILY_PATTERNS) {
+    describe(`五族模板 ${id}`, () => {
+      const seed = PATTERN_SEEDS[id];
+
+      it('骨架实例化通过 sceneGraphSchema、validateSceneGraph（零 error/warning）与 analyzeFiveFamilyPlotLines（零 issue）', () => {
+        const result = instantiatePattern(id);
+        expect(result).not.toBeNull();
+        const g = sceneGraphSchema.parse({
+          nodes: result!.nodes,
+          edges: result!.edges,
+          lines: result!.lines,
+        });
+
+        const graphIssues = validateSceneGraph(g);
+        expect(
+          graphIssues.filter((i) => i.severity === 'error' || i.severity === 'warning'),
+        ).toEqual([]);
+
+        const fiveFamilyReport = analyzeFiveFamilyPlotLines({ graph: g });
+        expect(fiveFamilyReport.issues).toEqual([]);
+        expect(fiveFamilyReport.stats.lineCountByFamily.unclassified).toBe(0);
+        for (const line of g.lines) {
+          expect(inferPlotLineFamily(line)).toBeDefined();
+        }
+      });
+
+      it('instantiatePattern 独立拷贝 supplies_prerequisite_for 等可变引用（CR-007）', () => {
+        const a = instantiatePattern(id)!;
+        const b = instantiatePattern(id)!;
+        const prereqA = a.lines.find((l) => Array.isArray(l.supplies_prerequisite_for));
+        const prereqB = b.lines.find((l) => Array.isArray(l.supplies_prerequisite_for));
+        if (
+          prereqA &&
+          prereqB &&
+          Array.isArray(prereqA.supplies_prerequisite_for) &&
+          Array.isArray(prereqB.supplies_prerequisite_for)
+        ) {
+          const original = [...prereqB.supplies_prerequisite_for];
+          prereqA.supplies_prerequisite_for.push('mutated_line');
+          expect(prereqB.supplies_prerequisite_for).toEqual(original);
+        }
+      });
+
+      it('formatPatternGuide 含中文名与五族中性标签，不泄露占位符 ID（CR-010）', () => {
+        const guide = formatPatternGuide(id)!;
+        expect(guide).toContain(seed.name);
+        expect(guide).toContain('CAUSAL');
+        expect(guide).not.toMatch(/\bn_[a-z0-9_]+\b/);
+        expect(guide).not.toMatch(/\bwe_[a-z0-9_]+\b/);
+        expect(guide).not.toMatch(/\bl_[a-z0-9_]+\b/);
+      });
+    });
+  }
 });

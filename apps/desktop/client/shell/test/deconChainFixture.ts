@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { DeconProgressEvent, Material } from '@orison/shared-contracts';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { DeconProgressEvent, Material } from '@closure/shared-contracts';
 import type { MaterialParagraphBlock } from '../main/ipc/toolHandlers/materialIngest';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
 import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
+import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
+import { derivedRelPathForMaterial, getGlobalMaterialsRoot } from '../main/db/materialIndexer';
 import { listCraftTerms } from '../main/db/closureCraftTermRepository';
 import {
   createDeconIpcHandlers,
@@ -121,7 +126,11 @@ export function createDeconChainFixture(matId: string, contentHashTail: string):
 
 // ── P1b facts 响应（真实锚定——paraRange/quote 取自块文本；raw 形态 = LLM 输出契约）──
 
-function factsJsonForChapter(fx: DeconChainFixture, chapterIndex: number, seg: { blockStart: number }): string {
+function factsJsonForChapter(
+  fx: DeconChainFixture,
+  chapterIndex: number,
+  seg: { blockStart: number },
+): string {
   const b = seg.blockStart;
   const q = (k: number): string => fx.derived.slice(fx.blocks[b + k]!.start, fx.blocks[b + k]!.end);
   const entityRows =
@@ -139,27 +148,68 @@ function factsJsonForChapter(fx: DeconChainFixture, chapterIndex: number, seg: {
             { name: '古碑', type: 'item', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) },
           ]
         : [
-            { name: '李逍遥', type: 'person', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) },
+            {
+              name: '李逍遥',
+              type: 'person',
+              paraRange: { start: b + 1, end: b + 2 },
+              quote: q(1),
+            },
             { name: '赵灵兒', type: 'person', paraRange: { start: b, end: b + 1 }, quote: q(0) },
-            { name: '老道人', type: 'person', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) },
+            {
+              name: '老道人',
+              type: 'person',
+              paraRange: { start: b + 1, end: b + 2 },
+              quote: q(1),
+            },
           ];
   const events =
     chapterIndex === 0
       ? [{ what: '集市初遇', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }]
       : chapterIndex === 1
         ? [
-            { what: '触碰古碑引异象', paraRange: { start: b + 1, end: b + 2 }, quote: q(1), kernel: true },
+            {
+              what: '触碰古碑引异象',
+              paraRange: { start: b + 1, end: b + 2 },
+              quote: q(1),
+              kernel: true,
+            },
             { what: '回忆起十年前的雨夜', paraRange: { start: b + 2, end: b + 3 }, quote: q(2) },
           ]
         : [{ what: '老道人示警妖物', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }];
   const edges =
     chapterIndex === 0
-      ? [{ from: '李逍遥', to: '赵灵儿', kind: '相识', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }]
+      ? [
+          {
+            from: '李逍遥',
+            to: '赵灵儿',
+            kind: '相识',
+            paraRange: { start: b + 1, end: b + 2 },
+            quote: q(1),
+          },
+        ]
       : chapterIndex === 1
-        ? [{ from: '灵儿', to: '李逍遥', kind: '同门', paraRange: { start: b, end: b + 1 }, quote: q(0) }]
-        : [{ from: '赵灵兒', to: '李逍遥', kind: '同行', paraRange: { start: b, end: b + 1 }, quote: q(0) }];
+        ? [
+            {
+              from: '灵儿',
+              to: '李逍遥',
+              kind: '同门',
+              paraRange: { start: b, end: b + 1 },
+              quote: q(0),
+            },
+          ]
+        : [
+            {
+              from: '赵灵兒',
+              to: '李逍遥',
+              kind: '同行',
+              paraRange: { start: b, end: b + 1 },
+              quote: q(0),
+            },
+          ];
   const foreshadow =
-    chapterIndex === 1 ? [{ hint: '古碑来历不明', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }] : [];
+    chapterIndex === 1
+      ? [{ hint: '古碑来历不明', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }]
+      : [];
   const infoGap =
     chapterIndex === 0
       ? [{ type: '爽感预期', paraRange: { start: b + 2, end: b + 3 }, quote: q(2) }]
@@ -241,7 +291,11 @@ export function mkChainGenerate(fx: DeconChainFixture, counts: ChainMockCounts):
       counts.classify += 1;
       const candidates = [...user.matchAll(/^\d+ \| (.+?) \| \d+$/gm)].map((m) => m[1]!);
       const picked = candidates.filter((name) => DICT_TYPES[name] !== undefined);
-      return { text: JSON.stringify(picked.map((name) => ({ name, type: DICT_TYPES[name], confidence: 0.9 }))) };
+      return {
+        text: JSON.stringify(
+          picked.map((name) => ({ name, type: DICT_TYPES[name], confidence: 0.9 })),
+        ),
+      };
     }
     if (system.includes('事实层提取器')) {
       counts.facts += 1;
@@ -272,7 +326,10 @@ export function mkChainGenerate(fx: DeconChainFixture, counts: ChainMockCounts):
     }
     if (system.includes('设定档案整理器')) {
       counts.recall += 1;
-      const paras = [...user.matchAll(/^【P(\d+)】(.*)$/gm)].map((m) => ({ p: Number(m[1]), text: m[2]!.replace(/……$/, '') }));
+      const paras = [...user.matchAll(/^【P(\d+)】(.*)$/gm)].map((m) => ({
+        p: Number(m[1]),
+        text: m[2]!.replace(/……$/, ''),
+      }));
       if (paras.length < 2) return { text: '{"entries":[]}' };
       return {
         text: JSON.stringify({
@@ -283,14 +340,21 @@ export function mkChainGenerate(fx: DeconChainFixture, counts: ChainMockCounts):
               paraRanges: [{ start: paras[0]!.p, end: paras[0]!.p + 1 }],
               quote: paras[0]!.text.slice(0, 10),
             },
-            { name: '召回条目B', summary: '归纳条目', paraRanges: [{ start: paras[1]!.p, end: paras[1]!.p + 1 }] },
+            {
+              name: '召回条目B',
+              summary: '归纳条目',
+              paraRanges: [{ start: paras[1]!.p, end: paras[1]!.p + 1 }],
+            },
           ],
         }),
       };
     }
     if (system.includes('时间线标注器')) {
       counts.timeline += 1;
-      const events = [...user.matchAll(/^(e\d+) \| 第\d+章 \| (.+)$/gm)].map((m) => ({ id: m[1]!, what: m[2]!.split('，')[0]! }));
+      const events = [...user.matchAll(/^(e\d+) \| 第\d+章 \| (.+)$/gm)].map((m) => ({
+        id: m[1]!,
+        what: m[2]!.split('，')[0]!,
+      }));
       return {
         text: JSON.stringify({
           events: events.map((e, i) =>
@@ -354,13 +418,27 @@ export function mkChainGenerate(fx: DeconChainFixture, counts: ChainMockCounts):
               {
                 insight: '开篇用人物情感钩立期待感',
                 elaboration: '钩子出现早且第二章即回收，间隔短密度高。',
-                evidence: [{ paraRange: { start: Number(chapter[1]), end: Number(chapter[1]) + 1 }, quote: chapter[2]!.slice(0, 8) }],
-                craftHint: { category: 'qidaigan', termHint: '期待感节奏', tags: ['开篇', '期待感'] },
+                evidence: [
+                  {
+                    paraRange: { start: Number(chapter[1]), end: Number(chapter[1]) + 1 },
+                    quote: chapter[2]!.slice(0, 8),
+                  },
+                ],
+                craftHint: {
+                  category: 'qidaigan',
+                  termHint: '期待感节奏',
+                  tags: ['开篇', '期待感'],
+                },
               },
               {
                 insight: '次要发现不落卡',
                 elaboration: '该条无落卡提示，供章评聚合。',
-                evidence: [{ paraRange: { start: Number(chapter[1]), end: Number(chapter[1]) + 1 }, quote: chapter[2]!.slice(0, 8) }],
+                evidence: [
+                  {
+                    paraRange: { start: Number(chapter[1]), end: Number(chapter[1]) + 1 },
+                    quote: chapter[2]!.slice(0, 8),
+                  },
+                ],
                 craftHint: null,
               },
             ],
@@ -376,7 +454,9 @@ export function mkChainGenerate(fx: DeconChainFixture, counts: ChainMockCounts):
               {
                 insight: '弧级蓄放结构清晰',
                 elaboration: '压与放的章距拿捏得当，爽点兑现密度稳定。',
-                evidence: [{ paraRange: { start: Number(arc[2]), end: Number(arc[3]) + 1 }, quote: arc[1] }],
+                evidence: [
+                  { paraRange: { start: Number(arc[2]), end: Number(arc[3]) + 1 }, quote: arc[1] },
+                ],
                 craftHint: null,
               },
             ],
@@ -427,9 +507,19 @@ export function buildChainHandlers(
 ): DeconChainHandlers {
   const events: DeconProgressEvent[] = [];
   let done: Promise<DeconPassSequenceResult> = Promise.resolve({ status: 'done' });
-  const notify = opts.captureEvents === false ? undefined : (event: DeconProgressEvent) => events.push(event);
+  const notify =
+    opts.captureEvents === false ? undefined : (event: DeconProgressEvent) => events.push(event);
   const handlers = createDeconIpcHandlers({
     runPipeline: (jobId) => {
+      const derivedRel = derivedRelPathForMaterial(fx.material());
+      if (derivedRel !== null) {
+        const derivedPath = path.join(getGlobalMaterialsRoot(), derivedRel);
+        mkdirSync(path.dirname(derivedPath), { recursive: true });
+        writeFileSync(derivedPath, fx.derived, 'utf-8');
+      }
+      const releaseOp = registerDeconNativeOperation(jobId, {
+        assertCurrent: () => {},
+      } as unknown as NativePipelineOperation);
       const p = runDeconPassSequence(
         jobId,
         {
@@ -439,11 +529,14 @@ export function buildChainHandlers(
           ...(opts.now !== undefined ? { now: opts.now } : {}),
         },
         notify,
-      );
+      ).finally(releaseOp);
       done = p;
       return p;
     },
-    readCurrentFingerprints: () => ({ materialContentHash: fx.contentHash, derivedHash: fx.derivedHash }),
+    readCurrentFingerprints: () => ({
+      materialContentHash: fx.contentHash,
+      derivedHash: fx.derivedHash,
+    }),
     ...(opts.now !== undefined ? { now: opts.now } : {}),
     ...(notify !== undefined ? { notify } : {}),
   });

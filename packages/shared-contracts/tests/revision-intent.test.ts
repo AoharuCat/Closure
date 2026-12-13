@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  revisionIntentSchema,
-  lockAuthoritySchema,
-  revisionIntentSourceSchema,
   selectionAnchorSchema,
-  coerceRevisionIntent,
   type RevisionIntent,
   type LockAuthority,
   type RevisionIntentSource,
   type SelectionAnchor,
 } from '../src';
+import {
+  revisionIntentSchema,
+  lockAuthoritySchema,
+  revisionIntentSourceSchema,
+  coerceRevisionIntent,
+} from '../src/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 7.1（design §2.1）：RevisionIntent schema + SelectionAnchor 跨包迁移。
@@ -51,9 +53,7 @@ describe('selectionAnchorSchema（Story 7.1 迁移自 UI attachment.ts）', () =
   });
 
   it('rangeHint.from/to 必填 int', () => {
-    expect(() =>
-      selectionAnchorSchema.parse({ ...GOOD_ANCHOR, rangeHint: { from: 0 } }),
-    ).toThrow();
+    expect(() => selectionAnchorSchema.parse({ ...GOOD_ANCHOR, rangeHint: { from: 0 } })).toThrow();
     expect(() =>
       selectionAnchorSchema.parse({ ...GOOD_ANCHOR, rangeHint: { from: 'a', to: 1 } }),
     ).toThrow();

@@ -1,0 +1,8 @@
+# 樱霞 — Light（只写覆盖键；语义色 error/warning/success/info/diff 禁止出现，构建时校验）
+# 强调色樱粉 + 第二色淡紫。accent 上白字 ≥4.5:1（填充按钮小字），accent-strong 作品牌底/链接。
+accent: "#c04a7e"
+accent-strong: "#a23a68"
+accent-soft: "rgba(192, 74, 126, 0.14)"
+accent-2: "#9b7bd4"
+active-indicator: "rgba(192, 74, 126, 0.12)"
+notice-bg: "rgba(192, 74, 126, 0.08)"

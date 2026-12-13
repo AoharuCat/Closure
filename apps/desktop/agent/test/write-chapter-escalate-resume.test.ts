@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -70,7 +71,12 @@ const FINDINGS = [
 ];
 
 const BLOCK_FINDINGS = [
-  { severity: 'block' as const, quote: 'OOC 硬违规', location: '段1', explanation: '叙事特征维 block' },
+  {
+    severity: 'block' as const,
+    quote: 'OOC 硬违规',
+    location: '段1',
+    explanation: '叙事特征维 block',
+  },
 ];
 
 const ADJUDICATION_ACCEPT = {
@@ -132,7 +138,9 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
     adjudicatorContent = '{}'; // 默认 parse 失败 → adjudication null（graceful 分支）
     runAgentWithExplicitSystem = vi.fn(async (_sid: string, role: string) => {
       if (role === 'director-agent') {
-        return { content: JSON.stringify({ infoRelease: [], emotion: { points: [] }, atomicEdits: null }) };
+        return {
+          content: JSON.stringify({ infoRelease: [], emotion: { points: [] }, atomicEdits: null }),
+        };
       }
       if (role === 'adjudicator-agent') {
         return { content: adjudicatorContent };
@@ -163,15 +171,43 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
   });
 
   function writeReadyProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }], edges: [], lines: [] },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
+        ],
+        scene_graph: {
+          nodes: [
+            { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   /** count adjudicator dispatches only（排除 director）。 */
@@ -179,98 +215,92 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
     return runAgentWithExplicitSystem.mock.calls.filter((c) => c[1] === 'adjudicator-agent').length;
   }
 
-  // ─── a) 放手档 + 裁决 accept → resume 续跑 ───
+  // ─── a) 放手档 + 裁决 accept → 不自动续跑，保留草稿与参考分析交作者决断 ───
 
-  it('escalate-pause + hands_off+trust + 裁决 accept → 第二次 runChapterChain resume 续跑（无 redo）+ 采信透明文案', async () => {
+  it('escalate-pause + hands_off+trust + 裁决 accept → 派裁决器供参考，不自动续跑，保留 workbench-chapter-draft', async () => {
     writeReadyProject();
     setSession('auto', 'hands_off', true);
     adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT);
-    runChapterChain
-      .mockResolvedValueOnce(makeEscalatePauseSummary())
-      .mockResolvedValueOnce(makeAcceptSummary());
+    runChapterChain.mockResolvedValueOnce(makeEscalatePauseSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    // 裁决器派发 1 次 + resume 续跑 1 次（第二次调用带 resume、无 redo）
     expect(countAdjudicatorCalls()).toBe(1);
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
-    const resumeOptions = runChapterChain.mock.calls[1][2] as {
-      resume?: { fromSnapshot?: boolean };
-      redo?: { nodeId: string };
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    const metadata = result.metadata as {
+      summary?: RunSnapshotSummary;
+      type?: string;
+      findings?: { route: string };
     };
-    expect(resumeOptions.resume).toEqual({ fromSnapshot: true });
-    expect(resumeOptions.redo).toBeUndefined();
-    // 续跑后终态 summary + 采信透明文案 + chapter_accept 候选呈现
-    const metadata = result.metadata as { summary?: RunSnapshotSummary; type?: string };
-    expect(metadata.summary?.routeDecision?.decision).toBe('accept_as_truth');
-    expect(result.output).toContain('【全自动采信】');
-    expect(metadata.type).toBe('field_patch');
+    expect(metadata.summary?.routeDecision?.decision).toBe('escalate_user');
+    expect(metadata.type).toBe('workbench-chapter-draft');
+    expect(metadata.findings?.route).toBe('escalate_user');
+    expect(result.output).toContain('裁决器参考分析：灰区整体可控，建议接受');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
   });
 
-  // ─── b) 放手档 + 裁决 revise → resume redo 回环 ───
+  // ─── b) 放手档 + 裁决 revise → 不自动 redo，保留草稿与参考分析交作者决断 ───
 
-  it('escalate-pause + 裁决 revise → resume redo 回环（nodeId=draft-writer + feedback=裁决 analysis）', async () => {
+  it('escalate-pause + 裁决 revise → 不自动 redo，单次 run 并呈裁决器参考分析', async () => {
     writeReadyProject();
     setSession('auto', 'hands_off', true);
     adjudicatorContent = JSON.stringify(ADJUDICATION_REVISE);
-    runChapterChain
-      .mockResolvedValueOnce(makeEscalatePauseSummary())
-      .mockResolvedValueOnce(makeAcceptSummary());
+    runChapterChain.mockResolvedValueOnce(makeEscalatePauseSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
-    const redoOptions = runChapterChain.mock.calls[1][2] as {
-      resume?: { fromSnapshot?: boolean; redoFrom?: string };
-      redo?: { nodeId: string; feedback?: string };
-    };
-    // CR-2c：resume 载荷携 redoFrom（簇 1 workflow 消费——redo 边界节点移除；audit pause 恒
-    // draft-writer-agent）。
-    expect(redoOptions.resume).toEqual({ fromSnapshot: true, redoFrom: 'draft-writer-agent' });
-    expect(redoOptions.redo).toBeDefined();
-    expect(redoOptions.redo!.nodeId).toBe('draft-writer-agent');
-    expect(redoOptions.redo!.feedback).toBe(ADJUDICATION_REVISE.analysis);
-    // redo 后终态
-    const metadata = result.metadata as { summary?: RunSnapshotSummary };
-    expect(metadata.summary?.routeDecision?.decision).toBe('accept_as_truth');
-    expect(result.output).toContain('【全自动采信】');
+    expect(countAdjudicatorCalls()).toBe(1);
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    const metadata = result.metadata as { summary?: RunSnapshotSummary; type?: string };
+    expect(metadata.summary?.routeDecision?.decision).toBe('escalate_user');
+    expect(metadata.type).toBe('workbench-chapter-draft');
+    expect(result.output).toContain('裁决器参考分析：动机铺垫确有缺口，建议改稿');
+    expect(result.output).toContain('参考倾向：revise');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
   });
 
   // ─── c) 裁决器 null（parse 失败）→ 不假 pass，无 resume，上呈 + 指引 ───
 
-  it('escalate-pause + 裁决器 parse 失败 → 无第二次 runChapterChain + findings 上呈 + 待裁决指引（不假 pass）', async () => {
+  it('escalate-pause + 裁决器 parse 失败 → 无第二次 runChapterChain + findings 上呈 + 保留草稿（不假 pass）', async () => {
     writeReadyProject();
-    setSession('auto', 'hands_off', true); // 即使 opt-in，裁决器 null 也不采信（W0-7 机械判）
+    setSession('auto', 'hands_off', true);
     runChapterChain.mockResolvedValueOnce(makeEscalatePauseSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    // 无 resume（裁决失败不自动续跑——绝不静默 accept）
     expect(runChapterChain).toHaveBeenCalledTimes(1);
     expect(countAdjudicatorCalls()).toBe(1);
-    // findings 上呈 + 采信失败文案 + 待裁决指引（R4b：接受=重调续跑 / 改稿=redo）
-    expect(result.output).toContain('灰区 findings');
-    expect(result.output).toContain('【放手采信失败】');
-    expect(result.output).toContain('已暂停待裁决');
-    expect(result.output).toContain('重调 write_chapter');
-    // escalate-pause 不产 chapter_review 卡（裁决路径非 stage 审阅）也不产 field_patch（候选待链收尾）
+    expect(result.output).toContain('审读问题（仅供当前作者决断）');
+    expect(result.output).toContain(
+      '裁决器参考分析暂不可用；原始问题与候选仍保留，不自动采信或重跑。',
+    );
+    expect(result.output).toContain('内容问题与原生检查点已保留');
     const metadata = result.metadata as { type?: string; findings?: { route: string } };
-    expect(metadata.type).toBeUndefined();
+    expect(metadata.type).toBe('workbench-chapter-draft');
     expect(metadata.findings?.route).toBe('escalate_user');
   });
 
   // ─── d) ask 档（无 opt-in）→ 不自动 resume + findings 透传 ───
 
-  it('escalate-pause + suggest 档（无 opt-in）→ 单次 run + findings metadata 透传 + 无 chapter_review 卡', async () => {
+  it('escalate-pause + suggest 档（无 opt-in）→ 单次 run + findings metadata 透传 + workbench-chapter-draft', async () => {
     writeReadyProject();
     setSession('suggest');
-    adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT); // 裁决器有建议也不自动采信（未 opt-in）
+    adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT);
     runChapterChain.mockResolvedValueOnce(makeEscalatePauseSummary());
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterId: 'ch-9', chapterBrief: { goal: 'g' } },
       ctx,
@@ -281,33 +311,34 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
       type?: string;
       findings?: { source: string; route: string; chapterId?: string; items: unknown[] };
     };
-    // escalate-pause ≠ stage pause：不产 chapter_review；findings metadata 透传（裁决 UI 消费面）
-    expect(metadata.type).toBeUndefined();
+    expect(metadata.type).toBe('workbench-chapter-draft');
     expect(metadata.findings).toEqual({
       source: 'reader-audit',
       route: 'escalate_user',
       chapterId: 'ch-9',
       items: FINDINGS,
     });
-    // 裁决建议呈 leader chat（4.6 既有形态）+ 待裁决指引
-    expect(result.output).toContain('【灰区裁决器初审】');
-    expect(result.output).toContain('已暂停待裁决');
+    expect(result.output).toContain('裁决器参考分析');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
   });
 
-  // ─── e) BLOCK 机械门（CR-001 保留）：block findings → 放手档也不 auto-trust ───
+  // ─── e) BLOCK 机械门：block findings → 放手档也不 auto-trust ───
 
-  it('escalate-pause + BLOCK findings + hands_off+trust → 永不 auto-trust（单次 run + 硬违规不豁免文案）', async () => {
+  it('escalate-pause + BLOCK findings + hands_off+trust → 永不 auto-trust（单次 run + BLOCK 提示）', async () => {
     writeReadyProject();
     setSession('auto', 'hands_off', true);
-    adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT); // 即便裁决器建议 accept
+    adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT);
     runChapterChain.mockResolvedValueOnce(makeEscalatePauseSummary(BLOCK_FINDINGS));
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    expect(runChapterChain).toHaveBeenCalledTimes(1); // BLOCK 门在前——无 resume
-    expect(result.output).toContain('【硬违规不豁免】');
-    expect(result.output).toContain('BLOCK');
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(result.output).toContain('BLOCK 硬违规仍需作者处理');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
   });
 
   // ─── f) W0-5 旧 stage 停点废弃拦截 ───
@@ -343,13 +374,18 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
       errors: [],
     });
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     // 拦截：clearChainSnapshot + 第二次调用走 FRESH（无 resume——不机械续跑旧候选绕过新停点）
     expect(clearChainSnapshot).toHaveBeenCalledWith('leader-session-1');
     expect(runChapterChain).toHaveBeenCalledTimes(2);
-    const secondOptions = runChapterChain.mock.calls[1][2] as { resume?: { fromSnapshot?: boolean } };
+    const secondOptions = runChapterChain.mock.calls[1][2] as {
+      resume?: { fromSnapshot?: boolean };
+    };
     expect(secondOptions.resume).toBeUndefined();
     // 迁移告知文案
     expect(result.output).toContain('【快照迁移】');
@@ -378,7 +414,11 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
         // suspended）已随档位重映射退役 → 拦截。
         research_brief: {
           briefHash: 'sha256:x',
-          suspended: { kind: 'research_contradiction', rounds: 1, evidence: { contradictions: [], deviations: [] } },
+          suspended: {
+            kind: 'research_contradiction',
+            rounds: 1,
+            evidence: { contradictions: [], deviations: [] },
+          },
         },
       },
       review: null,
@@ -388,12 +428,17 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
       errors: [],
     });
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     // 挂起形态是活停点 → 不废弃（clearChainSnapshot 不调）→ resume 续跑
     expect(clearChainSnapshot).not.toHaveBeenCalled();
-    const secondOptions = runChapterChain.mock.calls[1][2] as { resume?: { fromSnapshot?: boolean } };
+    const secondOptions = runChapterChain.mock.calls[1][2] as {
+      resume?: { fromSnapshot?: boolean };
+    };
     expect(secondOptions.resume).toEqual({ fromSnapshot: true });
     expect(result.output).not.toContain('【快照迁移】');
   });
@@ -428,12 +473,17 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
       errors: [],
     });
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     // 新终稿停点是活形态（suggest=['final']）→ 不废弃 → resume 续跑（E 段腿）
     expect(clearChainSnapshot).not.toHaveBeenCalled();
-    const secondOptions = runChapterChain.mock.calls[1][2] as { resume?: { fromSnapshot?: boolean } };
+    const secondOptions = runChapterChain.mock.calls[1][2] as {
+      resume?: { fromSnapshot?: boolean };
+    };
     expect(secondOptions.resume).toEqual({ fromSnapshot: true });
     expect(result.output).not.toContain('【快照迁移】');
   });
@@ -469,13 +519,18 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
       errors: [],
     });
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     // escalate-pause 永不拦（裁决暂停非 legacy stage 停）→ 不清快照 → resume 续跑（裁决分派腿）
     expect(clearChainSnapshot).not.toHaveBeenCalled();
     expect(result.output).not.toContain('【快照迁移】');
-    const secondOptions = runChapterChain.mock.calls[1][2] as { resume?: { fromSnapshot?: boolean } };
+    const secondOptions = runChapterChain.mock.calls[1][2] as {
+      resume?: { fromSnapshot?: boolean };
+    };
     expect(secondOptions.resume).toEqual({ fromSnapshot: true });
   });
 
@@ -487,7 +542,12 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
 
   /** 规划环 escalate-pause summary（planEscalate 载荷——簇 1 summarize 形态；无 routeDecision）。 */
   function makePlanEscalatePauseSummary(
-    findings: Array<{ dimension: string; severity: 'hard' | 'soft'; grounding: string; note: string }>,
+    findings: Array<{
+      dimension: string;
+      severity: 'hard' | 'soft';
+      grounding: string;
+      note: string;
+    }>,
     errors: string[] = [],
   ): RunSnapshotSummary {
     return {
@@ -504,40 +564,48 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
   }
 
   const PLAN_FINDINGS_SOFT = [
-    { dimension: 'writability', severity: 'soft' as const, grounding: 'chapterBrief.goal', note: '目标含两场高潮，篇幅不足以挣得' },
+    {
+      dimension: 'writability',
+      severity: 'soft' as const,
+      grounding: 'chapterBrief.goal',
+      note: '目标含两场高潮，篇幅不足以挣得',
+    },
   ];
 
   const PLAN_FINDINGS_HARD = [
-    { dimension: 'redline-consistency', severity: 'hard' as const, grounding: 'genreContract.commitments[0]', note: '任务卡禁写清单与题材契约承诺直接冲突' },
+    {
+      dimension: 'redline-consistency',
+      severity: 'hard' as const,
+      grounding: 'genreContract.commitments[0]',
+      note: '任务卡禁写清单与题材契约承诺直接冲突',
+    },
   ];
 
-  it('CR-2b：规划环 escalate-pause + suggest 档 → 派裁决器（plan findings 作材料）+ 规划灰区文案 + metadata.findings(source=plan-review) + 待裁决指引', async () => {
+  it('CR-2b：规划环 escalate-pause + suggest 档 → 直接基于 brief-reviewer findings 输出规划升级卡（免跑正文裁决器）+ metadata.findings(source=plan-review) + workbench-chapter-draft', async () => {
     writeReadyProject();
     setSession('suggest');
     adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT);
     runChapterChain.mockResolvedValueOnce(makePlanEscalatePauseSummary(PLAN_FINDINGS_SOFT));
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterId: 'ch-9', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterId: 'ch-9', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    // 裁决器派发 1 次（材料 = plan findings——修前规划环 pause 零派发）；单次 run（suggest 不 auto-trust）。
-    expect(countAdjudicatorCalls()).toBe(1);
+    // Wave 2 P2-1：planEscalate 不再派发 57 步正文裁决器，直接基于 brief-reviewer 实证 findings 输出结构化升级卡
+    expect(countAdjudicatorCalls()).toBe(0);
     expect(runChapterChain).toHaveBeenCalledTimes(1);
-    const adjudicatorVars = runAgentWithExplicitSystem.mock.calls.find((c) => c[1] === 'adjudicator-agent')![2] as
-      | Record<string, string>
-      | undefined;
-    expect(adjudicatorVars?.escalateFindings).toContain('writability'); // plan findings 透传为裁决材料
-    // 呈现：规划灰区 findings（dimension/note/grounding 形态）+ 裁决建议 + 待裁决指引（规划环形态）。
-    expect(result.output).toContain('规划审核灰区');
+    expect(result.output).toContain('规划审核问题（仅供当前作者决断');
     expect(result.output).toContain('writability');
     expect(result.output).toContain('篇幅不足以挣得');
     expect(result.output).toContain('chapterBrief.goal');
-    expect(result.output).toContain('【规划灰区裁决器初审】');
-    expect(result.output).toContain('已暂停待裁决（规划环');
-    expect(result.output).toContain('回规划环重编任务卡');
-    // metadata.findings：source=plan-review（reader-audit 家族区分）+ items 投影；不产 chapter_review 卡。
-    const metadata = result.metadata as { type?: string; findings?: { source: string; route: string; chapterId?: string; items: unknown[] } };
-    expect(metadata.type).toBeUndefined();
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
+    const metadata = result.metadata as {
+      type?: string;
+      findings?: { source: string; route: string; chapterId?: string; items: unknown[] };
+    };
+    expect(metadata.type).toBe('workbench-chapter-draft');
     expect(metadata.findings).toEqual({
       source: 'plan-review',
       route: 'escalate',
@@ -546,62 +614,62 @@ describe('write_chapter 链流程重排 W1a：escalate-pause 裁决 resume 分�
     });
   });
 
-  it('CR-2b：规划环 escalate-pause + 放手档 + 裁决 revise → resume redo 回规划环 A1（nodeId + redoFrom 均 brief-compiler-node）', async () => {
+  it('CR-2b：规划环 escalate-pause + 放手档 → 免跑正文裁决器且不自动 redo，单次 run 呈规划升级卡', async () => {
     writeReadyProject();
     setSession('auto', 'hands_off', true);
     adjudicatorContent = JSON.stringify(ADJUDICATION_REVISE);
-    runChapterChain
-      .mockResolvedValueOnce(makePlanEscalatePauseSummary(PLAN_FINDINGS_SOFT))
-      .mockResolvedValueOnce(makeAcceptSummary());
+    runChapterChain.mockResolvedValueOnce(makePlanEscalatePauseSummary(PLAN_FINDINGS_SOFT));
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
-    const redoOptions = runChapterChain.mock.calls[1][2] as {
-      resume?: { fromSnapshot?: boolean; redoFrom?: string };
-      redo?: { nodeId: string; feedback?: string };
-    };
-    // CR-2c：规划环裁决 revise 回 A1 重编任务卡（非 draft-writer）；redoFrom 落 resume 载荷。
-    expect(redoOptions.resume).toEqual({ fromSnapshot: true, redoFrom: 'brief-compiler-node' });
-    expect(redoOptions.redo).toEqual({ nodeId: 'brief-compiler-node', feedback: ADJUDICATION_REVISE.analysis });
-    // redo 后终态照常（候选呈现）。
-    const metadata = result.metadata as { summary?: RunSnapshotSummary };
-    expect(metadata.summary?.routeDecision?.decision).toBe('accept_as_truth');
+    expect(countAdjudicatorCalls()).toBe(0);
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(result.output).toContain('规划审核问题（仅供当前作者决断');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
+    expect((result.metadata as { type?: string }).type).toBe('workbench-chapter-draft');
   });
 
-  it('CR-2b：规划环 cap 耗尽 + hardEscalate=auto → 不停摆：保守采信 resume 续跑 + 「规划环未收敛」上报（无终弃——规划环无正文可弃）', async () => {
+  it('CR-2b：规划环 cap 耗尽 + hardEscalate=auto → 不自动保守采信也不终弃，仍保留给作者决断', async () => {
     writeReadyProject();
     setSession('auto', 'hands_off', true, 'auto');
-    runChapterChain
-      .mockResolvedValueOnce(makePlanEscalatePauseSummary(PLAN_FINDINGS_SOFT, ['loop cap (2) reached at "brief-reviewer-node"; forced escalate']))
-      .mockResolvedValueOnce(makeAcceptSummary());
+    runChapterChain.mockResolvedValueOnce(
+      makePlanEscalatePauseSummary(PLAN_FINDINGS_SOFT, [
+        'loop cap (2) reached at "brief-reviewer-node"; forced escalate',
+      ]),
+    );
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    // 机械分派（无裁决器）+ resume 续跑（进 B 写稿）+ 规划环未收敛上报；不终弃不派裁决器。
-    expect(countAdjudicatorCalls()).toBe(0);
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
-    const resumeOptions = runChapterChain.mock.calls[1][2] as { resume?: { fromSnapshot?: boolean }; redo?: unknown };
-    expect(resumeOptions.resume).toEqual({ fromSnapshot: true });
-    expect(resumeOptions.redo).toBeUndefined();
-    expect(result.output).toContain('【规划环未收敛·保守采信】');
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(result.output).toContain('规划审核问题（仅供当前作者决断');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
     expect(result.output).not.toContain('【本章已终弃】');
+    expect((result.metadata as { type?: string }).type).toBe('workbench-chapter-draft');
   });
 
-  it('CR-2b：plan findings 含 hard（红线一致族）+ 放手档 → 永不 auto-trust（单次 run + 硬维度不豁免文案）', async () => {
+  it('CR-2b：plan findings 含 hard（红线一致族）+ 放手档 → 永不 auto-trust（单次 run + 保留规划审核问题）', async () => {
     writeReadyProject();
     setSession('auto', 'hands_off', true);
-    adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT); // 即便裁决器建议 accept
+    adjudicatorContent = JSON.stringify(ADJUDICATION_ACCEPT);
     runChapterChain.mockResolvedValueOnce(makePlanEscalatePauseSummary(PLAN_FINDINGS_HARD));
 
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const writeChapterTool = await fixtureChapterTool();
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    // hard 维度 mirror CR-001 BLOCK 门：任何配置不 auto-trust——单次 run + 透明告知。
     expect(runChapterChain).toHaveBeenCalledTimes(1);
-    expect(result.output).toContain('【硬维度不豁免】');
+    expect(result.output).toContain('规划审核问题（仅供当前作者决断');
     expect(result.output).toContain('redline-consistency');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
   });
 });

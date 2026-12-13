@@ -1,0 +1,480 @@
+guide:
+  contentVersion: "2026-11-06.1"
+  appVersion: "0.5.0"
+  title: "Primeros pasos con Closure"
+  reopen: "Reabrir asistente inicial"
+  introduction: "Explora en cualquier orden. Cada paso es opcional; puedes escribir sin descargar modelos."
+  welcomeNew: "Elige tus preferencias y descubre los primeros pasos para escribir."
+  welcomeExisting: "Recorre las novedades. Tus ajustes actuales permanecen intactos."
+  welcomeUnknown: "Abre la guía cuando la necesites."
+  open: "Abrir"
+  settings: "Ir a ajustes"
+  defer: "Más tarde"
+  seen: "Marcar leído"
+  skip: "Omitir"
+  complete: "Finalizar guía"
+  completed: "Introducción completada. Puedes añadir recursos opcionales en Ajustes cuando quieras."
+  close: "Cerrar guía"
+  dismiss: "Cerrar recorrido"
+  refresh: "Actualizar estado"
+  progressLabel: "Progreso de lectura"
+  readinessLabel: "Estado de capacidades"
+  read: "Leído"
+  deferred: "Pospuesto"
+  unread: "Sin leer"
+  versionChanged: "Esta introducción se actualizó desde tu última visita."
+  version: "Ayuda {version} · Closure {appVersion}"
+  saved: "Progreso guardado"
+  saving: "Guardando progreso"
+  preferencesUnavailable: "No se pudieron leer las preferencias. Puedes explorar la guía; se guardará al recuperarse."
+  saveFailed: "No se pudo guardar el progreso. Reintenta; tus ajustes y capacidades siguen igual."
+  independent: "Leer esta guía nunca verifica cuentas, descarga recursos ni da permiso de edición a la IA."
+  optional: "Estos recursos apoyan funciones concretas; no son requisito para escribir."
+  resourceHelp: "Abre los ajustes de recursos para ver manifiesto, guía de hardware, licencia, disco, descarga y recuperación. Volver reutiliza esas tareas y cachés."
+  configuredNotice: "Configurado indica una conexión guardada; no demuestra una petición exitosa ni derechos de cuenta."
+  googleNotice: "Las suscripciones web de Antigravity y Studio, Developer API y Vertex Cloud son canales distintos. Saldo y caducidad figuran desconocidos salvo si el servicio los reporta; una API key no acredita suscripción web."
+  mineruNotice: "MinerU inicia en modo local. La API en línea sigue disponible; guardar una clave no cambia de modo ni sube documentos."
+  imageNotice: "Los embeddings locales de imagen y texto son solo para búsqueda, no para generar imágenes. La creación y edición por referencia usan el destino y la cuenta elegidos en el Estudio Visual; el canal opcional de imagen Codex es independiente de la antigua escritura Codex retirada."
+  codexNotice: "Solo afecta a configuraciones heredadas de escritura Codex guardadas antes de actualizar: la escritura general Codex está retirada mientras las conexiones y el historial nativo se conservan; reasigna los roles afectados manualmente en Roles de modelo. El canal de imagen Codex es independiente y los nuevos usuarios no necesitan configurarlo."
+  migrationNotice: "El estado de migración no está disponible sin puerto conectado. Esta guía no escanea ni renombra carpetas de proyecto; usa el flujo habitual para abrir y recuperar obras."
+  projectRequired: "Crea o abre un proyecto para usar las herramientas de escritura. Puedes omitir los recursos opcionales."
+  newProject: "Crear proyecto"
+  openProject: "Abrir proyecto"
+  bytes: "{received} / {total} bytes"
+  totalBytes: "Tamaño de manifiesto: {total} bytes"
+  sizeUnknown: "El tamaño del manifiesto no se reportó aquí; consulta los ajustes de recursos."
+  platformSupport: "Soporte de plataforma local: {state}"
+  runtimeSupport: "Disponibilidad en ejecución: {state}"
+  supported: "Disponible"
+  unsupported: "No disponible"
+  model: "Modelo o modo de recurso: {model}"
+  reason: "Informe del servicio: {reason}"
+  capability: "Generación: {generation} · Edición por ref.: {reference} · Verificación: {verification}"
+  status:
+    loading: "Cargando"
+    unavailable: "No disponible"
+    unknown: "Desconocido"
+    unconfigured: "Sin configurar"
+    configured: "Configurado, sin verificar"
+    retired: "Retirado"
+    downloading: "Descargando"
+    verifying: "Verificando"
+    verified: "Archivos verificados"
+    ready: "Listo según servicio"
+    failed: "Requiere atención"
+    cancelled: "Cancelado"
+    missing: "Sin descargar"
+    unloaded: "Sin cargar"
+    unverified: "Sin verificar"
+  sections:
+    preferences: "Preferencias de interfaz"
+    connections: "Conexiones de escritura"
+    resources: "Recursos opcionales"
+    images: "Generación de imágenes"
+    features: "Recorrido de funciones"
+  entries:
+    preferences:
+      sectionId: "preferences"
+      title: "Personaliza tu espacio"
+      body: "Abre Apariencia para ajustar tema, paleta, fuente de lectura, tamaño, zoom y efectos. Se previsualizan al instante y se guardan en tus preferencias."
+      route: "settings:appearance"
+    language:
+      sectionId: "preferences"
+      title: "Idioma y preferencias generales"
+      body: "Elige el idioma de la interfaz en Ajustes generales. Se mantienen tus elecciones previas."
+      route: "settings:general"
+    privacy:
+      sectionId: "preferences"
+      title: "Privacidad y diagnóstico"
+      body: "Las estadísticas anónimas básicas están activas por defecto (solo versión, plataforma y conteos simples — nunca manuscritos, prompts ni rutas, y nada sale antes de confirmar). Los informes de error están apagados por defecto."
+      route: "settings:privacy"
+    chatGPT:
+      sectionId: "connections"
+      title: "Plan nativo ChatGPT"
+      body: "Usa la conexión ChatGPT en Modelos para iniciar sesión, autorizar tu plan y elegir modelo. Va aparte de API key y generación de imagen."
+      route: "settings:model"
+    api:
+      sectionId: "connections"
+      title: "Conexiones por API Key"
+      body: "Configura tu proveedor y protocolo en Modelos. Las peticiones usan la facturación de ese proveedor; Closure no incluye pasarela externa."
+      route: "settings:model"
+    antigravity:
+      sectionId: "connections"
+      title: "CLI avanzado Antigravity"
+      body: "Usa la configuración CLI avanzada existente con su propia autenticación y capacidades reportadas. Sus créditos son independientes de Vertex o Developer API."
+      route: "settings:model"
+    claude:
+      sectionId: "connections"
+      title: "CLI avanzado Claude"
+      body: "Usa la conexión Claude CLI y sus controles propios de sesión y permisos. Leer esta guía no inicia sesión ni busca ejecutables."
+      route: "settings:model"
+    googleStudio:
+      sectionId: "connections"
+      title: "Canal web Google Studio"
+      body: "El acceso web Studio usa el despliegue externo cualificado configurado. Una API key de Google o plan Ultra no acredita acceso web."
+      route: "settings:model"
+    googleDeveloper:
+      sectionId: "connections"
+      title: "Google Developer API"
+      body: "Developer API usa su clave y facturación API. Acceso web y créditos Cloud son canales separados."
+      route: "settings:model"
+    googleVertex:
+      sectionId: "connections"
+      title: "Proyecto Google Vertex Cloud"
+      body: "Vertex usa la identidad, proyecto Cloud y región elegidos explícitamente. Revisa la facturación real del canal."
+      route: "settings:model"
+    codex:
+      sectionId: "connections"
+      title: "Migración de escritura Codex heredada (solo configs previas)"
+      body: "Solo afecta a quienes guardaron una conexión de escritura Codex antes de actualizar: la escritura general Codex está retirada, así que elige un modelo sustituto manualmente en Roles de modelo. Los nuevos usuarios no necesitan configurarlo; el canal de imagen funciona por separado."
+      route: "settings:model"
+    sqliteGraph:
+      sectionId: "resources"
+      title: "Grafo SQLite del mundo integrado"
+      body: "Almacén de estado del mundo y progresión por capítulos activo de serie sin bases de datos externas; rastrea presagios, canon y saber."
+      route: "settings:kb-index"
+    embedding:
+      sectionId: "resources"
+      title: "Embeddings de texto e imagen"
+      body: "Permiten búsqueda semántica de texto, imágenes y escaneos. Su descarga, verificación y carga viven en Modelos; KB Index reporta el índice aparte."
+      route: "settings:model"
+    reranker:
+      sectionId: "resources"
+      title: "Reordenador de búsqueda"
+      body: "Reordena candidatos de texto hallados; no es un modelo de chat ni imagen. Si no está disponible, se usa reserva estándar."
+      route: "settings:model"
+    localLlama:
+      sectionId: "resources"
+      title: "Modelo local de decisión H2O-Lightning-4B"
+      body: "Modelo ligero en llama.cpp local para enrutado de búsqueda e intención sin coste API; admite pesos integrados o importación GGUF."
+      route: "settings:model"
+    mineru:
+      sectionId: "resources"
+      title: "Análisis de documentos MinerU"
+      body: "MinerU analiza PDFs y escaneos. Investigación gestiona el modo local (por defecto) o API en línea opcional; guardar una clave no sube archivos."
+      route: "settings:research:doc-parser"
+    images:
+      sectionId: "images"
+      title: "Visual Studio nativo y activos visuales"
+      body: "Crea portadas e ilustraciones en el taller de imagen de tres pestañas (Crear y Dirigir / Cola y Lotes / Entrega y Publicación, con pestañas paralelas multiimagen), diccionarios bilingües y Director Visual; los embeddings locales son solo para búsqueda."
+      route: "page:image_gen"
+    overview:
+      sectionId: "features"
+      title: "Resumen, géneros en cascada y guardarraíles"
+      body: "Configura inicio de obra, cascadas de género en un clic, doble vía principal/extra y guardarraíles de coherencia en Resumen."
+      route: "page:overview"
+    editing:
+      sectionId: "features"
+      title: "Escritura, revisión en 14 ejes y exportación"
+      body: "Redacta capítulos con revisión en 14 dimensiones, limpieza local anti-cliché sin coste (protegiendo diálogos y muletillas), edición fiel al sentido y referencia limitada al capítulo anterior (sin spoilers); exporta EPUB 3/DOCX/PDF/Markdown con ilustraciones e historial de versiones."
+      route: "page:writing"
+    discussion:
+      sectionId: "features"
+      title: "Taller IA, Consejo multimodelo y DeepInquiry"
+      body: "Colabora por turnos en el panel derecho, convoca el Consejo Multimodelo o usa el taller de Investigación Profunda y Lectura Conjunta con multiapertura real (pestañas paralelas, fusión de ramas sombra aisladas y recuperación ante cortes) bajo aprobación explícita."
+      route: "workbench"
+    retrieval:
+      sectionId: "features"
+      title: "Materiales, fichas de oficio y análisis"
+      body: "Importa referencias o descompón textos en tarjetas de oficio, respaldado por el Centro Global de Conocimiento y Preajustes (39 guías oficiales de oficio —390 en 10 idiomas— más 19 habilidades de invocación automática y paquetes entre obras)."
+      route: "page:craft"
+    timeline:
+      sectionId: "features"
+      title: "Estructura V3 y radar de presagios"
+      body: "Estructura sincroniza grafos causales con esquemas de capítulos, depósito emocional, radar de presagios y equidad de giros."
+      route: "page:structure"
+    subagents:
+      sectionId: "features"
+      title: "Subagentes y roles de modelo"
+      body: "Supervisa subagentes en el panel o configura modelos principales, grupos de consejo y Compatibilidad SillyTavern y Generación de Doble Vía en Ajustes › Roles de modelo."
+      route: "settings:agent"
+    characters:
+      sectionId: "features"
+      title: "Niveles de códice, AuthorLock y Grafo"
+      body: "Códice organiza personajes S/A/B/C, bloquea campos con AuthorLock y tablas del sistema; Relaciones rastrea puntos de vista por capítulo."
+      route: "page:character_graph"
+    atlas:
+      sectionId: "features"
+      title: "Atlas Mundial y Simulación V2"
+      body: "Fija anclas espaciales, rutas y niebla en Atlas Mundial mientras Simulación V2 mueve agendas activas y relojes de facción."
+      route: "page:world_map"
+    migration:
+      sectionId: "features"
+      title: "Borrado seguro, historial y recuperación"
+      body: "Escaneo completo de referencias vinculadas antes de eliminar con protección de papelera; vuelve atrás con el historial de versiones o abre proyectos locales en texto plano con seguridad."
+      route: "settings:about"
+  v2:
+    reopenWizard: "Reabrir asistente inicial"
+    openShowcaseTour: "Abrir tour «Magical Girl Rice Shower»"
+    defaultBadge: "Por defecto"
+    sandbox:
+      bannerTitle: "✨ Demostración virtual · Magical Girl Rice Shower"
+      bannerSubtitle: "Entorno aislado — nunca entra en tu estantería real ni gasta cuota"
+      restartTour: "🎯 Reiniciar tour de 6 paradas"
+      resetSandbox: "↺ Reiniciar demo"
+      exitAndCreate: "🚀 Salir y crear mi obra"
+      readOnlyPromptNotice: "Esta demo es de solo lectura y sin coste. Crea tu propia obra para chatear con modelos conectados."
+    tour:
+      stepCounter: "Parada {current} de {total}"
+      prev: "Anterior"
+      next: "Siguiente"
+      skip: "Saltar tour"
+      finishCreate: "🚀 Salir y crear mi primera obra"
+      finishStay: "Seguir explorando la demo"
+      switchCharacterGraph: "Ver grafo de relaciones"
+      stop1Title: "Inicio y guardarraíles de coherencia"
+      stop1Body: "Explora la doble vía «Principal público + Extra independiente» de Magical Girl Rice Shower y sus seis guardarraíles contra incoherencias."
+      stop2Title: "Cabina de estructura isomorfa"
+      stop2Body: "Pulsa o señala el nodo de convergencia del cap. 4 y los carriles de trama para ver el resaltado sincronizado y enlaces de presagio."
+      stop3Title: "Fichas de códice y bloqueos dobles"
+      stop3Body: "Revisa la lista blanca de doble identidad «Vigilante Nocturno · Rosa Azul», arcos temporales y el bloqueo de núcleo de Rice Shower."
+      stop4Title: "Atlas Mundial y grafo de personajes"
+      stop4Body: "Explora anclas y rutas en Ciudad Academia St. Strait junto al grafo por capítulos para evitar teletransportes y spoilers."
+      stop5Title: "Mesa de escritura y referencia limitada al capítulo anterior (sin spoilers)"
+      stop5Body: "Al escribir el capítulo 3 se fija automáticamente el estado al final del capítulo 2, los extras SP se resumen en un solo sentido sin contaminar la trama principal y la limpieza local anti-cliché sin coste protege diálogos y muletillas."
+      stop6Title: "Taller purificador de doble capa"
+      stop6Body: "Alterna entre Closure y Liuli Huanmeng en el chat: por vivaz que sea el chat, el análisis, revisión con citas y prosa final salen 100% puros."
+  v3:
+    openWhatsNew: "Abrir resumen de funciones (Novedades)"
+    helpMenuOnboarding: "Guía inicial"
+    helpMenuWhatsNew: "Resumen de funciones"
+    helpMenuShowcase: "Probar demo: Magical Girl Rice Shower"
+    header:
+      fullBadge: "Guía inicial · {current}/{total}"
+      whatsNewBadge: "Closure 0.5.0 · Resumen de funciones"
+      localeSwitchAria: "Cambiar idioma de interfaz"
+      localeZh: "中"
+      localeEn: "EN"
+      closeAria: "Cerrar ventana de configuración"
+      refreshStatus: "Actualizar estado detectado"
+      steps:
+        step1: "Aspecto y compañera"
+        step2: "Conectar modelo"
+        step3: "Resumen general"
+        step4: "Probar demo"
+    footer:
+      skipGuide: "Omitir guía"
+      prevStep: "Atrás"
+      nextStep: "Continuar"
+      skipModelConnect: "Omitir por ahora"
+      browseShelf: "Ver estantería"
+      whatsNewDismiss: "Entendido, no mostrar más"
+      whatsNewShowcase: "Probar demo Magical Girl Rice Shower"
+      whatsNewReopenFull: "Abrir asistente completo"
+    step1:
+      title: "Apariencia y compañera"
+      subtitle: "Pulsa para previsualizar en vivo sobre el espacio de trabajo; editable siempre en Ajustes."
+      appearanceLabel: "Tema y paleta de color"
+      themeLight: "Claro"
+      themeDark: "Oscuro"
+      themeSystem: "Sistema"
+      paletteLabel: "Paleta de color"
+      paletteSakura: "Sakura"
+      paletteSerene: "Serena"
+      paletteSkyline: "Horizonte"
+      personaLabel: "Compañera del taller"
+      purifierBadge: "Solo chat · 0 mezcla en prosa"
+      defaultBadge: "Por defecto"
+      personaClosureName: "Closure"
+      personaClosureDesc: "Arquitecta precisa para tramar hilos y revisar ritmo"
+      personaLiuliName: "Chica gato Liuli Huanmeng"
+      personaLiuliDesc: "Musa vivaz para escenas sensoriales y subtexto"
+      personaEditorName: "Editor sereno"
+      personaEditorDesc: "Revisor estructural calmado enfocado en ganchos y flujo"
+      personaGentleName: "Guía amable"
+      personaGentleDesc: "Oyente cálido para desbloquear ideas y matices"
+      privacyTitle: "Manuscritos 100% locales en texto plano"
+      privacyBasicSwitch: "Estadísticas básicas"
+      privacyBasicAria: "Estadísticas anónimas básicas (nunca incluyen manuscritos, prompts ni rutas)"
+      privacyDetailsBtn: "Detalles"
+    step2:
+      title: "Conecta tu primer modelo de texto"
+      subtitle: "Conecta cualquier modelo de texto para escribir con IA, o salta para redactar offline y probar la demo."
+      statusReady: "Listo: {channels} (ranuras principales preconfiguradas)"
+      statusOffline: "Edición offline y demo listas ya; conecta un modelo para desbloquear escritura IA"
+      statusLoading: "Comprobando CLIs locales y canales guardados…"
+      rowCliTitle: "CLI local sin clave"
+      rowCliDesc: "Reutiliza la sesión iniciada de Antigravity CLI o Claude Code CLI sin pegar API keys"
+      rowCliReady: "Listo"
+      rowCliUnconfigured: "Sin vincular"
+      rowCliAgyBtn: "Antigravity"
+      rowCliClaudeBtn: "Claude CLI"
+      rowSubTitle: "Suscripciones oficiales (OAuth)"
+      rowSubDesc: "Conecta tu plan ChatGPT o tu cuenta Google Gemini / Vertex"
+      rowSubReady: "Conectado"
+      rowSubAttention: "Revisar auth"
+      rowSubUnconfigured: "Sin configurar"
+      rowSubChatGptBtn: "ChatGPT"
+      rowSubGoogleBtn: "Google"
+      rowApiTitle: "API Keys y servidores locales"
+      rowApiDesc: "DeepSeek, OpenRouter, OpenAI, Anthropic o servicios compatibles Ollama locales"
+      rowApiReady: "Configurado"
+      rowApiUnconfigured: "Sin configurar"
+      rowApiAction: "Configurar"
+      codexRetiredTitle: "Configuración Codex de escritura conservada (Retirada)"
+      codexRetiredDesc: "Tu conexión e historial siguen intactos; elige un sustituto en Roles de modelo."
+      codexRetiredAction: "Roles de modelo"
+      budgetFootnote: "¿Quieres consultar las llamadas de modelos y estadísticas de consumo? Visita"
+      budgetSettingsLink: "Ajustes › Consumo"
+      localDecisionNotice: "Se detectó el modelo auxiliar local de decisión (solo para enrutamiento/evaluación). Configura al menos una API o CLI de escritura para empezar."
+    step3:
+      title: "Resumen completo de funciones y dónde hallar todo"
+      subtitle: "Herramientas clave y funciones de las oleadas 6–12 — listas de serie u opcionales en Ajustes."
+      whatsNewTitle: "Resumen de funciones de Closure 0.5.0"
+      whatsNewPreservedBanner: "Se conservan tus ajustes y modelos. Explora cada capacidad y dónde abrirla."
+      optionalHint: "Cada capacidad avanzada se abre bajo demanda desde su página o Ajustes — nada es obligatorio ahora."
+      tabs:
+        writing: "Taller y escritura"
+        world: "Mundo y trama"
+        research: "Estudio y modos"
+        studio: "Estudio y seguridad"
+      cards:
+        writing_1:
+          title: "Inicio de obra, esquema y redacción"
+          entry: "Resumen / Esquema / Escribir"
+          desc: "Conecta barandillas del proyecto, escaletas por volumen y redacción de capítulos consultando solo la base del capítulo anterior (sin spoilers)."
+        writing_2:
+          title: "Colaboración en Taller IA y cadena de escritura"
+          entry: "Taller IA derecho"
+          desc: "Planifica arcos y genera capítulos paso a paso con voz de chat aislada y aprobación explícita del autor."
+        writing_3:
+          title: "Revisión en 14 ejes, anticliché y pulido fiel"
+          entry: "Escribir / Panel de revisión"
+          desc: "Revisa 14 dimensiones narrativas y de estilo con pulido fiel al sentido y limpieza local anti-cliché sin coste (protegiendo diálogos y muletillas)."
+        writing_4:
+          title: "Centro de conocimiento global · Cascadas por género"
+          entry: "Oficio / Resumen"
+          desc: "Incluye 39 guías oficiales de oficio (390 en 10 idiomas) y 19 habilidades de invocación automática; elige un género para enlazar estilo, barandillas, ritmo y plantillas."
+        world_1:
+          title: "Fichas de códice (Niveles S/A/B/C · AuthorLock · Tablas)"
+          entry: "Códice"
+          desc: "Organiza personajes por rango, protege campos con AuthorLock y personaliza tablas de reinos, economía o facciones."
+        world_2:
+          title: "Grafo de personajes y extracción en 5 ejes"
+          entry: "Relaciones / Barra Mundo"
+          desc: "Filtra perspectivas por capítulo y extrae automáticamente cambios físicos, relacionales, cognitivos, emotivos y de facción."
+        world_3:
+          title: "Estructura V3 (Esqueleto causal y radar)"
+          entry: "Estructura"
+          desc: "Sincroniza grafos causales y escaletas mientras supervisas tensión, radar de presagios y equidad de giros."
+        world_4:
+          title: "Atlas Mundial y Simulación del mundo V2"
+          entry: "Atlas / Línea temporal"
+          desc: "Fija rutas y niebla para evitar errores espaciales y simula agendas activas y relojes de facción entre arcos."
+        research_1:
+          title: "Materiales, fichas de oficio y análisis de obra"
+          entry: "Materiales / Análisis / Oficio"
+          desc: "Importa fuentes o destila fichas y paquetes entre libros para citarlos desde referencia o menciones @."
+        research_2:
+          title: "Consejo Multimodelo e Investigación Profunda Multipestaña (DeepInquiry)"
+          entry: "Cabecera taller / Estudio"
+          desc: "Convoca un consejo multimodelo para debatir giros o usa el taller de Investigación Profunda y Lectura Conjunta con multiapertura real, pestañas paralelas, fusión de ramas sombra aisladas y recuperación ante cortes."
+        research_3:
+          title: "Búsqueda web y análisis documental"
+          entry: "Ajustes › Estudio"
+          desc: "Verifica datos en la web antes de redactar y analiza PDFs o escaneos local o en línea con MinerU."
+        research_4:
+          title: "Compatibilidad SillyTavern y Generación de Doble Vía"
+          entry: "Ajustes › Roles de modelo"
+          desc: "La vía para todo público recurre automáticamente a un modelo directo sin censura ante rechazos; la vía R18 ejecuta de forma aislada los preajustes y scripts SillyTavern propios del usuario (cero activos incluidos); TVD queda disponible como modo opcional de juez estricto."
+        studio_1:
+          title: "Visual Studio nativo y Director visual"
+          entry: "Imágenes / Ajustes › Diccionario"
+          desc: "Taller de imagen de tres pestañas (Crear y Dirigir / Cola y Lotes / Entrega y Publicación, con pestañas paralelas), diccionarios bilingües, zonas seguras de portada y sincronización de anclas visuales."
+        studio_2:
+          title: "Exportación con imágenes EPUB 3 / DOCX / PDF / MD"
+          entry: "Menú › Archivo › Exportar"
+          desc: "Exporta libros electrónicos y manuscritos maquetados con ilustraciones manteniendo fuentes en texto plano UTF-8."
+        studio_3:
+          title: "Borrado seguro (escaneo completo de referencias) e historial de versiones"
+          entry: "Barra Línea temporal / Papelera"
+          desc: "Ejecuta un escaneo completo de referencias vinculadas con protección de papelera antes de borrar y permite revertir en cualquier momento desde el historial de versiones."
+        studio_4:
+          title: "Pila de IA local ligera y registro de uso transparente"
+          entry: "Ajustes › Uso / Modelos"
+          desc: "sqlite-vec integrado y descarga automática de modelos locales en reposo para ahorrar RAM; estadísticas de uso transparentes de solo lectura y tope estricto de saldo Anlas real en NovelAI."
+    step4:
+      title: "Listo para empezar"
+      subtitle: "Haz un recorrido sin coste dentro del libro demo integrado o crea directamente tu primer proyecto."
+      pillAppearance: "Aspecto listo: {theme} · {palette}"
+      pillModelReady: "Modelo IA listo"
+      pillModelOffline: "Modo offline (conecta cuando quieras en Ajustes)"
+      showcaseBadge: "Recomendado · Cuota cero · Entorno aislado"
+      showcaseTitle: "Demo en vivo «Magical Girl Rice Shower»"
+      showcaseDesc: "Abre el proyecto demo de novela ligera en solo lectura para un recorrido guiado de 6 paradas por estructura causal, AuthorLock, Atlas y repetición sin coste."
+      showcaseCta: "Entrar en demo Magical Girl Rice Shower"
+      showcaseLaunching: "Abriendo libro demo…"
+      launchFailed: "No se pudo abrir el libro demo. Puedes reintentar, crear tu obra o ver la estantería."
+      createTitle: "Crear mi primera obra directamente"
+      createDesc: "Salta la demo y crea al instante un proyecto en blanco local de novela o guion."
+      createCta: "Crear proyecto"
+  tour:
+    stepCounter: "Parada {current} / {total}"
+    prev: "Anterior"
+    next: "Siguiente"
+    skip: "Omitir tour"
+    switchToCharacterGraph: "Ver grafo de personajes"
+    switchToWorldAtlas: "Volver al Atlas Mundial"
+    finishPrimaryCta: "Salir de la demo y crear mi primera obra"
+    finishSecondaryCta: "Seguir explorando la demo"
+    dialogAriaLabel: "Recorrido guiado de «Magical Girl Rice Shower»"
+    bannerTitle: "Sandbox de demo · «Magical Girl Rice Shower»"
+    bannerSubtitle: "No se mezcla con tu biblioteca real ni consume cuota de modelos"
+    bannerRestartTour: "Reiniciar tour (6 pasos)"
+    bannerResetSandbox: "Restablecer sandbox"
+    bannerExitCreate: "Salir y crear obra"
+    welcomeOpenShowcase: "Probar demo «Magical Girl Rice Shower»"
+    welcomeOpenWizard: "Asistente de configuración"
+    welcomeResumeWizard: "Reanudar guía (paso {step}/{total})"
+    welcomeOpenWhatsNew: "Resumen de funciones"
+    aboutReopenWizard: "Reabrir asistente de configuración"
+    aboutOpenWhatsNew: "Ver resumen de funciones"
+    aboutOpenShowcaseTour: "Abrir tour de «Magical Girl Rice Shower»"
+    topBarHelpOnboarding: "Guía inicial"
+    topBarHelpWhatsNew: "Resumen de funciones"
+    topBarHelpShowcase: "Probar libro demo: «Magical Girl Rice Shower»"
+    paletteReopenWizard: "Reabrir asistente de configuración"
+    paletteOpenWhatsNew: "Abrir resumen de funciones (Novedades)"
+    paletteOpenShowcaseTour: "Abrir tour de «Magical Girl Rice Shower»"
+    sandboxReadonlyIntercept: "Este es un sandbox de solo lectura sin coste. Crea tu propia obra para conectar modelos y chatear libremente."
+    sandboxReadonlyToast: "«Magical Girl Rice Shower» es un sandbox de solo lectura; la edición está desactivada. Haz clic en «Salir y crear obra» arriba para escribir libremente."
+    preparingView: Preparando esta vista del espacio de trabajo…
+    bridgeUnavailable: El puente del sandbox de demostración no está disponible en este entorno.
+    openSandboxFailed: "No se pudo abrir el sandbox de demostración: {detail}"
+    resetSandboxSuccess: El sandbox de demostración se ha restablecido a su estado inicial.
+    resetSandboxFailed: "No se pudo restablecer el sandbox de demostración: {detail}"
+    steps:
+      overviewGuardrails:
+        title: Resumen, preajustes de género y barreras
+        body: Explora la configuración de doble vía de «Magical Girl Rice Shower» y las seis barreras anticolapso (topes de poder y economía, leyes del mundo, términos prohibidos y ritmo por volúmenes). En tus propias obras puedes aplicar preajustes de género en un clic junto al Centro global de oficio.
+        hint: Haz clic en el área iluminada para explorar tarjetas de escala, preajustes de género y volúmenes.
+      structureCockpit:
+        title: Estructura narrativa V3 y cabina sincronizada
+        body: El esqueleto causal superior y el banco de capítulos inferior comparten la misma pista temporal, integrando el depósito de tensión V3, el radar de presagios y la equidad de giros para ver cómo convergen las tramas en el capítulo 4.
+        hint: Pasa el cursor por el nodo del capítulo 4 o por las pistas laterales para activar el resaltado sincronizado.
+      settingLocks:
+        title: Códice, rangos S/A/B/C y bloqueos de autor
+        body: Las fichas admiten rangos S/A/B/C, protección AuthorLock por campo y tablas personalizadas de poder, economía y facciones. Revisa aquí la lista blanca de conocimiento de la doble identidad de Rice Shower y su evolución capítulo a capítulo.
+        hint: Haz clic en las fichas de personaje o lugar dentro del foco para ver límites de conocimiento y bloqueos.
+      worldAtlas:
+        title: Atlas del mundo, grafo de personajes y simulación
+        body: El Atlas de la Ciudad Academia St. Strait fija hitos, rutas de viaje y niebla de facciones para evitar teletransportes incoherentes; alterna al grafo de personajes por capítulo o combínalo con Mundo y Línea temporal para simulación y ramas paralelas.
+        hint: Usa el botón rápido de abajo para alternar entre el Atlas del mundo y el Grafo de personajes.
+      writingK1Drawer:
+        title: Mesa de escritura, referencia sin spoilers y estudio visual
+        body: "Al redactar el capítulo 3 se fija la base del final del capítulo 2 (sin spoilers), se aíslan spoilers de extras y se ejecuta limpieza local anti-cliché sin coste protegiendo diálogos y muletillas; al finalizar se actualiza el estado del mundo y el Estudio Visual sincroniza anclas visuales."
+        hint: Abre el Cajón de referencia en la barra superior para consultar hechos previos o explora el Estudio visual a la izquierda.
+      workbenchDirector:
+        title: Banco de dirección, revisión con citas y despegue
+        body: "Cambia el tono del compañero en el panel Director mientras revisas diagnósticos de 11 dimensiones, reseñas con citas y diffs palabra por palabra —chat expresivo con prosa 100 % limpia. En obras reales convoca el Consejo Multimodelo, abre el taller multipestaña de Investigación Profunda y Lectura Conjunta (pestañas paralelas, fusión de ramas sombra aisladas y recuperación) o deconstrucción en cualquier momento."
+        hint: Sal del sandbox para crear tu primera obra o quédate explorando libremente la demostración.
+    replay:
+      panelTitle: Repetición de dirección sin coste
+      personaTabsAria: Tono del compañero
+      purifierPill: Doble filtro · 0 % contaminación en prosa
+      chatToneOnly: Solo tono del chat
+      zeroPersonaBleed: Prosa 100 % pura
+      createMyWorkBtn: Crear mi obra
+      composerPlaceholder: "Modo demo sin coste: pulsa Enviar para probar la protección contra cobros…"
+      composerAria: Entrada de mensaje del sandbox
+      sendBtn: Enviar

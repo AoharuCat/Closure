@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { FluentIcon } from '../../shared/components/fluent';
+import { CollapseMotion } from '../../shared/components/motion';
 import { collectBatchToolRows, truncateByCodePoints } from './batchMeta';
 import { toolPresentation, toolLabel } from './toolMeta';
+// F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { AgentFluentIcon } from './fluentAgentIcons';
 
 type Props = {
   batchId: string;
@@ -33,6 +37,7 @@ const ROW_OUTPUT_PREVIEW = 600;
 export function BatchReportCard({ batchId, messages }: Props) {
   const { resolvedLocale } = useAppStore(useShallow((s) => ({ resolvedLocale: s.resolvedLocale })));
   const { t } = useI18n(resolvedLocale);
+  const idPrefix = useId();
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [fullRow, setFullRow] = useState<string | null>(null);
 
@@ -40,7 +45,7 @@ export function BatchReportCard({ batchId, messages }: Props) {
 
   if (rows.length === 0) {
     return (
-      <div className="agent-batch-report">
+      <div className="agent-card agent-batch-report">
         <div className="agent-batch-report-title">{t('agent.batchReportTitle')}</div>
         <div className="agent-batch-report-empty">{t('agent.batchReportNoRows')}</div>
       </div>
@@ -48,15 +53,20 @@ export function BatchReportCard({ batchId, messages }: Props) {
   }
 
   return (
-    <div className="agent-batch-report">
+    <div className="agent-card agent-batch-report">
       <div className="agent-batch-report-title">{t('agent.batchReportTitle')}</div>
-      {rows.map((row) => {
+      {rows.map((row, idx) => {
         const open = openRow === row.key;
         const full = fullRow === row.key;
-        const preview = row.output !== undefined && Array.from(row.output).length > ROW_OUTPUT_PREVIEW;
+        const preview =
+          row.output !== undefined && Array.from(row.output).length > ROW_OUTPUT_PREVIEW;
+        const outputId = `${idPrefix}-row-${idx}`;
         const { icon } = toolPresentation(row.toolId);
         return (
-          <div key={row.key} className={`agent-batch-report-row${row.isError ? ' agent-batch-report-row--error' : ''}`}>
+          <div
+            key={row.key}
+            className={`agent-batch-report-row${row.isError ? ' agent-batch-report-row--error' : ''}`}
+          >
             <button
               type="button"
               className="agent-batch-report-row-header"
@@ -65,34 +75,43 @@ export function BatchReportCard({ batchId, messages }: Props) {
                 if (open) setFullRow(null);
               }}
               aria-expanded={open}
+              aria-controls={open && row.output ? outputId : undefined}
             >
-              <span className="material-symbols-outlined" aria-hidden="true">{icon}</span>
+              <AgentFluentIcon name={icon} />
               <span className="agent-batch-report-row-label">{toolLabel(row.toolId, t)}</span>
               {row.summary && (
-                <span className="agent-batch-report-row-summary" title={row.summary}>{row.summary}</span>
+                <span className="agent-batch-report-row-summary" title={row.summary}>
+                  {row.summary}
+                </span>
               )}
-              <span className={`agent-batch-report-row-status${row.isError ? ' agent-batch-report-row-status--error' : ''}`}>
-                {row.isError ? '⚠' : '✓'}
-              </span>
-              <span className="material-symbols-outlined agent-batch-report-row-chevron" aria-hidden="true">
-                {open ? 'expand_less' : 'expand_more'}
-              </span>
+              <AgentFluentIcon
+                name={row.isError ? 'error' : 'check_circle'}
+                className={`agent-batch-report-row-status${row.isError ? ' agent-batch-report-row-status--error' : ''}`}
+              />
+              <FluentIcon
+                name="chevronDown"
+                className={`agent-batch-report-row-chevron agent-collapse-chevron${open ? ' is-open' : ''}`}
+              />
             </button>
-            {open && row.output && (
-              <div className="agent-batch-report-row-output">
-                <pre className="agent-batch-report-pre">
-                  {full ? row.output : truncateByCodePoints(row.output, ROW_OUTPUT_PREVIEW)}
-                </pre>
-                {preview && (
-                  <button
-                    type="button"
-                    className="agent-batch-report-full-btn"
-                    onClick={() => setFullRow(full ? null : row.key)}
-                  >
-                    {full ? t('agent.batchReportCollapse') : t('agent.batchReportExpandFull')}
-                  </button>
-                )}
-              </div>
+            {row.output && (
+              <CollapseMotion visible={open}>
+                <div id={outputId} className="agent-collapse-host">
+                  <div className="agent-batch-report-row-output">
+                    <pre className="agent-batch-report-pre">
+                      {full ? row.output : truncateByCodePoints(row.output, ROW_OUTPUT_PREVIEW)}
+                    </pre>
+                    {preview && (
+                      <button
+                        type="button"
+                        className="agent-batch-report-full-btn"
+                        onClick={() => setFullRow(full ? null : row.key)}
+                      >
+                        {full ? t('agent.batchReportCollapse') : t('agent.batchReportExpandFull')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </CollapseMotion>
             )}
           </div>
         );

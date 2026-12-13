@@ -6,9 +6,10 @@ import {
   type CraftCardCategory,
   type CraftTerm,
   type CraftTermStatus,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getDb } from './index';
 import { rewriteCraftCardEntryRow } from './closureCraftCardRepository';
+import { normalizeCraftRatingScope } from './craftMd';
 
 // ── E10.2b（task 09-05）Wave 2：closure_craft_term 词目表 repository（两级词表的可增长级）──
 //
@@ -101,9 +102,7 @@ function ensureCraftTermSeeds(): void {
   const db = getDb();
   const first = CRAFT_TERM_SEEDS[0];
   if (first === undefined) return;
-  const has = db
-    .prepare('SELECT 1 FROM closure_craft_term WHERE name=? LIMIT 1')
-    .get(first.name);
+  const has = db.prepare('SELECT 1 FROM closure_craft_term WHERE name=? LIMIT 1').get(first.name);
   if (has === undefined) seedCraftTerms();
 }
 
@@ -154,16 +153,43 @@ export function findCraftTermByName(category: CraftCardCategory, name: string): 
 // ── 写面 ──
 
 /**
- * 落词目行（W3 pending 提案 / 种子补充）。PK 冲突抛错（提案先走 findCraftTermByName 查重，
- * 复用既有行不重插）。状态由调用方给（提案 = 'pending'）。
+ * 落词目行（W3 pending 提案 / 种子补充），写入 `rating_scope` 列（默认 `'general'`）。
+ * PK 冲突抛错（提案先走 findCraftTermByName 查重，复用既有行并由 upgradeCraftTermRatingScope 防降格）。
  */
-export function insertCraftTerm(term: CraftTerm): void {
+export function insertCraftTerm(
+  term: CraftTerm,
+  ratingScope: 'general' | 'adult_only' = 'general',
+): void {
+  const scope = normalizeCraftRatingScope(ratingScope);
   getDb()
     .prepare(
-      `INSERT INTO closure_craft_term (term_id, category, name, status, merged_into, note)
-       VALUES (?,?,?,?,?,?)`,
+      `INSERT INTO closure_craft_term (term_id, category, name, status, merged_into, note, rating_scope)
+       VALUES (?,?,?,?,?,?,?)`,
     )
-    .run(term.termId, term.category, term.name, term.status, term.mergedInto, term.note);
+    .run(term.termId, term.category, term.name, term.status, term.mergedInto, term.note, scope);
+}
+
+/** 词目双轨单调升格：若被 `adult_only` 材料命中/归并，确保既有 `general` 词目升格为 `'adult_only'` 防降格泄露。 */
+export function upgradeCraftTermRatingScope(
+  termId: string,
+  ratingScope: 'general' | 'adult_only',
+): void {
+  if (normalizeCraftRatingScope(ratingScope) !== 'adult_only') return;
+  const db = getDb();
+  if (!tableColumnsSet(db, 'closure_craft_term').has('rating_scope')) return;
+  db.prepare(
+    `UPDATE closure_craft_term SET rating_scope='adult_only' WHERE term_id=? AND rating_scope!='adult_only'`,
+  ).run(termId);
+}
+
+/** 读取词目持久化 `rating_scope`（缺列/缺失默认 `'general'`）。 */
+export function getCraftTermRatingScope(termId: string): 'general' | 'adult_only' {
+  const db = getDb();
+  if (!tableColumnsSet(db, 'closure_craft_term').has('rating_scope')) return 'general';
+  const row = db
+    .prepare('SELECT rating_scope FROM closure_craft_term WHERE term_id=?')
+    .get(termId) as { rating_scope?: string | null } | undefined;
+  return normalizeCraftRatingScope(row?.rating_scope);
 }
 
 /** 词目操作 result（error 码与 ipc.ts craft:term-* 契约对齐——handler 补 operation-failed）。 */
@@ -200,10 +226,7 @@ export function approveCraftTerm(termId: string): CraftTermOpResult {
  * 约束：两词目须存在且互异（invalid-input）；source/target 均不可已是 merged（invalid-state
  * ——merged 是墓碑不参与再归并，链式归并一律先指最终目标）。
  */
-export function mergeCraftTerm(
-  termId: string,
-  mergeIntoTermId: string,
-): CraftTermMergeResult {
+export function mergeCraftTerm(termId: string, mergeIntoTermId: string): CraftTermMergeResult {
   const db = getDb();
   ensureCraftTermSeeds();
   if (termId === mergeIntoTermId) return { ok: false, error: 'invalid-input' };
@@ -215,15 +238,22 @@ export function mergeCraftTerm(
     return { ok: false, error: 'invalid-state' };
   }
 
+  const sourceRatingScope = getCraftTermRatingScope(termId);
+
   // 受影响卡先取（改挂后无法再按 source termId 圈定——目标词目既有卡也会混入）。
   const affected = db
     .prepare('SELECT card_id FROM closure_craft_card WHERE term_id=?')
     .all(termId) as Array<{ card_id: string }>;
 
   db.transaction(() => {
-    db.prepare(
-      `UPDATE closure_craft_term SET status='merged', merged_into=? WHERE term_id=?`,
-    ).run(mergeIntoTermId, termId);
+    db.prepare(`UPDATE closure_craft_term SET status='merged', merged_into=? WHERE term_id=?`).run(
+      mergeIntoTermId,
+      termId,
+    );
+    // 防降格：若源词目为 adult_only，归并目标同步升格为 adult_only。
+    if (sourceRatingScope === 'adult_only') {
+      upgradeCraftTermRatingScope(mergeIntoTermId, 'adult_only');
+    }
     // 卡改挂 + category 跟随新 term 单源（人审不独立编辑大类的落点——F-15）。
     db.prepare('UPDATE closure_craft_card SET term_id=?, category=? WHERE term_id=?').run(
       mergeIntoTermId,
@@ -240,4 +270,147 @@ export function mergeCraftTerm(
   return term === null
     ? { ok: false, error: 'not-found' }
     : { ok: true, term, movedCardCount: affected.length };
+}
+
+export interface CraftTermsQueryOptions {
+  query?: string;
+  category?: CraftCardCategory;
+  allowAdult?: boolean;
+  limit?: number;
+}
+
+export interface CraftTermsQueryResult {
+  terms: CraftTerm[];
+  totalMatched: number;
+  allowAdult: boolean;
+}
+
+function tableColumnsSet(db: Database.Database, tableName: string): Set<string> {
+  try {
+    const rows = db.pragma(`table_info(${tableName})`) as Array<{ name?: string }>;
+    return new Set(rows.map((r) => r.name).filter((n): n is string => typeof n === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * 查询 SQLite `closure_craft_term` 已核准（`status = 'active'`）术语（P1-5）。
+ * 严格按 `allowAdult` 执行 `rating_scope` 隔离：非成人轨 / 未知轨绝不返回 `adult_only` 或 `r18-*` 关联术语。
+ */
+export function queryApprovedCraftTerms(
+  options: CraftTermsQueryOptions = {},
+): CraftTermsQueryResult {
+  const db = getDb();
+  ensureCraftTermSeeds();
+
+  const allowAdult = options.allowAdult === true;
+  const limit = Math.max(1, Math.min(100, Math.floor(options.limit ?? 30)));
+  const normalizedQuery = options.query?.trim().toLowerCase() ?? '';
+
+  const termCols = tableColumnsSet(db, 'closure_craft_term');
+  const hasTermRatingCol = termCols.has('rating_scope');
+  const selectCols = hasTermRatingCol
+    ? 'term_id, category, name, status, merged_into, note, rating_scope'
+    : 'term_id, category, name, status, merged_into, note';
+
+  const clauses = [`status = 'active'`];
+  const sqlParams: unknown[] = [];
+  if (options.category !== undefined) {
+    clauses.push('category = ?');
+    sqlParams.push(options.category);
+  }
+  const rows = db
+    .prepare(
+      `SELECT ${selectCols} FROM closure_craft_term WHERE ${clauses.join(' AND ')} ORDER BY category ASC, name ASC`,
+    )
+    .all(...sqlParams) as Array<CraftTermSqlRow & { rating_scope?: string | null }>;
+
+  const adultTermIds = new Set<string>();
+  if (!allowAdult) {
+    // 关联检查：如果某 term 关联的 craft_entry / craft_card 标记为 adult_only（或缺少 rating_scope 列时凭 r18- 前缀 / adult 标记兜底），则 fail-closed 屏蔽该 term。
+    const entryCols = tableColumnsSet(db, 'closure_craft_entry');
+    const adultEntryIds = new Set<string>();
+    if (entryCols.has('craft_id')) {
+      const hasEntryRating = entryCols.has('rating_scope');
+      const hasBodyText = entryCols.has('body_text');
+      const hasTags = entryCols.has('tags');
+      const hasSource = entryCols.has('source');
+      const entrySelect = [
+        'craft_id',
+        ...(hasEntryRating ? ['rating_scope'] : []),
+        ...(hasBodyText ? ['body_text'] : []),
+        ...(hasTags ? ['tags'] : []),
+        ...(hasSource ? ['source'] : []),
+      ].join(', ');
+      const entries = db.prepare(`SELECT ${entrySelect} FROM closure_craft_entry`).all() as Array<{
+        craft_id: string;
+        rating_scope?: string | null;
+        body_text?: string | null;
+        tags?: string | null;
+        source?: string | null;
+      }>;
+      for (const e of entries) {
+        const isAdult =
+          e.rating_scope === 'adult_only' ||
+          /^r18-/i.test(e.craft_id) ||
+          (typeof e.source === 'string' && /^r18-/i.test(e.source)) ||
+          (typeof e.tags === 'string' && /\badult(?:_only)?\b/i.test(e.tags)) ||
+          (!hasEntryRating &&
+            typeof e.body_text === 'string' &&
+            /rating_scope\s*:\s*['"]?adult_only['"]?/i.test(e.body_text));
+        if (isAdult) {
+          adultEntryIds.add(e.craft_id);
+          if (!e.craft_id.startsWith('card:')) adultTermIds.add(e.craft_id);
+        }
+      }
+    }
+
+    const cardCols = tableColumnsSet(db, 'closure_craft_card');
+    if (cardCols.has('card_id') && cardCols.has('term_id')) {
+      const hasCardRating = cardCols.has('rating_scope');
+      const cardSelect = hasCardRating ? 'card_id, term_id, rating_scope' : 'card_id, term_id';
+      const cards = db.prepare(`SELECT ${cardSelect} FROM closure_craft_card`).all() as Array<{
+        card_id: string;
+        term_id: string;
+        rating_scope?: string | null;
+      }>;
+      for (const c of cards) {
+        if (
+          c.rating_scope === 'adult_only' ||
+          adultEntryIds.has(`card:${c.card_id}`) ||
+          adultEntryIds.has(c.card_id) ||
+          /^r18-/i.test(c.card_id)
+        ) {
+          adultTermIds.add(c.term_id);
+        }
+      }
+    }
+  }
+
+  const matched: CraftTerm[] = [];
+  for (const row of rows) {
+    if (!allowAdult) {
+      if (
+        row.rating_scope === 'adult_only' ||
+        /^r18-/i.test(row.term_id) ||
+        adultTermIds.has(row.term_id) ||
+        (row.note && /\badult_only\b|rating_scope\s*:\s*adult_only/i.test(row.note))
+      ) {
+        continue;
+      }
+    }
+    if (normalizedQuery) {
+      const hay = `${row.name}\n${row.note ?? ''}\n${row.term_id}`.toLowerCase();
+      if (!hay.includes(normalizedQuery)) continue;
+    }
+    const mapped = rowToCraftTerm(row);
+    if (mapped) matched.push(mapped);
+  }
+
+  return {
+    terms: matched.slice(0, limit),
+    totalMatched: matched.length,
+    allowAdult,
+  };
 }

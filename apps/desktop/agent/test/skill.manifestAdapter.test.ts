@@ -21,15 +21,23 @@ describe('skill manifest adapter', () => {
     mkdirSync(skillDir, { recursive: true });
 
     const manifestPath = path.join(skillDir, 'skill.json');
-    writeFileSync(manifestPath, JSON.stringify({
-      name: 'scene-expander',
-      description: 'Expand scene beats into prose guidance',
-      prompt: 'Expand the provided scene beats into a richer creative brief.',
-      workflowMode: 'inline',
-      entry: 'prompt.txt',
-      references: ['refs/scene-patterns.md'],
-      scripts: ['scripts/refine.js'],
-    }, null, 2), 'utf-8');
+    writeFileSync(
+      manifestPath,
+      JSON.stringify(
+        {
+          name: 'scene-expander',
+          description: 'Expand scene beats into prose guidance',
+          prompt: 'Expand the provided scene beats into a richer creative brief.',
+          workflowMode: 'inline',
+          entry: 'prompt.txt',
+          references: ['refs/scene-patterns.md'],
+          scripts: ['scripts/refine.js'],
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
 
     const { loadManifestSkill } = await import('../src/skill/runtime/manifestAdapter');
     const skill = await loadManifestSkill(manifestPath);

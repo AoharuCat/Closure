@@ -37,7 +37,9 @@ export const ARTIFACT_SUMMARY_SAMPLES: readonly ChainNodeArtifactSummary[] = [
     kind: 'findings',
     verdict: 'revise',
     summary: '开篇意象重复',
-    findings: [{ label: 'consistency/memory', severity: 'block', quote: '黄昏的荒野', note: '开篇意象重复' }],
+    findings: [
+      { label: 'consistency/memory', severity: 'block', quote: '黄昏的荒野', note: '开篇意象重复' },
+    ],
     total: 1,
   },
   { kind: 'route-decision', decision: 'escalate_user', reason: '视角丢失灰区' },
@@ -46,7 +48,12 @@ export const ARTIFACT_SUMMARY_SAMPLES: readonly ChainNodeArtifactSummary[] = [
 
 export const ARTIFACT_DATA_SAMPLES: readonly ChainNodeArtifactData[] = [
   // 纯代码位（无流）= seq -1（计数器算术零点）；line kind 通用行形态。
-  { nodeId: 'brief-compiler-node', role: 'brief-compiler-node', seq: -1, summary: { kind: 'line', line: 'x' } },
+  {
+    nodeId: 'brief-compiler-node',
+    role: 'brief-compiler-node',
+    seq: -1,
+    summary: { kind: 'line', line: 'x' },
+  },
   // 开流位（环重跑第二圈）= seq ≥0；items kind 截断形态（items 封顶 / total 保全量）。
   {
     nodeId: 'draft-writer-agent',
@@ -63,7 +70,13 @@ export const ARTIFACT_DATA_SAMPLES: readonly ChainNodeArtifactData[] = [
 
 export const TOOL_EVENT_SAMPLES: readonly ChainToolEventData[] = [
   // ok + resultCount（发射侧恒携带——输出字符数恒档）。
-  { nodeId: 'draft-writer-agent', toolName: 'query_story', inputSummary: '{"query":"林昭","topK":5}', resultCount: 1200, status: 'ok' },
+  {
+    nodeId: 'draft-writer-agent',
+    toolName: 'query_story',
+    inputSummary: '{"query":"林昭","topK":5}',
+    resultCount: 1200,
+    status: 'ok',
+  },
   // error 且 resultCount 缺席形态（消费面容错档——事件类型 optional）。
   { nodeId: 'draft-writer-agent', toolName: 'no_such_tool', inputSummary: '{}', status: 'error' },
 ];

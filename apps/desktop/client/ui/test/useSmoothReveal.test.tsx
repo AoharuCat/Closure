@@ -105,7 +105,9 @@ describe('useSmoothReveal（R2 #11④ displayLen 动画轨）', () => {
     // CR-43 模块级 MQL 缓存——需「缓存首次初始化即命中本 mock」：resetModules 后动态
     // import 拿全新模块实例（文件头静态 import 的旧实例已缓存 jsdom 真 MQL）。
     vi.resetModules();
-    const { useSmoothReveal: freshHook } = await import('../src/features/agent-panel/useSmoothReveal');
+    const { useSmoothReveal: freshHook } = await import(
+      '../src/features/agent-panel/useSmoothReveal'
+    );
     const { result, rerender } = renderHook(
       ({ text, active }: Props) => freshHook(text, { active }),
       { initialProps: { text: '', active: true } },
@@ -122,46 +124,31 @@ describe('useSmoothReveal（R2 #11④ displayLen 动画轨）', () => {
     const matchMediaMock = vi.fn().mockReturnValue({ matches: false });
     (window as unknown as { matchMedia: unknown }).matchMedia = matchMediaMock;
     vi.resetModules();
-    const { useSmoothReveal: freshHook } = await import('../src/features/agent-panel/useSmoothReveal');
-    const { rerender } = renderHook(
-      ({ text, active }: Props) => freshHook(text, { active }),
-      { initialProps: { text: 'a'.repeat(10), active: true } },
+    const { useSmoothReveal: freshHook } = await import(
+      '../src/features/agent-panel/useSmoothReveal'
     );
+    const { rerender } = renderHook(({ text, active }: Props) => freshHook(text, { active }), {
+      initialProps: { text: 'a'.repeat(10), active: true },
+    });
     rerender({ text: 'a'.repeat(20), active: true });
     rerender({ text: 'a'.repeat(30), active: true });
     // 挂载（render + effect 各一次）+ 两次 rerender（render 路径各一次）全走同一缓存 MQL。
     expect(matchMediaMock).toHaveBeenCalledTimes(1);
   });
 
-  it('CR-43：追平后拆 rAF 转静态轮询；轮询发现新目标 → 回 rAF 恢复生长', () => {
-    // 可重复触发的 interval 模型（Map 按 id 存活，clearInterval 移除——真实 interval 的
-    // 回调反复触发，一次性消费模型会把空转轮询误当已拆除）。mirror rAF 队列手法，确定性
-    // 驱动轮询路径。
-    const intervals = new Map<number, () => void>();
-    let nextIntervalId = 1;
-    const setIntSpy = vi.spyOn(window, 'setInterval').mockImplementation(((cb: () => void) => {
-      const id = nextIntervalId++;
-      intervals.set(id, cb);
-      return id;
-    }) as unknown as typeof window.setInterval);
-    const clearIntSpy = vi.spyOn(window, 'clearInterval').mockImplementation(((id: number) => {
-      intervals.delete(id);
-    }) as unknown as typeof window.clearInterval);
+  it('Wave 15：追平后停帧且不创建 250ms 轮询定时器；target.length 增长立即唤醒 rAF 恢复生长', () => {
+    const setIntSpy = vi.spyOn(window, 'setInterval');
 
     const { result, rerender } = renderReveal({ text: '', active: true });
     rerender({ text: 'a'.repeat(10), active: true });
-    // 追平 10 字（≥1 字/帧 + 首帧时基 + 追平后触发 settle 帧的额外一帧）。
     for (let f = 0; f < 14; f++) act(() => fireFrame(100 + f * 16));
     expect(result.current).toBe(10);
-    // 追平后：无 rAF 在队（旧实现每帧 no-op 回调常驻）+ 轮询已挂。
+    // 追平后：无空闲 rAF 在队，且零 setInterval 轮询。
     expect(queue).toHaveLength(0);
-    expect(intervals.size).toBeGreaterThanOrEqual(1);
+    expect(setIntSpy).not.toHaveBeenCalled();
 
-    // 新目标到达：轮询 tick 发现 displayLen < target → 拆轮询回 rAF。
+    // 新目标到达：effect 立即唤醒 rAF（无需等 250ms 轮询）。
     rerender({ text: 'a'.repeat(30), active: true });
-    act(() => {
-      for (const cb of [...intervals.values()]) cb();
-    });
     expect(queue.length).toBeGreaterThanOrEqual(1);
     act(() => fireFrame(1000)); // 停摆后首帧只记时基
     act(() => fireFrame(1016));
@@ -169,7 +156,6 @@ describe('useSmoothReveal（R2 #11④ displayLen 动画轨）', () => {
     expect(result.current).toBeLessThanOrEqual(30);
 
     setIntSpy.mockRestore();
-    clearIntSpy.mockRestore();
   });
 
   // ── CR-46（dogfood R2 BMad CR）：代理对边界 ──

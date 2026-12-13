@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CraftCard, CraftCardCategory, CraftTeaching, ResolvedModel } from '@orison/shared-contracts';
+import type {
+  CraftCard,
+  CraftCardCategory,
+  CraftTeaching,
+  ResolvedModel,
+} from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E10.2b W6.2：craft 金标 eval harness 机制面（design §4 / prd R8·AC7·AC10）——合成种子卡
@@ -38,7 +43,9 @@ import type { CraftCard, CraftCardCategory, CraftTeaching, ResolvedModel } from 
 //     ./node_modules/vitest/vitest.mjs run test/craftRetrievalEvalGolden.test.ts
 // ─────────────────────────────────────────────────────────────────────────────
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-eval-golden');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-eval-golden',
+);
 const EVAL_DIR = path.join(TEST_HOME, 'craft-evals');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -58,6 +65,7 @@ vi.mock('electron', () => ({
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
+  resolveSummaryModel: () => null,
   resolveModel: () => {
     throw new Error('resolveModel should not be called');
   },
@@ -66,19 +74,21 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { closeDb, getDb } from '../main/db/index';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import type { RetrievalDeps } from '../main/db/closureRetrieval';
-import {
-  cardCraftId,
-  insertCraftCardRowSync,
-  type ClaimEmbedOutcome,
-} from '../main/db/closureCraftCardRepository';
+import { cardCraftId, insertCraftCard } from '../main/db/closureCraftCardRepository';
+import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
+import { _setCraftKbBundledDirForTest, _setCraftKbUserDirForTest } from '../main/db/craftKbPaths';
 import {
   findCraftTermByName,
   insertCraftTerm,
   proposedCraftTermId,
 } from '../main/db/closureCraftTermRepository';
-import { runCraftEval, parseCraftEvalYaml } from '../main/db/craftRetrievalEval';
-import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { runCraftEval, parseCraftEvalYaml } from './helpers/craftRetrievalEval';
+import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import {
+  closeVectorIntegration,
+  installSyntheticVectorOwner,
+} from './helpers/syntheticVectorOwner';
+const EVAL_EMBED_DIM = 128;
 
 // better-sqlite3 ABI gate（mirror retrievalEval）：plain-Node vitest 下原生 addon ABI 不匹配时
 // skip 而非 fail。
@@ -96,8 +106,22 @@ try {
 const LCG_SEED = 0x5eed_ea01;
 
 const WORDS = [
-  '孤城', '钟声', '旧约', '血债', '渡鸦', '集市', '王座', '密信', '雨夜', '掌柜',
-  '玉珏', '灯笼', '更夫', '码头', '盐商', '镖师',
+  '孤城',
+  '钟声',
+  '旧约',
+  '血债',
+  '渡鸦',
+  '集市',
+  '王座',
+  '密信',
+  '雨夜',
+  '掌柜',
+  '玉珏',
+  '灯笼',
+  '更夫',
+  '码头',
+  '盐商',
+  '镖师',
 ] as const;
 const ENDERS = ['。', '。', '！', '？', '…'] as const;
 
@@ -175,7 +199,7 @@ function centroid(key: string): number[] {
   let c = centroidCache.get(key);
   if (c === undefined) {
     const rng = makeRng(hashString(key));
-    c = Array.from({ length: EMBED_DIM }, () => (rng() < 0.5 ? -1 : 1));
+    c = Array.from({ length: EVAL_EMBED_DIM }, () => (rng() < 0.5 ? -1 : 1));
     centroidCache.set(key, c);
   }
   return c;
@@ -183,7 +207,7 @@ function centroid(key: string): number[] {
 
 function noiseVec(seedKey: string, scale: number): number[] {
   const rng = makeRng(hashString(seedKey));
-  return Array.from({ length: EMBED_DIM }, () => (rng() * 2 - 1) * scale);
+  return Array.from({ length: EVAL_EMBED_DIM }, () => (rng() * 2 - 1) * scale);
 }
 
 function vecNear(clusterKey: string, text: string, noiseScale: number): number[] {
@@ -325,69 +349,207 @@ function buildCard(spec: SeedSpec): CraftCard {
 }
 
 /** 落卡走生产写入面（预嵌 claim 向量——同形状去重面的真实形态）。 */
-function seedCard(spec: SeedSpec): CraftCard {
+async function seedCard(spec: SeedSpec): Promise<CraftCard> {
   const card = buildCard(spec);
-  const claim: ClaimEmbedOutcome = {
-    vector: stubVec(card.claim.condensed),
-    modelId: stubModel().modelId,
-  };
-  insertCraftCardRowSync(card, claim);
+  await insertCraftCard(card);
   return card;
 }
 
-/** doc 行（既有 craft 文档干扰项——raw 派生表播种，mirror closureCraftRetrieval.test seedCraft）。 */
-function seedCraftDoc(craftId: string, craftType: string, name: string, body: string): void {
-  const db = getDb();
-  db.prepare('DELETE FROM closure_craft_entry WHERE craft_id=?').run(craftId);
-  db.prepare(
-    `INSERT INTO closure_craft_entry (craft_id, craft_type, source_kind, name, body_text, summary_text, tags)
-     VALUES (?, ?, 'user', ?, ?, NULL, NULL)`,
-  ).run(craftId, craftType, name, body);
-  if (!isSqliteVecAvailable()) return;
-  db.prepare('DELETE FROM closure_craft_vec WHERE craft_id=?').run(craftId);
-  const insertVec = db.prepare(
-    `INSERT INTO closure_craft_vec (vector_id, craft_id, craft_type, source_kind, vector_kind, embedding)
-     VALUES (?, ?, ?, 'user', ?, ?)`,
+/** doc 行（既有 craft 文档干扰项——真索引器落库）。 */
+async function seedCraftDoc(
+  craftId: string,
+  craftType: string,
+  name: string,
+  body: string,
+): Promise<void> {
+  const craftDir = path.join(TEST_HOME, '.closure', 'craft-kb');
+  mkdirSync(craftDir, { recursive: true });
+  const filePath = path.join(craftDir, `${craftId}.md`);
+  writeFileSync(
+    filePath,
+    `---\nid: ${craftId}\ncraft_type: ${craftType}\nname: ${name}\n---\n# ${name}\n${body}\n`,
+    'utf-8',
   );
-  insertVec.run(`${craftId}#body`, craftId, craftType, 'body', floatArrayToBuffer(noiseVec(body, 0.3)));
-  insertVec.run(
-    `${craftId}#identity`,
-    craftId,
-    craftType,
-    'identity',
-    floatArrayToBuffer(noiseVec(`${body}#i`, 0.3)),
-  );
+  await reindexCraftDoc(filePath, 'user');
 }
 
 // ── 语料表（26 大类卡 + 3 X 卡 + 2 Z 卡 + 2 Y 卡 + 1 窗口目标 + 45 填充 = 79 卡）──
 
 const CATEGORY_CARDS: SeedSpec[] = [
-  { n: 1, category: 'qingxu', termIdx: 0, title: '先抑后扬三层回报', marker: M.qingxuA, tags: ['爽文', '开篇'], extraTeachings: 1 },
+  {
+    n: 1,
+    category: 'qingxu',
+    termIdx: 0,
+    title: '先抑后扬三层回报',
+    marker: M.qingxuA,
+    tags: ['爽文', '开篇'],
+    extraTeachings: 1,
+  },
   { n: 2, category: 'qingxu', termIdx: 1, title: '高潮前松一口气', marker: M.qingxuB, tags: [] },
-  { n: 3, category: 'xinxicha', termIdx: 0, title: '读者先知的秘密', marker: M.xinxichaA, tags: ['悬疑'] },
-  { n: 4, category: 'xinxicha', termIdx: 1, title: '信息压章揭盖', marker: M.xinxichaB, tags: ['群像'] },
+  {
+    n: 3,
+    category: 'xinxicha',
+    termIdx: 0,
+    title: '读者先知的秘密',
+    marker: M.xinxichaA,
+    tags: ['悬疑'],
+  },
+  {
+    n: 4,
+    category: 'xinxicha',
+    termIdx: 1,
+    title: '信息压章揭盖',
+    marker: M.xinxichaB,
+    tags: ['群像'],
+  },
   { n: 5, category: 'fubi', termIdx: 0, title: '长线伏笔三埋法', marker: M.fubiA, tags: ['长线'] },
-  { n: 6, category: 'fubi', termIdx: 1, title: '伏笔回收三提醒', marker: M.fubiB, tags: ['长线', '高潮'] },
-  { n: 7, category: 'qiaoduan', termIdx: 0, title: '误会桥段进出场', marker: M.qiaoduanA, tags: ['打斗', '群像'] },
-  { n: 8, category: 'qiaoduan', termIdx: 1, title: '拷问戏信息增量', marker: M.qiaoduanB, tags: [] },
-  { n: 9, category: 'jiegou', termIdx: 0, title: '双线交错切换', marker: M.jiegouA, tags: ['双线'] },
-  { n: 10, category: 'jiegou', termIdx: 1, title: '单章四段切分', marker: M.jiegouB, tags: ['单章'] },
+  {
+    n: 6,
+    category: 'fubi',
+    termIdx: 1,
+    title: '伏笔回收三提醒',
+    marker: M.fubiB,
+    tags: ['长线', '高潮'],
+  },
+  {
+    n: 7,
+    category: 'qiaoduan',
+    termIdx: 0,
+    title: '误会桥段进出场',
+    marker: M.qiaoduanA,
+    tags: ['打斗', '群像'],
+  },
+  {
+    n: 8,
+    category: 'qiaoduan',
+    termIdx: 1,
+    title: '拷问戏信息增量',
+    marker: M.qiaoduanB,
+    tags: [],
+  },
+  {
+    n: 9,
+    category: 'jiegou',
+    termIdx: 0,
+    title: '双线交错切换',
+    marker: M.jiegouA,
+    tags: ['双线'],
+  },
+  {
+    n: 10,
+    category: 'jiegou',
+    termIdx: 1,
+    title: '单章四段切分',
+    marker: M.jiegouB,
+    tags: ['单章'],
+  },
   { n: 11, category: 'huoke', termIdx: 0, title: '书名卖点提炼', marker: M.huokeA, tags: ['书名'] },
-  { n: 12, category: 'huoke', termIdx: 1, title: '简介三行悬念', marker: M.huokeB, tags: ['简介', '开篇'] },
-  { n: 13, category: 'qidaigan', termIdx: 0, title: '期待三章兑现', marker: M.qidaiganA, tags: ['开篇'] },
-  { n: 14, category: 'qidaigan', termIdx: 1, title: '垫场耐心维持', marker: M.qidaiganB, tags: ['过渡'] },
-  { n: 15, category: 'jiegoudafa', termIdx: 0, title: '打斗变奏三型', marker: M.jiegoudafaA, tags: ['打斗'] },
-  { n: 16, category: 'jiegoudafa', termIdx: 1, title: '调度模式复用边界', marker: M.jiegoudafaB, tags: ['复用'] },
-  { n: 17, category: 'zaogeng', termIdx: 0, title: '名场面造梗', marker: M.zaogengA, tags: ['社区'] },
-  { n: 18, category: 'zaogeng', termIdx: 1, title: '社区梗回收', marker: M.zaogengB, tags: ['社区', '回收'] },
-  { n: 19, category: 'shijieguan', termIdx: 0, title: '设定并入手册', marker: M.shijieguanA, tags: ['设定'] },
-  { n: 20, category: 'shijieguan', termIdx: 1, title: '世界观扩容护栏', marker: M.shijieguanB, tags: ['设定'] },
+  {
+    n: 12,
+    category: 'huoke',
+    termIdx: 1,
+    title: '简介三行悬念',
+    marker: M.huokeB,
+    tags: ['简介', '开篇'],
+  },
+  {
+    n: 13,
+    category: 'qidaigan',
+    termIdx: 0,
+    title: '期待三章兑现',
+    marker: M.qidaiganA,
+    tags: ['开篇'],
+  },
+  {
+    n: 14,
+    category: 'qidaigan',
+    termIdx: 1,
+    title: '垫场耐心维持',
+    marker: M.qidaiganB,
+    tags: ['过渡'],
+  },
+  {
+    n: 15,
+    category: 'jiegoudafa',
+    termIdx: 0,
+    title: '打斗变奏三型',
+    marker: M.jiegoudafaA,
+    tags: ['打斗'],
+  },
+  {
+    n: 16,
+    category: 'jiegoudafa',
+    termIdx: 1,
+    title: '调度模式复用边界',
+    marker: M.jiegoudafaB,
+    tags: ['复用'],
+  },
+  {
+    n: 17,
+    category: 'zaogeng',
+    termIdx: 0,
+    title: '名场面造梗',
+    marker: M.zaogengA,
+    tags: ['社区'],
+  },
+  {
+    n: 18,
+    category: 'zaogeng',
+    termIdx: 1,
+    title: '社区梗回收',
+    marker: M.zaogengB,
+    tags: ['社区', '回收'],
+  },
+  {
+    n: 19,
+    category: 'shijieguan',
+    termIdx: 0,
+    title: '设定并入手册',
+    marker: M.shijieguanA,
+    tags: ['设定'],
+  },
+  {
+    n: 20,
+    category: 'shijieguan',
+    termIdx: 1,
+    title: '世界观扩容护栏',
+    marker: M.shijieguanB,
+    tags: ['设定'],
+  },
   { n: 21, category: 'manzu', termIdx: 0, title: '即时长线配比', marker: M.manzuA, tags: ['爽文'] },
   { n: 22, category: 'manzu', termIdx: 1, title: '终极满足前置', marker: M.manzuB, tags: ['终局'] },
-  { n: 23, category: 'renshe', termIdx: 0, title: '人物对照组设定', marker: M.rensheA, tags: ['群像'] },
-  { n: 24, category: 'renshe', termIdx: 1, title: '角色声纹口语标记', marker: M.rensheB, tags: ['对话'] },
-  { n: 25, category: 'sucai', termIdx: 0, title: '冷兵器打斗词汇', marker: M.sucaiA, tags: ['打斗', '素材'] },
-  { n: 26, category: 'sucai', termIdx: 1, title: '雨夜街景素材', marker: M.sucaiB, tags: ['场景', '素材'] },
+  {
+    n: 23,
+    category: 'renshe',
+    termIdx: 0,
+    title: '人物对照组设定',
+    marker: M.rensheA,
+    tags: ['群像'],
+  },
+  {
+    n: 24,
+    category: 'renshe',
+    termIdx: 1,
+    title: '角色声纹口语标记',
+    marker: M.rensheB,
+    tags: ['对话'],
+  },
+  {
+    n: 25,
+    category: 'sucai',
+    termIdx: 0,
+    title: '冷兵器打斗词汇',
+    marker: M.sucaiA,
+    tags: ['打斗', '素材'],
+  },
+  {
+    n: 26,
+    category: 'sucai',
+    termIdx: 1,
+    title: '雨夜街景素材',
+    marker: M.sucaiB,
+    tags: ['场景', '素材'],
+  },
 ];
 
 const FILLER_COUNT = 45;
@@ -401,9 +563,12 @@ let cardY1: CraftCard;
 let cardWindowTarget: CraftCard;
 let goldenYamlText = '';
 
-function clean(): void {
+async function clean(): Promise<void> {
+  await closeVectorIntegration();
   closeDb();
   resetSqliteVecState();
+  _setCraftKbUserDirForTest(null);
+  _setCraftKbBundledDirForTest(undefined);
   rmBestEffort(TEST_HOME);
 }
 
@@ -434,7 +599,12 @@ function buildGoldenYaml(): string {
   const cardRef = (n: number): string => cardCraftId(`card-${hexId(n, 12)}`);
 
   // 17 张大类卡专属 case（覆盖 13 大类——qingxu/jiegou/huoke/renshe 双卡）。
-  addCase({ id: 'qingxu-a', query: M.qingxuA, expected: [cardEntry(cardQingxuA)], note: '情绪回报模式（多讲法合并卡）' });
+  addCase({
+    id: 'qingxu-a',
+    query: M.qingxuA,
+    expected: [cardEntry(cardQingxuA)],
+    note: '情绪回报模式（多讲法合并卡）',
+  });
   addCase({ id: 'qingxu-b', query: M.qingxuB, expected: [cardRef(2)] });
   addCase({ id: 'xinxicha-a', query: M.xinxichaA, expected: [cardRef(3)] });
   addCase({ id: 'fubi-a', query: M.fubiA, expected: [cardRef(5)] });
@@ -511,31 +681,94 @@ function buildGoldenYaml(): string {
   return `${lines.join('\n')}\n`;
 }
 
-describe.skipIf(!sqliteUsable)('craftRetrievalEval — 金标 harness 机制面（E10.2b W6.2，合成种子卡语料）', () => {
-  beforeAll(
-    () => {
-      clean();
-      mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+describe.skipIf(!sqliteUsable)(
+  'craftRetrievalEval — 金标 harness 机制面（E10.2b W6.2，合成种子卡语料）',
+  () => {
+    beforeAll(async () => {
+      await clean();
+      mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
+      const craftUserDir = path.join(TEST_HOME, '.closure', 'craft-kb');
+      mkdirSync(craftUserDir, { recursive: true });
+      _setCraftKbBundledDirForTest(null);
+      _setCraftKbUserDirForTest(craftUserDir);
       getDb();
-      // vec 扩展是检索链核心对象：Electron 真跑下缺失 = 打包回归，响亮失败（mirror retrievalEval）。
-      expect(isSqliteVecAvailable()).toBe(true);
+
+      installSyntheticVectorOwner(path.join(TEST_HOME, 'vec-owner'), {
+        dimension: 128,
+        embed: (texts, _ctx, inputs) => {
+          if (inputs.some((input) => input.kind === 'query')) {
+            queryEmbedCalls += 1;
+          }
+          return texts.map(stubVec);
+        },
+      });
 
       // 1. 大类卡（26——全 verified，经生产写入面带 #claim 向量 + entry 行）。
-      const cards = CATEGORY_CARDS.map(seedCard);
+      const cards: CraftCard[] = [];
+      for (const spec of CATEGORY_CARDS) cards.push(await seedCard(spec));
       cardQingxuA = cards[0]!;
 
       // 2. 组卡（X1/X2/X3 共享 MX；Z1/Z2 共享 MZ；Y1/Y2 共享 MY）。
-      cardX1 = seedCard({ n: 101, category: 'qiaoduan', termIdx: 0, title: '都市金手指开篇摆位', marker: M.mx, tags: ['都市'] });
-      seedCard({ n: 102, category: 'huoke', termIdx: 0, title: '仙侠开篇转化位', marker: M.mx, tags: ['仙侠'] });
-      cardX3 = seedCard({ n: 103, category: 'huoke', termIdx: 1, title: '悬疑开篇钩位', marker: M.mx, tags: ['悬疑'] });
-      seedCard({ n: 111, category: 'huoke', termIdx: 1, title: '开篇钩子强度档', marker: M.mz, tags: ['都市'] });
-      seedCard({ n: 112, category: 'qidaigan', termIdx: 1, title: '钩子强度的期待侧', marker: M.mz, tags: ['都市'] });
-      cardY1 = seedCard({ n: 121, category: 'qingxu', termIdx: 0, title: '反差落差的 Reader 侧', marker: M.my, tags: ['落差'] });
-      seedCard({ n: 122, category: 'qidaigan', termIdx: 0, title: '反差落差的期待侧', marker: M.my, tags: ['落差'] });
+      cardX1 = await seedCard({
+        n: 101,
+        category: 'qiaoduan',
+        termIdx: 0,
+        title: '都市金手指开篇摆位',
+        marker: M.mx,
+        tags: ['都市'],
+      });
+      await seedCard({
+        n: 102,
+        category: 'huoke',
+        termIdx: 0,
+        title: '仙侠开篇转化位',
+        marker: M.mx,
+        tags: ['仙侠'],
+      });
+      cardX3 = await seedCard({
+        n: 103,
+        category: 'huoke',
+        termIdx: 1,
+        title: '悬疑开篇钩位',
+        marker: M.mx,
+        tags: ['悬疑'],
+      });
+      await seedCard({
+        n: 111,
+        category: 'huoke',
+        termIdx: 1,
+        title: '开篇钩子强度档',
+        marker: M.mz,
+        tags: ['都市'],
+      });
+      await seedCard({
+        n: 112,
+        category: 'qidaigan',
+        termIdx: 1,
+        title: '钩子强度的期待侧',
+        marker: M.mz,
+        tags: ['都市'],
+      });
+      cardY1 = await seedCard({
+        n: 121,
+        category: 'qingxu',
+        termIdx: 0,
+        title: '反差落差的 Reader 侧',
+        marker: M.my,
+        tags: ['落差'],
+      });
+      await seedCard({
+        n: 122,
+        category: 'qidaigan',
+        termIdx: 0,
+        title: '反差落差的期待侧',
+        marker: M.my,
+        tags: ['落差'],
+      });
 
       // 3. F-08 构造：窗口目标卡（标记 MT——查询 MW 不出现在其 body，FTS miss；tag 窗口外样本
       //    唯一）+ 45 张填充卡（标记 MW——FTS+vec 双近，把窗口目标挤到默认 vec 窗口外）。
-      cardWindowTarget = seedCard({
+      cardWindowTarget = await seedCard({
         n: 131,
         category: 'manzu',
         termIdx: 1,
@@ -547,7 +780,7 @@ describe.skipIf(!sqliteUsable)('craftRetrievalEval — 金标 harness 机制面�
         const rng = makeRng((LCG_SEED ^ Math.imul(i + 1, 0x9e37_77b9)) >>> 0);
         const fillerPara = `${buildSentence(rng, 20, 40)}${buildSentence(rng, 20, 40)}`;
         // 专属尾注保证填充卡 condensed/向量噪声互异（同标记簇 m:MW 内不同距离——rank 确定且互不重叠）。
-        seedCard({
+        await seedCard({
           n: 201 + i,
           category: 'sucai',
           termIdx: 1,
@@ -559,21 +792,39 @@ describe.skipIf(!sqliteUsable)('craftRetrievalEval — 金标 harness 机制面�
       }
 
       // 4. doc 干扰行（既有 craft 文档与卡同索引共存）。
-      seedCraftDoc('golden-doc-a', 'playbook', '题材手册·武侠', '武侠题材的开篇节奏参考与三章留人要点。');
-      seedCraftDoc('golden-doc-b', 'shuangdian', '爽点清单', '三层满足感的即时反馈与累积回报清单。');
+      await seedCraftDoc(
+        'golden-doc-a',
+        'playbook',
+        '题材手册·武侠',
+        '武侠题材的开篇节奏参考与三章留人要点。',
+      );
+      await seedCraftDoc(
+        'golden-doc-b',
+        'shuangdian',
+        '爽点清单',
+        '三层满足感的即时反馈与累积回报清单。',
+      );
 
       // 5. 语料 sanity：卡 entry 行 79（26+3+2+2+1+45）+ doc 行 2；claim vec 行 79 + doc 4。
       const db = getDb();
       const cardRows = (
-        db.prepare("SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='craft_card'").get() as { n: number }
+        db
+          .prepare("SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='craft_card'")
+          .get() as { n: number }
       ).n;
       expect(cardRows).toBe(79);
       const docRows = (
-        db.prepare("SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='user'").get() as { n: number }
+        db
+          .prepare("SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='user'")
+          .get() as { n: number }
       ).n;
       expect(docRows).toBe(2);
       const claimVecRows = (
-        db.prepare("SELECT COUNT(*) AS n FROM closure_craft_vec WHERE vector_kind='claim'").get() as { n: number }
+        db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM closure_vector_payload WHERE owner_kind='claim' AND retired=0 AND owner_hash IS NOT NULL",
+          )
+          .get() as { n: number }
       ).n;
       expect(claimVecRows).toBe(79);
 
@@ -591,33 +842,29 @@ describe.skipIf(!sqliteUsable)('craftRetrievalEval — 金标 harness 机制面�
         `cases:\n  - id: qingxu-a\n    query: ${M.qingxuA}\n    expected:\n      - entryId: "card:deadbeefdead"\n`,
         'utf-8',
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  afterAll(() => {
-    clean();
-  });
+    afterAll(async () => {
+      await clean();
+    });
 
-  it('金标 yaml fixture 本身可执行：24 case 全解析 + 6 条带 craft 检索参数（W6.1 回填模板面）', () => {
-    const parsed = parseCraftEvalYaml(goldenYamlText);
-    expect(parsed).not.toBeNull();
-    expect(parsed!.cases).toHaveLength(24);
-    expect(parsed!.skipped).toBe(0);
-    expect(parsed!.params.size).toBe(6);
-    // 参数抽查：any-of 多标签（含 # 前缀照抄形态）+ 组合 case 双参数。
-    expect(parsed!.params.get('tags-multitag-anyof')).toEqual({ tags: ['#都市', '悬疑'] });
-    expect(parsed!.params.get('tags-ct-combo')).toEqual({ craftType: 'huoke', tags: ['都市'] });
-    // 大类覆盖面：17 张专属 case 的期望卡 id 形态全对（cardCraftId 形态 `card:card-<12hex>`）。
-    for (const c of parsed!.cases) {
-      expect(c.expected.length).toBeGreaterThanOrEqual(1);
-      for (const e of c.expected) expect(e.entryId).toMatch(/^card:card-[0-9a-f]{12}$/);
-    }
-  });
+    it('金标 yaml fixture 本身可执行：24 case 全解析 + 6 条带 craft 检索参数（W6.1 回填模板面）', () => {
+      const parsed = parseCraftEvalYaml(goldenYamlText);
+      expect(parsed).not.toBeNull();
+      expect(parsed!.cases).toHaveLength(24);
+      expect(parsed!.skipped).toBe(0);
+      expect(parsed!.params.size).toBe(6);
+      // 参数抽查：any-of 多标签（含 # 前缀照抄形态）+ 组合 case 双参数。
+      expect(parsed!.params.get('tags-multitag-anyof')).toEqual({ tags: ['#都市', '悬疑'] });
+      expect(parsed!.params.get('tags-ct-combo')).toEqual({ craftType: 'huoke', tags: ['都市'] });
+      // 大类覆盖面：17 张专属 case 的期望卡 id 形态全对（cardCraftId 形态 `card:card-<12hex>`）。
+      for (const c of parsed!.cases) {
+        expect(c.expected.length).toBeGreaterThanOrEqual(1);
+        for (const e of c.expected) expect(e.entryId).toMatch(/^card:card-[0-9a-f]{12}$/);
+      }
+    });
 
-  it(
-    'runCraftEval：24 case 手算锚 recall@5=MRR=23/24（23 hit 全 rank1 + 1 故意 miss）+ 容错计数 + 零网络',
-    async () => {
+    it('runCraftEval：24 case 手算锚 recall@5=MRR=23/24（23 hit 全 rank1 + 1 故意 miss）+ 容错计数 + 零网络', async () => {
       const report = await runCraftEval(EVAL_DIR, {}, EVAL_DEPS);
       expect(report.ok).toBe(true);
       expect(report.ran).toBe(true);
@@ -681,9 +928,10 @@ describe.skipIf(!sqliteUsable)('craftRetrievalEval — 金标 harness 机制面�
       // craft_type any-of：X2/X3 同属 huoke。
       const ctHuoke = byId.get('ct-huoke-anyof')!;
       expect(ctHuoke.hit).toBe(true);
-      expect([cardCraftId(`card-${hexId(102, 12)}`), cardCraftId(`card-${hexId(103, 12)}`)]).toContain(
-        ctHuoke.matchedExpected?.entryId,
-      );
+      expect([
+        cardCraftId(`card-${hexId(102, 12)}`),
+        cardCraftId(`card-${hexId(103, 12)}`),
+      ]).toContain(ctHuoke.matchedExpected?.entryId);
 
       // F-08 窗口外 case：×4 补偿后经标签过滤召回（AC10 构造用例）。
       const windowCase = byId.get('vec-window-tags')!;
@@ -705,13 +953,9 @@ describe.skipIf(!sqliteUsable)('craftRetrievalEval — 金标 harness 机制面�
 
       // 零网络：stub embed 恰好每 case 一次（24）；modelGateway mock 的默认路径若被误触会响亮 throw。
       expect(queryEmbedCalls).toBe(24);
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    'F-08 边界实证：同一查询不带 tags → 目标卡在默认 vec 窗口（40）外不可见；带 tags → ×4 窗口召回 + vec 臂参与',
-    async () => {
+    it('F-08 边界实证：同一查询不带 tags → 目标卡在默认 vec 窗口（40）外不可见；带 tags → ×4 窗口召回 + vec 臂参与', async () => {
       // 该 case 的意义锚：若目标卡不在默认窗口外，金标 hit 就不是 ×4 补偿捞回的（用例退化）。
       const noTags = await searchCraft(MW, { k: 5 }, EVAL_DEPS);
       expect(noTags.map((h) => h.craftId)).not.toContain(cardCraftId(cardWindowTarget.cardId));
@@ -723,12 +967,11 @@ describe.skipIf(!sqliteUsable)('craftRetrievalEval — 金标 harness 机制面�
 
       // 零网络累计：上一 it 24 + 本 it 2。
       expect(queryEmbedCalls).toBe(26);
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it('评估集落盘完整性：golden.yaml 回读与生成模板一致（fixture 即 W6.1 回填模板的实物）', () => {
-    // 读回落盘的 golden.yaml 与内存模板一致（W6.1 回填照此文件换语料——yaml 形状即模板）。
-    expect(readFileSync(path.join(EVAL_DIR, 'golden.yaml'), 'utf-8')).toBe(goldenYamlText);
-  });
-});
+    it('评估集落盘完整性：golden.yaml 回读与生成模板一致（fixture 即 W6.1 回填模板的实物）', () => {
+      // 读回落盘的 golden.yaml 与内存模板一致（W6.1 回填照此文件换语料——yaml 形状即模板）。
+      expect(readFileSync(path.join(EVAL_DIR, 'golden.yaml'), 'utf-8')).toBe(goldenYamlText);
+    });
+  },
+);

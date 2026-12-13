@@ -1,10 +1,38 @@
-import type { EntryHit, ResolvedModel } from '@orison/shared-contracts';
-import { generateEmbeddings } from '@orison/model-protocols';
+import {
+  qualifyWriterEntries,
+  searchWriterVectors,
+  vectorIntegrationAvailable,
+} from './vectorIntegration';
+import type {
+  RerankEvidence,
+  RerankRequestIdentity,
+  RerankTrace,
+} from '../model/localReranker/types';
+import {
+  RetrievalQuerySession,
+  currentRetrievalQuerySession,
+  type QueryVectorIdentity,
+} from './retrievalQuerySession';
+import {
+  doesEffectiveRatingTrackAllowAdult,
+  type EffectiveRatingTrack,
+  type EntryHit,
+  type ResolvedModel,
+} from '@closure/shared-contracts';
+
 import { getDb } from './index';
-import { isSqliteVecAvailable } from './sqliteVecLoader';
-import { getCurrentVecDim, floatArrayToBuffer } from './closureIndexer';
+import * as chapterChunkIndexerMod from './chapterChunkIndexer';
+import * as materialIndexerMod from './materialIndexer';
+import type { CoveredNarrativeEntry } from './narrativeReadQualification';
+import { findEvidenceMatch } from './retrievalEvidenceAssembly';
+import {
+  sdkNwmRanks,
+  sdkNwmSelectionBasis,
+  type SdkNwmRetrievalSelection,
+} from '../graphRag/retrieval';
+
 import { rerankCandidates } from './closureRerank';
-import { resolveEmbeddingModel } from '../ipc/modelGatewayIpc';
+
 import { getLogger } from '../logger';
 
 /**
@@ -69,8 +97,12 @@ export const RRF_K = 60;
 export type RetrievalDeps = {
   /** Resolve the embedding model; null -> skip the vector arm. Defaults to resolveEmbeddingModel. */
   resolveModel?: () => ResolvedModel | null;
-  /** Embed the query string -> vector. Defaults to a generateEmbeddings wrapper. */
-  embed?: (model: ResolvedModel, text: string) => Promise<number[]>;
+  /**
+   * Embed the query string -> vector. Defaults to a generateEmbeddings wrapper.
+   * 2026-10-22 read-context：第三参 caller 取消信号（可选，既有 2 参 stub 兼容——
+   * deps stub 忽略取消不破坏类型契约）。
+   */
+  embed?: (model: ResolvedModel, text: string, signal?: AbortSignal) => Promise<number[]>;
   /**
    * Resolve the rerank model; null -> skip the rerank stage (Story 2.1 shared
    * stage). Defaults to resolveRerankModel. Tests stub `() => null` to keep the
@@ -78,7 +110,12 @@ export type RetrievalDeps = {
    */
   resolveRerankModel?: () => ResolvedModel | null;
   /** Score docs against a query -> per-doc relevance. Defaults to a rerank wrapper. */
-  rerank?: (model: ResolvedModel, query: string, docs: string[]) => Promise<number[]>;
+  rerank?: (
+    model: ResolvedModel,
+    query: string,
+    docs: string[],
+    signal?: AbortSignal,
+  ) => Promise<number[]>;
 };
 
 /**
@@ -91,16 +128,6 @@ export type RetrievalDeps = {
  * to FTS-only). 30s is generous for a single short query embed. AbortSignal.timeout
  * is available in Node 18+ / Electron.
  */
-async function defaultEmbed(model: ResolvedModel, text: string): Promise<number[]> {
-  // C3.1 计量台账：story KB 查询臂标签（与索引臂 kb-index-embed 区分——「检索 vs 重嵌」可分账）。
-  const res = await generateEmbeddings(
-    model,
-    { input: [text] },
-    { signal: AbortSignal.timeout(30_000), taskType: 'kb-query-embed' },
-  );
-  return res.embeddings[0] ?? [];
-}
-
 /**
  * Sanitize a free-text query into an FTS5 MATCH term, or `null` to skip the FTS
  * arm. Strips FTS5-special characters (`"` phrase delimiter, `*` prefix glob,
@@ -117,6 +144,75 @@ export function sanitizeFtsTerm(query: string): string | null {
   if (!collapsed) return null;
   // All `"` have been stripped, so the closing quote is always well-formed.
   return `"${collapsed}"`;
+}
+
+const CJK_SHORT_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
+
+export function escapeSqlLikeTerm(term: string): string {
+  return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/** Expand space-separated queries into safe FTS5 OR terms with full-phrase weighting and <3-char CJK LIKE fallback. */
+export function buildLexicalQueryPlan(queries: readonly string[]): {
+  phrases: string[];
+  tokens: string[];
+  matchExpr: string | null;
+  shortCjkTerms: string[];
+} {
+  const sanitized = [
+    ...new Set(queries.map(sanitizeFtsTerm).filter((t): t is string => t !== null)),
+  ].slice(0, 8);
+  const phrases: string[] = [];
+  const tokenSet = new Set<string>();
+  const ftsTerms = new Set<string>();
+  const shortCjkSet = new Set<string>();
+  for (const quoted of sanitized) {
+    const inner = quoted.slice(1, -1).trim();
+    if (!inner) continue;
+    phrases.push(inner);
+    ftsTerms.add(quoted);
+    const parts = inner.split(/\s+/).filter(Boolean);
+    for (const part of parts) {
+      tokenSet.add(part);
+      ftsTerms.add(`"${part}"`);
+      const charLen = Array.from(part).length;
+      if (charLen > 0 && charLen < 3) {
+        shortCjkSet.add(part);
+      }
+    }
+  }
+  return {
+    phrases,
+    tokens: [...tokenSet],
+    matchExpr: ftsTerms.size ? [...ftsTerms].join(' OR ') : null,
+    shortCjkTerms: [...shortCjkSet],
+  };
+}
+
+/** Rank combined FTS5/LIKE rows by exact-phrase boost, matched token coverage, then BM25. */
+export function rankLexicalCandidateRows<
+  T extends { id: string; name: string; bodyText: string; bm25?: number },
+>(
+  rows: readonly T[],
+  plan: { phrases: readonly string[]; tokens: readonly string[] },
+  limit: number,
+): T[] {
+  const phrasesLower = plan.phrases.map((p) => p.toLowerCase());
+  const tokensLower = plan.tokens.map((t) => t.toLowerCase());
+  const scored = rows.map((row) => {
+    const hay = `${row.name}\n${row.bodyText}`.toLowerCase();
+    const phraseHits = phrasesLower.filter((p) => hay.includes(p)).length;
+    const tokenHits = tokensLower.filter((t) => hay.includes(t)).length;
+    return { row, phraseHits, tokenHits, bm25: row.bm25 ?? 0 };
+  });
+  scored.sort(
+    (a, b) =>
+      b.phraseHits - a.phraseHits ||
+      b.tokenHits - a.tokenHits ||
+      a.bm25 - b.bm25 ||
+      a.row.id.localeCompare(b.row.id),
+  );
+  return scored.slice(0, limit).map((item) => item.row);
 }
 
 /**
@@ -136,6 +232,48 @@ export function computeRrfScore(
   const f = ftsRank != null ? wFts / (k + ftsRank) : 0;
   const v = vecRank != null ? wVec / (k + vecRank) : 0;
   return f + v;
+}
+
+/**
+ * Merge a partially-reranked subset back with un-reranked candidates using
+ * normalized RRF + rerank fusion so low-scoring reranked hits never bury
+ * high-RRF un-reranked hits while confident rerank matches stay boosted.
+ */
+export function mergePartialRerankedHits<T extends { score: number; rerankScore?: number }>(
+  allCandidates: readonly T[],
+  rerankedSubset: readonly T[],
+  keyOf: (item: T) => string,
+  k: number,
+): T[] {
+  const rerankedWithScore = rerankedSubset.filter(
+    (item) => item.rerankScore !== undefined && Number.isFinite(item.rerankScore),
+  );
+  if (rerankedWithScore.length === 0) return allCandidates.slice(0, k);
+  const rerankedById = new Map(rerankedWithScore.map((item) => [keyOf(item), item]));
+  const maxRrf = Math.max(0, ...allCandidates.map((c) => c.score));
+  const rawRerankScores = rerankedWithScore.map((item) => item.rerankScore!);
+  const minRerank = Math.min(...rawRerankScores);
+  const maxRerank = Math.max(...rawRerankScores);
+  const scored = allCandidates.map((candidate, index) => {
+    const id = keyOf(candidate);
+    const reranked = rerankedById.get(id);
+    const rrfNorm = maxRrf > 0 ? candidate.score / maxRrf : 0;
+    const rerankNorm = reranked
+      ? maxRerank > minRerank
+        ? (reranked.rerankScore! - minRerank) / (maxRerank - minRerank)
+        : reranked.rerankScore! >= 0 && reranked.rerankScore! <= 1
+          ? reranked.rerankScore!
+          : 1 / (1 + Math.exp(-reranked.rerankScore!))
+      : 0.5;
+    return {
+      item: reranked ?? candidate,
+      fused: 0.4 * rrfNorm + 0.6 * rerankNorm,
+      index,
+      id,
+    };
+  });
+  scored.sort((a, b) => b.fused - a.fused || a.index - b.index || a.id.localeCompare(b.id));
+  return scored.slice(0, k).map((entry) => entry.item);
 }
 
 type ClosureRow = {
@@ -201,290 +339,12 @@ function rowToHit(r: ClosureRow): EntryHit {
   };
 }
 
-type QueryPlan = {
-  /** Which arms are active, recorded so the build branches stay in sync. */
-  hasVec: boolean;
-  hasFts: boolean;
-};
-
-/**
- * Assemble the RRF SQL + positional params for the four arm-combinations.
- *
- * - vec0 metadata `WHERE` supports ONLY `= != > >= < <=` (research §1/§6 - no
- *   `IN`/`LIKE`), so `project_id = ?` (partition key), `entry_type = ?`, and
- *   (Story 8.3) `status = ?` / `visibility = ?` are pushed inside vec0; tag-set
- *   / relation filters would need a SQL candidate set first (downstream).
- * - entry_type / status / visibility are applied in BOTH arms when provided:
- *   inside vec0 (prunes KNN candidates so k counts only matching rows — the
- *   Story 8.3 CR-005 structural fix: on a majority-deprecated project a
- *   status:'active' search no longer starves the vec pool, because rows the
- *   filter drops never consume k) AND in the final closure_entry WHERE
- *   (belt-and-suspenders for the FTS arm, which has no vec0 metadata).
- * - NULL-vs-sentinel alignment (S1 Electron probe): the vec0 metadata columns
- *   are NOT NULL, so rows without a card status (setting_md / chapter /
- *   chapter_summary sources) write the '' sentinel — which NEVER matches a
- *   concrete `= ?` filter, the exact semantics of SQL `=` against a NULL
- *   closure_entry.status. KNN pre-prune and final belt can never disagree.
- * - FTS5 `row_number() OVER (ORDER BY rank)` assigns rn over ALL matches before
- *   `LIMIT`; the statement-level `ORDER BY rank LIMIT ?` makes the limit
- *   deterministic and consistent with rn (best topN -> rn 1..topN).
- * - vec0 `k = ?` caps the vec candidates to the nearest rows. Story 8.7
- *   dual-vector: k counts VECTOR ROWS and a long doc occupies two (#body +
- *   #identity), so the row budget is doubled to hold the distinct-entry pool at
- *   topN after the per-entry dedupe below (recall parity with the single-vector
- *   era; vec0 brute-force makes a larger k ~zero marginal cost). Chapter chunk
- *   entries hold exactly ONE vector row each, so the same budget holds topN
- *   chunks (per-chunk ranking preserved through the dedupe).
- */
-function buildRrfQuery(args: {
-  projectId: string;
-  entryType?: string;
-  status?: string;
-  visibility?: string;
-  k: number;
-  topN: number;
-  qVec: Buffer | null;
-  ftsTerm: string | null;
-  vecArm: boolean;
-}): { sql: string; params: unknown[]; plan: QueryPlan } {
-  const { projectId, entryType, status, visibility, k, topN, qVec, ftsTerm, vecArm } = args;
-  const hasVec = qVec !== null && vecArm;
-  const hasFts = ftsTerm !== null;
-
-  // Final closure_entry filter (always enforced so cross-project rows never leak,
-  // even though the vec0 partition already isolates by project_id). Built as a
-  // fragment + param list so entry_type / status / visibility compose without
-  // positional-param drift (Story 8.7 extends the single-filter etFilter shape).
-  const whereFrags: string[] = [];
-  const whereParams: unknown[] = [];
-  if (entryType) {
-    whereFrags.push('c.entry_type = ?');
-    whereParams.push(entryType);
-  }
-  if (status) {
-    whereFrags.push('c.status = ?');
-    whereParams.push(status);
-  }
-  if (visibility) {
-    whereFrags.push('c.visibility = ?');
-    whereParams.push(visibility);
-  }
-  const entryFilter = whereFrags.length ? ` AND ${whereFrags.join(' AND ')}` : '';
-
-  // vec0 internal metadata pre-prune (Story 8.3 CR-005 structural fix):
-  // entry_type / status / visibility compose as fragment + param pairs so the
-  // positional params can never drift from the WHERE text (mirrors the
-  // whereFrags shape below).
-  const vecMetaFrags: string[] = [];
-  const vecMetaParams: unknown[] = [];
-  if (entryType) {
-    vecMetaFrags.push(' AND entry_type = ?');
-    vecMetaParams.push(entryType);
-  }
-  if (status) {
-    vecMetaFrags.push(' AND status = ?');
-    vecMetaParams.push(status);
-  }
-  if (visibility) {
-    vecMetaFrags.push(' AND visibility = ?');
-    vecMetaParams.push(visibility);
-  }
-  const vecMeta = vecMetaFrags.join('');
-  // vecK counts VECTOR ROWS: a long doc occupies two (#body + #identity), so
-  // the row budget is doubled to hold the distinct-entry pool at topN after the
-  // per-entry dedupe below. Story 8.3 RETIRES the 8.7 CR-005 x2/x4
-  // compensation entirely: status/visibility now pre-prune INSIDE the KNN
-  // (vec0 metadata columns, S1 DDL; the '' sentinel for a NULL closure_entry
-  // status never matches a concrete filter — S1 Electron probe conclusion, so
-  // the pre-prune and the closure_entry SQL-NULL belt agree), meaning k counts
-  // only net candidates again. Chunk entries hold one vector row each.
-  const vecK = topN * 2;
-
-  // Story 8.7 dual-vector KNN CTE chain, shared by the vec-only and both-arms
-  // cases. KNN runs over ALL vector rows (#body + #identity, kind NEVER
-  // filtered - 双臂齐搜; which kind won is decided by this board).
-  // - `vec_rows` is MATERIALIZED to isolate the vec0 KNN scan: vec0 rejects a
-  //   KNN query with more than one ORDER BY or an ORDER BY on a non-distance
-  //   column ("Only a single 'ORDER BY distance' clause is allowed on vec0 KNN
-  //   queries"), and without the materialization barrier SQLite's subquery
-  //   flattening would push the dedupe's GROUP BY / window ORDER BY into the
-  //   vtab scan and trip that limit.
-  // - `vec_best` dedupes to each entry's BEST (nearest) row. The min()
-  //   bare-column rule (SQLite documented quirk: with exactly ONE min()/max()
-  //   aggregate, bare columns take values from the row holding the min) carries
-  //   THAT row's vector_kind as the hit's kind - ties between a doc's equally-
-  //   near rows resolve to an arbitrary one of them (both kinds matched equally
-  //   well, so either label is honest).
-  // - `vec_matches` assigns rn over the DEDUPED set: one entry = one vec rank,
-  //   so RRF fusion stays per-doc (an FTS match joined against two vec rows
-  //   would double-count the fts contribution and burn result slots on
-  //   duplicates). Story 8.3: a chapter chunk entry has a single 'chunk' vector
-  //   row, so chunks survive the dedupe as independent entries — same-chapter
-  //   multi-chunk hits each keep their own slot (per-chunk ranking by design,
-  //   §2.4 dedupe semantics check: zero behavioural change needed, the GROUP BY
-  //   already does the right thing for all three kinds).
-  const vecCtes = `
-          vec_rows AS MATERIALIZED (
-            SELECT entry_id, vector_kind, distance
-            FROM entry_vec
-            WHERE embedding MATCH ? AND k = ? AND project_id = ?${vecMeta}
-          ),
-          vec_best AS (
-            SELECT entry_id, vector_kind, min(distance) AS distance
-            FROM vec_rows
-            GROUP BY entry_id
-          ),
-          vec_matches AS (
-            SELECT entry_id, vector_kind, distance,
-                   row_number() OVER (ORDER BY distance) AS rn
-            FROM vec_best
-          )`;
-
-  // Case 4: structured-only (no vector + empty/unsanitizable query). Returns
-  // recent entries by project/type with score 0 - "nothing to search, here is
-  // the registry". No FTS/vec dependency, so this also serves as the last-ditch
-  // fallback when both arms are unavailable.
-  if (!hasVec && !hasFts) {
-    return {
-      sql: `SELECT c.entry_id AS entry_id, c.project_id AS project_id, c.entry_type AS entry_type,
-                   c.source_kind AS source_kind, c.name AS name, c.body_text AS body_text,
-                   c.visibility AS visibility, c.summary_text AS summary_text,
-                   c.chapter_id AS chapter_id, c.chapter_index AS chapter_index,
-                   c.char_start AS char_start, c.char_end AS char_end,
-                   c.para_start AS para_start, c.para_end AS para_end,
-                   NULL AS vector_kind, 0 AS score, NULL AS fts_rank, NULL AS vec_distance
-            FROM closure_entry c
-            WHERE c.project_id = ?${entryFilter}
-            ORDER BY c.updated_at DESC
-            LIMIT ?`,
-      params: [projectId, ...whereParams, k],
-      plan: { hasVec: false, hasFts: false },
-    };
-  }
-
-  // Case 2: FTS-only (vector arm skipped - offline / no model / vec unloaded).
-  if (hasFts && !hasVec) {
-    return {
-      sql: `WITH fts_matches AS (
-              SELECT entry_id, row_number() OVER (ORDER BY rank) AS rn, rank
-              FROM entry_fts
-              WHERE entry_fts MATCH ?
-              ORDER BY rank
-              LIMIT ?
-            )
-            SELECT c.entry_id AS entry_id, c.project_id AS project_id, c.entry_type AS entry_type,
-                   c.source_kind AS source_kind, c.name AS name, c.body_text AS body_text,
-                   c.visibility AS visibility, c.summary_text AS summary_text,
-                   c.chapter_id AS chapter_id, c.chapter_index AS chapter_index,
-                   c.char_start AS char_start, c.char_end AS char_end,
-                   c.para_start AS para_start, c.para_end AS para_end,
-                   NULL AS vector_kind,
-                   coalesce(1.0 / (${RRF_K} + f.rn), 0) AS score,
-                   f.rank AS fts_rank, NULL AS vec_distance
-            FROM fts_matches f
-            JOIN closure_entry c ON c.entry_id = f.entry_id
-            WHERE c.project_id = ?${entryFilter}
-            ORDER BY score DESC
-            LIMIT ?`,
-      params: [ftsTerm, topN, projectId, ...whereParams, k],
-      plan: { hasVec: false, hasFts: true },
-    };
-  }
-
-  // Case 3: vec-only (query had non-whitespace content for embedding but
-  // sanitized to an empty FTS term - e.g. a query of only `*"":` special chars).
-  if (hasVec && !hasFts) {
-    return {
-      sql: `WITH${vecCtes}
-            SELECT c.entry_id AS entry_id, c.project_id AS project_id, c.entry_type AS entry_type,
-                   c.source_kind AS source_kind, c.name AS name, c.body_text AS body_text,
-                   c.visibility AS visibility, c.summary_text AS summary_text,
-                   c.chapter_id AS chapter_id, c.chapter_index AS chapter_index,
-                   c.char_start AS char_start, c.char_end AS char_end,
-                   c.para_start AS para_start, c.para_end AS para_end,
-                   v.vector_kind AS vector_kind,
-                   coalesce(1.0 / (${RRF_K} + v.rn), 0) AS score,
-                   NULL AS fts_rank, v.distance AS vec_distance
-            FROM vec_matches v
-            JOIN closure_entry c ON c.entry_id = v.entry_id
-            WHERE c.project_id = ?${entryFilter}
-            ORDER BY score DESC
-            LIMIT ?`,
-      params: [qVec, vecK, projectId, ...vecMetaParams, projectId, ...whereParams, k],
-      plan: { hasVec: true, hasFts: false },
-    };
-  }
-
-  // Case 1: both arms - FULL OUTER JOIN fusion (the canonical RRF shape).
-  return {
-    sql: `WITH${vecCtes},
-          fts_matches AS (
-            SELECT entry_id, row_number() OVER (ORDER BY rank) AS rn, rank
-            FROM entry_fts
-            WHERE entry_fts MATCH ?
-            ORDER BY rank
-            LIMIT ?
-          )
-          SELECT c.entry_id AS entry_id, c.project_id AS project_id, c.entry_type AS entry_type,
-                 c.source_kind AS source_kind, c.name AS name, c.body_text AS body_text,
-                 c.visibility AS visibility, c.summary_text AS summary_text,
-                 c.chapter_id AS chapter_id, c.chapter_index AS chapter_index,
-                 c.char_start AS char_start, c.char_end AS char_end,
-                 c.para_start AS para_start, c.para_end AS para_end,
-                 v.vector_kind AS vector_kind,
-                 (coalesce(1.0 / (${RRF_K} + f.rn), 0) + coalesce(1.0 / (${RRF_K} + v.rn), 0)) AS score,
-                 f.rank AS fts_rank, v.distance AS vec_distance
-          FROM fts_matches f
-          FULL OUTER JOIN vec_matches v ON v.entry_id = f.entry_id
-          JOIN closure_entry c ON c.entry_id = coalesce(f.entry_id, v.entry_id)
-          WHERE c.project_id = ?${entryFilter}
-          ORDER BY score DESC
-          LIMIT ?`,
-    params: [
-      qVec,
-      vecK,
-      projectId,
-      ...vecMetaParams,
-      ftsTerm,
-      topN,
-      projectId,
-      ...whereParams,
-      k,
-    ],
-    plan: { hasVec: true, hasFts: true },
-  };
-}
-
-/**
- * Pure predicate (CR-04): should the hybrid query be retried FTS-only after the
- * first attempt threw at RUNTIME?
- *
- * `buildRrfQuery` picks Case 1 (both arms, a single SELECT with a `vec_matches`
- * CTE + `fts_matches` CTE) whenever a query vector is available at BUILD time
- * (`qVec !== null`). But vec0 can THROW at RUNTIME - corrupt vec index, a
- * zero/degenerate query vector, a dim race with a concurrent reindexAll, an
- * internal MATCH edge. When that happens the whole `.all()` rejects, including
- * the FTS CTE that would have surfaced hits on its own. The retry rebuilds the
- * query with `qVec=null` (-> Case 2, FTS-only + RRF single-arm) so the FTS hits
- * that WOULD have surfaced are not lost along with the vec failure. This makes
- * the module's "vec unavailable -> degrade to FTS + structured + RRF" promise
- * (docstring above) hold at RUNTIME, not just at BUILD time (qVec=null -> Case 2).
- *
- * Returns true ONLY when the failed query had BOTH a vec arm AND an FTS arm:
- * - vec + fts (Case 1 failed) -> retry FTS-only (Case 2). TRUE.
- * - vec-only (Case 3, no FTS arm) -> an FTS-only retry has nothing to run. FALSE.
- * - fts-only already (Case 2 failed) -> retrying the SAME query throws identically. FALSE.
- * - structured-only (Case 4, no arms) -> no FTS arm. FALSE.
- *
- * Extracted from `searchClosure` so the retry DECISION is unit-testable in plain
- * vitest (the DB-execution path itself skips under plain vitest on ABI mismatch).
- */
-export function shouldRetryFtsOnly(
-  failedQueryHadVec: boolean,
-  ftsTerm: string | null,
-): boolean {
+export function shouldRetryFtsOnly(failedQueryHadVec: boolean, ftsTerm: string | null): boolean {
   return failedQueryHadVec && ftsTerm !== null;
 }
+
+/** H 闸章集上界（bounded ≤5000）：超界拒绝（throw 明确错误），绝不静默撤掉过滤。 */
+export const ALLOWED_CHAPTER_IDS_MAX = 5000;
 
 /**
  * Run a hybrid retrieval against the closure derived index.
@@ -497,140 +357,708 @@ export function shouldRetryFtsOnly(
  *   8.3 CR-005 structural fix; a NULL status row never matches a status filter,
  *   and the vec0 '' sentinel behaves identically), k (final result count,
  *   default 10), topN (per-arm candidate depth fed into RRF, default 20 -
- *   research §3).
+ *   research §3), allowedChapterIds (2026-10-22 read-context H 闸 — chapter 源
+ *   只允许闭集内命中，非章源不限；> ALLOWED_CHAPTER_IDS_MAX 拒绝 throw，不静默
+ *   撤过滤), signal (2026-10-22 caller 取消——贯穿 embed IO；caller 取消时
+ *   rethrow「失败 ≠ 空」，非取消的 embed/vec 失败仍走既有 FTS 降级).
  * @param deps DI seam for tests (stubbed embed/resolveModel -> zero network).
- * @returns ranked EntryHit[] (empty on best-effort failure - never throws).
+ * @returns ranked EntryHit[]; vector unavailability may degrade to FTS.
+ * Terminal SQL, source authority and cancellation failures propagate.
  */
 export async function searchClosure(
   projectId: string,
   query: string,
-  opts?: { entryType?: string; status?: string; visibility?: string; k?: number; topN?: number },
+  opts?: {
+    entryType?: string;
+    status?: string;
+    visibility?: string;
+    k?: number;
+    topN?: number;
+    allowedChapterIds?: readonly string[];
+    eligibleEntryIds?: readonly string[];
+    effectiveRatingTrack?: EffectiveRatingTrack;
+    allowAdult?: boolean;
+    signal?: AbortSignal;
+    querySession?: RetrievalQuerySession;
+    vectorIdentity?: QueryVectorIdentity;
+    lexicalQueries?: readonly string[];
+    revalidate?: () => Promise<void>;
+    coveredEntries?: ReadonlyMap<string, CoveredNarrativeEntry>;
+    sdkNwm?: SdkNwmRetrievalSelection;
+    onArchiveSelection?: (basis: unknown, assertCurrent: () => void) => void;
+    rerankIdentity?: RerankRequestIdentity;
+    rerankEvidence?: ReadonlyMap<string, RerankEvidence>;
+    onRerankTrace?: (trace: RerankTrace) => void;
+  },
   deps?: RetrievalDeps,
 ): Promise<EntryHit[]> {
-  const k = opts?.k ?? 10;
-  const topN = opts?.topN ?? 20;
-  // RRF fetches `candidateLimit` candidates so the shared rerank stage has a
-  // pool to re-order (rerank topN -> top-k). When rerank is unavailable the stage
-  // degrades to `slice(0, k)`, so fetching `max(k, topN)` is correct in both
-  // paths: rerank-on  -> rerank topN candidates down to k; rerank-off -> slice
-  // the RRF-ordered pool to k. (Story 2.1 additive: previously LIMIT was `k`.)
-  const candidateLimit = Math.max(k, topN);
-  const entryType = opts?.entryType;
-  const status = opts?.status;
-  const visibility = opts?.visibility;
-  const resolveModel = deps?.resolveModel ?? resolveEmbeddingModel;
-  const embed = deps?.embed ?? defaultEmbed;
-  // getDb() is a singleton getter; hoist it so the embed dim check can read the
-  // live entry_vec dim (a re-created float[newDim] table from reindexAll R7 must
-  // be respected - the query vec has to match the stored vecs' current dim).
-  const db = getDb();
-  const vecDim = getCurrentVecDim(db);
-
-  // 1. Embed the query (async, best-effort). qVec stays null when there is no
-  //    model, the vec extension is not loaded (skip the network call too - no
-  //    point embedding a query vec0 cannot match), the query is blank, the
-  //    endpoint fails, or the returned dim does not match the live vec0 schema
-  //    (float[N], read dynamically so a reindexAll dim swap is respected). Any
-  //    of these -> vector arm skipped, query degrades.
-  let qVec: Buffer | null = null;
-  const vecArm = isSqliteVecAvailable();
-  const model = resolveModel();
-  if (model && vecArm && query.trim()) {
-    try {
-      const vecArr = await embed(model, query);
-      if (vecDim !== null && vecArr.length === vecDim) {
-        qVec = floatArrayToBuffer(vecArr);
-      } else {
-        getLogger().warn(
-          { expected: vecDim, got: vecArr.length, model: model.modelId },
-          'closure retrieval: query embedding dim mismatch - skipping vector arm',
-        );
-      }
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'closure retrieval: query embed failed - skipping vector arm',
-      );
-    }
+  opts?.signal?.throwIfAborted();
+  if (opts?.allowedChapterIds && opts.allowedChapterIds.length > ALLOWED_CHAPTER_IDS_MAX) {
+    throw new Error(
+      `closure-retrieval:allowed-chapter-ids-over-bound:${opts.allowedChapterIds.length}>${ALLOWED_CHAPTER_IDS_MAX}; callers must batch allowedChapterIds into <=${ALLOWED_CHAPTER_IDS_MAX} chunks`,
+    );
   }
-
-  // 2. Sanitize the FTS query (independent of the embed check: a query of only
-  //    special chars has non-blank content for embedding but sanitizes to empty
-  //    for FTS -> vec-only path).
-  const ftsTerm = sanitizeFtsTerm(query);
-
-  // 3. Build + run the conditional RRF query. The build is a pure function of
-  //    `qVec`; the run is the part that can throw at RUNTIME (vec0 / FTS5 /
-  //    MATCH edges). Extracting `runQuery(qVecOverride)` lets the catch path
-  //    re-run with `qVec=null` (Case 2, FTS-only) when the both-arms query threw
-  //    - so a vec0 runtime failure does not take the FTS hits down with it (CR-04).
-  const runQuery = (qVecOverride: Buffer | null): EntryHit[] => {
-    const { sql, params } = buildRrfQuery({
-      projectId,
-      entryType,
-      status,
-      visibility,
-      k: candidateLimit,
-      // CR-craft-kb-006: the per-arm CTE LIMIT (FTS `LIMIT ?`) AND vec0 `k=?`
-      // take `topN`. Bumping `topN` to `candidateLimit` means k in [21, 50] is
-      // satisfiable in single-arm mode too (previously hard-capped at 20: the
-      // outer LIMIT was candidateLimit=50 but the FTS CTE only ever surfaced 20
-      // rows). vec0's KNN count grows accordingly, which is correct - more
-      // candidates feed both rerank and the final slice.
-      topN: candidateLimit,
-      qVec: qVecOverride,
-      ftsTerm,
-      vecArm,
+  await opts?.revalidate?.();
+  const session =
+    opts?.querySession ?? currentRetrievalQuerySession() ?? new RetrievalQuerySession();
+  const k = opts?.k ?? 10,
+    candidateLimit = Math.max(k, opts?.topN ?? 20);
+  const terms = [...new Set([query, ...(opts?.lexicalQueries ?? [])])]
+    .map(sanitizeFtsTerm)
+    .filter((term): term is string => term !== null)
+    .slice(0, 8);
+  const lexicalPlan = buildLexicalQueryPlan([query, ...(opts?.lexicalQueries ?? [])]);
+  if (opts?.coveredEntries?.size) {
+    // Accepted excerpts have no qualified full-chunk/name vector or FTS score.
+    // Their request-local IDs also keep unqualified parent metadata out of caller name resolution.
+    const eligible = new Set(opts.eligibleEntryIds ?? opts.coveredEntries.keys());
+    const covered = [...opts.coveredEntries.values()].filter(
+      ({ hit, status }) =>
+        eligible.has(hit.entryId) &&
+        hit.projectId === projectId &&
+        (opts.entryType === undefined || hit.entryType === opts.entryType) &&
+        (opts.status === undefined || status === opts.status) &&
+        (opts.visibility === undefined || hit.visibility === opts.visibility) &&
+        (opts.allowedChapterIds === undefined ||
+          (hit.chapterId !== undefined && opts.allowedChapterIds.includes(hit.chapterId))),
+    );
+    const assertCurrent = () => {
+      opts.signal?.throwIfAborted();
+      opts.sdkNwm?.assertCurrent();
+      for (const entry of covered) entry.assertCurrent();
+    };
+    assertCurrent();
+    const matched = covered
+      .map((entry) => ({
+        entry,
+        match: terms
+          .map((phrase) => findEvidenceMatch(entry.hit.bodyText, phrase))
+          .find((match) => match?.kind === 'phrase'),
+      }))
+      .filter((item) => item.match !== undefined)
+      .sort(
+        (a, b) =>
+          Number(b.match!.kind === 'phrase') - Number(a.match!.kind === 'phrase') ||
+          a.entry.hit.entryId.localeCompare(b.entry.hit.entryId),
+      )
+      .slice(0, candidateLimit);
+    const byId = new Map(covered.map((entry) => [entry.hit.entryId, entry]));
+    const lexicalRanks = new Map(
+      matched.map(({ entry, match }, index) => [entry.hit.entryId, { rank: index + 1, match }]),
+    );
+    const sdkRanks = sdkNwmRanks(
+      opts.sdkNwm,
+      new Map(covered.map((entry) => [entry.hit.entryId, entry.hit.bodyText])),
+    );
+    const candidates = [...new Set([...lexicalRanks.keys(), ...sdkRanks.keys()])]
+      .map((id) => ({
+        ...byId.get(id)!.hit,
+        score:
+          computeRrfScore(lexicalRanks.get(id)?.rank ?? null, null) +
+          (sdkRanks.get(id) ?? []).reduce((score, rank) => score + 1 / (RRF_K + rank), 0),
+        ftsRank: undefined,
+      }))
+      .sort((a, b) => b.score - a.score || a.entryId.localeCompare(b.entryId))
+      .slice(0, candidateLimit);
+    const evidence = candidates.map((hit) => {
+      const match = lexicalRanks.get(hit.entryId)?.match;
+      return {
+        ...byId.get(hit.entryId)!.evidence,
+        primarySpan: match
+          ? { start: match.found.index, end: match.found.index + match.found[0].length }
+          : { start: 0, end: hit.bodyText.length },
+      };
     });
-    const rows = db.prepare(sql).all(...params) as ClosureRow[];
-    return rows.map(rowToHit);
-  };
-
-  try {
-    const hits = runQuery(qVec);
-    // Shared cross-encoder rerank stage (Story 2.1): RRF topN -> rerank -> top-k.
-    // Additive + best-effort: no rerank model / endpoint fail / timeout -> degrades
-    // to RRF top-k (slice(0, k)), i.e. the pre-2.1 behavior. Does NOT change
-    // EntryHit shape (only attaches optional rerankScore). query_story benefits
-    // transparently - its handler + tests are unchanged.
-    return await rerankCandidates(query, hits, k, {
+    session.diagnostics.candidates += candidates.length;
+    let stage: { basis: unknown; assertCurrent: () => void } | undefined;
+    const selected = await rerankCandidates(query, candidates, k, {
       resolveModel: deps?.resolveRerankModel,
       rerank: deps?.rerank,
-      taskType: 'kb-rerank', // C3.1 计量台账：story KB 检索的 rerank 标签（craft 检索标 craft-rerank）
+      taskType: 'kb-rerank',
+      signal: opts.signal,
+      identity: opts.rerankIdentity ?? session.rerankIdentity,
+      evidence,
+      onStatus: (status) => session.diagnostics.rerank.push(status),
+      onTrace: (trace) => {
+        session.recordRerankTrace(trace);
+        opts.onRerankTrace?.(trace);
+      },
+      onArchiveStage: (basis, current) => {
+        stage = { basis, assertCurrent: current };
+      },
+      revalidate: async (signal = opts.signal) => {
+        signal?.throwIfAborted();
+        await opts.revalidate?.();
+        signal?.throwIfAborted();
+        assertCurrent();
+        return true;
+      },
     });
-  } catch (err) {
-    // Best-effort: a sanitized FTS term should never produce a syntax error,
-    // but a vec0/FTS5 internal failure or an unexpected MATCH edge must not
-    // crash the caller (Writer function call). CR-04: if the failed query had
-    // BOTH arms (Case 1), the vec arm may be the only thing broken - retry as
-    // Case 2 (FTS-only, qVec=null) so the FTS hits that would have surfaced are
-    // not lost along with the vec failure. This holds the module's "vec failure
-    // -> degrade to FTS + structured + RRF" promise at RUNTIME, not just BUILD time.
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectId, entryType, status, visibility },
-      'closure retrieval: hybrid query failed',
+    await opts.revalidate?.();
+    assertCurrent();
+    session.diagnostics.selected += selected.length;
+    // Preserve archive capture with the real excerpt/publication basis, never a fabricated vector selection.
+    if (stage) {
+      const capturedStage = stage;
+      opts.onArchiveSelection?.(
+        {
+          kind: 'accepted-disclosure-excerpts',
+          entries: candidates.map((hit) => byId.get(hit.entryId)!.basis),
+          ...(opts.sdkNwm ? { sdkNwm: sdkNwmSelectionBasis(opts.sdkNwm) } : {}),
+          rerank: capturedStage.basis,
+        },
+        () => {
+          assertCurrent();
+          capturedStage.assertCurrent();
+        },
+      );
+    }
+    return selected;
+  }
+  const db = getDb();
+  if (typeof chapterChunkIndexerMod.ensureClosureEntryRatingScopeColumn === 'function') {
+    chapterChunkIndexerMod.ensureClosureEntryRatingScopeColumn(db);
+  }
+  if (typeof materialIndexerMod.ensureClosureMaterialRatingScopeColumn === 'function') {
+    materialIndexerMod.ensureClosureMaterialRatingScopeColumn(db);
+  }
+  const allowAdult =
+    opts?.effectiveRatingTrack !== undefined
+      ? doesEffectiveRatingTrackAllowAdult(opts.effectiveRatingTrack)
+      : opts?.allowAdult === true;
+  const restrictAdultContent = !allowAdult;
+  const materialClause = restrictAdultContent
+    ? `(c.source_kind!='material' OR EXISTS (SELECT 1 FROM closure_material m WHERE m.scope='project'
+    AND m.project_id=c.project_id AND c.chapter_id=m.material_id || '.ch' || c.chapter_index AND m.status IN ('ready','low-confidence') AND COALESCE(m.rating_scope, 'general') = 'general'))`
+    : `(c.source_kind!='material' OR EXISTS (SELECT 1 FROM closure_material m WHERE m.scope='project'
+    AND m.project_id=c.project_id AND c.chapter_id=m.material_id || '.ch' || c.chapter_index AND m.status IN ('ready','low-confidence')))`;
+  const filters = ['c.project_id=?', materialClause];
+  if (restrictAdultContent) {
+    filters.push("COALESCE(c.rating_scope, 'general') = 'general'");
+  }
+  const parameters: unknown[] = [projectId];
+  for (const [column, value] of [
+    ['entry_type', opts?.entryType],
+    ['status', opts?.status],
+    ['visibility', opts?.visibility],
+  ]) {
+    if (value !== undefined) {
+      filters.push(`c.${column}=?`);
+      parameters.push(value);
+    }
+  }
+  if (opts?.allowedChapterIds !== undefined) {
+    filters.push(`(c.source_kind!='chapter' OR c.chapter_id IN (SELECT value FROM json_each(?)))`);
+    parameters.push(JSON.stringify(opts.allowedChapterIds));
+  }
+  const selectionFilters = [...filters],
+    selectionParameters = [...parameters];
+  if (opts?.eligibleEntryIds !== undefined) {
+    filters.push('c.entry_id IN (SELECT value FROM json_each(?))');
+    parameters.push(JSON.stringify(opts.eligibleEntryIds));
+  }
+  const readRows = () =>
+    db
+      .prepare(`SELECT c.* FROM closure_entry c WHERE ${filters.join(' AND ')}`)
+      .all(...parameters) as ClosureRow[];
+  const readRowsByIds = (targetIds: readonly string[]): ClosureRow[] => {
+    if (targetIds.length === 0) return [];
+    const stmt = db.prepare(
+      `SELECT c.* FROM closure_entry c WHERE ${filters.join(' AND ')} AND c.entry_id IN (SELECT value FROM json_each(?))`,
     );
-    if (shouldRetryFtsOnly(qVec !== null && vecArm, ftsTerm)) {
-      try {
-        getLogger().warn(
-          { projectId, entryType },
-          'closure retrieval: retrying FTS-only (vec arm dropped)',
+    const out: ClosureRow[] = [];
+    for (let offset = 0; offset < targetIds.length; offset += 500) {
+      out.push(
+        ...(stmt.all(
+          ...parameters,
+          JSON.stringify(targetIds.slice(offset, offset + 500)),
+        ) as ClosureRow[]),
+      );
+    }
+    return out;
+  };
+  const rows = readRows();
+  const rowById = new Map(rows.map((row) => [row.entry_id, row]));
+  const ids = await qualifyWriterEntries(
+    'entry',
+    rows.map((row) => row.entry_id),
+    opts?.signal,
+  );
+  const snapshots = new Map<string, string>();
+  for (const id of ids) {
+    const row = rowById.get(id);
+    if (row) snapshots.set(id, JSON.stringify(row));
+  }
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  const ftsPoolLimit = Math.max(candidateLimit * 3, 60);
+  const ftsRaw =
+    lexicalPlan.matchExpr && ids.length
+      ? (db
+          .prepare(`SELECT c.entry_id AS id, c.name, c.body_text AS bodyText, bm25(entry_fts) AS bm25
+        FROM entry_fts JOIN closure_entry c ON c.rowid=entry_fts.rowid
+        WHERE entry_fts MATCH ? AND c.entry_id IN (SELECT value FROM json_each(?))
+        ORDER BY bm25(entry_fts), c.entry_id LIMIT ?`)
+          .all(lexicalPlan.matchExpr, JSON.stringify(ids), ftsPoolLimit) as Array<{
+          id: string;
+          name: string;
+          bodyText: string;
+          bm25: number;
+        }>)
+      : [];
+  const likeClauses = lexicalPlan.shortCjkTerms.map(
+    () => `(c.name LIKE ? ESCAPE '\\' OR c.body_text LIKE ? ESCAPE '\\')`,
+  );
+  const likeArgs = lexicalPlan.shortCjkTerms.flatMap((t) => {
+    const pat = `%${escapeSqlLikeTerm(t)}%`;
+    return [pat, pat];
+  });
+  const likeRaw =
+    likeClauses.length && ids.length
+      ? (db
+          .prepare(`SELECT c.entry_id AS id, c.name, c.body_text AS bodyText
+        FROM closure_entry c
+        WHERE (${likeClauses.join(' OR ')}) AND c.entry_id IN (SELECT value FROM json_each(?))
+        ORDER BY c.entry_id LIMIT ?`)
+          .all(...likeArgs, JSON.stringify(ids), ftsPoolLimit) as Array<{
+          id: string;
+          name: string;
+          bodyText: string;
+        }>)
+      : [];
+  const mergedLexicalMap = new Map<
+    string,
+    { id: string; name: string; bodyText: string; bm25: number }
+  >();
+  for (const row of ftsRaw) mergedLexicalMap.set(row.id, row);
+  for (const row of likeRaw) {
+    if (!mergedLexicalMap.has(row.id)) mergedLexicalMap.set(row.id, { ...row, bm25: 0 });
+  }
+  const lexical = rankLexicalCandidateRows(
+    [...mergedLexicalMap.values()],
+    lexicalPlan,
+    candidateLimit,
+  ).map((row) => ({ entry_id: row.id }));
+  const selectionSql = lexicalPlan.matchExpr
+    ? likeClauses.length
+      ? `SELECT c.* FROM closure_entry c WHERE (${selectionFilters.join(' AND ')}) AND (c.rowid IN (SELECT rowid FROM entry_fts WHERE entry_fts MATCH ?) OR ${likeClauses.join(' OR ')}) ORDER BY c.entry_id`
+      : `SELECT c.* FROM entry_fts JOIN closure_entry c ON c.rowid=entry_fts.rowid WHERE entry_fts MATCH ? AND ${selectionFilters.join(' AND ')} ORDER BY c.entry_id`
+    : `SELECT c.* FROM closure_entry c WHERE ${selectionFilters.join(' AND ')} ORDER BY c.entry_id`;
+  const selectionArgs = lexicalPlan.matchExpr
+    ? likeClauses.length
+      ? [...selectionParameters, lexicalPlan.matchExpr, ...likeArgs]
+      : [lexicalPlan.matchExpr, ...selectionParameters]
+    : selectionParameters;
+  const selectionRows = opts?.onArchiveSelection
+    ? (db.prepare(selectionSql).all(...selectionArgs) as ClosureRow[])
+    : [];
+  const archiveReads = new Map<string, { id: string; proof: string; assertCurrent: () => void }>();
+  let vectorSelection: { basis: unknown; assertCurrent: () => void } | undefined;
+  let rerankStage: { basis: unknown; assertCurrent: () => void } | undefined;
+  let dense: Awaited<ReturnType<typeof searchWriterVectors>> = [];
+  if (ids.length && !vectorIntegrationAvailable())
+    session.diagnostics.fallbacks.push('vector-runtime-unavailable:fts-only');
+  try {
+    dense = await searchWriterVectors(query, 'entry', ids, candidateLimit, {
+      projectId,
+      signal: opts?.signal,
+      session,
+      onArchiveSelection: opts?.onArchiveSelection
+        ? (basis, assertCurrent) => {
+            vectorSelection = { basis, assertCurrent };
+          }
+        : undefined,
+    });
+  } catch (error) {
+    opts?.signal?.throwIfAborted();
+    session.diagnostics.fallbacks.push('vector-query-failed:fts-only');
+    getLogger().warn({ err: String(error) }, 'Lance retrieval degraded');
+  }
+  const currentIds = new Set(await qualifyWriterEntries('entry', ids, opts?.signal));
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  const currentRows = new Map(
+    readRowsByIds([...currentIds])
+      .filter(
+        (row) =>
+          currentIds.has(row.entry_id) && JSON.stringify(row) === snapshots.get(row.entry_id),
+      )
+      .map((row) => [row.entry_id, row]),
+  );
+  const lexicalRanks = new Map(
+    lexical
+      .filter((row) => currentRows.has(row.entry_id))
+      .map((row, index) => [row.entry_id, index + 1]),
+  );
+  const denseRanks = new Map(
+    dense
+      .filter((hit) => currentRows.has(hit.entryId))
+      .map((hit, index) => [hit.entryId, { ...hit, rank: index + 1 }]),
+  );
+  const sdkRanks = sdkNwmRanks(
+    opts?.sdkNwm,
+    new Map([...currentRows].map(([id, row]) => [id, row.body_text])),
+  );
+  const candidates = [
+    ...new Set([
+      ...lexicalRanks.keys(),
+      ...denseRanks.keys(),
+      ...sdkRanks.keys(),
+      ...(!terms.length && !dense.length ? [...currentRows.keys()] : []),
+    ]),
+  ]
+    .map((id) => {
+      const vector = denseRanks.get(id),
+        rank = lexicalRanks.get(id) ?? null;
+      return rowToHit({
+        ...currentRows.get(id)!,
+        score:
+          computeRrfScore(rank, vector?.rank ?? null) +
+          (sdkRanks.get(id) ?? []).reduce((score, sdkRank) => score + 1 / (RRF_K + sdkRank), 0),
+        fts_rank: rank,
+        vector_kind: vector?.vectorKind ?? null,
+        vec_distance: vector?.distance ?? null,
+      });
+    })
+    .sort((a, b) => b.score - a.score || a.entryId.localeCompare(b.entryId))
+    .slice(0, candidateLimit);
+  session.diagnostics.candidates += candidates.length;
+  const evidence = candidates.map((hit) => {
+    const item = opts?.rerankEvidence?.get(hit.entryId);
+    return item?.candidateId === hit.entryId && item.body === hit.bodyText ? item : undefined;
+  });
+  const identity = opts?.rerankIdentity ?? session.rerankIdentity;
+  const validIndices = evidence.flatMap((item, idx) => (item !== undefined ? [idx] : []));
+  const allQualified = validIndices.length === candidates.length;
+  const hasAnyQualified = validIndices.length > 0;
+  let selected: EntryHit[];
+  if (identity && !hasAnyQualified) {
+    session.diagnostics.rerank.push('evidence-window-unavailable');
+    rerankStage = {
+      basis: { recipe: 'rrf-evidence-unavailable:v1' },
+      assertCurrent: () => opts?.signal?.throwIfAborted(),
+    };
+    selected = candidates.slice(0, k);
+  } else if (!identity || allQualified) {
+    const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
+    selected = await rerankCandidates(query, candidates, k, {
+      resolveModel: deps?.resolveRerankModel,
+      rerank: deps?.rerank,
+      taskType: 'kb-rerank',
+      signal: opts?.signal,
+      onStatus: (status) => session.diagnostics.rerank.push(status),
+      identity,
+      evidence: qualifiedEvidence,
+      onArchiveStage: opts?.onArchiveSelection
+        ? (basis, assertCurrent) => {
+            rerankStage = { basis, assertCurrent };
+          }
+        : undefined,
+      onTrace: (trace) => {
+        session.recordRerankTrace(trace);
+        opts?.onRerankTrace?.(trace);
+      },
+      revalidate: async (signal = opts?.signal) => {
+        signal?.throwIfAborted();
+        await opts?.revalidate?.();
+        signal?.throwIfAborted();
+        opts?.sdkNwm?.assertCurrent();
+        const qualified = new Set(
+          await qualifyWriterEntries(
+            'entry',
+            candidates.map((hit) => hit.entryId),
+            signal,
+          ),
         );
-        const retryHits = runQuery(null); // -> Case 2 (FTS-only + RRF single-arm)
-        // The rerank stage applies to the retry path too (rerank is
-        // arm-agnostic - it re-orders whatever RRF surfaced).
-        return await rerankCandidates(query, retryHits, k, {
-          resolveModel: deps?.resolveRerankModel,
-          rerank: deps?.rerank,
-          taskType: 'kb-rerank',
+        signal?.throwIfAborted();
+        const current = new Map(
+          readRowsByIds(candidates.map((hit) => hit.entryId)).map((row) => [
+            row.entry_id,
+            JSON.stringify(row),
+          ]),
+        );
+        return candidates.every(
+          (hit) =>
+            qualified.has(hit.entryId) && current.get(hit.entryId) === snapshots.get(hit.entryId),
+        );
+      },
+    });
+  } else {
+    // Partial valid RerankEvidence subset: rerank the qualified subset and merge-sort back with un-reranked fallback items.
+    const validCandidates = validIndices.map((idx) => candidates[idx]);
+    const validEvidence = validIndices.map((idx) => evidence[idx]!);
+    const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
+      resolveModel: deps?.resolveRerankModel,
+      rerank: deps?.rerank,
+      taskType: 'kb-rerank',
+      signal: opts?.signal,
+      onStatus: (status) => session.diagnostics.rerank.push(status),
+      identity,
+      evidence: validEvidence,
+      onArchiveStage: opts?.onArchiveSelection
+        ? (basis, assertCurrent) => {
+            rerankStage = { basis, assertCurrent };
+          }
+        : undefined,
+      onTrace: (trace) => {
+        session.recordRerankTrace(trace);
+        opts?.onRerankTrace?.(trace);
+      },
+      revalidate: async (signal = opts?.signal) => {
+        signal?.throwIfAborted();
+        await opts?.revalidate?.();
+        signal?.throwIfAborted();
+        opts?.sdkNwm?.assertCurrent();
+        const qualified = new Set(
+          await qualifyWriterEntries(
+            'entry',
+            validCandidates.map((hit) => hit.entryId),
+            signal,
+          ),
+        );
+        signal?.throwIfAborted();
+        const current = new Map(
+          readRowsByIds(validCandidates.map((hit) => hit.entryId)).map((row) => [
+            row.entry_id,
+            JSON.stringify(row),
+          ]),
+        );
+        return validCandidates.every(
+          (hit) =>
+            qualified.has(hit.entryId) && current.get(hit.entryId) === snapshots.get(hit.entryId),
+        );
+      },
+    });
+    selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.entryId, k);
+  }
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  const finalIds = new Set(
+    await qualifyWriterEntries(
+      'entry',
+      selected.map((hit) => hit.entryId),
+      opts?.signal,
+    ),
+  );
+  const finalRows = new Map(
+    readRowsByIds(selected.map((hit) => hit.entryId)).map((row) => [
+      row.entry_id,
+      JSON.stringify(row),
+    ]),
+  );
+  const result = selected.filter(
+    (hit) => finalIds.has(hit.entryId) && finalRows.get(hit.entryId) === snapshots.get(hit.entryId),
+  );
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  opts?.sdkNwm?.assertCurrent();
+  session.diagnostics.selected += result.length;
+  if (opts?.onArchiveSelection && vectorSelection && rerankStage) {
+    const vector = vectorSelection;
+    const selectionIds = [
+      ...new Set([
+        ...selectionRows.map((row) => row.entry_id),
+        ...dense.map((hit) => hit.entryId),
+        ...candidates.map((hit) => hit.entryId),
+      ]),
+    ];
+    await qualifyWriterEntries('entry', selectionIds, opts.signal, (read) =>
+      archiveReads.set(read.id, read),
+    );
+    if (selectionIds.some((id) => !archiveReads.has(id) || !ids.includes(id))) return result;
+    const assertCurrent = () => {
+      opts.signal?.throwIfAborted();
+      opts.sdkNwm?.assertCurrent();
+      vector.assertCurrent();
+      rerankStage!.assertCurrent();
+      if (
+        (vector.basis as { requiresEligibleInventory?: boolean }).requiresEligibleInventory &&
+        JSON.stringify(readRows()) !== JSON.stringify(rows)
+      )
+        throw new Error('archive-vector-eligibility-changed');
+      if (
+        JSON.stringify(db.prepare(selectionSql).all(...selectionArgs)) !==
+        JSON.stringify(selectionRows)
+      )
+        throw new Error('archive-story-selection-changed');
+      for (const read of archiveReads.values()) read.assertCurrent();
+      for (const id of selectionIds)
+        if (
+          JSON.stringify(
+            db
+              .prepare('SELECT * FROM closure_entry WHERE entry_id=? AND project_id=?')
+              .get(id, projectId),
+          ) !== snapshots.get(id)
+        )
+          throw new Error('archive-story-candidate-changed');
+    };
+    assertCurrent();
+    opts.onArchiveSelection(
+      {
+        recipe: 'story-hybrid-selection:v1',
+        terms,
+        lexical: selectionRows,
+        vector: vector.basis,
+        ...(opts.sdkNwm ? { sdkNwm: sdkNwmSelectionBasis(opts.sdkNwm) } : {}),
+        rerank: rerankStage.basis,
+        qualified: [...archiveReads.values()].map(({ id, proof }) => ({ id, proof })),
+        candidates,
+        selected: result,
+      },
+      assertCurrent,
+    );
+  }
+  return result;
+}
+
+export interface GlobalMaterialSearchHit {
+  materialId: string;
+  name: string;
+  sourcePath: string;
+  format: string;
+  charCount: number;
+  snippet: string;
+  score: number;
+}
+
+/**
+ * Wave 6B: 检索全局材料库（`closure_material` `scope='global'` + `closure_craft_entry` `source_kind='material_chunk'`），
+ * 供 `recall_story(mode="materials"|"search")` 与写章简报透明合并召回；严格遵守 `allowAdult` 双轨隔离。
+ */
+export function searchGlobalMaterialsForRecall(input: {
+  query?: string;
+  limit?: number;
+  allowAdult?: boolean;
+}): GlobalMaterialSearchHit[] {
+  const limit = Math.max(1, Math.min(50, Math.floor(input.limit ?? 12)));
+  const allowAdult = input.allowAdult === true;
+  try {
+    const db = getDb();
+    if (!db || typeof db.prepare !== 'function') return [];
+    const hasMatTable = Boolean(
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'closure_material' LIMIT 1",
+        )
+        .get(),
+    );
+    if (!hasMatTable) return [];
+    if (typeof materialIndexerMod.ensureClosureMaterialRatingScopeColumn === 'function') {
+      materialIndexerMod.ensureClosureMaterialRatingScopeColumn(db);
+    }
+    const ratingClause = allowAdult ? '' : " AND COALESCE(rating_scope, 'general') = 'general'";
+    const globalMats = db
+      .prepare(
+        `SELECT material_id, name, source_path, format, char_count
+         FROM closure_material
+         WHERE scope = 'global' AND status IN ('ready', 'low-confidence')${ratingClause}
+         ORDER BY updated_at DESC
+         LIMIT 200`,
+      )
+      .all() as Array<{
+      material_id: string;
+      name: string;
+      source_path: string;
+      format: string;
+      char_count: number;
+    }>;
+    if (globalMats.length === 0) return [];
+    const matById = new Map(globalMats.map((m) => [m.material_id, m]));
+    const trimmedQuery = (input.query ?? '').trim();
+    if (!trimmedQuery) {
+      return globalMats.slice(0, limit).map((m, idx) => ({
+        materialId: m.material_id,
+        name: (m.name ?? '').trim() || m.source_path || m.material_id,
+        sourcePath: (m.source_path ?? '').trim(),
+        format: m.format || 'unknown',
+        charCount: Number.isFinite(m.char_count) ? m.char_count : 0,
+        snippet: '',
+        score: 1 - idx * 0.001,
+      }));
+    }
+
+    const terms = trimmedQuery
+      .split(/[\s,，、；;]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 1)
+      .slice(0, 6);
+    const hits: GlobalMaterialSearchHit[] = [];
+    const seenMat = new Set<string>();
+
+    const hasCraftTable = Boolean(
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'closure_craft_entry' LIMIT 1",
+        )
+        .get(),
+    );
+    if (hasCraftTable && terms.length > 0) {
+      const likeClauses = terms.map(
+        () => `(name LIKE ? ESCAPE '\\' OR body_text LIKE ? ESCAPE '\\')`,
+      );
+      const likeArgs = terms.flatMap((t) => {
+        const pat = `%${escapeSqlLikeTerm(t)}%`;
+        return [pat, pat];
+      });
+      const rows = db
+        .prepare(
+          `SELECT craft_id, name, body_text
+           FROM closure_craft_entry
+           WHERE source_kind = 'material_chunk' AND (${likeClauses.join(' OR ')})
+           LIMIT ?`,
+        )
+        .all(...likeArgs, limit * 4) as Array<{
+        craft_id: string;
+        name: string;
+        body_text: string;
+      }>;
+      for (const row of rows) {
+        const matchId = /^mat:(mat-[0-9a-f]+)\./i.exec(row.craft_id)?.[1];
+        const mat = matchId ? matById.get(matchId) : undefined;
+        if (!mat) continue;
+        const lowerText = `${row.name}\n${row.body_text}`.toLowerCase();
+        let matchCount = 0;
+        for (const t of terms) {
+          if (lowerText.includes(t.toLowerCase())) matchCount += 1;
+        }
+        if (matchCount === 0) continue;
+        seenMat.add(mat.material_id);
+        const rawBody = (row.body_text ?? '').replace(/\s+/g, ' ').trim();
+        hits.push({
+          materialId: mat.material_id,
+          name: (mat.name ?? '').trim() || row.name || mat.material_id,
+          sourcePath: (mat.source_path ?? '').trim(),
+          format: mat.format || 'unknown',
+          charCount: Number.isFinite(mat.char_count) ? mat.char_count : 0,
+          snippet: rawBody.length > 480 ? `${rawBody.slice(0, 480)}…` : rawBody,
+          score: matchCount / terms.length,
         });
-      } catch (err2) {
-        getLogger().warn(
-          { err: err2 instanceof Error ? err2.message : String(err2), projectId, entryType },
-          'closure retrieval: FTS-only retry also failed - returning empty',
-        );
+        if (hits.length >= limit) break;
       }
     }
+
+    if (hits.length < limit) {
+      for (const m of globalMats) {
+        if (seenMat.has(m.material_id)) continue;
+        const hay = `${m.name ?? ''} ${m.source_path ?? ''}`.toLowerCase();
+        if (terms.some((t) => hay.includes(t.toLowerCase()))) {
+          seenMat.add(m.material_id);
+          hits.push({
+            materialId: m.material_id,
+            name: (m.name ?? '').trim() || m.source_path || m.material_id,
+            sourcePath: (m.source_path ?? '').trim(),
+            format: m.format || 'unknown',
+            charCount: Number.isFinite(m.char_count) ? m.char_count : 0,
+            snippet: '',
+            score: 0.4,
+          });
+          if (hits.length >= limit) break;
+        }
+      }
+    }
+
+    return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+  } catch {
     return [];
   }
 }

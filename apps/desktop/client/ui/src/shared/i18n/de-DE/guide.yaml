@@ -1,0 +1,480 @@
+guide:
+  contentVersion: "2026-11-06.1"
+  appVersion: "0.5.0"
+  title: "Erste Schritte mit Closure"
+  reopen: "Einrichtungsassistenten erneut öffnen"
+  introduction: "Entdecke alles in beliebiger Reihenfolge. Jeder Einrichtungsschritt ist optional – schreiben lässt sich auch ganz ohne heruntergeladene Modelle."
+  welcomeNew: "Wähle deine bevorzugte Oberfläche und finde deinen Einstieg ins erste Schreibprojekt."
+  welcomeExisting: "Sieh dir den Rundgang zu den Neuerungen an. Deine bisherigen Einstellungen bleiben erhalten."
+  welcomeUnknown: "Öffne diese Einführung jederzeit bei Bedarf."
+  open: "Öffnen"
+  settings: "Zu Einstellungen"
+  defer: "Später"
+  seen: "Als gelesen markieren"
+  skip: "Vorerst überspringen"
+  complete: "Einführung abschließen"
+  completed: "Einführung abgeschlossen. Optionale Ressourcen lassen sich jederzeit in den Einstellungen ergänzen."
+  close: "Einführung schließen"
+  dismiss: "Tour schließen"
+  refresh: "Status aktualisieren"
+  progressLabel: "Lesefortschritt"
+  readinessLabel: "Aktueller Fähigkeitsstatus"
+  read: "Gelesen"
+  deferred: "Zurückgestellt"
+  unread: "Ungelesen"
+  versionChanged: "Diese Einführung wurde seit deinem letzten Besuch aktualisiert."
+  version: "Hilfe {version} · Closure {appVersion}"
+  saved: "Lesefortschritt gespeichert"
+  saving: "Lesefortschritt wird gespeichert"
+  preferencesUnavailable: "Einstellungen konnten nicht gelesen werden. Du kannst weiterlesen; der Fortschritt wird gespeichert, sobald sie wieder verfügbar sind."
+  saveFailed: "Fortschritt konnte nicht gespeichert werden. Bitte erneut versuchen; deine Einstellungen und Stati bleiben unberührt."
+  independent: "Das Lesen dieser Einführung prüft keine Konten, lädt keine Ressourcen und gewährt KI keinerlei Schreibrechte."
+  optional: "Diese Ressourcen unterstützen Zusatzfunktionen, sind aber keine Voraussetzung fürs Schreiben."
+  resourceHelp: "Öffne die Ressourceneinstellungen für aktuelles Manifest, Hardware-Hinweise, Lizenzen, Speicherbedarf sowie Download-, Abbruch- und Wiederherstellungsoptionen. Bei Rückkehr bleiben Aufgaben und Caches erhalten."
+  configuredNotice: "„Konfiguriert“ bedeutet nur, dass eine Verbindung gespeichert ist – kein Nachweis für erfolgreiche Anfragen oder Kontoberechtigungen."
+  googleNotice: "Antigravity- und Studio-Webabos, Developer-API-Abrechnung und gewählte Vertex-Cloud-Projekte sind getrennte Kanäle. Guthaben, Laufzeit und Geltung bleiben unbekannt, sofern der Dienst sie nicht meldet. Ein API-Key belegt kein Webabo."
+  mineruNotice: "MinerU startet standardmäßig lokal. Online-API bleibt auf jedem Gerät konfigurierbar; ein Key allein wechselt weder den Modus noch lädt er Dokumente hoch. Hardware-Tipps sind Empfehlungen."
+  imageNotice: "Lokale Bild-Text-Embeddings dienen nur der Suche, nicht der Bilderzeugung. Erstellung und Referenzbearbeitung nutzen Ziel und Konto des Visual Studio; der optionale Codex-Bildkanal ist vom eingestellten alten Codex-Schreibkanal getrennt."
+  codexNotice: "Betrifft nur vor dem Upgrade gespeicherte Codex-Schreibkonfigurationen: Allgemeines Codex-Schreiben wurde eingestellt, gespeicherte Verbindungen und Verlauf bleiben erhalten — bitte Ersatzmodelle in Modellrollen manuell zuweisen. Der Codex-Bildkanal bleibt unabhängig; neue Nutzer können dies ignorieren."
+  migrationNotice: "Migrationsstatus nicht verfügbar, da kein offizieller Leseport verbunden ist. Diese Einführung scannt oder benennt keine Projektordner um; nutze zum Öffnen und Wiederherstellen den regulären Projektfluss."
+  projectRequired: "Projekt erstellen oder öffnen, um alle Schreibfunktionen zu nutzen. Alle optionalen Ressourcen sind überspringbar."
+  newProject: "Projekt erstellen"
+  openProject: "Projekt öffnen"
+  bytes: "{received} / {total} Bytes"
+  totalBytes: "Manifestgröße: {total} Bytes"
+  sizeUnknown: "Manifestgröße noch nicht gemeldet; siehe Hardware-Hinweise in den Ressourceneinstellungen."
+  platformSupport: "Lokale Plattformunterstützung: {state}"
+  runtimeSupport: "Laufzeitverfügbarkeit: {state}"
+  supported: "Verfügbar"
+  unsupported: "Nicht verfügbar"
+  model: "Ressourcenmodell/-modus: {model}"
+  reason: "Dienstmeldung: {reason}"
+  capability: "Generierung: {generation} · Referenzbearbeitung: {reference} · Kontoprüfung: {verification}"
+  status:
+    loading: "Lädt"
+    unavailable: "Nicht verfügbar"
+    unknown: "Unbekannt"
+    unconfigured: "Nicht konfiguriert"
+    configured: "Konfiguriert, nicht geprüft"
+    retired: "Eingestellt"
+    downloading: "Lädt herunter"
+    verifying: "Prüft"
+    verified: "Dateien geprüft"
+    ready: "Vom Dienst als bereit gemeldet"
+    failed: "Handlungsbedarf"
+    cancelled: "Abgebrochen"
+    missing: "Nicht heruntergeladen"
+    unloaded: "Nicht geladen"
+    unverified: "Ungeprüft"
+  sections:
+    preferences: "Oberflächen-Voreinstellungen"
+    connections: "Schreibverbindungen"
+    resources: "Optionale Ressourcen"
+    images: "Bildgenerierung"
+    features: "Funktionstour"
+  entries:
+    preferences:
+      sectionId: "preferences"
+      title: "Arbeitsbereich anpassen"
+      body: "Stelle unter Erscheinungsbild Theme, Farbpalette, Leseschrift, Größe, Zoom und Effekte ein – mit Live-Vorschau und direkter Speicherung."
+      route: "settings:appearance"
+    language:
+      sectionId: "preferences"
+      title: "Sprache & allgemeine Optionen"
+      body: "Wähle unter Allgemein deine Oberflächensprache. Bestehende Entscheidungen bleiben bewahrt; es werden keine Empfehlungen übergestülpt."
+      route: "settings:general"
+    privacy:
+      sectionId: "preferences"
+      title: "Datenschutz & Diagnose"
+      body: "Anonyme Basisstatistiken sind standardmäßig aktiviert (nur Version, Plattform und grobe Zähler – niemals Texte, Prompts oder Pfade, und vor Bestätigung wird nichts gesendet). Fehlerberichte sind standardmäßig aus."
+      route: "settings:privacy"
+    chatGPT:
+      sectionId: "connections"
+      title: "Natives ChatGPT-Abo"
+      body: "Nutze die bestehende ChatGPT-Verbindung unter Modelle für Anmeldung, Abo-Freigabe und Modellwahl – getrennt von API-Key-Abrechnung und Bildgenerierung."
+      route: "settings:model"
+    api:
+      sectionId: "connections"
+      title: "API-Key-Verbindungen"
+      body: "Richte unter Modelle deinen Anbieter und das unterstützte Protokoll ein; abgerechnet wird direkt beim Anbieter. Closure schleust keinen Drittanbieter-Proxy dazwischen."
+      route: "settings:model"
+    antigravity:
+      sectionId: "connections"
+      title: "Antigravity CLI"
+      body: "Nutzt das lokale CLI-Setup samt eigener Authentifizierung und real gemeldeter Fähigkeiten. Antigravity-Abos oder KI-Guthaben belegen keine Vertex- oder Developer-API-Kontingente."
+      route: "settings:model"
+    claude:
+      sectionId: "connections"
+      title: "Claude CLI"
+      body: "Nutzt die bestehende Claude-CLI-Verbindung mit anbietereigenem Login und Berechtigungen. Diese Einführung startet weder Anmeldungen noch sucht sie Programme."
+      route: "settings:model"
+    googleStudio:
+      sectionId: "connections"
+      title: "Google-Studio-Webkanal"
+      body: "Der Webzugriff nutzt das konfigurierte berechtigte Deployment. Ein Google API Key oder Ultra-Tarifname belegt allein noch keine Berechtigung oder Web-Kontingente."
+      route: "settings:model"
+    googleDeveloper:
+      sectionId: "connections"
+      title: "Google Developer API"
+      body: "Nutzt API-Key und API-Abrechnung getrennt von Web-Abos und Cloud-Guthaben; Kontostand, Ablauf und Geltungsbereich bleiben ohne Abruf unbekannt."
+      route: "settings:model"
+    googleVertex:
+      sectionId: "connections"
+      title: "Google-Vertex-Cloud-Projekt"
+      body: "Verwendet explizit gewählte Identität, Cloud-Projekt und Region. Cloud-Guthaben und Guthaben aus Eigenzahlung werden nicht vermischt; Abrechnung direkt beim Kanal prüfen."
+      route: "settings:model"
+    codex:
+      sectionId: "connections"
+      title: "Migration alter Codex-Schreibverbindungen (nur Bestandskonfigs)"
+      body: "Betrifft nur Nutzer mit einer vor dem Upgrade gespeicherten Codex-Schreibverbindung: Allgemeines Codex-Schreiben ist eingestellt, daher bitte manuell in Modellrollen neu zuweisen. Neue Nutzer brauchen keine Einrichtung; der Bildkanal läuft getrennt."
+      route: "settings:model"
+    sqliteGraph:
+      sectionId: "resources"
+      title: "Integrierter SQLite-Weltgraph"
+      body: "Eingebauter Zustands- und Kapitelentwicklungs-Graph ohne externe Datenbank: startet automatisch und verfolgt Fährten, Kanon und Wissensgrenzen."
+      route: "settings:kb-index"
+    embedding:
+      sectionId: "resources"
+      title: "Text- & Bild-Embeddings"
+      body: "Ermöglichen semantische Suche in Texten, Bildern und Scans. Die Modellverwaltung steuert Auswahl, Download, Prüfung und Laden; der Wissensindex meldet die Einsatzbereitschaft."
+      route: "settings:model"
+    reranker:
+      sectionId: "resources"
+      title: "Such-Reranker"
+      body: "Sortiert gefundene Textkandidaten neu – kein Chat- oder Bildmodell. Fällt der Reranker aus, greift automatisch das bisherige Such-Fallback."
+      route: "settings:model"
+    localLlama:
+      sectionId: "resources"
+      title: "Lokales Entscheidungsmodell H2O-Lightning-4B"
+      body: "Leichtes lokales llama.cpp-Modell für schnelles Routing und Klassifikation ohne API-Kosten – mitgeliefert per Klick oder über eigenes GGUF-Modell einbindbar."
+      route: "settings:model"
+    mineru:
+      sectionId: "resources"
+      title: "MinerU-Dokumentparsing"
+      body: "MinerU liest PDFs und Scans ein. In den Recherche-Einstellungen wählst du lokal (Standard beim Erststart) oder offiziellen Online-Modus; ein Key allein lädt nichts hoch."
+      route: "settings:research:doc-parser"
+    images:
+      sectionId: "images"
+      title: "Natives Bildstudio & visuelle Medien"
+      body: "Erstelle Cover und Illustrationen im Drei-Tab-Bildstudio (Erstellen & Regie / Warteschlange & Stapel / Lieferung & Veröffentlichung, mit parallelen Bild-Tabs), zweisprachigen Wörterbüchern und Visual Director; lokale Embeddings dienen nur der Suche."
+      route: "page:image_gen"
+    overview:
+      sectionId: "features"
+      title: "Projektübersicht, Genre-Presets & Schutzregeln"
+      body: "Konfiguriere Projektdaten, 1-Klick-Genre-Kaskaden, Doppelspur-Veröffentlichungsregeln und Konsistenz-Leitplanken auf der Übersichtsseite."
+      route: "page:overview"
+    editing:
+      sectionId: "features"
+      title: "Schreiben, 14-Achsen-Prüfung & Export"
+      body: "Schreibe Kapitel mit 14-Dimensionen-Prüfung, kostenfreier lokaler Anti-KI-Klischee-Bereinigung (schützt Dialoge & Eigenheiten), sinntreuer Überarbeitung und Vorkapitel-Referenz (spoilerfrei); inkl. illustriertem EPUB 3/DOCX/PDF/Markdown-Export und Versionsverlauf."
+      route: "page:writing"
+    discussion:
+      sectionId: "features"
+      title: "KI-Werkbank, Multi-Modell-Rat & DeepInquiry"
+      body: "Arbeite mehrstufig im rechten Arbeitsbereich, berufe den Multimodell-Rat ein oder nutze die echte Multi-Open-DeepInquiry- & Mitlese-Werkbank (parallele Tabs, isolierte Schattenbranch-Merges, Absturz-Wiederaufnahme) mit klarer Autorenfreigabe."
+      route: "workbench"
+    retrieval:
+      sectionId: "features"
+      title: "Materialien, Handwerkskarten & Buchanalyse"
+      body: "Importiere Quellen oder zerlege Mustertexte in Handwerkskarten — gestützt auf das globale Wissens- & Preset-Zentrum (39 offizielle Handwerks-Guides — 390 in 10 Sprachen — sowie 19 automatisch abrufbare Skills und werkübergreifende Pakete)."
+      route: "page:craft"
+    timeline:
+      sectionId: "features"
+      title: "Handlungsstruktur V3 & Fährten-Radar"
+      body: "Verbindet kausale Handlungsgerüste mit dem Spannungsreservoir, dem Fährten-Einlösungs-Radar und Fairnessprüfungen für lange Serien."
+      route: "page:structure"
+    subagents:
+      sectionId: "features"
+      title: "Sub-Agenten & Modellrollen"
+      body: "Verfolge Subagenten im Arbeitsbereich oder konfiguriere Hauptmodelle, Ratspools sowie SillyTavern-Kompatibilität & Zweigleisige Generierung unter Einstellungen › Modellrollen."
+      route: "settings:agent"
+    characters:
+      sectionId: "features"
+      title: "Setting-Stufen, AuthorLock & Figurennetz"
+      body: "Organisiere Figuren nach S/A/B/C-Stufen, schütze Kanonfelder mit AuthorLock, pflege Systemtabellen und verfolge Wissensunterschiede kapitelgenau im Figurennetz."
+      route: "page:character_graph"
+    atlas:
+      sectionId: "features"
+      title: "Weltatlas & Weltsimulation V2"
+      body: "Verankere Schauplätze, Reiserouten und Fraktionsnebel räumlich korrekt, während Akteurs-Agenden und Fraktionsuhren verdeckte Dynamiken simulieren."
+      route: "page:world_map"
+    migration:
+      sectionId: "features"
+      title: "Sicheres Löschen, Versionsverlauf & Rettung"
+      body: "Vollständiger Referenz-Scan vor dem Löschen samt Papierkorbschutz; jederzeit über den Versionsverlauf zurückrollen oder lokale Klartextprojekte sicher öffnen."
+      route: "settings:about"
+  v2:
+    reopenWizard: "Einrichtungsassistenten erneut öffnen"
+    openShowcaseTour: "Live-Rundgang „Magical Girl Rice Shower“ öffnen"
+    defaultBadge: "Standard"
+    sandbox:
+      bannerTitle: "✨ Virtuelle Demo · Magical Girl Rice Shower"
+      bannerSubtitle: "Isolierte Sandbox – mischt sich nie unter deine echten Werke und verbraucht null Modellkontingent"
+      restartTour: "🎯 6-Stopp-Rundgang neu starten"
+      resetSandbox: "↺ Demo-Sandbox zurücksetzen"
+      exitAndCreate: "🚀 Beenden & eigenes Projekt anlegen"
+      readOnlyPromptNotice: "Dies ist eine schreibgeschützte, kostenfreie Demo-Sandbox. Lege ein eigenes Projekt an, um live mit Modellen zu chatten."
+    tour:
+      stepCounter: "Station {current} / {total}"
+      prev: "Zurück"
+      next: "Weiter"
+      skip: "Rundgang überspringen"
+      finishCreate: "🚀 Demo verlassen & erstes Werk anlegen"
+      finishStay: "In der Demo bleiben & frei stöbern"
+      switchCharacterGraph: "Blick ins Figurennetz werfen"
+      stop1Title: "Projektanlage & Konsistenz-Leitplanken"
+      stop1Body: "Sieh dir den „Öffentlicher Hauptstrang + Bonuskapitel“-Doppelspur-Modus von Magical Girl Rice Shower sowie sechs Welt-Leitplanken gegen Charakterbrüche an."
+      stop2Title: "Isomorphes Struktur-Cockpit"
+      stop2Body: "Klicke oder fahre über den Knotenpunkt in Kapitel 4 und die farbigen Handlungsbahnen, um synchronisierte Gliederungs-Highlights und Fährtenlinien zu erleben."
+      stop3Title: "Kodex-Karten & Identitätssperren"
+      stop3Body: "Prüfe Rice Showers „Nachtwache · Blaue Rose“-Mitwisserliste, kapitelgebundene Zeitbögen und die „Kernfigur schützen“-Sperre."
+      stop4Title: "Weltatlas & Figurennetz"
+      stop4Body: "Erkunde räumliche Anker und Reiserouten in der Akademiestadt St. Strait neben kapitelgenauen Wissensgraphen gegen Teleportation und Spoiler."
+      stop5Title: "Schreibtisch & Vorkapitel-Referenz (spoilerfrei)"
+      stop5Body: "Beim Schreiben von Kapitel 3 wird der Weltstand automatisch auf Ende Kapitel 2 fixiert, SP-Extras bleiben einseitig bereinigt und die kostenfreie lokale Anti-Klischee-Prüfung schützt Figurendialoge und Sprachmarotten."
+      stop6Title: "Zweistufig gereinigte Regie-Werkbank"
+      stop6Body: "Wechsle zwischen den Chat-Stilen von Closure und Liuli Huanmeng – so lebendig der Chat auch ist, Gliederungschecks, belegte Reviews und Prosa bleiben zu 100 % rein."
+  v3:
+    openWhatsNew: "Funktionsübersicht öffnen (Was ist neu)"
+    helpMenuOnboarding: "Einstiegshilfe"
+    helpMenuWhatsNew: "Funktionsübersicht"
+    helpMenuShowcase: "Demobuch testen: Magical Girl Rice Shower"
+    header:
+      fullBadge: "Einrichtung · {current}/{total}"
+      whatsNewBadge: "Closure 0.5.0 · Funktionsübersicht"
+      localeSwitchAria: "Oberflächensprache wechseln"
+      localeZh: "中"
+      localeEn: "EN"
+      closeAria: "Einrichtungsdialog schließen"
+      refreshStatus: "Status aktualisieren"
+      steps:
+        step1: "Design & Partner"
+        step2: "KI-Modell verbinden"
+        step3: "Funktionsüberblick"
+        step4: "Demo starten"
+    footer:
+      skipGuide: "Einführung überspringen"
+      prevStep: "Zurück"
+      nextStep: "Weiter"
+      skipModelConnect: "Vorerst überspringen"
+      browseShelf: "Zum Bücherregal"
+      whatsNewDismiss: "Verstanden, nicht mehr zeigen"
+      whatsNewShowcase: "Magical Girl Rice Shower Demo testen"
+      whatsNewReopenFull: "Komplette Einrichtung starten"
+    step1:
+      title: "Design & Schreibpartner"
+      subtitle: "Anklicken für Live-Vorschau im Hintergrund – jederzeit in den Einstellungen anpassbar."
+      appearanceLabel: "Theme & Farbpalette"
+      themeLight: "Hell"
+      themeDark: "Dunkel"
+      themeSystem: "System"
+      paletteLabel: "Farbpalette"
+      paletteSakura: "Sakura"
+      paletteSerene: "Klar"
+      paletteSkyline: "Himmel"
+      personaLabel: "Werkbank-Partner"
+      purifierBadge: "Nur Chat · 0 Abfärben im Text"
+      defaultBadge: "Standard"
+      personaClosureName: "Closure"
+      personaClosureDesc: "Scharfsinniger Plot-Architekt für Handlungsstränge & Tempotests"
+      personaLiuliName: "Katzenmädchen Liuli Huanmeng"
+      personaLiuliDesc: "Lebendige Muse für sinnliche Szenen & spannungsvolle Dialoge"
+      personaEditorName: "Besonnener Lektor"
+      personaEditorDesc: "Ruhiger Strukturprüfer mit Blick auf Haken & Bogenlast"
+      personaGentleName: "Sanfter Co-Autor"
+      personaGentleDesc: "Geduldiger Zuhörer zum Lösen von Schreibblockaden & Emotionen"
+      privacyTitle: "100 % lokale Klartext-Manuskripte"
+      privacyBasicSwitch: "Anonyme Basisstatistik"
+      privacyBasicAria: "Anonyme Laufzeitstatistik (enthält niemals Manuskripte, Prompts oder Pfade)"
+      privacyDetailsBtn: "Details"
+    step2:
+      title: "Erstes KI-Textmodell verbinden"
+      subtitle: "Verbinde ein Textmodell für KI-Unterstützung – oder überspringe den Schritt, um offline zu schreiben und das Demobuch zu testen."
+      statusReady: "Bereit: {channels} (Haupt-Schreibslots automatisch belegt)"
+      statusOffline: "Offline-Schreiben & Demobuch funktionieren sofort; beliebiges Textmodell für KI-Funktionen verbinden"
+      statusLoading: "Lokale CLIs und gespeicherte Modellkanäle werden geprüft…"
+      rowCliTitle: "Schlüsselfreie lokale CLI"
+      rowCliDesc: "Bestehenden Login der Antigravity CLI oder Claude Code CLI direkt ohne API-Key nutzen"
+      rowCliReady: "Bereit"
+      rowCliUnconfigured: "Nicht verbunden"
+      rowCliAgyBtn: "Antigravity"
+      rowCliClaudeBtn: "Claude CLI"
+      rowSubTitle: "Offizielle Abos (OAuth)"
+      rowSubDesc: "Direkt per ChatGPT-Abo oder Google Gemini / Vertex-Konto anmelden"
+      rowSubReady: "Verbunden"
+      rowSubAttention: "Auth prüfen"
+      rowSubUnconfigured: "Nicht eingerichtet"
+      rowSubChatGptBtn: "ChatGPT"
+      rowSubGoogleBtn: "Google"
+      rowApiTitle: "API-Keys & lokale Server"
+      rowApiDesc: "DeepSeek, OpenRouter, OpenAI, Anthropic oder lokale Ollama-kompatible Endpunkte"
+      rowApiReady: "Konfiguriert"
+      rowApiUnconfigured: "Nicht eingerichtet"
+      rowApiAction: "Konfigurieren"
+      codexRetiredTitle: "Erhaltene Codex-Schreibkonfiguration (Eingestellt)"
+      codexRetiredDesc: "Gespeicherte Verbindung & Verlauf bleiben erhalten; wähle unter Modellrollen einen Ersatz."
+      codexRetiredAction: "Modellrollen"
+      budgetFootnote: "Modellaufrufe und Verbrauchsstatistiken einsehen? Öffne"
+      budgetSettingsLink: "Einstellungen › Verbrauch"
+      localDecisionNotice: "Integriertes lokales Hilfs-Entscheidungsmodell erkannt (nur für Routing/Bewertung). Konfiguriere mindestens eine Schreibmodell-API oder -CLI zum Schreiben."
+    step3:
+      title: "Closure Gesamtüberblick & Direkteinstiege"
+      subtitle: "Alle Werkzeuge von der Planung bis zum Export – sofort nutzbar oder optional zuschaltbar."
+      whatsNewTitle: "Closure 0.5.0 Funktionsübersicht"
+      whatsNewPreservedBanner: "Alle bisherigen Einstellungen und Modellkonfigurationen blieben erhalten. Hier findest du alle Funktionen und Einstiege."
+      optionalHint: "Jede Zusatzfunktion lässt sich bei Bedarf direkt auf ihrer Seite oder in den Einstellungen aktivieren."
+      tabs:
+        writing: "Werkbank & Schreiben"
+        world: "Welt & Handlung"
+        research: "Recherche & Modi"
+        studio: "Studio & Schutz"
+      cards:
+        writing_1:
+          title: "Projektanlage, Gliederung & Kapitelschreiben"
+          entry: "Übersicht / Gliederung / Schreiben"
+          desc: "Von Projekt-Leitplanken und Band-Outlines nahtlos ins Kapitel — beim Schreiben siehst du nur die Vorkapitel-Basis (spoilerfrei)."
+        writing_2:
+          title: "KI-Werkbank & Schreibkette"
+          entry: "Rechte KI-Werkbank"
+          desc: "Bögen besprechen und Kapitel schrittweise verfassen – Chat-Persona strikt vom Text isoliert und jede Änderung unter deiner Kontrolle."
+        writing_3:
+          title: "14-Achsen-Prüfung, Anti-Klischee & Sinnwahrender Schliff"
+          entry: "Schreiben / Prüfpanel"
+          desc: "Prüft 14 Erzähl- und Stildimensionen samt sinntreuem Feinschliff und kostenfreier lokaler Anti-KI-Klischee-Prüfung (schützt Dialoge & Eigenheiten)."
+        writing_4:
+          title: "Globales Wissenszentrum · Genre-Kaskaden"
+          entry: "Handwerk / Übersicht"
+          desc: "Enthält 39 offizielle Handwerks-Guides (390 in 10 Sprachen) und 19 automatisch abrufbare Skills; ein Genre verbindet Stil, Leitplanken, Tempo und Vorlagen per Klick."
+        world_1:
+          title: "Setting-Karten (S/A/B/C · AuthorLock · Systemtabellen)"
+          entry: "Kodex"
+          desc: "Figuren nach Wichtigkeit stufen, Kanonfelder mit AuthorLock sperren und eigene Reichs-, Wirtschafts- oder Krafttabellen führen."
+        world_2:
+          title: "Figurennetz & 5-Achsen-Weltzustand"
+          entry: "Figurennetz / Seitenleiste · Welt"
+          desc: "Perspektiv-Wissen je Kapitel filtern und nach jedem Kapitel physische, soziale, kognitive, emotionale & fraktionelle Änderungen extrahieren."
+        world_3:
+          title: "Handlungsstruktur V3 (Kausalgerüst & Fährten-Radar)"
+          entry: "Struktur"
+          desc: "Kausalgraphen mit Kapitelgliederung synchronisieren samt Spannungsreservoir, Fährten-Radar und Fairnessprüfung."
+        world_4:
+          title: "Weltatlas & Weltsimulation V2"
+          entry: "Weltkarte / Zeitachse"
+          desc: "Wege und Fraktionsnebel räumlich verankern, Teleportationsfehler stoppen und verdeckte Akteurs-Agenden simulieren."
+        research_1:
+          title: "Referenzmaterial, Handwerkskarten & Buchanalyse"
+          entry: "Material / Analyse / Handwerk"
+          desc: "Quellen importieren oder Mustertexte zu Handwerkskarten und Paketen destillieren – per @ jederzeit im Chat referenzierbar."
+        research_2:
+          title: "Multimodell-Rat & Multi-Tab DeepInquiry"
+          entry: "Werkbank-Kopf / Recherche"
+          desc: "Starte per Klick einen Multimodell-Rat für Handlungsfragen oder nutze die echte Multi-Open-DeepInquiry- & Mitlese-Werkbank mit parallelen Tabs, isolierten Schattenbranch-Merges und Wiederaufnahme."
+        research_3:
+          title: "Web-Recherche & Dokumentparsing"
+          entry: "Einstellungen › Recherche"
+          desc: "Fakten vor dem Schreiben online prüfen und PDFs oder Scans lokal bzw. per MinerU einlesen."
+        research_4:
+          title: "SillyTavern-Kompatibilität & Zweigleisige Generierung"
+          entry: "Einstellungen › Modellrollen"
+          desc: "Die All-Ages-Schiene wechselt bei Ablehnung automatisch auf ein unzensiertes Direktmodell; die R18-Schiene führt eigene SillyTavern-Presets & Skripte isoliert aus (keine eingebauten Assets); TVD steht optional als strenger Prüfmodus bereit."
+        studio_1:
+          title: "Natives Bildstudio & Smart Visual Director"
+          entry: "Bildstudio / Einstellungen › Wörterbuch"
+          desc: "Drei-Tab-Bildstudio (Erstellen & Regie / Warteschlange & Stapel / Lieferung & Veröffentlichung, parallele Bild-Tabs), zweisprachige Prompt-Wörterbücher, Cover-Schutzzonen und Anker-Sync."
+        studio_2:
+          title: "Illustrierter EPUB 3 / DOCX / PDF / Markdown-Export"
+          entry: "Menü › Datei › Export"
+          desc: "Formatierte E-Books und Manuskripte samt Illustrationen exportieren, während Projektdateien stets als lokales UTF-8 vorliegen."
+        studio_3:
+          title: "Sicheres Löschen (vollständiger Referenz-Scan) & Versionsverlauf"
+          entry: "Zeitachse / Papierkorb"
+          desc: "Scannt vor dem Löschen alle verknüpften Referenzen samt Papierkorbschutz und erlaubt jederzeit ein Ein-Klick-Rollback über den Versionsverlauf."
+        studio_4:
+          title: "Schlanker lokaler KI-Stack & Transparentes Nutzungsjournal"
+          entry: "Einstellungen › Nutzung / Modelle"
+          desc: "Einheitliches integriertes sqlite-vec mit automatischem Entladen lokaler Modelle im Leerlauf zum RAM-Sparen; rein lesendes Nutzungsjournal plus harter NovelAI-Echt-Anlas-Stopp."
+    step4:
+      title: "Startklar: Live-Demobuch entdecken"
+      subtitle: "Erkunde erst das kostenfreie Demobuch oder starte direkt dein erstes eigenes Werk."
+      pillAppearance: "Design bereit: {theme} · {palette}"
+      pillModelReady: "KI-Modell bereit"
+      pillModelOffline: "Offline-Modus (jederzeit unter Einstellungen verbindbar)"
+      showcaseBadge: "Empfohlen · 0 Verbrauch · Isolierte Sandbox"
+      showcaseTitle: "Live-Demo: Magical Girl Rice Shower"
+      showcaseDesc: "Öffne die schreibgeschützte Light-Novel-Demo für eine 6-Stationen-Tour durch Kausalstruktur, AuthorLocks, Weltatlas und Regie-Wiedergabe – völlig getrennt von deinem Bücherregal."
+      showcaseCta: "Demo „Magical Girl Rice Shower“ starten"
+      showcaseLaunching: "Demobuch wird geöffnet…"
+      launchFailed: "Demobuch konnte nicht geöffnet werden. Erneut versuchen, eigenes Projekt anlegen oder zum Bücherregal wechseln."
+      createTitle: "Direkt mein erstes Werk anlegen"
+      createDesc: "Demo überspringen und sofort ein leeres Roman- oder Drehbuchprojekt lokal anlegen."
+      createCta: "Projekt anlegen"
+  tour:
+    stepCounter: "Station {current} / {total}"
+    prev: "Zurück"
+    next: "Weiter"
+    skip: "Tour überspringen"
+    switchToCharacterGraph: "Figurenbeziehungen anzeigen"
+    switchToWorldAtlas: "Zurück zum Weltatlas"
+    finishPrimaryCta: "Demo beenden & erstes Werk anlegen"
+    finishSecondaryCta: "Frei in der Demo weiterstöbern"
+    dialogAriaLabel: "Live-Tour: Magical Girl Rice Shower"
+    bannerTitle: "Virtuelle Demo-Sandbox · Magical Girl Rice Shower"
+    bannerSubtitle: "Landet nicht im echten Bücherregal und verbraucht kein Modellkontingent"
+    bannerRestartTour: "6-Schritte-Tour starten"
+    bannerResetSandbox: "Sandbox zurücksetzen"
+    bannerExitCreate: "Beenden & Werk anlegen"
+    welcomeOpenShowcase: "Live-Demo „Magical Girl Rice Shower“ testen"
+    welcomeOpenWizard: "Einrichtungsassistent"
+    welcomeResumeWizard: "Einführung fortsetzen ({step}/{total})"
+    welcomeOpenWhatsNew: "Funktionsübersicht"
+    aboutReopenWizard: "Einrichtungsassistent erneut öffnen"
+    aboutOpenWhatsNew: "Funktionsübersicht anzeigen"
+    aboutOpenShowcaseTour: "Live-Tour „Magical Girl Rice Shower“ öffnen"
+    topBarHelpOnboarding: "Einführung"
+    topBarHelpWhatsNew: "Funktionsübersicht"
+    topBarHelpShowcase: "Demo-Buch testen: Magical Girl Rice Shower"
+    paletteReopenWizard: "Einrichtungsassistent erneut öffnen"
+    paletteOpenWhatsNew: "Funktionsübersicht öffnen (Neuheiten)"
+    paletteOpenShowcaseTour: "Live-Tour „Magical Girl Rice Shower“ öffnen"
+    sandboxReadonlyIntercept: "Dies ist eine schreibgeschützte, kostenfreie Demo-Sandbox. Lege ein eigenes Werk an, um Modelle zu verbinden und frei zu chatten."
+    sandboxReadonlyToast: "Magical Girl Rice Shower ist eine schreibgeschützte Demo-Sandbox. Klicke oben auf „Beenden & Werk anlegen“, um frei zu schreiben."
+    preparingView: Arbeitsbereichsansicht wird vorbereitet…
+    bridgeUnavailable: Die Demo-Sandbox-Brücke ist in dieser Umgebung nicht verfügbar.
+    openSandboxFailed: "Demo-Sandbox konnte nicht geöffnet werden: {detail}"
+    resetSandboxSuccess: Die Demo-Sandbox wurde auf den Ausgangszustand zurückgesetzt.
+    resetSandboxFailed: "Demo-Sandbox konnte nicht zurückgesetzt werden: {detail}"
+    steps:
+      overviewGuardrails:
+        title: Projektübersicht, Genre-Presets & Leitplanken
+        body: Prüfe das Dual-Track-Setup von Magical Girl Rice Shower und sechs Anti-Kollaps-Leitplanken (Macht-/Wirtschaftsgrenzen, Weltgesetze, Tabuwörter und Band-Tempo). Für eigene Bücher lassen sich hier Genre-Presets samt Handwerkszentrum anwenden.
+        hint: Klicke direkt in den hervorgehobenen Bereich, um Umfang, Genre-Presets und Bandleisten zu erkunden.
+      structureCockpit:
+        title: Plot-Struktur V3 & synchrones Cockpit
+        body: Kausalskelett oben und Kapitel-Werkbank unten teilen dieselbe Zeitspur – mit Spannungsreservoir, Vorausdeutungsradar und Twist-Fairness-Prüfung bis zur Zusammenführung in Kapitel 4.
+        hint: Fahre über den Kapitel-4-Knoten oder die Handlungsstränge links für die synchrone Hervorhebung.
+      settingLocks:
+        title: Kodex, S/A/B/C-Ränge & Autorensperren
+        body: Kodexkarten bieten S/A/B/C-Figurenränge, feldgenaue AuthorLock-Sperren sowie eigene Macht-, Wirtschafts- und Fraktionstabellen. Prüfe hier Rice Showers Doppelidentitäts-Wissensliste und Kapitelentwicklung.
+        hint: Klicke auf Figuren- oder Ortskarten im Fokus, um Wissensgrenzen und Schutzsperren anzusehen.
+      worldAtlas:
+        title: Weltatlas, Beziehungsgraph & Weltsimulation
+        body: Der Atlas der St.-Strait-Akademiestadt verankert Orte, Reiserouten und Fraktionsnebel gegen unlogische Ortswechsel; wechsle zum kapitelgefilterten Beziehungsgraphen oder nutze Welt & Zeitachse für Simulationen.
+        hint: Nutze den Schnellwechsel unten, um Weltatlas und Beziehungsgraph direkt zu vergleichen.
+      writingK1Drawer:
+        title: Schreibpult, Spoiler-Schutz & Bildstudio
+        body: "Beim Schreiben von Kapitel 3 wird die Vorkapitel-Basis (Ende Kapitel 2, spoilerfrei) fixiert, Extra-Spoiler bleiben isoliert und kostenfreie lokale Anti-Klischee-Prüfung schützt Dialoge & Eigenheiten; danach wird der Fünf-Achsen-Weltstand aktualisiert und das Bildstudio synchronisiert visuelle Anker."
+        hint: Öffne in der Werkzeugleiste die Referenzleiste für Fakten bis zum Vorkapitel oder erkunde links das Bildstudio.
+      workbenchDirector:
+        title: Regie-Werkbank, Quellenreview & Start
+        body: "Wechsle im rechten Regie-Arbeitsbereich den Begleiter-Ton und prüfe 11D-Outline-Checks, belegte Reviews und Wort-Diffs — lebendiger Chat, 100 % reine Prosa. In eigenen Büchern stehen Multimodell-Rat, Multi-Tab DeepInquiry & Mitlese-Werkbank (parallele Tabs, isolierte Schattenbranch-Merges, Wiederaufnahme) sowie Dekonstruktion jederzeit bereit."
+        hint: Beende die Sandbox, um dein erstes Werk anzulegen, oder stöbere frei weiter.
+    replay:
+      panelTitle: Kostenfreie Regie-Aufzeichnung
+      personaTabsAria: Begleiter-Tonfall wechseln
+      purifierPill: Doppelfilter · 0 % Ton-Übertrag im Text
+      chatToneOnly: Nur Chat-Tonfall
+      zeroPersonaBleed: 100 % reine Prosa
+      createMyWorkBtn: Mein Werk anlegen
+      composerPlaceholder: Kostenfreier Demo-Modus — klicke auf Senden, um den Abrechnungsschutz zu testen…
+      composerAria: Sandbox-Nachrichteneingabe
+      sendBtn: Senden

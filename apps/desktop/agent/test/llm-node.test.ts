@@ -53,7 +53,12 @@ function makeOkResult(json: object): GenerateResult {
   return { content: JSON.stringify(json), finishReason: 'stop' };
 }
 
-const VALID_DRAFT = { title: '第一章 启程', text: '清晨的阳光洒在……', wordCount: 2500, chapterId: 'ch_1' };
+const VALID_DRAFT = {
+  title: '第一章 启程',
+  text: '清晨的阳光洒在……',
+  wordCount: 2500,
+  chapterId: 'ch_1',
+};
 
 describe('createLlmNode — happy path', () => {
   it('单次 generate → parseOutput → NodeResult（stateKey=draft.initial）', async () => {
@@ -63,7 +68,10 @@ describe('createLlmNode — happy path', () => {
       modelRef: { keyId: 'k', modelId: 'm' },
     });
 
-    const result = await node.run({ run: makeRun({ chapter_brief: 'brief data' }), requirement: 'test' });
+    const result = await node.run({
+      run: makeRun({ chapter_brief: 'brief data' }),
+      requirement: 'test',
+    });
 
     expect(generateMock).toHaveBeenCalledTimes(1);
     expect(result.stateKey).toBe('draft.initial');
@@ -73,12 +81,18 @@ describe('createLlmNode — happy path', () => {
   it('buildPrompt 从 run.artifacts 抽 vars', async () => {
     const generateMock = vi.fn<GenerateFn>(async () => makeOkResult(VALID_DRAFT));
     const buildPromptSpy = vi.fn(draftWriterConfig.buildPrompt);
-    const node = createLlmNode({ ...draftWriterConfig, buildPrompt: buildPromptSpy }, {
-      generate: generateMock,
-      modelRef: { keyId: 'k', modelId: 'm' },
-    });
+    const node = createLlmNode(
+      { ...draftWriterConfig, buildPrompt: buildPromptSpy },
+      {
+        generate: generateMock,
+        modelRef: { keyId: 'k', modelId: 'm' },
+      },
+    );
 
-    await node.run({ run: makeRun({ chapter_brief: 'BRIEF', scene_graph: 'SCENE', settings_context: 'SETTINGS' }), requirement: 'test' });
+    await node.run({
+      run: makeRun({ chapter_brief: 'BRIEF', scene_graph: 'SCENE', settings_context: 'SETTINGS' }),
+      requirement: 'test',
+    });
 
     expect(buildPromptSpy).toHaveBeenCalledTimes(1);
     const vars = buildPromptSpy.mock.results[0].value as Record<string, string>;
@@ -89,7 +103,7 @@ describe('createLlmNode — happy path', () => {
 });
 
 describe('createLlmNode — yaml 契约（核心：generate 收 yaml system 非运行时默认）', () => {
-  it('generate 收到的 system = yaml system 段（含 "专业的故事写作者"，不含 "You are Closure"）', async () => {
+  it('generate 收到的 system = yaml system 段（含 "专业故事写作者"，不含 "You are Closure"）', async () => {
     const generateMock = vi.fn<GenerateFn>(async () => makeOkResult(VALID_DRAFT));
     const node = createLlmNode(draftWriterConfig, { generate: generateMock });
 
@@ -97,7 +111,7 @@ describe('createLlmNode — yaml 契约（核心：generate 收 yaml system 非�
 
     expect(generateMock).toHaveBeenCalledTimes(1);
     const systemArg = generateMock.mock.calls[0][1];
-    expect(systemArg).toContain('专业的故事写作者');
+    expect(systemArg).toContain('专业故事写作者');
     expect(systemArg).not.toContain('You are Closure');
   });
 
@@ -157,7 +171,10 @@ describe('createLlmNode — parse 失败重试 + 兜底 error artifact', () => {
     // 缺 text 字段 → Zod parse 抛 → 重试
     const generateMock = vi.fn<GenerateFn>();
     generateMock
-      .mockResolvedValueOnce({ content: JSON.stringify({ title: 't', wordCount: 1 }), finishReason: 'stop' })
+      .mockResolvedValueOnce({
+        content: JSON.stringify({ title: 't', wordCount: 1 }),
+        finishReason: 'stop',
+      })
       .mockResolvedValueOnce(makeOkResult(VALID_DRAFT));
     const node = createLlmNode(draftWriterConfig, { generate: generateMock });
 
@@ -184,19 +201,28 @@ describe('createLlmNode — parse 失败重试 + 兜底 error artifact', () => {
     expect(artifact.message).toContain('failed after 2 attempts');
   });
 
-  it('generate 自身抛非 abort 错（如网络）→ 重试一次 → 兜底 error artifact', async () => {
-    const generateMock = vi.fn<GenerateFn>();
-    generateMock
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockRejectedValueOnce(new Error('network down'));
-    const node = createLlmNode(draftWriterConfig, { generate: generateMock });
+  it('generate 自身抛非 overflow 错（网络/地区受限/认证）→ fail-fast 不追加 JSON-repair 重试', async () => {
+    for (const errText of [
+      'network down',
+      'cli-acp-location-unsupported: FAILED_PRECONDITION (code 400): User location is not supported for the API use.',
+      '401 Unauthorized: invalid_api_key',
+    ]) {
+      const seenMessages: number[] = [];
+      const generateMock = vi.fn<GenerateFn>(async (messages) => {
+        seenMessages.push(messages.length);
+        throw new Error(errText);
+      });
+      const node = createLlmNode(draftWriterConfig, { generate: generateMock });
 
-    const result = await node.run({ run: makeRun(), requirement: 'test' });
+      const result = await node.run({ run: makeRun(), requirement: 'test' });
 
-    expect(generateMock).toHaveBeenCalledTimes(2);
-    const artifact = result.artifact as { error: boolean; message: string };
-    expect(artifact.error).toBe(true);
-    expect(artifact.message).toContain('network down');
+      expect(generateMock).toHaveBeenCalledTimes(1);
+      expect(seenMessages).toEqual([1]);
+      const artifact = result.artifact as { error: boolean; message: string };
+      expect(artifact.error).toBe(true);
+      expect(artifact.message).toContain(errText);
+      expect(artifact.message).toContain('failed after 1 attempt');
+    }
   });
 });
 
@@ -204,7 +230,9 @@ describe('createLlmNode — abort 传播', () => {
   it('AbortError 重抛（不重试、不吞成 error artifact）', async () => {
     const abortErr = new Error('Aborted');
     abortErr.name = 'AbortError';
-    const generateMock = vi.fn<GenerateFn>(async () => { throw abortErr; });
+    const generateMock = vi.fn<GenerateFn>(async () => {
+      throw abortErr;
+    });
     const node = createLlmNode(draftWriterConfig, { generate: generateMock });
 
     await expect(node.run({ run: makeRun(), requirement: 'test' })).rejects.toThrow('Aborted');

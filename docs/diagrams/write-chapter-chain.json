@@ -1,310 +1,470 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "写章链全流程 — 从意图到落章",
+    "id": "write-chapter-chain",
+    "kicker": "CLOSURE v0.5.0 · WRITE-CHAPTER & TVD PIPELINE",
+    "title": "写章与 TVD 断言增强全流程 — 从导演意图到世界归并",
+    "subtitle": "双层净水意图 · 11 维细纲体检 · H/T/POV 零剧透装配 · 两阶段核证成稿 · TVD 断言增强回路 · 双账本世界归并",
     "locale": "zh-CN",
     "quality_profile": "showcase",
+    "viewBox": [1680, 748],
     "views": [
       {
         "id": "happy-path",
-        "label": "全链正向",
+        "label": "全链导演主路径",
         "focus": [
-          "leader",
+          "intent",
           "director",
           "brief",
           "writer",
+          "tvd",
           "checkpoint",
           "review",
           "accept",
+          "amender",
           "notify"
         ],
-        "note": "从作者下意图到落章回注的完整主路径。"
+        "note": "从多人设净水意图、11 维细纲体检、零剧透装配、两阶段成稿与 TVD 断言增强，到人审拍板、8 维细审与双层世界归并的完整闭环。"
       },
       {
-        "id": "injection",
-        "label": "上下文装配",
-        "focus": [
-          "ctx",
-          "brief",
-          "writer"
-        ],
-        "note": "设定编译、世界与认知快照、风格卡如何在装配点汇入。"
+        "id": "tvd-contract",
+        "label": "TVD 断言增强回路",
+        "focus": ["writer", "tvd", "validator", "checkpoint"],
+        "note": "按需或自动切入 TVD 断言增强回路：在只读 validator 结构契约工作区多轮求解，并由宿主重跑冻结原版只读验证器执行二值终验。"
       },
       {
-        "id": "bounce",
-        "label": "打回与检查点",
-        "focus": [
-          "director",
-          "bounce",
-          "leader",
-          "checkpoint"
-        ],
-        "note": "矛盾打回与阶段暂停：作者始终握有方向盘。"
+        "id": "spoiler-world",
+        "label": "零剧透装配与世界归并",
+        "focus": ["controls", "ctx", "brief", "graphcheck", "accept", "amender"],
+        "note": "汇入 H/T/POV 与 k-1 随章抽屉、60 张白盒风格卡及主线/R18 番外单向防回流锁；定稿后自动归并客观/读者双账本并传播叙事涟漪。"
       }
-    ],
-    "viewBox": [
-      1057,
-      492
     ]
   },
-  "lanes": [
+  "legend": [
     {
-      "id": "ui",
-      "label": "作者交互"
+      "kind": "frontend",
+      "label": "作者与净水搭档"
     },
     {
-      "id": "chain",
-      "label": "写章链"
+      "kind": "backend",
+      "label": "写章与 TVD 主链"
     },
     {
-      "id": "support",
-      "label": "装配 · 关卡 · 打回"
+      "kind": "security",
+      "label": "关卡 · 验证器与拦截"
+    },
+    {
+      "kind": "localai",
+      "label": "图谱核实与词级修订"
+    },
+    {
+      "kind": "database",
+      "label": "零剧透基线与世界账本"
     }
   ],
   "phases": [
     {
-      "id": "intent",
-      "label": "意图 · 预检",
-      "fromCol": 0,
-      "toCol": 1
+      "id": "p1",
+      "label": "01 · 意图净水与细纲体检",
+      "x": 58,
+      "width": 232,
+      "variant": "default"
     },
     {
-      "id": "assemble",
-      "label": "上下文装配",
-      "fromCol": 2,
-      "toCol": 2,
+      "id": "p2",
+      "label": "02 · 零剧透上下文装配",
+      "x": 332,
+      "width": 232,
+      "variant": "default"
+    },
+    {
+      "id": "p3",
+      "label": "03 · 两阶段核证成稿与 TVD 断言增强",
+      "x": 606,
+      "width": 506,
       "variant": "emphasis"
     },
     {
-      "id": "write",
-      "label": "写作 · 检查点",
-      "fromCol": 3,
-      "toCol": 3
-    },
-    {
-      "id": "finish",
-      "label": "审核 · 落章",
-      "fromCol": 4,
-      "toCol": 5,
+      "id": "p4",
+      "label": "04 · 人审拍板 · 细审与双层世界归并",
+      "x": 1154,
+      "width": 472,
       "variant": "dashed"
     }
   ],
-  "mainPath": [
-    "leader",
-    "director",
-    "brief",
-    "writer",
-    "checkpoint",
-    "review",
-    "accept",
-    "notify"
+  "lanes": [
+    {
+      "id": "ui",
+      "index": "01",
+      "label": "作者交互与净水搭档",
+      "x": 38,
+      "y": 86,
+      "width": 1614,
+      "height": 178
+    },
+    {
+      "id": "chain",
+      "index": "02",
+      "label": "写章与 TVD 增强主链",
+      "x": 38,
+      "y": 316,
+      "width": 1614,
+      "height": 178
+    },
+    {
+      "id": "support",
+      "index": "03",
+      "label": "零剧透装配与世界归并",
+      "x": 38,
+      "y": 546,
+      "width": 1614,
+      "height": 178
+    }
   ],
   "nodes": [
     {
-      "id": "leader",
+      "id": "intent",
       "lane": "ui",
       "col": 0,
-      "type": "external",
-      "label": "Leader 对话",
-      "sublabel": "写章意图",
-      "width": 92
+      "type": "frontend",
+      "badge": "双层净水",
+      "label": "多人设搭档意图",
+      "lines": ["四套内置与自建陪伴搭档", "双层净水剥离聊天口癖"],
+      "pos": [58, 124],
+      "size": [232, 124]
+    },
+    {
+      "id": "controls",
+      "lane": "ui",
+      "col": 1,
+      "type": "author",
+      "badge": "白盒导演",
+      "label": "文风与尺度面板",
+      "lines": ["60 张五环节白盒风格卡", "八大镜头纪律 · 三档尺度"],
+      "pos": [332, 124],
+      "size": [232, 124]
+    },
+    {
+      "id": "checkpoint",
+      "lane": "ui",
+      "col": 3,
+      "type": "security",
+      "badge": "人在环拍板",
+      "label": "检查点人审拍板",
+      "lines": ["审阅落盘草稿与契约报告", "拍板放行或批注改向重跑"],
+      "pos": [880, 124],
+      "size": [232, 124]
     },
     {
       "id": "notify",
       "lane": "ui",
       "col": 5,
-      "type": "backend",
-      "label": "Leader 回注",
-      "sublabel": "完成汇报 · 幂等",
-      "width": 108
+      "type": "frontend",
+      "badge": "幂等零串味",
+      "label": "幂等净水回注",
+      "lines": ["搭档口径回执成稿摘要", "正文与设定 0 字节污染"],
+      "pos": [1402, 124],
+      "size": [228, 124]
     },
     {
       "id": "director",
       "lane": "chain",
       "col": 0,
       "type": "backend",
-      "label": "导演预检",
-      "sublabel": "一致性预检",
-      "width": 92
+      "badge": "动笔前体检",
+      "label": "导演 11 维细纲体检",
+      "lines": ["时间/位移/伤势/持有物核查", "六大防写崩护栏前置校验"],
+      "pos": [58, 354],
+      "size": [232, 124]
     },
     {
       "id": "brief",
       "lane": "chain",
-      "col": 2,
+      "col": 1,
       "type": "backend",
-      "label": "Brief 编译",
-      "width": 110
+      "badge": "防回流编译",
+      "label": "零剧透 Brief 装配",
+      "lines": ["优雅降级裁剪保核心设定", "主线/R18 番外单向防回流锁"],
+      "pos": [332, 354],
+      "size": [232, 124]
     },
     {
       "id": "writer",
       "lane": "chain",
+      "col": 2,
+      "type": "backend",
+      "badge": "证据先行",
+      "label": "两阶段核证成稿",
+      "lines": ["缺口自查 → 图谱资料核实", "成稿草稿先行安全落盘"],
+      "pos": [606, 354],
+      "size": [232, 124]
+    },
+    {
+      "id": "tvd",
+      "lane": "chain",
       "col": 3,
       "type": "backend",
-      "label": "写手",
-      "sublabel": "正文生成",
-      "width": 60
+      "badge": "按需 / 自动切入",
+      "label": "TVD 断言增强回路",
+      "lines": ["只读 validator 契约多轮求解", "原版只读验证器二值终验"],
+      "pos": [880, 354],
+      "size": [232, 124]
     },
     {
       "id": "review",
       "lane": "chain",
       "col": 4,
       "type": "backend",
-      "label": "审核",
-      "sublabel": "六组维度",
-      "width": 44
+      "badge": "本地 + 引证",
+      "label": "双层审核漏斗",
+      "lines": ["L1 三层引号掩码零费先滤", "L2 8 维强制附引证细审"],
+      "pos": [1154, 354],
+      "size": [212, 124]
     },
     {
       "id": "accept",
       "lane": "chain",
       "col": 5,
       "type": "database",
-      "label": "落章持久化",
-      "sublabel": "chapters/ · 元数据",
-      "width": 110
+      "badge": "明文持久化",
+      "label": "落章与 Git 快照",
+      "lines": ["chapters/*.md 终稿落盘", "isomorphic-git 版本快照"],
+      "pos": [1402, 354],
+      "size": [228, 124]
     },
     {
       "id": "bounce",
       "lane": "support",
       "col": 0,
       "type": "security",
-      "label": "矛盾打回",
-      "sublabel": "挂起卡 · 待澄清",
-      "width": 96
+      "badge": "吃书拦截",
+      "label": "设定矛盾挂起澄清",
+      "lines": ["时序或官设冲突当场打回", "生成挂起卡交作者澄清"],
+      "pos": [58, 584],
+      "size": [232, 124]
     },
     {
       "id": "ctx",
       "lane": "support",
-      "col": 2,
+      "col": 1,
       "type": "database",
-      "label": "上下文装配源",
-      "sublabel": "风格卡 · 世界快照 · 设定编译",
-      "width": 140
+      "badge": "k-1 零剧透",
+      "label": "H/T/POV 与随章抽屉",
+      "lines": ["锁死 k-1 章视角与认知资格", "马甲知情白名单 · 封禁弧"],
+      "pos": [332, 584],
+      "size": [232, 124]
     },
     {
-      "id": "checkpoint",
+      "id": "graphcheck",
+      "lane": "support",
+      "col": 2,
+      "type": "localai",
+      "badge": "四路混合检索",
+      "label": "内置图谱与考据核实",
+      "lines": ["SQLite FTS5 + vec RRF 检索", "拆书卡片与 7 大百科核实"],
+      "pos": [606, 584],
+      "size": [232, 124]
+    },
+    {
+      "id": "validator",
+      "lane": "support",
+      "col": 3,
+      "type": "security",
+      "badge": "冻结契约终验",
+      "label": "原版只读验证器",
+      "lines": ["结构与设定事实断言契约", "宿主强制重跑杜绝假通过"],
+      "pos": [880, 584],
+      "size": [232, 124]
+    },
+    {
+      "id": "lcs",
       "lane": "support",
       "col": 4,
-      "type": "security",
-      "label": "检查点人审",
-      "sublabel": "草稿落盘",
-      "width": 70
+      "type": "localai",
+      "badge": "保义与急救",
+      "label": "词级修订与微创急救",
+      "lines": ["LCS 词级 Diff 逐处拍板", "Audit-Rescue 锚点微创急救"],
+      "pos": [1154, 584],
+      "size": [212, 124]
+    },
+    {
+      "id": "amender",
+      "lane": "support",
+      "col": 5,
+      "type": "database",
+      "badge": "world-amender",
+      "label": "双层世界账本归并",
+      "lines": ["客观 / 读者双账本归并", "叙事依赖图涟漪传播标记"],
+      "pos": [1402, 584],
+      "size": [228, 124]
     }
   ],
   "edges": [
     {
-      "id": "leader-director",
-      "from": "leader",
+      "id": "intent-director",
+      "from": "intent",
       "to": "director",
+      "label": "净水意图",
       "variant": "emphasis",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "route": "drop"
-    },
-    {
-      "id": "director-brief",
-      "from": "director",
-      "to": "brief",
-      "variant": "default"
+      "points": [[256, 248], [256, 354]],
+      "labelPos": [256, 290]
     },
     {
       "id": "director-bounce",
       "from": "director",
       "to": "bounce",
-      "label": "发现矛盾",
+      "label": "矛盾打回",
       "variant": "security",
-      "role": "error",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "route": "drop",
-      "labelSegment": 1
+      "points": [[256, 478], [256, 584]],
+      "labelPos": [256, 520]
+    },
+    {
+      "id": "director-brief",
+      "from": "director",
+      "to": "brief",
+      "variant": "emphasis",
+      "points": [[290, 416], [332, 416]]
+    },
+    {
+      "id": "controls-brief",
+      "from": "controls",
+      "to": "brief",
+      "label": "风格与尺度",
+      "variant": "default",
+      "points": [[448, 248], [448, 354]],
+      "labelPos": [448, 290]
     },
     {
       "id": "ctx-brief",
       "from": "ctx",
       "to": "brief",
-      "label": "style_context 等",
+      "label": "k-1 零剧透注入",
       "variant": "default",
-      "fromSide": "top",
-      "toSide": "bottom",
-      "route": "drop",
-      "labelDx": 56
+      "points": [[448, 584], [448, 478]],
+      "labelPos": [448, 520]
     },
     {
       "id": "brief-writer",
       "from": "brief",
       "to": "writer",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "points": [[564, 416], [606, 416]]
     },
     {
-      "id": "writer-checkpoint",
+      "id": "writer-graphcheck",
       "from": "writer",
-      "to": "checkpoint",
-      "label": "草稿就绪",
+      "to": "graphcheck",
+      "label": "缺口核实",
+      "variant": "default",
+      "bidirectional": true,
+      "points": [[722, 478], [722, 584]],
+      "labelPos": [722, 520]
+    },
+    {
+      "id": "writer-tvd",
+      "from": "writer",
+      "to": "tvd",
       "variant": "emphasis",
-      "labelDx": -30,
-      "labelDy": -8,
-      "fromSide": "bottom",
-      "toSide": "left"
+      "points": [[838, 416], [880, 416]]
+    },
+    {
+      "id": "tvd-validator",
+      "from": "tvd",
+      "to": "validator",
+      "label": "断言求解与终验",
+      "variant": "security",
+      "bidirectional": true,
+      "points": [[996, 478], [996, 584]],
+      "labelPos": [996, 520]
+    },
+    {
+      "id": "tvd-checkpoint",
+      "from": "tvd",
+      "to": "checkpoint",
+      "label": "终验成稿",
+      "variant": "emphasis",
+      "points": [[996, 354], [996, 248]],
+      "labelPos": [996, 290]
     },
     {
       "id": "checkpoint-review",
       "from": "checkpoint",
       "to": "review",
-      "label": "继续",
+      "label": "拍板放行",
       "variant": "emphasis",
-      "labelDx": 36,
-      "fromSide": "top",
-      "toSide": "bottom"
+      "points": [[1112, 186], [1260, 186], [1260, 354]],
+      "labelPos": [1192, 186]
     },
     {
       "id": "checkpoint-redo",
       "from": "checkpoint",
       "to": "director",
-      "label": "改稿重跑",
+      "label": "批注改向重跑",
       "variant": "dashed",
-      "role": "branch",
-      "fromSide": "right",
-      "toSide": "left",
-      "via": [
-        [
-          720,
-          367
-        ],
-        [
-          720,
-          40
-        ],
-        [
-          22,
-          40
-        ],
-        [
-          22,
-          243
-        ]
-      ],
-      "labelSegment": 2,
-      "labelDx": 75,
-      "labelDy": -16
+      "points": [[880, 168], [585, 168], [585, 20], [18, 20], [18, 416], [58, 416]],
+      "labelPos": [311, 20]
+    },
+    {
+      "id": "review-lcs",
+      "from": "review",
+      "to": "lcs",
+      "label": "引证与 Diff",
+      "variant": "emphasis",
+      "bidirectional": true,
+      "points": [[1260, 478], [1260, 584]],
+      "labelPos": [1260, 520]
     },
     {
       "id": "review-accept",
       "from": "review",
       "to": "accept",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "points": [[1366, 416], [1402, 416]]
+    },
+    {
+      "id": "accept-amender",
+      "from": "accept",
+      "to": "amender",
+      "label": "五类事件归并",
+      "variant": "emphasis",
+      "points": [[1516, 478], [1516, 584]],
+      "labelPos": [1516, 520]
     },
     {
       "id": "accept-notify",
       "from": "accept",
       "to": "notify",
-      "label": "完成",
+      "label": "幂等回注",
       "variant": "emphasis",
-      "role": "return",
-      "fromSide": "top",
-      "toSide": "bottom",
-      "labelDx": 30
+      "points": [[1516, 354], [1516, 248]],
+      "labelPos": [1516, 290]
     }
   ],
-  "cards": []
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "动笔前核验与零剧透装配",
+      "items": [
+        "多人设陪伴搭档经双层净水器剥离口癖后进入导演 11 维细纲体检，发现设定矛盾当场挂起澄清",
+        "按 H/T/POV 与第 k-1 章基线装配随章抽屉、六大防崩护栏、60 张白盒风格卡与主线/R18 番外单向防回流锁"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "两阶段核证成稿与 TVD 断言增强回路",
+      "items": [
+        "写手先列上下文缺口交内置 SQLite 故事图谱与考据库核实事实，成稿草稿第一时间安全落盘",
+        "按需或自动切入 TVD 断言增强回路：只读 validator 结构契约工作区多轮求解 + 宿主重跑冻结原版只读验证器执行二值终验"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "人在环拍板与双层世界归并",
+      "items": [
+        "检查点暂停交作者审阅拍板，随后经双层审核漏斗（L1 掩码去味 + L2 8 维引证）与词级 LCS 保义修订定稿",
+        "world-amender 同步更新「客观真相 / 读者所知」双账本、触发下游涟漪标记、记录 Git 快照并幂等净水回注"
+      ]
+    }
+  ]
 }

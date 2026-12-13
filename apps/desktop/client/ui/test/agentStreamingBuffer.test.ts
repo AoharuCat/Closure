@@ -27,7 +27,10 @@ import {
   __clearAgentStreamBuffers,
   setStreamFlushIntervalMs,
 } from '../src/shared/store/agentStreamBuffer';
-import { createAgentSessionSlice, type AgentSessionSlice } from '../src/shared/store/agentSessionSlice';
+import {
+  createAgentSessionSlice,
+  type AgentSessionSlice,
+} from '../src/shared/store/agentSessionSlice';
 import { useToastStore } from '../src/shared/store/toastStore';
 
 type TestState = {
@@ -36,9 +39,15 @@ type TestState = {
   activeSessionRunning: boolean;
   agentError: string | null;
   currentProject: { path?: string } | null;
-  agentRunStates: Record<string, { sessionId: string; phase: string; projectPath?: string; activity?: string; updatedAt: number }>;
+  agentRunStates: Record<
+    string,
+    { sessionId: string; phase: string; projectPath?: string; activity?: string; updatedAt: number }
+  >;
   chainRunBySession: Record<string, never>;
-  setAgentRunState: (sessionId: string, patch: { phase?: string; projectPath?: string; activity?: string }) => void;
+  setAgentRunState: (
+    sessionId: string,
+    patch: { phase?: string; projectPath?: string; activity?: string },
+  ) => void;
   setPendingToolConfirm: () => void;
   pushPendingDiff: () => void;
   setPausedReview: () => void;
@@ -54,18 +63,19 @@ const useTestStore = create<TestState>()((set) => ({
   currentProject: { path: '/proj-a' },
   agentRunStates: {},
   chainRunBySession: {},
-  setAgentRunState: (sessionId, patch) => set((s) => ({
-    agentRunStates: {
-      ...s.agentRunStates,
-      [sessionId]: {
-        sessionId,
-        phase: patch.phase ?? 'idle',
-        projectPath: patch.projectPath,
-        activity: patch.activity,
-        updatedAt: Date.now(),
+  setAgentRunState: (sessionId, patch) =>
+    set((s) => ({
+      agentRunStates: {
+        ...s.agentRunStates,
+        [sessionId]: {
+          sessionId,
+          phase: patch.phase ?? 'idle',
+          projectPath: patch.projectPath,
+          activity: patch.activity,
+          updatedAt: Date.now(),
+        },
       },
-    },
-  })),
+    })),
   setPendingToolConfirm: () => {},
   pushPendingDiff: () => {},
   setPausedReview: () => {},
@@ -77,7 +87,11 @@ function ev(event: AgentStreamEvent, sessionId = 'sess-a'): AgentStreamWireEvent
   return { ...event, sessionId, projectPath: '/proj-a' };
 }
 
-function delta(messageId: string, text: string, channel: 'text' | 'reasoning' = 'text'): AgentStreamEvent {
+function delta(
+  messageId: string,
+  text: string,
+  channel: 'text' | 'reasoning' = 'text',
+): AgentStreamEvent {
   return { type: 'delta', data: { messageId, channel, delta: text } };
 }
 
@@ -101,16 +115,20 @@ afterEach(() => {
 });
 
 describe('缓冲 flush 节流（250ms）', () => {
-  it('delta 只建空占位——content 经 250ms flush 才更新（不进 zustand 的即时写）', () => {
+  it('首条 delta 立即写入占位（防 0-250ms 空壳竞态），后续同窗 delta 经 250ms flush 合并更新', () => {
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '第一')));
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '第二')));
-    // 首条 delta 即建占位（streaming:true，content 空——首正文 delta 前显示三点 loading）。
+    // 首条 delta 立即落入占位消息本身（streaming:true，非空壳）；第二条留在缓冲等 250ms flush。
     expect(useTestStore.getState().agentMessages).toHaveLength(1);
-    expect(useTestStore.getState().agentMessages[0]).toMatchObject({ id: 'm1', streaming: true, content: '' });
+    expect(useTestStore.getState().agentMessages[0]).toMatchObject({
+      id: 'm1',
+      streaming: true,
+      content: '第一',
+    });
 
-    // 未到 flush 窗——content 仍空。
+    // 未到 flush 窗——仍停留在首条 delta，后续 delta 未即时写 store。
     vi.advanceTimersByTime(100);
-    expect(useTestStore.getState().agentMessages[0].content).toBe('');
+    expect(useTestStore.getState().agentMessages[0].content).toBe('第一');
 
     // flush 窗到——累积正文一次落位（新消息对象）。
     vi.advanceTimersByTime(150);
@@ -128,10 +146,13 @@ describe('缓冲 flush 节流（250ms）', () => {
 
   it('终帧清缓冲——flush 计时器停（后续 tick 不再写 store）', () => {
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '正文')));
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'assistant',
-      data: { id: 'm1', content: '正文完整', reasoning: '思考' },
-    }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'assistant',
+        data: { id: 'm1', content: '正文完整', reasoning: '思考' },
+      }),
+    );
     const settled = useTestStore.getState().agentMessages[0];
     expect(settled.content).toBe('正文完整');
     // 终帧后无残余计时器写（fake-timer 快进无新对象）。
@@ -146,10 +167,25 @@ describe('占位创建 → 终帧替换', () => {
     vi.advanceTimersByTime(250);
     expect(useTestStore.getState().agentMessages[0].content).toBe('半篇');
 
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'assistant',
-      data: { id: 'm1', content: '全篇正文', toolCalls: [{ id: 'tc1', name: 'present_result', arguments: '{"awaiting_intent_confirmation":true}' }], kind: 'intent_restate', reasoning: '深度思考全文' },
-    }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'assistant',
+        data: {
+          id: 'm1',
+          content: '全篇正文',
+          toolCalls: [
+            {
+              id: 'tc1',
+              name: 'present_result',
+              arguments: '{"awaiting_intent_confirmation":true}',
+            },
+          ],
+          kind: 'intent_restate',
+          reasoning: '深度思考全文',
+        },
+      }),
+    );
     const messages = useTestStore.getState().agentMessages;
     expect(messages).toHaveLength(1); // 替换非追加（同 id 不重复）
     expect(messages[0]).toMatchObject({
@@ -165,10 +201,13 @@ describe('占位创建 → 终帧替换', () => {
 
   it('aborted_partial 终帧（abort 部分落盘）同 id 替换占位', () => {
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '已流出部分')));
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'assistant',
-      data: { id: 'm1', content: '已流出部分', kind: 'aborted_partial', reasoning: '思考' },
-    }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'assistant',
+        data: { id: 'm1', content: '已流出部分', kind: 'aborted_partial', reasoning: '思考' },
+      }),
+    );
     expect(useTestStore.getState().agentMessages[0]).toMatchObject({
       kind: 'aborted_partial',
       streaming: false,
@@ -177,10 +216,13 @@ describe('占位创建 → 终帧替换', () => {
   });
 
   it('非流式路径零回归：无占位时 assistant 事件照旧 append（含 kind/reasoning）', () => {
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'assistant',
-      data: { id: 'plain-1', content: '非流式消息', reasoning: 'r' },
-    }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'assistant',
+        data: { id: 'plain-1', content: '非流式消息', reasoning: 'r' },
+      }),
+    );
     const messages = useTestStore.getState().agentMessages;
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({ id: 'plain-1', content: '非流式消息', reasoning: 'r' });
@@ -205,7 +247,10 @@ describe('占位废弃规则（S2 遗留坑：打回丢弃的 response 已流 de
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '废稿')));
     vi.advanceTimersByTime(250);
     // 其后穿插正常消息（终帧 + user 回复）。
-    handleAgentStreamEvent(useTestStore, ev({ type: 'assistant', data: { id: 'm1', content: '完成' } }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({ type: 'assistant', data: { id: 'm1', content: '完成' } }),
+    );
     handleAgentStreamEvent(useTestStore, ev({ type: 'tool', data: { id: 't1', results: [] } }));
 
     handleAgentStreamEvent(useTestStore, ev(delta('m9', '新流')));
@@ -229,10 +274,15 @@ describe('占位废弃规则（S2 遗留坑：打回丢弃的 response 已流 de
   it('CR-T1-014：打回后重试非流式降级成功（无新 delta）→ 下一条 assistant 终帧一并废弃旧占位', () => {
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '被打回的废稿')));
     vi.advanceTimersByTime(250); // 废稿正文已 flush 进占位（用户可见）
-    expect(useTestStore.getState().agentMessages.some((m) => m.id === 'm1' && m.streaming)).toBe(true);
+    expect(useTestStore.getState().agentMessages.some((m) => m.id === 'm1' && m.streaming)).toBe(
+      true,
+    );
 
     // 重试非流式降级成功：无 m2 的任何 delta 事件，直接新 assistantId 的终帧。
-    handleAgentStreamEvent(useTestStore, ev({ type: 'assistant', data: { id: 'm2', content: '重写后的完整回复' } }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({ type: 'assistant', data: { id: 'm2', content: '重写后的完整回复' } }),
+    );
 
     const messages = useTestStore.getState().agentMessages;
     // 修前：m1 废稿占位滞留（streaming:true 残留到 done/error purge）；修后：随终帧一并废弃。
@@ -317,12 +367,20 @@ describe('CR-T1-037 缓冲非空但占位缺失 → flush 重建占位（切走�
     vi.advanceTimersByTime(250);
     const messages = useTestStore.getState().agentMessages;
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toMatchObject({ id: 'm1', role: 'assistant', streaming: true, content: '第一段第二段' });
+    expect(messages[0]).toMatchObject({
+      id: 'm1',
+      role: 'assistant',
+      streaming: true,
+      content: '第一段第二段',
+    });
   });
 
   it('终帧已落地（同 id 非流式形态）→ 不重建（防重复消息）', () => {
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '正文')));
-    handleAgentStreamEvent(useTestStore, ev({ type: 'assistant', data: { id: 'm1', content: '终帧' } }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({ type: 'assistant', data: { id: 'm1', content: '终帧' } }),
+    );
     expect(useTestStore.getState().agentMessages).toHaveLength(1);
 
     // 终帧已替换（streaming:false）——即便缓冲残留（理论不达，belt），flush 不重建重复占位。
@@ -345,7 +403,9 @@ describe('CR-T1-037 缓冲非空但占位缺失 → flush 重建占位（切走�
       },
     } as never);
     vi.advanceTimersByTime(250);
-    expect(useTestStore.getState().agentMessages[0].content).toBe('[subagent:researcher] 子代理正文');
+    expect(useTestStore.getState().agentMessages[0].content).toBe(
+      '[subagent:researcher] 子代理正文',
+    );
 
     useTestStore.setState({ agentMessages: [] });
     handleAgentStreamEvent(useTestStore, {
@@ -361,7 +421,9 @@ describe('CR-T1-037 缓冲非空但占位缺失 → flush 重建占位（切走�
       },
     } as never);
     vi.advanceTimersByTime(250);
-    expect(useTestStore.getState().agentMessages[0].content).toBe('[subagent:researcher] 子代理正文续');
+    expect(useTestStore.getState().agentMessages[0].content).toBe(
+      '[subagent:researcher] 子代理正文续',
+    );
   });
 });
 

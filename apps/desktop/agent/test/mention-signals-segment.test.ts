@@ -66,10 +66,15 @@ describe('Story 8.7 S9 — 实体与出场账能力句 + 出场账对拍信号�
     });
   }
 
-  async function runTurn(expectTurn: (system: string, note: SessionMessage | undefined) => void): Promise<void> {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+  async function runTurn(
+    expectTurn: (system: string, note: SessionMessage | undefined) => void,
+  ): Promise<void> {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: SessionMessage[], system: string) => {
-      expectTurn(system, messages.find((m) => m.kind === 'session_state_note'));
+      expectTurn(
+        system,
+        messages.find((m) => m.content.includes('<session_state readonly=\"true\">')),
+      );
       return { content: 'ok', finishReason: 'stop' };
     });
     const runtime = createWorkflowRuntime({ generate });
@@ -89,8 +94,10 @@ describe('Story 8.7 S9 — 实体与出场账能力句 + 出场账对拍信号�
     await runTurn((system) => {
       const seg = capabilityOnly(system);
       expect(seg).toContain('实体与出场账可翻');
-      expect(seg).toContain('catalog_entries');
-      expect(seg).toContain('query_mentions');
+      expect(seg).toContain('recall_story(mode="catalog")');
+      expect(seg).toContain('recall_story(mode="mentions")');
+      expect(seg).not.toContain('catalog_entries');
+      expect(seg).not.toContain('query_mentions');
       expect(seg).toContain('先翻账再动笔');
     });
   });

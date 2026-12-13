@@ -15,6 +15,8 @@ primary: "#020302"
 accent: "#6b7a6a"
 accent-strong: "#586657"
 accent-soft: "rgba(107, 122, 106, 0.16)"
+# 第二强调色（素雅：灰青，与灰绿同属低饱和冷调）——仅装饰：助手光环 / 玻璃高光 / 渐变
+accent-2: "#5e7f8a"
 error: "#c44444"
 error-bg: "rgba(220, 80, 80, 0.1)"
 notice-bg: "rgba(107, 122, 106, 0.08)"

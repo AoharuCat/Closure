@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../src/features/agent-panel/AgentPanel';
+import { AgentHistory } from '../src/features/agent-panel/AgentHistory';
 import { useAppStore } from '../src/shared/store/appStore';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -19,7 +20,12 @@ describe('AgentPanel fullscreen history rail', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     useAppStore.setState({
-      currentProject: { projectId: 'p1', name: 'Cold City', path: 'I:/echo/project', type: 'novel' },
+      currentProject: {
+        projectId: 'p1',
+        name: 'Cold City',
+        path: 'I:/echo/project',
+        type: 'novel',
+      },
       resolvedLocale: 'en-US',
       agentMessages: [],
       activeSessionRunning: false,
@@ -42,11 +48,13 @@ describe('AgentPanel fullscreen history rail', () => {
   it('docked：历史钮切整面视图（无细栏）', async () => {
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
-    // 整面历史（无细栏容器）；AgentHistory 头部自带关闭钮（icon 连字 close）。
+    // 整面历史（无细栏容器）；AgentHistory 头部自带关闭钮（F4 fluent2 迁移后
+    // aria-label = agent.closePanel，en 值 "Close"——图标钮可访问名不再来自字形连字）。
+    // U-501（task 09-25 W3）：头部增「显示派生子会话」开关钮后按钮非唯一——按名取 close。
     expect(document.querySelectorAll('.agent-history').length).toBe(1);
     expect(document.querySelector('.agent-history-rail')).toBeNull();
     const historyHeader = document.querySelector('.agent-history-header') as HTMLElement;
-    expect(within(historyHeader).getByRole('button')).toBeInTheDocument();
+    expect(within(historyHeader).getByRole('button', { name: 'Close' })).toBeInTheDocument();
   });
 
   it('expanded：历史钮开右侧细栏，聊天保留', async () => {
@@ -56,7 +64,7 @@ describe('AgentPanel fullscreen history rail', () => {
     const rail = document.querySelector('.agent-history-rail');
     expect(rail).not.toBeNull();
     // 聊天输入仍在（细栏不顶掉聊天）。
-    expect(screen.getByPlaceholderText(/Ask the agent/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Ask Closure/)).toBeInTheDocument();
   });
 
   it('回归：docked 点历史→展开→再点历史 = 只有一个历史面板（view 残留清理）', async () => {
@@ -83,6 +91,23 @@ describe('AgentPanel fullscreen history rail', () => {
     expect(children[0]).toContain('agent-panel-main');
     expect(children[children.length - 1]).toContain('agent-history-rail');
   });
+
+  it('未命名历史行与消息数随语言显示，仍切换到原会话 ID', async () => {
+    const switchAgentSession = vi.fn();
+    const onClose = vi.fn();
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      agentSessions: [{ id: 'session-1', title: '', updatedAt: Date.now(), messageCount: 12 }],
+      switchAgentSession,
+    } as any);
+    render(<AgentHistory onClose={onClose} />);
+    const rowButton = screen.getByRole('button', { name: /未命名对话/ });
+    expect(rowButton).toHaveTextContent('12 条消息');
+    expect(rowButton).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(rowButton);
+    expect(switchAgentSession).toHaveBeenCalledExactlyOnceWith('session-1');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,9 +124,14 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     (globalThis as any).window = globalThis.window ?? {};
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
     useAppStore.setState({
-      currentProject: { projectId: 'p1', name: 'Cold City', path: 'I:/echo/project', type: 'novel' },
+      currentProject: {
+        projectId: 'p1',
+        name: 'Cold City',
+        path: 'I:/echo/project',
+        type: 'novel',
+      },
       resolvedLocale: 'en-US',
       agentMessages: [],
       activeSessionRunning: true, // 在途 run（旧守卫的触发条件——新行为下不该再拦）
@@ -133,7 +163,7 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
     // 弹窗退役负断言：无 alertdialog；切换已发生；abortAgentRun 未被调（run 留在后台）。
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(switchAgentSession).toHaveBeenCalledWith('session-2');
-    expect((window as any).orisonDesktop.abortAgentRun).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.agent.abortAgentRun).not.toHaveBeenCalled();
   });
 
   it('运行中点新建会话：无确认弹窗，直接新建（不 abort 在途 run）', async () => {
@@ -144,7 +174,7 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New conversation' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(newAgentSession).toHaveBeenCalledTimes(1);
-    expect((window as any).orisonDesktop.abortAgentRun).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.agent.abortAgentRun).not.toHaveBeenCalled();
   });
 
   it('非运行中切换：同样直接切（行为与运行中一致——守卫整体退役）', async () => {
@@ -161,7 +191,14 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
   it('运行中的后台会话行显 running 徽标 + 行内停止钮（徽标接岗 #47②）', async () => {
     useAppStore.setState({
       switchAgentSession: vi.fn().mockResolvedValue(undefined),
-      agentRunStates: { 'session-2': { sessionId: 'session-2', phase: 'running', projectPath: 'I:/echo/project', updatedAt: 1 } },
+      agentRunStates: {
+        'session-2': {
+          sessionId: 'session-2',
+          phase: 'running',
+          projectPath: 'I:/echo/project',
+          updatedAt: 1,
+        },
+      },
     } as any);
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
@@ -171,7 +208,93 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
     const stopBtn = document.querySelector('.agent-history-item-stop') as HTMLButtonElement;
     expect(stopBtn).toBeTruthy();
     await userEvent.click(stopBtn);
-    expect((window as any).orisonDesktop.abortAgentRun).toHaveBeenCalledWith('session-2');
+    expect((window as any).closureDesktop.agent.abortAgentRun).toHaveBeenCalledWith('session-2');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CR-09-27-fluent2-workbench-2（F4 三层 CR HIGH）：历史行 awaiting_answer 徽标真实接线。
+// 旧缺陷：deriveSessionBadge 已支持 awaiting_answer（label 分支也在），但 AgentHistory
+// 的 selector 从不取 pendingQuestionsBySession、BadgeStateInput 从不传——历史列表的
+// 「等回答」徽标是不可达死代码。此处锁定：ask_author 未答提问在历史行真实出徽标，
+// 清槽后回落，他会话提问不泄漏（数据源与 AgentPanel 头部聚合同槽）。
+// ─────────────────────────────────────────────────────────────────────────────
+describe('AgentHistory awaiting_answer 徽标接线（CR-09-27-fluent2-workbench-2）', () => {
+  const SESSIONS = [
+    { id: 's-ask', title: 'Asked', updatedAt: Date.now(), messageCount: 2 },
+    { id: 's-plain', title: 'Plain', updatedAt: Date.now(), messageCount: 1 },
+  ];
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useAppStore.setState({
+      currentProject: {
+        projectId: 'p1',
+        name: 'Cold City',
+        path: 'I:/echo/project',
+        type: 'novel',
+      },
+      resolvedLocale: 'en-US',
+      agentMessages: [],
+      activeSessionRunning: false,
+      agentRunStates: {},
+      agentError: null,
+      agentSessionId: 's-ask',
+      agentExpanded: false,
+      loadAgentSkills: vi.fn().mockResolvedValue(undefined),
+      loadAgentSessions: vi.fn().mockResolvedValue(undefined),
+      switchAgentSession: vi.fn().mockResolvedValue(undefined),
+      deleteAgentSession: vi.fn().mockResolvedValue(undefined),
+      agentSessions: SESSIONS,
+      draftSession: false,
+      sessionListIncludeChildren: false,
+      pendingToolConfirmBySession: {},
+      pendingDiffsBySession: {},
+      pendingPatchBySession: {},
+      pausedReviewBySession: {},
+    } as any);
+  });
+
+  afterEach(() => {
+    cleanup();
+    useAppStore.setState({ pendingQuestionsBySession: {} } as any);
+  });
+
+  it('未答提问槽非空 → 历史行 awaiting_answer 徽标（真实等待态，非死代码）', () => {
+    useAppStore.setState({
+      pendingQuestionsBySession: {
+        's-ask': [{ questionId: 'q1', question: '?', candidates: [], createdAt: 1 }],
+      },
+    } as any);
+    render(<AgentHistory onClose={vi.fn()} />);
+    const badge = document.querySelector('.agent-history-badge--awaiting_answer');
+    expect(badge).not.toBeNull();
+    expect(badge!.textContent).toContain('Waiting for your answer');
+  });
+
+  it('提问清槽（question_resolved / submitAnswer）→ 徽标回落不驻留', () => {
+    useAppStore.setState({
+      pendingQuestionsBySession: {
+        's-ask': [{ questionId: 'q1', question: '?', candidates: [], createdAt: 1 }],
+      },
+    } as any);
+    const { rerender } = render(<AgentHistory onClose={vi.fn()} />);
+    expect(document.querySelector('.agent-history-badge--awaiting_answer')).not.toBeNull();
+
+    useAppStore.setState({ pendingQuestionsBySession: { 's-ask': [] } } as any);
+    rerender(<AgentHistory onClose={vi.fn()} />);
+    expect(document.querySelector('.agent-history-badge--awaiting_answer')).toBeNull();
+  });
+
+  it('他会话提问不泄漏到无提问会话行（键控隔离）', () => {
+    useAppStore.setState({
+      pendingQuestionsBySession: {
+        's-ask': [{ questionId: 'q1', question: '?', candidates: [], createdAt: 1 }],
+      },
+    } as any);
+    render(<AgentHistory onClose={vi.fn()} />);
+    const badges = document.querySelectorAll('.agent-history-badge--awaiting_answer');
+    expect(badges).toHaveLength(1);
   });
 });
 
@@ -194,7 +317,12 @@ describe('R2 #14：新会话草稿行 + 列表实时刷新', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     useAppStore.setState({
-      currentProject: { projectId: 'p1', name: 'Cold City', path: 'I:/echo/project', type: 'novel' },
+      currentProject: {
+        projectId: 'p1',
+        name: 'Cold City',
+        path: 'I:/echo/project',
+        type: 'novel',
+      },
       resolvedLocale: 'en-US',
       agentMessages: [],
       activeSessionRunning: false,

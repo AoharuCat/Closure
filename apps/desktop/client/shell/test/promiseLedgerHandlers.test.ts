@@ -1,3 +1,9 @@
+import { createHash } from 'node:crypto';
+// Repository/presentation tests start after source qualification; actual host/source proof lives in authorReferenceRead.test.ts.
+vi.mock('../main/ipc/toolHandlers/authorReferenceRead', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/toolHandlers/authorReferenceRead')>()),
+  authorReferenceRead: (_tool: string, read: unknown) => read,
+}));
 /**
  * Story 6.5 Promise ledger shell handler tests (mirror infoReleaseHandlers.test.ts).
  *
@@ -6,17 +12,59 @@
  * (natural key) + remove_promise cascade.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+const qualificationGate = vi.hoisted(() => ({
+  wait: undefined as (() => Promise<void>) | undefined,
+  calls: 0,
+}));
+// This is the existing in-memory business fixture, not physical writer proof.
+vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+  const bff = await import('../main/sync');
+  const { readMockChapterProjectSource } = await import('./nativeChapterRawSourceMock');
+  return {
+    ...actual,
+    assertNativeChapterSourceCurrent: async (projectDir: string) => {
+      const result = await actual.assertNativeChapterSourceCurrent(projectDir);
+      if (qualificationGate.wait && ++qualificationGate.calls === 2) await qualificationGate.wait();
+      return result; // No native scope is created by this negative fixture.
+    },
+    readNativeChapterProjectDocument: (projectDir: string) =>
+      readMockChapterProjectSource(bff, projectDir),
+    // The current writer consumes the same-read document/hash port. This suite
+    // remains an in-memory business fixture; physical source proof is separate.
+    readNativeChapterProjectDocumentWithSha: (projectDir: string) => {
+      const doc = readMockChapterProjectSource(bff, projectDir);
+      const text = JSON.stringify(doc);
+      const sha256 = createHash('sha256').update(text).digest('hex');
+      return {
+        doc,
+        sha256,
+        source: {
+          sha256,
+          fingerprint: {
+            dev: '0',
+            ino: '0',
+            size: String(Buffer.byteLength(text)),
+            mtimeNs: '0',
+            ctimeNs: '0',
+          },
+        },
+      }; // Synthetic in-memory witness, never physical file evidence.
+    },
+  };
+});
 
 // loadProject / onFieldEdited are imported dynamically inside the handler; mock at top level and
 // control per-test via vi.mocked. Default loadProject = a valid project doc with NO promise_registry
 // field (absent -> fresh empty registry is the correct base). Default onFieldEdited = no-op spy
 // （autoApply 路径用，验证落盘调用；非 autoApply 路径不调 onFieldEdited 走 field_patch envelope）。
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
+import { loadProject, onFieldEdited } from '../main/sync';
 import {
   promiseLedgerUpdateHandler,
   queryPromiseHandler,
@@ -47,6 +95,44 @@ const FULL_BEAT = {
 };
 
 describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
+  it('grounded repair: cancellation during final qualification prevents writer entry', async () => {
+    vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
+    vi.mocked(onFieldEdited).mockClear();
+    const controller = new AbortController();
+    let enter!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enter = resolve;
+    });
+    const resumed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    qualificationGate.calls = 0;
+    qualificationGate.wait = async () => {
+      enter();
+      await resumed;
+    };
+    try {
+      const pending = promiseLedgerUpdateHandler({
+        ...ctx({ autoApply: true, actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
+        abort: controller.signal,
+      });
+      await entered;
+      expect(onFieldEdited).not.toHaveBeenCalled();
+      controller.abort(new Error('cancel while qualification is pending'));
+      release();
+      const result = await pending;
+      expect(result.metadata).toEqual({ ok: false });
+      expect(result.metadata?.nativeChapterSourceMutationUncertain).toBeUndefined();
+      expect(onFieldEdited).not.toHaveBeenCalled();
+      expect(loadProject('/proj')).toEqual(ABSENT_DOC);
+    } finally {
+      release();
+      qualificationGate.wait = undefined;
+      qualificationGate.calls = 0;
+    }
+  });
+
   it('合法 add_promise（带 firstBeat）→ 投影 schema-valid → 产 field_patch metadata', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
     const res = await promiseLedgerUpdateHandler(
@@ -111,9 +197,7 @@ describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
 
   it('拒绝非法 type 名（schema 层拦截，非投影层）', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await promiseLedgerUpdateHandler(
-      ctx({ actions: [{ type: 'bogus_op', id: 'x' }] }),
-    );
+    const res = await promiseLedgerUpdateHandler(ctx({ actions: [{ type: 'bogus_op', id: 'x' }] }));
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('操作格式无效');
@@ -151,7 +235,10 @@ describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
       ctx({
         actions: [
           // 幂等：同 (p1, s1) 自然键 → 覆盖 kind=advance，保留既有 id 'p1::s1'
-          { type: 'add_beat', beat: { promiseId: 'p1', sceneRef: 's1', kind: 'advance', note: '推进' } },
+          {
+            type: 'add_beat',
+            beat: { promiseId: 'p1', sceneRef: 's1', kind: 'advance', note: '推进' },
+          },
           // remove_promise p2 → 级联删 p2 的 beats（p2-b1）
           { type: 'remove_promise', promiseId: 'p2' },
         ],
@@ -406,4 +493,138 @@ describe('promiseLedgerUpdateHandler autoApply (Story 6.5 A1 — emergence 自�
     expect(res.output).toContain('自动生效失败');
     expect(res.output).toContain('locked');
   });
+
+  it('CR-wave4-6：autoApply=true + fulfilledPromises 仅对有 grounded payoff 且未关闭 autoFulfill 的伏笔落盘 fulfilled + resolvedChapter', async () => {
+    vi.mocked(onFieldEdited).mockImplementation(
+      () =>
+        ({ syncEvent: { id: 'evt' }, staleFields: [] }) as unknown as ReturnType<
+          typeof onFieldEdited
+        >,
+    );
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      promise_registry: {
+        promises: [
+          {
+            id: 'p-grounded',
+            title: '虎符兑现',
+            summary: '半枚虎符在第七章亮出兑现。',
+            status: 'open',
+            statusOrigin: 'initial',
+          },
+          {
+            id: 'p-manual-lock',
+            title: '作者手动锁止',
+            summary: 'autoFulfill=false 时不得自动完结。',
+            status: 'open',
+            autoFulfill: false,
+          },
+          {
+            id: 'p-ungrounded',
+            title: '无引文兑现',
+            summary: '缺少 payoff beat grounding 时不得完结。',
+            status: 'open',
+          },
+        ],
+        beats: [
+          {
+            id: 'b-locked-payoff',
+            promiseId: 'p-manual-lock',
+            sceneRef: 's7',
+            episodeId: 'ep7',
+            kind: 'payoff',
+            grounding: '作者锁定了手动台账状态。',
+          },
+          {
+            id: 'b-ungrounded-payoff',
+            promiseId: 'p-ungrounded',
+            sceneRef: 's7',
+            episodeId: 'ep7',
+            kind: 'payoff',
+          },
+        ],
+        version: 1,
+      },
+    } as unknown as ReturnType<typeof loadProject>);
+
+    const res = await promiseLedgerUpdateHandler(
+      ctx({
+        autoApply: true,
+        actions: [
+          {
+            type: 'add_beat',
+            beat: {
+              id: 'b-grounded-payoff',
+              promiseId: 'p-grounded',
+              sceneRef: 's7',
+              episodeId: 'ep7',
+              kind: 'payoff',
+              grounding: '他从袖中取出半枚虎符按在案上。',
+            },
+          },
+        ],
+        fulfilledPromises: [
+          {
+            promiseId: 'p-grounded',
+            status: 'fulfilled',
+            resolvedChapter: 'ep7',
+            payoffBeatId: 'b-grounded-payoff',
+          },
+          {
+            promiseId: 'p-manual-lock',
+            status: 'fulfilled',
+            resolvedChapter: 'ep7',
+            payoffBeatId: 'b-locked-payoff',
+          },
+          {
+            promiseId: 'p-ungrounded',
+            status: 'fulfilled',
+            resolvedChapter: 'ep7',
+            payoffBeatId: 'b-ungrounded-payoff',
+          },
+        ],
+      }),
+    );
+
+    expect(res.metadata?.applied).toBe(true);
+    expect(onFieldEdited).toHaveBeenCalledTimes(1);
+    const [, field, data] = vi.mocked(onFieldEdited).mock.calls[0]!;
+    expect(field).toBe('promise_registry');
+    const saved = data as {
+      promises: Array<{
+        id: string;
+        status?: string;
+        paused?: boolean;
+        resolvedChapter?: string;
+        statusOrigin?: string;
+      }>;
+    };
+    expect(saved.promises.find((p) => p.id === 'p-grounded')).toMatchObject({
+      status: 'fulfilled',
+      paused: false,
+      resolvedChapter: 'ep7',
+      statusOrigin: 'legacy-unknown',
+    });
+    expect(saved.promises.find((p) => p.id === 'p-manual-lock')?.status).toBe('open');
+    expect(saved.promises.find((p) => p.id === 'p-manual-lock')?.resolvedChapter).toBeUndefined();
+    expect(saved.promises.find((p) => p.id === 'p-ungrounded')?.status).toBe('open');
+  });
+});
+
+it('F-B author CAS cannot escape native execution through a field patch', async () => {
+  vi.mocked(onFieldEdited).mockClear();
+  const result = await promiseLedgerUpdateHandler(
+    ctx({
+      actions: [
+        {
+          type: 'set_arrangement',
+          arrangementId: 'a',
+          expected: null,
+          next: { id: 'a', promiseId: 'p', episodeId: 'e', kind: 'plant' },
+        },
+      ],
+    }),
+  );
+  expect(result.metadata).toEqual({ ok: false, reason: 'native-effect-required' });
+  expect(onFieldEdited).not.toHaveBeenCalled();
 });

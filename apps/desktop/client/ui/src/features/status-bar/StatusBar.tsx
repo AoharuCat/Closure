@@ -1,18 +1,75 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { AUTOSAVE_RETRY_EVENT } from '../../shared/hooks/useAutoSave';
-import { gitStatusCount, gitCreateNode, gitIsRepo } from '../../shared/api/git';
+import { gitCreateNode } from '../../shared/api/git';
+import { Button, FluentIcon, Input } from '../../shared/components/fluent';
+import { StatusIndicator } from '../../shared/components/feedback';
+import {
+  navigateToEnhancedGoalWorkspace,
+  requestOpenWorkbenchTaskCapsule,
+  selectStatusBarEnhancedSummary,
+  useDismissedEnhancedGoalIds,
+} from '../../shared/components/enhanced';
+import { useEnhancedGenerationRuntimeStore } from '../../shared/store/enhancedGenerationRuntimeStore';
+import { useToastStore } from '../../shared/store/toastStore';
+import { formatShortcut, formatShortcutTokens } from '../../shared/platform/macosShortcuts';
+import type { ProjectHydrationProgressEvent } from '../../shared/store/chapterDiskDerivation';
+import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
+import { subscribeDocumentVisibility } from '../../shared/hooks/createProjectResource';
+
+// 命令面板入口提示（2026-10-01 用户反馈：快捷键不可发现）——状态栏右端常驻一枚按键提示，点它也能打开。
+const PALETTE_SHORTCUT_SPEC = { mod: true, shift: true, key: 'P' } as const;
 
 function formatSavedAt(timestamp: number, locale: string): string {
   return new Date(timestamp).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }
 
+function formatHydrationLabel(
+  progress: ProjectHydrationProgressEvent,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  const hasCounts =
+    typeof progress.current === 'number' &&
+    typeof progress.total === 'number' &&
+    progress.total > 0;
+  switch (progress.phase) {
+    case 'shell':
+      return t('statusBar.hydrationShell');
+    case 'chapters':
+      return hasCounts
+        ? t('statusBar.hydrationChaptersCount', {
+            current: progress.current!,
+            total: progress.total!,
+          })
+        : t('statusBar.hydrationChapters');
+    case 'sources':
+      return hasCounts
+        ? t('statusBar.hydrationSourcesCount', {
+            current: progress.current!,
+            total: progress.total!,
+          })
+        : t('statusBar.hydrationSources');
+    case 'indexing':
+      return hasCounts
+        ? t('statusBar.hydrationIndexingCount', {
+            current: progress.current!,
+            total: progress.total!,
+          })
+        : t('statusBar.hydrationIndexing');
+    case 'ready':
+    default:
+      return '';
+  }
+}
+
 export function StatusBar() {
   const {
     activeSessionRunning,
-    agentSessionId,
+    agentError,
+    agentAwaitingCount,
     activeFilePath,
     openFiles,
     resolvedLocale,
@@ -20,95 +77,186 @@ export function StatusBar() {
     saveStatus,
     lastSavedAt,
     projectPath,
-  } = useAppStore(useShallow((s) => ({
-    activeSessionRunning: s.activeSessionRunning,
-    agentSessionId: s.agentSessionId,
-    activeFilePath: s.activeFilePath,
-    openFiles: s.openFiles,
-    resolvedLocale: s.resolvedLocale,
-    activePage: s.activePage,
-    saveStatus: s.saveStatus,
-    lastSavedAt: s.lastSavedAt,
-    projectPath: s.currentProject?.path ?? null,
-  })));
+    isSandboxShowcase,
+    hydrationProgress,
+    gitRepoStatus,
+    scheduleGitStatusRefresh,
+    setGitDirtyCount,
+  } = useAppStore(
+    useShallow((s) => ({
+      activeSessionRunning: s.activeSessionRunning,
+      agentError: s.agentError,
+      agentAwaitingCount:
+        (s.agentSessionId ? (s.pendingQuestionsBySession?.[s.agentSessionId]?.length ?? 0) : 0) +
+        (s.agentSessionId && s.pendingToolConfirmBySession?.[s.agentSessionId] ? 1 : 0),
+      activeFilePath: s.activeFilePath,
+      openFiles: s.openFiles,
+      resolvedLocale: s.resolvedLocale,
+      activePage: s.activePage,
+      saveStatus: s.saveStatus,
+      lastSavedAt: s.lastSavedAt,
+      projectPath: s.currentProject?.path ?? null,
+      isSandboxShowcase: Boolean(
+        (s.currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
+      ),
+      hydrationProgress: s.hydrationProgress,
+      gitRepoStatus: s.gitRepoStatus,
+      scheduleGitStatusRefresh: s.scheduleGitStatusRefresh,
+      setGitDirtyCount: s.setGitDirtyCount,
+    })),
+  );
 
   const { t } = useI18n(resolvedLocale);
+  const showToast = useToastStore((s) => s.showToast);
+  const openPalette = useAppStore((s) => s.openPalette);
+  const openSettingsSection = useAppStore((s) => s.openSettingsSection);
+  const enhancedEntries = useEnhancedGenerationRuntimeStore((s) => s.entries);
+  const enhancedSnapshots = useEnhancedGenerationRuntimeStore((s) => s.snapshots);
+  const dismissedGoalIds = useDismissedEnhancedGoalIds(projectPath);
+
+  const enhancedStatus = useMemo(() => {
+    if (isSandboxShowcase) return null;
+    const summary = selectStatusBarEnhancedSummary(
+      enhancedEntries,
+      enhancedSnapshots,
+      projectPath,
+      dismissedGoalIds,
+    );
+    if (!summary) return null;
+    if (summary.kind === 'paused') {
+      return {
+        kind: 'paused' as const,
+        label: t('enhancedRuntime.globalStatus.statusBarPaused', { count: summary.count }),
+        targetGoal: summary.targetGoal,
+      };
+    }
+    if (summary.kind === 'running') {
+      return {
+        kind: 'running' as const,
+        label: t('enhancedRuntime.globalStatus.statusBarRunning', { count: summary.count }),
+        targetGoal: summary.targetGoal,
+      };
+    }
+    return {
+      kind: 'error' as const,
+      label: t('enhancedRuntime.errors.read-failed'),
+      targetGoal: null,
+    };
+  }, [isSandboxShowcase, projectPath, enhancedEntries, enhancedSnapshots, dismissedGoalIds, t]);
 
   const activeFile = openFiles.find((f) => f.path === activeFilePath);
 
-  const agentStatus = activeSessionRunning
-    ? t('statusBar.agentRunning')
-    : agentSessionId
-      ? t('statusBar.agentIdle')
-      : '';
+  const agentBarState =
+    agentAwaitingCount > 0
+      ? { kind: 'awaiting' as const, label: t('agent.statusAwaiting'), icon: 'warning' as const }
+      : activeSessionRunning
+        ? { kind: 'running' as const, label: t('statusBar.agentRunning'), icon: 'sparkle' as const }
+        : typeof agentError === 'string' && agentError.length > 0
+          ? { kind: 'error' as const, label: t('agent.statusError'), icon: 'error' as const }
+          : null;
 
-  // Git dirty count
-  const [dirtyCount, setDirtyCount] = useState(0);
   const [showCommitInput, setShowCommitInput] = useState(false);
   const [commitMsg, setCommitMsg] = useState('');
 
+  const dirtyCount =
+    projectPath && sameProjectPath(gitRepoStatus.projectPath, projectPath)
+      ? gitRepoStatus.dirtyCount
+      : 0;
+
+  const lastSeenSavedAtRef = useRef<number | null>(lastSavedAt);
+
   useEffect(() => {
-    if (!projectPath) return;
-    let cancelled = false;
-    let intervalId: ReturnType<typeof setInterval> | undefined;
-    setDirtyCount(0);
-    // dogfood R2 #1：未开版本管理是合法状态（Timeline opt-in）——先探 repo 再起轮询
-    //（mirror OverviewPage:176-182 守卫先例），否则非 repo 项目每 30s 一条主进程
-    // NotFoundError WARN + 无效 IPC。批次 0 落「新建项目自动开版本管理」后仅存量项目
-    // 走此分支。
-    void gitIsRepo(projectPath).then((isRepo) => {
-      if (cancelled || !isRepo) return;
-      const poll = () => {
-        gitStatusCount(projectPath).then((n) => { if (!cancelled) setDirtyCount(n); });
-      };
-      poll();
-      // gitStatusCount runs isomorphic-git statusMatrix — a full working-tree
-      // scan on the main process. Polling every 5s was a recurring stall on large
-      // repos; 30s is frequent enough for a dirty-count badge. (Event-driven
-      // refresh off the project watcher is the longer-term improvement.)
-      intervalId = setInterval(poll, 30000);
+    if (!projectPath || isSandboxShowcase) {
+      setShowCommitInput(false);
+      return;
+    }
+    // Event-driven git dirty refresh: project open/switch, window focus, visibility return, and save events (zero steady-state polling).
+    scheduleGitStatusRefresh(500);
+    const onFocus = () => {
+      if (document.visibilityState !== 'hidden') scheduleGitStatusRefresh(250);
+    };
+    window.addEventListener('focus', onFocus);
+    const unsubVisibility = subscribeDocumentVisibility((visible) => {
+      if (visible) scheduleGitStatusRefresh(250);
     });
-    return () => { cancelled = true; if (intervalId) clearInterval(intervalId); };
-  }, [projectPath]);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      unsubVisibility();
+    };
+  }, [projectPath, isSandboxShowcase, scheduleGitStatusRefresh]);
+
+  useEffect(() => {
+    if (!projectPath || isSandboxShowcase) {
+      lastSeenSavedAtRef.current = lastSavedAt;
+      return;
+    }
+    if (
+      saveStatus === 'saved' &&
+      lastSavedAt !== null &&
+      lastSavedAt !== lastSeenSavedAtRef.current
+    ) {
+      lastSeenSavedAtRef.current = lastSavedAt;
+      scheduleGitStatusRefresh(300);
+    }
+  }, [projectPath, isSandboxShowcase, saveStatus, lastSavedAt, scheduleGitStatusRefresh]);
 
   const handleSaveVersion = useCallback(async () => {
-    if (!projectPath || !commitMsg.trim()) return;
-    await gitCreateNode(projectPath, commitMsg.trim());
-    setCommitMsg('');
-    setShowCommitInput(false);
-    setDirtyCount(0);
-  }, [projectPath, commitMsg]);
+    if (!projectPath || isSandboxShowcase || !commitMsg.trim()) return;
+    try {
+      const flushed = await flushAllBeforeSaveOrCommit({ restoreFocus: false });
+      if (flushed.failed.length > 0 || flushed.participantFailures.length > 0 || flushed.error) {
+        throw new Error(flushed.error ?? 'save failed before version commit');
+      }
+      if (useAppStore.getState().currentProject?.path !== projectPath) return;
+      await gitCreateNode(projectPath, commitMsg.trim());
+      if (useAppStore.getState().currentProject?.path !== projectPath) return;
+      setCommitMsg('');
+      setShowCommitInput(false);
+      setGitDirtyCount(0);
+    } catch (cause) {
+      if (useAppStore.getState().currentProject?.path === projectPath) {
+        showToast(
+          t('timeline.nodeCreateFailed', {
+            reason: cause instanceof Error ? cause.message : String(cause),
+          }),
+          'error',
+        );
+      }
+    }
+  }, [projectPath, isSandboxShowcase, commitMsg, setGitDirtyCount, showToast, t]);
 
   const retrySave = () => {
     window.dispatchEvent(new Event(AUTOSAVE_RETRY_EVENT));
   };
 
   const renderSaveStatus = () => {
+    if (isSandboxShowcase) return null;
     if (saveStatus === 'saving') {
       return (
         <span className="status-bar-item status-bar-save is-saving">
-          <span className="material-symbols-outlined status-bar-save-icon">sync</span>
+          <FluentIcon name="refresh" className="status-bar-save-icon closure-status-spin" />
           {t('statusBar.saving')}
         </span>
       );
     }
     if (saveStatus === 'error') {
       return (
-        <button
-          type="button"
+        <Button
+          appearance="subtle"
+          size="small"
           className="status-bar-item status-bar-save status-bar-save-retry is-error"
           onClick={retrySave}
           title={t('statusBar.saveRetry')}
         >
-          <span className="material-symbols-outlined status-bar-save-icon">error</span>
+          <FluentIcon name="error" className="status-bar-save-icon" />
           {t('statusBar.saveFailed')}
-        </button>
+        </Button>
       );
     }
     if (saveStatus === 'saved' && lastSavedAt != null) {
       return (
         <span className="status-bar-item status-bar-save is-saved">
-          <span className="material-symbols-outlined status-bar-save-icon">cloud_done</span>
+          <FluentIcon name="check" className="status-bar-save-icon" />
           {t('statusBar.savedAt', { time: formatSavedAt(lastSavedAt, resolvedLocale) })}
         </span>
       );
@@ -116,53 +264,160 @@ export function StatusBar() {
     return null;
   };
 
+  const visibleHydration =
+    hydrationProgress &&
+    projectPath &&
+    sameProjectPath(hydrationProgress.projectPath, projectPath) &&
+    hydrationProgress.phase !== 'ready'
+      ? hydrationProgress
+      : null;
+  const hydrationLabel = visibleHydration ? formatHydrationLabel(visibleHydration, t) : '';
+  const paletteKeys = formatShortcutTokens(PALETTE_SHORTCUT_SPEC);
+  const paletteShortcutLabel = formatShortcut(PALETTE_SHORTCUT_SPEC);
+
   return (
     <div className="status-bar">
       <div className="status-bar-left">
         {!activeFile && (
-          <span className="status-bar-item status-bar-page">{activePage}</span>
+          <span className="status-bar-item status-bar-page">{t(`nav.${activePage}`)}</span>
         )}
-        {projectPath && dirtyCount > 0 && !showCommitInput && (
-          <button
-            type="button"
+        {isSandboxShowcase && (
+          <span
+            className="status-bar-item status-bar-demo-badge"
+            data-testid="status-bar-demo-readonly"
+          >
+            {t('statusBar.demoReadonly')}
+          </span>
+        )}
+        {!isSandboxShowcase && projectPath && dirtyCount > 0 && !showCommitInput && (
+          <Button
+            appearance="subtle"
+            size="small"
             className="status-bar-item status-bar-git-dirty"
             onClick={() => setShowCommitInput(true)}
             title={t('statusBar.saveVersion')}
           >
-            <span className="material-symbols-outlined">commit</span>
+            <FluentIcon name="history" />
             {t('statusBar.changes', { n: String(dirtyCount) })}
-          </button>
+          </Button>
         )}
         {showCommitInput && (
           <span className="status-bar-item status-bar-commit-input">
-            <input
-              type="text"
+            <Input
+              size="small"
               value={commitMsg}
-              onChange={(e) => setCommitMsg(e.target.value)}
+              onChange={(_, data) => setCommitMsg(data.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleSaveVersion();
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleSaveVersion();
                 if (e.key === 'Escape') setShowCommitInput(false);
               }}
               placeholder={t('timeline.nodeMessage')}
               autoFocus
             />
-            <button type="button" disabled={!commitMsg.trim()} onClick={() => void handleSaveVersion()}>
-              <span className="material-symbols-outlined">check</span>
-            </button>
-            <button type="button" onClick={() => setShowCommitInput(false)}>
-              <span className="material-symbols-outlined">close</span>
-            </button>
+            <Button
+              size="small"
+              appearance="subtle"
+              disabled={!commitMsg.trim()}
+              icon={<FluentIcon name="check" />}
+              aria-label={t('timeline.save')}
+              onClick={() => void handleSaveVersion()}
+            />
+            <Button
+              size="small"
+              appearance="subtle"
+              icon={<FluentIcon name="close" />}
+              aria-label={t('timeline.cancel')}
+              onClick={() => setShowCommitInput(false)}
+            />
           </span>
         )}
       </div>
       <div className="status-bar-right">
+        {visibleHydration && hydrationLabel && (
+          <StatusIndicator
+            status="running"
+            label={hydrationLabel}
+            static={
+              activeSessionRunning || enhancedStatus?.kind === 'running' || saveStatus === 'saving'
+            }
+            role="status"
+            aria-live="polite"
+            title={hydrationLabel}
+            data-testid="status-bar-hydration-pill"
+            className="status-bar-item status-bar-hydration"
+            style={{ fontSize: 'var(--fontSizeBase200, 12px)' }}
+          />
+        )}
         {renderSaveStatus()}
-        {agentStatus && (
-          <span className={`status-bar-item status-bar-agent${activeSessionRunning ? ' is-running' : ''}`}>
-            <span className="material-symbols-outlined status-bar-agent-icon">smart_toy</span>
-            {agentStatus}
+        {enhancedStatus && (
+          <Button
+            appearance="subtle"
+            size="small"
+            className={`status-bar-item status-bar-enhanced-pill${
+              enhancedStatus.kind === 'paused'
+                ? ' status-bar-enhanced-pill--paused'
+                : enhancedStatus.kind === 'running'
+                  ? ' status-bar-enhanced-pill--running'
+                  : ' status-bar-enhanced-pill--error'
+            }`}
+            data-testid="status-bar-enhanced-indicator"
+            data-enhanced-status={enhancedStatus.kind}
+            onClick={() => {
+              if (enhancedStatus.targetGoal) {
+                const store = useAppStore.getState();
+                navigateToEnhancedGoalWorkspace(enhancedStatus.targetGoal, {
+                  setActivePage: store.setActivePage,
+                  setWritingView: store.setWritingView,
+                  setAgentExpanded: store.agentExpanded ? store.setAgentExpanded : undefined,
+                  setAgentPanelOpen: store.setAgentPanelOpen,
+                  setSelectedChainSessionId: store.setSelectedChainSessionId,
+                  showSourceUpdates: store.showSourceUpdates,
+                  diRequestOpenWorkbench: store.diRequestOpenWorkbench,
+                  switchAgentSession: store.switchAgentSession,
+                  openTaskCapsule: requestOpenWorkbenchTaskCapsule,
+                  agentSessionId: store.agentSessionId,
+                });
+              } else {
+                openSettingsSection('agent');
+              }
+            }}
+          >
+            <FluentIcon name={enhancedStatus.kind === 'error' ? 'error' : 'shield'} />
+            <span>{enhancedStatus.label}</span>
+          </Button>
+        )}
+        {agentBarState && (
+          <span
+            className={`status-bar-item status-bar-agent${
+              agentBarState.kind === 'running'
+                ? ' is-running'
+                : agentBarState.kind === 'error'
+                  ? ' is-error'
+                  : ' is-awaiting'
+            }`}
+            data-agent-status={agentBarState.kind}
+          >
+            <FluentIcon name={agentBarState.icon} className="status-bar-agent-icon" />
+            {agentBarState.label}
           </span>
         )}
+        <Button
+          appearance="subtle"
+          size="small"
+          className="status-bar-item status-bar-palette"
+          onClick={() => openPalette('commands')}
+          aria-label={t('statusBar.commandPaletteHint', { keys: paletteShortcutLabel })}
+          title={t('statusBar.commandPaletteHint', { keys: paletteShortcutLabel })}
+        >
+          <span className="status-bar-palette-label">{t('statusBar.commandPalette')}</span>
+          <span className="status-bar-keys" aria-hidden="true">
+            {paletteKeys.map((key) => (
+              <kbd key={key} className="status-bar-kbd">
+                {key}
+              </kbd>
+            ))}
+          </span>
+        </Button>
       </div>
     </div>
   );

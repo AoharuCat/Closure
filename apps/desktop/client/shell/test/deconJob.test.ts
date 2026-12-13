@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DECON_JOB_STATUSES } from '@orison/shared-contracts';
+import { DECON_JOB_STATUSES } from '@closure/shared-contracts';
 import {
   DECON_JOB_ACTIONS,
   applyDeconJobTransition,
   decideDeconPassReentry,
   deconFingerprintMismatch,
 } from '../main/decon/deconJob';
-import type { DeconPassState } from '@orison/shared-contracts';
+import type { DeconPassState } from '@closure/shared-contracts';
 
 // E10.3a W2：job 状态机转移矩阵 + 双指纹失配 + pass 断点重入判定（纯函数面）。
 // AC2（断点）/AC3（capped）/AC12（stale）的状态半边。
@@ -60,7 +60,10 @@ describe('applyDeconJobTransition（转移矩阵）', () => {
   });
 
   it('confirm-rerun：stale → pending（用户确认重跑）；其他态拒绝', () => {
-    expect(applyDeconJobTransition('stale', 'confirm-rerun')).toEqual({ ok: true, status: 'pending' });
+    expect(applyDeconJobTransition('stale', 'confirm-rerun')).toEqual({
+      ok: true,
+      status: 'pending',
+    });
     expect(applyDeconJobTransition('running', 'confirm-rerun').ok).toBe(false);
   });
 
@@ -83,21 +86,35 @@ describe('applyDeconJobTransition（转移矩阵）', () => {
 });
 
 describe('deconFingerprintMismatch（双指纹失配）', () => {
-  const job = { materialContentHash: `sha256:${'a'.repeat(64)}`, derivedHash: `sha256:${'b'.repeat(64)}` };
+  const job = {
+    materialContentHash: `sha256:${'a'.repeat(64)}`,
+    derivedHash: `sha256:${'b'.repeat(64)}`,
+  };
 
   it('双一致 → false', () => {
-    expect(deconFingerprintMismatch(job, { materialContentHash: job.materialContentHash, derivedHash: job.derivedHash })).toBe(false);
+    expect(
+      deconFingerprintMismatch(job, {
+        materialContentHash: job.materialContentHash,
+        derivedHash: job.derivedHash,
+      }),
+    ).toBe(false);
   });
 
   it('原件指纹变（重摄取）→ true', () => {
     expect(
-      deconFingerprintMismatch(job, { materialContentHash: `sha256:${'c'.repeat(64)}`, derivedHash: job.derivedHash }),
+      deconFingerprintMismatch(job, {
+        materialContentHash: `sha256:${'c'.repeat(64)}`,
+        derivedHash: job.derivedHash,
+      }),
     ).toBe(true);
   });
 
   it('派生指纹变（人工校对）→ true', () => {
     expect(
-      deconFingerprintMismatch(job, { materialContentHash: job.materialContentHash, derivedHash: `sha256:${'d'.repeat(64)}` }),
+      deconFingerprintMismatch(job, {
+        materialContentHash: job.materialContentHash,
+        derivedHash: `sha256:${'d'.repeat(64)}`,
+      }),
     ).toBe(true);
   });
 });
@@ -124,7 +141,9 @@ describe('decideDeconPassReentry（断点重入）', () => {
 
   it('pending/running（崩溃残留）/failed → rerun（幂等重入重做）', () => {
     for (const status of ['pending', 'running', 'failed'] as const) {
-      expect(decideDeconPassReentry(passState({ status }), `sha256:${'a'.repeat(64)}`)).toBe('rerun');
+      expect(decideDeconPassReentry(passState({ status }), `sha256:${'a'.repeat(64)}`)).toBe(
+        'rerun',
+      );
     }
   });
 });

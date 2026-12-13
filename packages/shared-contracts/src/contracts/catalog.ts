@@ -33,7 +33,9 @@ export const catalogEntriesRequestSchema = z.object({
   status: z
     .string()
     .optional()
-    .describe('只列该状态的卡（draft=草稿 / active=定稿在用 / deprecated=已弃用 / locked=锁定禁改）；不填则全状态'),
+    .describe(
+      '只列该状态的卡（draft=草稿 / active=定稿在用 / deprecated=已弃用 / locked=锁定禁改）；不填则全状态',
+    ),
   visibility: z
     .string()
     .optional()
@@ -45,7 +47,9 @@ export const catalogEntriesRequestSchema = z.object({
     .positive()
     .max(CATALOG_ENTRIES_LIMIT_MAX)
     .default(CATALOG_ENTRIES_LIMIT_DEFAULT)
-    .describe(`本页行数（默认 ${CATALOG_ENTRIES_LIMIT_DEFAULT}，最大 ${CATALOG_ENTRIES_LIMIT_MAX}）`),
+    .describe(
+      `本页行数（默认 ${CATALOG_ENTRIES_LIMIT_DEFAULT}，最大 ${CATALOG_ENTRIES_LIMIT_MAX}）`,
+    ),
 });
 export type CatalogEntriesRequest = z.infer<typeof catalogEntriesRequestSchema>;
 

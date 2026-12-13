@@ -134,11 +134,7 @@ export function createErrorRing(capacity: number = ERROR_RING_CAPACITY): OrisonE
     buffer.push(entry);
     if (buffer.length > cap) buffer.splice(0, buffer.length - cap);
   };
-  const pushOptionalStack = (
-    t: OrisonErrorEntry['t'],
-    m: string,
-    errorLike: unknown,
-  ): void => {
+  const pushOptionalStack = (t: OrisonErrorEntry['t'], m: string, errorLike: unknown): void => {
     const stack = stackOf(errorLike);
     push({ t, m, at: Date.now(), ...(stack ? { s: clip(stack, ERROR_STACK_MAX_CHARS) } : {}) });
   };
@@ -146,8 +142,15 @@ export function createErrorRing(capacity: number = ERROR_RING_CAPACITY): OrisonE
     entries: () => buffer,
 
     captureConsole(args) {
-      const joined = args.map((arg) => looseText(arg)).join(' ').trim();
-      push({ t: 'console', m: clip(joined || '(empty console.error)', ERROR_MESSAGE_MAX_CHARS), at: Date.now() });
+      const joined = args
+        .map((arg) => looseText(arg))
+        .join(' ')
+        .trim();
+      push({
+        t: 'console',
+        m: clip(joined || '(empty console.error)', ERROR_MESSAGE_MAX_CHARS),
+        at: Date.now(),
+      });
     },
 
     captureWindowError(detail) {
@@ -160,9 +163,10 @@ export function createErrorRing(capacity: number = ERROR_RING_CAPACITY): OrisonE
       // reason 从此丢失（连占位条目都没有）。
       let main: string;
       try {
-        main = reason instanceof Error
-          ? `${reason.name}: ${reason.message}`
-          : looseText(reason) || String(reason);
+        main =
+          reason instanceof Error
+            ? `${reason.name}: ${reason.message}`
+            : looseText(reason) || String(reason);
       } catch {
         try {
           main = looseText(reason) || String(reason);

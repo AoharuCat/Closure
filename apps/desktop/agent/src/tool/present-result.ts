@@ -23,19 +23,16 @@ import { defineTool } from './define';
 export const presentResultTool = defineTool({
   id: 'present_result',
   description:
-    'Closure 工作台收尾声明（plan/discuss 模式必用）。每次你向用户呈现结果、停下来等回应前，必须调用此工具声明这次停下的性质。' +
-    // 「呈现性回复文字」限定（09-20 R12 残留措辞统一，F16 同族）：旧承重词「正文」可被模型
-    // 后向推导出「章节正文写在对话里」的授权（与写章工具的分工拆台）。措辞家族四处同步：
-    // agents.ts 桥 agent body / bridgeExecutor.ts present_result 覆写 / 本描述（HTTP 车道
-    // 工具面——桥车道有覆写不读此处）/ workflow.ts interaction 能力段（两车道 system 基座）。
-    '**呈现给用户看的呈现性回复文字（讨论/说明/评审等，不含章节正文/改稿产物）必须写在调用本工具的同一条消息里**——本工具是终局调用，调用后本次运行立即结束，没有机会再补一条消息。' +
-    'awaiting_intent_confirmation=true 表示你在复述理解/方案等用户回应；' +
-    'false 表示你已完成本轮（如回答了问题、执行了任务），正常停下不等确认。',
+    'Declare turn completion before pausing to wait for the user (required in plan and discuss modes). ' +
+    'Write all user-facing presentation text (discussion, explanations, reviews — never chapter prose or draft edits) in the same message as this tool call, because this call immediately ends the current turn. ' +
+    'Set awaiting_intent_confirmation=true when restating understanding or proposing a plan for user confirmation; set false when the turn is complete and no confirmation is needed.',
   parameters: z.object({
-    awaiting_intent_confirmation: z.boolean().describe(
-      'true=你在等用户确认意图（复述了理解/方案，等用户回应）；false=本轮已完成，正常停下。',
-    ),
-    summary: z.string().optional().describe('可选：一句话总结这次呈现的内容（便于用户快速理解你停下时说了什么）。'),
+    awaiting_intent_confirmation: z
+      .boolean()
+      .describe(
+        'true when awaiting user confirmation of understanding or a proposal; false when the turn is complete.',
+      ),
+    summary: z.string().optional().describe('Optional one-sentence summary of what was presented.'),
   }),
   async execute(params) {
     return {
@@ -43,15 +40,15 @@ export const presentResultTool = defineTool({
       output: params.summary
         ? `已呈现（${params.awaiting_intent_confirmation ? '等用户确认意图' : '本轮完成'}）：${params.summary}`
         : `已呈现（${params.awaiting_intent_confirmation ? '等用户确认意图' : '本轮完成'}）。`,
-      // dogfood R2 #8（2026-08-25）：收尾声明即终局——terminal 让 runLoop 在本工具结果落盘后
-      // 直接结束本次运行。此前未标记：工具结果后 loop 再跑一轮模型，复读出一条多余的
-      // 「等你选…」消息（用户实测两次呈现各多一行，先前的修复只处理了呈现双卡未触及此根因）。
       terminal: true,
       // metadata 经 loop.ts 循环检测——awaitingIntentConfirmation 透出供打回门（calledPresentResult）
       // 与工具结果文案区分停的性质。
       metadata: {
         presentResult: {
           awaitingIntentConfirmation: params.awaiting_intent_confirmation,
+          ...(typeof params.summary === 'string' && params.summary.trim().length > 0
+            ? { summary: params.summary.trim() }
+            : {}),
         },
       },
     };

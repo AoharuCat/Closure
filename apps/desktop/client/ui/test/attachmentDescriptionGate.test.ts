@@ -31,7 +31,7 @@ const MODEL_REF = { keyId: 'default', modelId: 'default' } as const;
 const CONTENT = '北境设定正文'.repeat(20);
 
 function installGenerateText(generateText: ReturnType<typeof vi.fn>): void {
-  (window as any).orisonDesktop = { generateText };
+  (window as any).closureDesktop = { models: { generateText } };
 }
 
 async function drain(times = 12): Promise<void> {
@@ -47,7 +47,8 @@ describe('description generation in-flight gate (CR-016)', () => {
     const gate1 = deferred<{ text?: string }>();
     const gate2 = deferred<{ text?: string }>();
     const gate3 = deferred<{ text?: string }>();
-    const generateText = vi.fn()
+    const generateText = vi
+      .fn()
       .mockImplementationOnce(() => gate1.promise)
       .mockImplementationOnce(() => gate2.promise)
       .mockImplementationOnce(() => gate3.promise);
@@ -58,27 +59,34 @@ describe('description generation in-flight gate (CR-016)', () => {
     const p3 = generateAttachmentDescription({ modelRef: MODEL_REF, content: CONTENT });
 
     // 前两发即时占满双槽；第三发排队（底层 invoke 零发起）。
-    await vi.waitFor(() => { expect(generateText).toHaveBeenCalledTimes(2); });
+    await vi.waitFor(() => {
+      expect(generateText).toHaveBeenCalledTimes(2);
+    });
     expect(__attachmentDescriptionInflightForTest()).toBe(2);
 
     gate1.resolve({ text: 'desc1' });
     expect(await p1).toBe('desc1');
     // gate1 settle 归还槽位 → 排队中的第三发此刻才发起底层 invoke。
-    await vi.waitFor(() => { expect(generateText).toHaveBeenCalledTimes(3); });
+    await vi.waitFor(() => {
+      expect(generateText).toHaveBeenCalledTimes(3);
+    });
 
     gate2.resolve({ text: 'desc2' });
     gate3.resolve({ text: 'desc3' });
     expect(await p2).toBe('desc2');
     expect(await p3).toBe('desc3');
     // 全部 settle → 计数归零。
-    await vi.waitFor(() => { expect(__attachmentDescriptionInflightForTest()).toBe(0); });
+    await vi.waitFor(() => {
+      expect(__attachmentDescriptionInflightForTest()).toBe(0);
+    });
   });
 
   it('a rejected underlying invoke also releases its slot (never-throws still holds)', async () => {
     const gate1 = deferred<{ text?: string }>();
     const gate2 = deferred<{ text?: string }>();
     const gate3 = deferred<{ text?: string }>();
-    const generateText = vi.fn()
+    const generateText = vi
+      .fn()
       .mockImplementationOnce(() => gate1.promise)
       .mockImplementationOnce(() => gate2.promise)
       .mockImplementationOnce(() => gate3.promise);
@@ -87,17 +95,23 @@ describe('description generation in-flight gate (CR-016)', () => {
     const p1 = generateAttachmentDescription({ modelRef: MODEL_REF, content: CONTENT });
     const p2 = generateAttachmentDescription({ modelRef: MODEL_REF, content: CONTENT });
     const p3 = generateAttachmentDescription({ modelRef: MODEL_REF, content: CONTENT });
-    await vi.waitFor(() => { expect(generateText).toHaveBeenCalledTimes(2); });
+    await vi.waitFor(() => {
+      expect(generateText).toHaveBeenCalledTimes(2);
+    });
 
     gate1.reject(new Error('provider down'));
     await expect(p1).resolves.toBeNull(); // never-throws：底层失败静默降级
-    await vi.waitFor(() => { expect(generateText).toHaveBeenCalledTimes(3); });
+    await vi.waitFor(() => {
+      expect(generateText).toHaveBeenCalledTimes(3);
+    });
 
     gate2.resolve({ text: 'ok' });
     gate3.resolve({ text: 'ok' });
     await expect(p2).resolves.toBe('ok');
     await expect(p3).resolves.toBe('ok');
-    await vi.waitFor(() => { expect(__attachmentDescriptionInflightForTest()).toBe(0); });
+    await vi.waitFor(() => {
+      expect(__attachmentDescriptionInflightForTest()).toBe(0);
+    });
   });
 
   it('race timeout gives up waiting but the hanging invoke keeps holding its slot', async () => {
@@ -125,8 +139,12 @@ describe('description generation in-flight gate (CR-016)', () => {
 
       gate.resolve({ text: 'late' });
       await drain();
-      await vi.waitFor(() => { expect(generateText).toHaveBeenCalledTimes(3); });
-      await vi.waitFor(() => { expect(__attachmentDescriptionInflightForTest()).toBe(0); });
+      await vi.waitFor(() => {
+        expect(generateText).toHaveBeenCalledTimes(3);
+      });
+      await vi.waitFor(() => {
+        expect(__attachmentDescriptionInflightForTest()).toBe(0);
+      });
     } finally {
       vi.useRealTimers();
     }

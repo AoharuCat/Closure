@@ -28,11 +28,16 @@ describe('registerBuiltinTools — Story 3.6 WP7 analyze_image builtin', () => {
     const parse = tool!.parameters as z.ZodType<Record<string, unknown>>;
 
     // imagePath branch parses
-    const local = parse.parse({ imagePath: '.orison/research-media/1.png', prompt: '识别图中文字' });
+    const local = parse.parse({
+      imagePath: '.orison/research-media/1.png',
+      prompt: '识别图中文字',
+    });
     expect(local.imagePath).toBe('.orison/research-media/1.png');
 
     // imageUrl branch parses
-    expect(() => parse.parse({ imageUrl: 'https://example.com/a.png', prompt: '描述画面' })).not.toThrow();
+    expect(() =>
+      parse.parse({ imageUrl: 'https://example.com/a.png', prompt: '描述画面' }),
+    ).not.toThrow();
 
     // neither source → rejected (refine either-or)
     expect(() => parse.parse({ prompt: '描述画面' })).toThrow();
@@ -45,9 +50,9 @@ describe('registerBuiltinTools — Story 3.6 WP7 analyze_image builtin', () => {
     const tool = registry.get('analyze_image')!;
     expect(tool.description).toContain('imagePath');
     expect(tool.description).toContain('imageUrl');
-    expect(tool.description).toContain('OCR 图中文字');
-    expect(tool.description).toContain('手动模式');
-    expect(tool.description).toContain('贴回对话');
+    expect(tool.description).toContain('OCR');
+    expect(tool.description).toContain('manual-mode');
+    expect(tool.description).toContain('paste results back into chat');
   });
 
   it('classifies as read (readonly/suggest/auto all可用 — pure analysis, no side effects)', () => {
@@ -81,8 +86,8 @@ describe('registerBuiltinTools — Story 3.6 WP8 dispatch_researcher builtin', (
   it('description carries the 深研究 vs 快查判据 + 需要澄清 + 策展 semantics (LLM-facing)', () => {
     const tool = registry.get('dispatch_researcher')!;
     expect(tool.description).toContain('researcher');
-    expect(tool.description).toContain('多源');
-    expect(tool.description).toContain('需要澄清');
+    expect(tool.description).toContain('multi-source');
+    expect(tool.description).toContain('clarification');
     expect(tool.description).toContain('save_craft_doc');
     expect(tool.description).toContain('asset_cards_update');
   });

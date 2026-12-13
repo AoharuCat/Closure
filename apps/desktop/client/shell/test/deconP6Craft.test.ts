@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
+import { requireTextClaim, requireTextTeaching } from './craftEvidenceAssertions';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CraftCard,
@@ -7,7 +14,7 @@ import type {
   DeconFindings,
   Material,
   ResolvedModel,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   DECON_P6_SYSTEM_PROMPT,
   buildDeconP6UserPrompt,
@@ -25,7 +32,9 @@ import {
 // （CR-22 pass_state pending + 已落批保留续跑零重付）/ append 目标被删降级（CR-21）。
 // ABI 门控 + throwaway home（mirror craftDistillPipeline.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p6');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p6',
+);
 
 const state = vi.hoisted(() => ({
   embedModel: null as ResolvedModel | null,
@@ -52,11 +61,12 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', () => ({
   resolveTaskModel: vi.fn(),
   assignmentThinkingControl: vi.fn(),
 }));
-vi.mock('@orison/model-protocols', () => ({
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
   generateText: vi.fn(),
   generateEmbeddings: vi.fn(),
 }));
@@ -82,7 +92,13 @@ import {
   getDeconPassState,
   upsertDeconProduct,
 } from '../main/db/closure-decon';
-import { upsertMaterialRow } from '../main/db/materialIndexer';
+import {
+  derivedRelPathForMaterial,
+  getGlobalMaterialsRoot,
+  upsertMaterialRow,
+} from '../main/db/materialIndexer';
+import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
+import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
 import {
   createDeconJob,
   startDeconJob,
@@ -101,7 +117,19 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+const releaseOps: Array<() => void> = [];
+function writeDerivedFor(material: Material, derived: string): void {
+  const rel = derivedRelPathForMaterial(material);
+  if (rel === null) return;
+  const full = path.join(getGlobalMaterialsRoot(), rel);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, derived, 'utf-8');
+}
+async function clean() {
+  while (releaseOps.length > 0) releaseOps.pop()!();
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -329,7 +357,9 @@ function seedRunningJob(
     payload: Record<string, unknown>;
   }>,
 ): string {
-  upsertMaterialRow(mkMaterial());
+  const mat = mkMaterial();
+  upsertMaterialRow(mat);
+  writeDerivedFor(mat, DERIVED);
   const created = createDeconJob(
     { materialId: MAT_ID, tier: 'fine', dimensions: ['qidaigan'] },
     jobDeps,
@@ -338,6 +368,11 @@ function seedRunningJob(
   if (!created.ok) throw new Error('seed job failed');
   const started = startDeconJob(created.job.jobId, jobDeps);
   expect(started.ok).toBe(true);
+  releaseOps.push(
+    registerDeconNativeOperation(created.job.jobId, {
+      assertCurrent: () => {},
+    } as unknown as NativePipelineOperation),
+  );
   for (const seed of seeds) {
     const ok = upsertDeconProduct({
       jobId: created.job.jobId,
@@ -422,11 +457,13 @@ function bigCondenseResponses(count: number): string[] {
 
 function seedBigRunningJob(big: BigFixture, count: number): string {
   const base = mkMaterial();
-  upsertMaterialRow({
+  const mat = {
     ...base,
     chapters: big.chapters,
     quality: { ...base.quality, charCount: big.derived.length },
-  });
+  };
+  upsertMaterialRow(mat);
+  writeDerivedFor(mat, big.derived);
   const deps: DeconJobDeps = {
     readCurrentFingerprints: () => ({
       materialContentHash: CONTENT_HASH,
@@ -442,6 +479,11 @@ function seedBigRunningJob(big: BigFixture, count: number): string {
   if (!created.ok) throw new Error('seed big job failed');
   const started = startDeconJob(created.job.jobId, deps);
   expect(started.ok).toBe(true);
+  releaseOps.push(
+    registerDeconNativeOperation(created.job.jobId, {
+      assertCurrent: () => {},
+    } as unknown as NativePipelineOperation),
+  );
   const ok = upsertDeconProduct({
     jobId: created.job.jobId,
     pass: 'p4:qidaigan',
@@ -491,14 +533,15 @@ function mkCandidate(
 }
 
 describe.skipIf(!sqliteUsable)('deconP6Craft 纯函数面', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetLlmFixtures();
-    clean();
-    getDb(); // 触发 schema init + vec 扩展装载
+    await clean();
+    getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME); // 触发 schema init + vec 扩展装载
     seedQidaiganTerm();
   });
-  afterEach(() => {
-    clean();
+  afterEach(async () => {
+    await clean();
   });
 
   it('collectDeconP6Candidates：craftHint 过滤 + teachingId 确定性 + 批内同引文去重 + style 排除', () => {
@@ -618,14 +661,15 @@ describe('DECON_P6 prompt 网文语境 grep 守卫（feedback-webnovel-framing-n
 });
 
 describe.skipIf(!sqliteUsable)('deconP6Craft 落卡编排', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetLlmFixtures();
-    clean();
+    await clean();
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
     seedQidaiganTerm();
   });
-  afterEach(() => {
-    clean();
+  afterEach(async () => {
+    await clean();
   });
 
   it('happy path：新建卡 + additive 字段往返（originKind/bookTitle/evidence strong）+ prompt 约束注入', async () => {
@@ -658,7 +702,7 @@ describe.skipIf(!sqliteUsable)('deconP6Craft 落卡编排', () => {
     expect(cards[0]!.condensed).toBe(CONDENSED_TEXT);
     const card = getCraftCard(cards[0]!.cardId)!; // zod 全量往返（additive 字段含内）
     expect(card.teachings).toHaveLength(1);
-    const t = card.teachings[0]!;
+    const t = requireTextTeaching(card.teachings[0]);
     const quote0 = DERIVED.slice(BLOCKS[0]!.start, BLOCKS[0]!.end);
     expect(t.teachingId).toBe(teachingIdFor(MAT_ID, CONTENT_HASH, quote0));
     expect(t.originKind).toBe('decon_instance');
@@ -962,7 +1006,11 @@ describe.skipIf(!sqliteUsable)('deconP6Craft 落卡编排', () => {
       confidence: 0.5,
     });
     condenseQueue = responses;
-    const result = await runDeconP6(jobId, { generateText: generateMock, readDerivedText: () => big.derived, now: () => NOW });
+    const result = await runDeconP6(jobId, {
+      generateText: generateMock,
+      readDerivedText: () => big.derived,
+      now: () => NOW,
+    });
     expect(result.status).toBe('failed'); // batchesFailed>0 → 诚实 failed（非静默 done）
     if (result.status !== 'failed') return;
     expect(result.message).toContain('1/2 批事务失败');
@@ -1014,15 +1062,16 @@ describe.skipIf(!sqliteUsable)('deconP6Craft 落卡编排', () => {
 // ── dedup 三档（需 sqlite-vec——mirror craftDistillPipeline 去重三档段）──
 
 describe.skipIf(!sqliteUsable)('deconP6Craft 去重三档（需 sqlite-vec）', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetLlmFixtures();
-    clean();
+    await clean();
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
     seedQidaiganTerm();
     state.embedModel = stubModel('embed-a');
   });
-  afterEach(() => {
-    clean();
+  afterEach(async () => {
+    await clean();
   });
 
   /** 既有卡种子（embed 向量——KNN 对比基）。 */
@@ -1091,7 +1140,7 @@ describe.skipIf(!sqliteUsable)('deconP6Craft 去重三档（需 sqlite-vec）', 
 
     const card = getCraftCard(existingCardId)!;
     expect(card.teachings).toHaveLength(2);
-    const appended = card.teachings[1]!;
+    const appended = requireTextTeaching(card.teachings[1]);
     expect(appended.materialId).toBe(MAT_ID);
     expect(appended.originKind).toBe('decon_instance'); // 挂载讲法也带 additive 溯源
     expect(appended.bookTitle).toBe('落卡测试小说');
@@ -1130,10 +1179,11 @@ describe.skipIf(!sqliteUsable)('deconP6Craft 去重三档（需 sqlite-vec）', 
     expect(review.newClaim.termId).toBe(TERM_QIDAIGAN);
     // W7 小补①：newClaim 携带 additive 三字段——裁决成卡时 decon 实例身份透传不丢（AC4）。
     expect(review.newClaim.originKind).toBe('decon_instance');
-    expect(review.newClaim.bookTitle).toBe('落卡测试小说');
-    expect(review.newClaim.evidence).toBeDefined();
-    expect(review.newClaim.evidence!.level).toBe('strong');
-    expect(review.newClaim.evidence!.derivedHash).toBe(DERIVED_HASH);
+    const claim = requireTextClaim(review.newClaim);
+    expect(claim.bookTitle).toBe('落卡测试小说');
+    expect(claim.evidence).toBeDefined();
+    expect(claim.evidence!.level).toBe('strong');
+    expect(claim.evidence!.derivedHash).toBe(DERIVED_HASH);
     // pass_state done 照落（review 行 = 该候选的落点形态）。
     expect(getDeconPassState(jobId, 'p6', 'all')?.status).toBe('done');
   });

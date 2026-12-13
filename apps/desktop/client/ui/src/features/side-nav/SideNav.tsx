@@ -1,173 +1,410 @@
-import { useAppStore, type ActivePage } from '../../shared/store/appStore';
-import { useI18n } from '../../shared/i18n/useI18n';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Tooltip } from '../../shared/components/Tooltip';
+import { FullScreenMaximizeRegular, FullScreenMinimizeRegular } from '@fluentui/react-icons';
 import {
-  overviewItem, outlineItem, structureItem, assetsItem, settingItem, materialsItem, craftItem, deconItem,
-  writingItem, productionItems, type PageNavItem,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+  useRestoreFocusTarget,
+  type FluentIconName,
+} from '../../shared/components/fluent';
+import { useAppStore, type ActivePage } from '../../shared/store/appStore';
+import type { SidebarPanel } from '../../shared/store/types';
+import { useI18n } from '../../shared/i18n/useI18n';
+import { rememberSettingsDialogOpener } from '../../shared/components/settingsDialogFocus';
+import { NavIndicator } from '../../shared/components/NavIndicator';
+import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useModalStackRegistration } from '../../shared/store/modalStackStore';
+import {
+  overviewItem,
+  outlineItem,
+  structureItem,
+  assetsItem,
+  settingItem,
+  characterGraphItem,
+  worldMapItem,
+  materialsItem,
+  craftItem,
+  deconItem,
+  writingItem,
+  writingRulesItem,
+  productionItems,
+  type PageNavItem,
 } from './navItems';
 
-function NavButton({ item, active, onClick, t }: { item: PageNavItem; active: boolean; onClick: () => void; t: (k: string) => string }) {
+type Props = {
+  labelled?: boolean;
+  drawer?: boolean;
+  motionPhase?: 'idle' | 'opening' | 'closing';
+  sidebarVisible?: boolean;
+  workbenchVisible?: boolean;
+  mainVisible?: boolean;
+  onSelectPage?: () => void;
+  onSelectSidebar?: (panel: SidebarPanel) => void;
+  onToggleWorkbench?: () => void;
+  onToggleWorkbenchExpanded?: () => void;
+  onExpandWorkbench?: () => void;
+  onToggleNavigation?: () => void;
+};
+
+function NavControl({
+  label,
+  icon,
+  selected,
+  labelled,
+  onClick,
+  onDoubleClick,
+  page,
+  focusProps,
+  trailingAction,
+}: {
+  label: string;
+  icon: FluentIconName;
+  selected: boolean;
+  labelled: boolean;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  onDoubleClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+  page?: boolean;
+  focusProps?: ReturnType<typeof useRestoreFocusTarget>;
+  trailingAction?: ReactNode;
+}) {
+  const hasTrailing = Boolean(trailingAction && labelled);
+  const button = (
+    <Button
+      appearance="subtle"
+      icon={<FluentIcon name={icon} filled={selected} />}
+      className={`icon-rail-btn closure-nav-control${selected ? ' icon-rail-btnActive' : ''}${hasTrailing ? ' icon-rail-btn--with-action' : ''}`}
+      aria-label={label}
+      aria-current={page && selected ? 'page' : undefined}
+      aria-pressed={!page ? selected : undefined}
+      {...focusProps}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+    >
+      <span className="icon-rail-label">{label}</span>
+    </Button>
+  );
+  // A stable square owns layout; the same button grows over the neighbouring
+  // surface. Keeping its label inside the button preserves one hit/focus target.
   return (
-    <Tooltip label={t(item.i18nKey)} placement="right">
-      <button
-        type="button"
-        className={`icon-rail-btn${active ? ' icon-rail-btnActive' : ''}`}
-        onClick={onClick}
-        aria-label={t(item.i18nKey)}
-      >
-        <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
-      </button>
-    </Tooltip>
+    <div
+      className={`icon-rail-slot${labelled ? ' icon-rail-slot--labelled' : ''}${hasTrailing ? ' icon-rail-slot--with-action' : ''}`}
+    >
+      {button}
+      {hasTrailing ? trailingAction : null}
+    </div>
   );
 }
 
-export function SideNav() {
+export function SideNav({
+  labelled = false,
+  drawer = false,
+  motionPhase = 'idle',
+  sidebarVisible,
+  workbenchVisible,
+  mainVisible = true,
+  onSelectPage,
+  onSelectSidebar,
+  onToggleWorkbench,
+  onToggleWorkbenchExpanded,
+  onExpandWorkbench,
+  onToggleNavigation,
+}: Props) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [suppressReveal, setSuppressReveal] = useState(false);
+  const drawerMotion = useDialogMotion(drawer && drawerOpen);
+  useModalStackRegistration('side-nav-drawer', drawer && drawerOpen, 'dialog', () =>
+    setDrawerOpen(false),
+  );
   const {
-    activePage, setActivePage,
+    activePage,
+    setActivePage,
     resolvedLocale,
-    activeSidebarPanel, setActiveSidebarPanel,
+    activeSidebarPanel,
+    setActiveSidebarPanel,
+    projectTreeOpen,
+    toggleProjectTree,
+    setNavigationExpanded,
     mainView,
-    agentPanelOpen, toggleAgentPanel,
-    showSettings, setShowSettings,
-  } = useAppStore(useShallow((s) => ({
-    activePage: s.activePage,
-    setActivePage: s.setActivePage,
-    resolvedLocale: s.resolvedLocale,
-    activeSidebarPanel: s.activeSidebarPanel,
-    setActiveSidebarPanel: s.setActiveSidebarPanel,
-    mainView: s.mainView,
-    agentPanelOpen: s.agentPanelOpen,
-    toggleAgentPanel: s.toggleAgentPanel,
-    showSettings: s.settingsDialogOpen,
-    setShowSettings: s.setSettingsDialogOpen,
-  })));
-
+    agentPanelOpen,
+    toggleAgentPanel,
+    setAgentPanelOpen,
+    agentExpanded,
+    setAgentExpanded,
+    showSettings,
+    setShowSettings,
+  } = useAppStore(
+    useShallow((s) => ({
+      activePage: s.activePage,
+      setActivePage: s.setActivePage,
+      resolvedLocale: s.resolvedLocale,
+      activeSidebarPanel: s.activeSidebarPanel,
+      setActiveSidebarPanel: s.setActiveSidebarPanel,
+      projectTreeOpen: s.projectTreeOpen,
+      toggleProjectTree: s.toggleProjectTree,
+      setNavigationExpanded: s.setNavigationExpanded,
+      mainView: s.mainView,
+      agentPanelOpen: s.agentPanelOpen,
+      toggleAgentPanel: s.toggleAgentPanel,
+      setAgentPanelOpen: s.setAgentPanelOpen,
+      agentExpanded: s.agentExpanded,
+      setAgentExpanded: s.setAgentExpanded,
+      showSettings: s.settingsDialogOpen,
+      setShowSettings: s.setSettingsDialogOpen,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
+  const settingsFocusTarget = useRestoreFocusTarget();
+  const visibleSidebar = sidebarVisible ?? projectTreeOpen;
+  const visibleWorkbench = workbenchVisible ?? agentPanelOpen;
+  const isWorkbenchExpanded = visibleWorkbench && agentExpanded;
+  const workbenchExpandLabel = isWorkbenchExpanded
+    ? t('workspace.collapseWorkbench')
+    : t('workspace.expandWorkbench');
 
-  const handlePage = (page: ActivePage) => setActivePage(page);
-
-  const handleSearchClick = () => {
-    setActiveSidebarPanel(activeSidebarPanel === 'search' ? 'explorer' : 'search');
+  const goPage = (page: ActivePage) => {
+    const proceed = () => {
+      if (agentExpanded) setAgentExpanded(false);
+      setActivePage(page);
+      onSelectPage?.();
+      setDrawerOpen(false);
+    };
+    const guard = useAppStore.getState().guardStaleChapterLeave;
+    if (typeof guard === 'function') {
+      guard(proceed, { targetPage: page });
+    } else {
+      proceed();
+    }
   };
+  const handleExpandWorkbench = () => {
+    if (onExpandWorkbench) {
+      onExpandWorkbench();
+    } else {
+      if (!agentPanelOpen) setAgentPanelOpen(true);
+      setAgentExpanded(true);
+    }
+    setDrawerOpen(false);
+  };
+  const handleToggleWorkbenchExpanded = () => {
+    if (onToggleWorkbenchExpanded) {
+      onToggleWorkbenchExpanded();
+    } else if (agentPanelOpen && agentExpanded) {
+      setAgentExpanded(false);
+    } else {
+      if (!agentPanelOpen) setAgentPanelOpen(true);
+      setAgentExpanded(true);
+    }
+    setDrawerOpen(false);
+  };
+  const goSidebar = (panel: SidebarPanel) => {
+    const select = onSelectSidebar ?? setActiveSidebarPanel;
+    // Repeating the visible panel's action closes the sidebar without changing
+    // its selected content; choosing another panel opens or switches to it.
+    if (visibleSidebar && activeSidebarPanel === panel) toggleProjectTree();
+    else select(panel);
+    setDrawerOpen(false);
+  };
+  const sidebarItem = (panel: SidebarPanel, icon: FluentIconName) => (
+    <NavControl
+      key={panel}
+      label={t(`nav.${panel}`)}
+      icon={icon}
+      labelled={labelled || drawer}
+      selected={visibleSidebar && activeSidebarPanel === panel}
+      onClick={() => goSidebar(panel)}
+    />
+  );
+  const pageItem = (item: PageNavItem) => (
+    <NavControl
+      key={item.id}
+      label={t(item.i18nKey)}
+      icon={item.icon}
+      labelled={labelled || drawer}
+      selected={mainVisible && mainView === 'page' && activePage === item.id}
+      page
+      onClick={() => goPage(item.id)}
+    />
+  );
+  // W2（design §7.1 / R5.2）：页面项的选中指示条（NavigationView 式滑动）。只跟随
+  // aria-current="page" 的页面项——侧栏/工作台/设置是开关（aria-pressed），可与页面
+  // 同时点亮，只用填充表达。键含 labelled 形态：图标栏 ↔ 文字导航切换时几何整体变化。
+  const indicatorKey = `${mainVisible && mainView === 'page' ? activePage : ''}|${labelled || drawer ? 'labelled' : 'icons'}`;
+  const navigation = (
+    <nav
+      className={`icon-rail${labelled || drawer ? ' icon-rail--labelled' : ''}${motionPhase !== 'idle' ? ' icon-rail--motion' : ''}`}
+      data-suppress-reveal={suppressReveal && !labelled && !drawer ? 'true' : undefined}
+      onMouseLeave={() => {
+        if (suppressReveal) setSuppressReveal(false);
+      }}
+      onPointerMove={(event) => {
+        if (
+          suppressReveal &&
+          !(event.target instanceof Element && event.target.closest('[data-nav-toggle="true"]'))
+        ) {
+          setSuppressReveal(false);
+        }
+      }}
+      onKeyDown={() => {
+        if (suppressReveal) setSuppressReveal(false);
+      }}
+      aria-label={t('nav.navigation')}
+    >
+      <div className="icon-rail-top">
+        <NavIndicator
+          className="icon-rail-indicator"
+          selector='[aria-current="page"]'
+          selectionKey={indicatorKey}
+        />
+        {!drawer && (
+          <div
+            data-nav-toggle="true"
+            className="icon-rail-toggle-wrap"
+            onMouseLeave={() => {
+              if (suppressReveal) setSuppressReveal(false);
+            }}
+          >
+            <NavControl
+              label={t(labelled ? 'nav.collapseNavigation' : 'nav.expandNavigation')}
+              icon={labelled ? 'chevronLeft' : 'chevronRight'}
+              labelled={labelled}
+              selected={false}
+              onClick={(event) => {
+                if (labelled) {
+                  setSuppressReveal(true);
+                  event.currentTarget.blur();
+                } else {
+                  setSuppressReveal(false);
+                }
+                (onToggleNavigation ?? (() => setNavigationExpanded(!labelled)))();
+              }}
+            />
+          </div>
+        )}
+        {/* 2026-10-01 用户拍板：工作台（AI 对话）是最常用入口，置顶在「创作」之上。 */}
+        <div className="icon-rail-group">
+          <div className="icon-rail-heading">{t('nav.groupWorkspace')}</div>
+          <NavControl
+            label={t('workspace.agentPanel')}
+            icon="sidebar"
+            labelled={labelled || drawer}
+            selected={visibleWorkbench}
+            onClick={(event) => {
+              if (event.detail > 1) return;
+              (onToggleWorkbench ?? toggleAgentPanel)();
+              setDrawerOpen(false);
+            }}
+            onDoubleClick={() => handleExpandWorkbench()}
+            trailingAction={
+              <Button
+                appearance="subtle"
+                size="small"
+                className={`icon-rail-action-btn${isWorkbenchExpanded ? ' icon-rail-action-btnActive' : ''}`}
+                title={workbenchExpandLabel}
+                aria-label={workbenchExpandLabel}
+                aria-pressed={isWorkbenchExpanded}
+                icon={
+                  isWorkbenchExpanded ? (
+                    <FullScreenMinimizeRegular aria-hidden="true" />
+                  ) : (
+                    <FullScreenMaximizeRegular aria-hidden="true" />
+                  )
+                }
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handleToggleWorkbenchExpanded();
+                }}
+              />
+            }
+          />
+        </div>
+        <div className="icon-rail-group">
+          <div className="icon-rail-heading">{t('nav.groupStory')}</div>
+          {[overviewItem, outlineItem, structureItem, writingRulesItem, writingItem].map(pageItem)}
+        </div>
+        <div className="icon-rail-group">
+          <div className="icon-rail-heading">{t('nav.groupLibrary')}</div>
+          {[
+            settingItem,
+            characterGraphItem,
+            worldMapItem,
+            assetsItem,
+            materialsItem,
+            craftItem,
+            deconItem,
+          ].map(pageItem)}
+        </div>
+        <div className="icon-rail-group">
+          <div className="icon-rail-heading">{t('nav.groupTools')}</div>
+          {productionItems.map(pageItem)}
+        </div>
+        <div className="icon-rail-group">
+          <div className="icon-rail-heading">{t('nav.groupPanels')}</div>
+          {sidebarItem('explorer', 'folder')}
+          {sidebarItem('search', 'search')}
+          {sidebarItem('timeline', 'history')}
+          {/* world=eye（CR-09-27-fluent2-shell-7 消撞车：世界状态=观察面；book 让位设定页
+              world-codex 语义，见 navItems.ts settingItem）。 */}
+          {sidebarItem('world', 'eye')}
+        </div>
+      </div>
+      <div className="icon-rail-bottom">
+        <NavControl
+          label={t('nav.settings')}
+          icon="settings"
+          labelled={labelled || drawer}
+          selected={showSettings}
+          focusProps={settingsFocusTarget}
+          onClick={(event) => {
+            const target = drawer
+              ? document.querySelector<HTMLElement>('.workspace-nav-trigger button')
+              : event.currentTarget;
+            rememberSettingsDialogOpener(target);
+            setShowSettings(true);
+            setDrawerOpen(false);
+          }}
+        />
+      </div>
+    </nav>
+  );
 
-  const isPageActive = (page: ActivePage) => mainView === 'page' && activePage === page;
-
+  if (!drawer) return navigation;
   return (
     <>
-      <nav className="icon-rail" aria-label="Main Navigation">
-        <div className="icon-rail-top">
-          {/* --- Left panel switchers --- */}
-          <Tooltip label={t('nav.explorer') || '资源管理器'} placement="right">
-            <button
-              type="button"
-              className={`icon-rail-btn${activeSidebarPanel === 'explorer' ? ' icon-rail-btnActive' : ''}`}
-              onClick={() => setActiveSidebarPanel('explorer')}
-              aria-label={t('nav.explorer') || '资源管理器'}
+      <div className="workspace-nav-trigger">
+        <Button
+          appearance="subtle"
+          icon={<FluentIcon name="more" />}
+          aria-label={t('nav.openNavigation')}
+          onClick={() => setDrawerOpen(true)}
+        />
+      </div>
+      <Dialog
+        open={drawerOpen}
+        onOpenChange={(_, data) => setDrawerOpen(data.open)}
+        {...drawerMotion.dialog}
+      >
+        <DialogSurface className="workspace-nav-drawer" {...drawerMotion.surface}>
+          <DialogBody>
+            <DialogTitle
+              action={
+                <Button
+                  appearance="subtle"
+                  icon={<FluentIcon name="close" />}
+                  aria-label={t('nav.closeNavigation')}
+                  onClick={() => setDrawerOpen(false)}
+                />
+              }
             >
-              <span className="material-symbols-outlined" aria-hidden="true">folder_open</span>
-            </button>
-          </Tooltip>
-
-          <Tooltip label={t('nav.search') || '搜索'} placement="right">
-            <button
-              type="button"
-              className={`icon-rail-btn${activeSidebarPanel === 'search' ? ' icon-rail-btnActive' : ''}`}
-              onClick={handleSearchClick}
-              aria-label={t('nav.search') || '搜索'}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">search</span>
-            </button>
-          </Tooltip>
-
-          <Tooltip label={t('nav.timeline') || '时间线'} placement="right">
-            <button
-              type="button"
-              className={`icon-rail-btn${activeSidebarPanel === 'timeline' ? ' icon-rail-btnActive' : ''}`}
-              onClick={() => setActiveSidebarPanel(activeSidebarPanel === 'timeline' ? 'explorer' : 'timeline')}
-              aria-label={t('nav.timeline') || '时间线'}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">history</span>
-            </button>
-          </Tooltip>
-
-          {/* 世界状态面板（dogfood R2 #92）：世界事件系统读面——L1 总览/L2 时点/L3 主体
-              三级缩放。左槽与 explorer/search/timeline 同族互斥（prd「挂载与形态」），
-              位置在时间线下方。 */}
-          <Tooltip label={t('nav.world') || '世界'} placement="right">
-            <button
-              type="button"
-              className={`icon-rail-btn${activeSidebarPanel === 'world' ? ' icon-rail-btnActive' : ''}`}
-              onClick={() => setActiveSidebarPanel(activeSidebarPanel === 'world' ? 'explorer' : 'world')}
-              aria-label={t('nav.world') || '世界'}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">public</span>
-            </button>
-          </Tooltip>
-
-          <div className="side-nav-separator" />
-
-          {/* --- Group 1: Overview / Outline / Structure / Writing / Assets --- */}
-          <NavButton item={overviewItem} active={isPageActive('overview')} onClick={() => handlePage('overview')} t={t} />
-          <NavButton item={outlineItem} active={isPageActive('outline')} onClick={() => handlePage('outline')} t={t} />
-          {/* Story 1.5: structure page renders the multi-line narrative timeline
-              derived from scene_graph (the first real UI consumer of the graph).
-              Sibling to outline — both are structural views of the story. */}
-          <NavButton item={structureItem} active={isPageActive('structure')} onClick={() => handlePage('structure')} t={t} />
-          {/* 「写作」页（task 09-13-writing-page-ui W1）：写章链运行态面——章节列/多会话条/
-              运行时间线/审阅相位。原按钮直开稿件 tab 的职责移交页面路由；开稿件 tab 的
-              入口保留在 OverviewPage「继续写作」/世界面板跳写作位/写作页章节列三 caller。 */}
-          <NavButton item={writingItem} active={isPageActive('writing')} onClick={() => handlePage('writing')} t={t} />
-          <NavButton item={assetsItem} active={isPageActive('assets')} onClick={() => handlePage('assets')} t={t} />
-          {/* 「设定」页（task 08-30-asset-cards-visualization A1）：asset_cards 8 类
-              设定卡浏览/编辑聚合页——master-detail（左列表右详情）。 */}
-          <NavButton item={settingItem} active={isPageActive('setting')} onClick={() => handlePage('setting')} t={t} />
-          {/* 「材料」页（Story 10.1 Wave D，D7）：摄取基座材料库管理面——scope 切换
-              （本项目 ↔ 全局库）+ 列表/删除/重摄取/批量拖入。 */}
-          <NavButton item={materialsItem} active={isPageActive('materials')} onClick={() => handlePage('materials')} t={t} />
-          {/* 「手艺」页（E10.2b W5）：蒸馏人审面——队列/卡编辑/并排对比/废弃区/词表。 */}
-          <NavButton item={craftItem} active={isPageActive('craft')} onClick={() => handlePage('craft')} t={t} />
-          {/* 「拆书」页（E10.3b W6）：小说拆解管线面——进度/人审闸门/产出阅读/风格导出。 */}
-          <NavButton item={deconItem} active={isPageActive('decon')} onClick={() => handlePage('decon')} t={t} />
-
-          <div className="side-nav-separator" />
-
-          {/* --- Group 2: Production tools --- */}
-          {productionItems.map((item) => (
-            <NavButton key={item.id} item={item} active={isPageActive(item.id)} onClick={() => handlePage(item.id)} t={t} />
-          ))}
-
-          <div className="side-nav-separator" />
-
-          {/* --- Workbench (Agent panel) toggle --- */}
-          {/* Story 3.2: reframe the agent panel as the workbench — the primary
-              surface for directing the AI. Tooltip mirrors workspace.agentPanel. */}
-          <Tooltip label={t('workspace.agentPanel')} placement="right">
-            <button
-              type="button"
-              className={`icon-rail-btn${agentPanelOpen ? ' icon-rail-btnActive' : ''}`}
-              onClick={toggleAgentPanel}
-              aria-label={t('workspace.agentPanel')}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">assistant</span>
-            </button>
-          </Tooltip>
-        </div>
-
-        <div className="icon-rail-bottom">
-          <Tooltip label={t('nav.settings')} placement="right">
-            <button
-              type="button"
-              className={`icon-rail-btn${showSettings ? ' icon-rail-btnActive' : ''}`}
-              onClick={() => setShowSettings(true)}
-              aria-label={t('nav.settings')}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">settings</span>
-            </button>
-          </Tooltip>
-
-        </div>
-      </nav>
+              {t('nav.navigation')}
+            </DialogTitle>
+            <DialogContent>{navigation}</DialogContent>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
     </>
   );
 }

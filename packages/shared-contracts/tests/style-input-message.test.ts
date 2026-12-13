@@ -20,7 +20,9 @@ describe('style-input 结构化消息约定（buildStyleInputMessage / parseStyl
     const notes = '想学它的对话节奏';
     const message = buildStyleInputMessage(fragment, notes);
     // 形态断言：标记行结构。
-    expect(message).toBe(`${STYLE_INPUT_FRAGMENT_MARKER}\n${fragment}\n${STYLE_INPUT_NOTES_MARKER}\n${notes}`);
+    expect(message).toBe(
+      `${STYLE_INPUT_FRAGMENT_MARKER}\n${fragment}\n${STYLE_INPUT_NOTES_MARKER}\n${notes}`,
+    );
     // 解析往返：fragment 逐字节（不 trim）。
     const parsed = parseStyleInputMessage(message);
     expect(parsed).toEqual({ fragment, notes });

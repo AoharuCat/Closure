@@ -79,7 +79,8 @@ const FULLTEXT_FIXTURE = {
         title: '阿米娅',
         pageid: 320144,
         size: 210345,
-        snippet: '《明日方舟》中的主角。<span class="searchmatch">阿米娅</span>是罗德岛的&nbsp;领导人…',
+        snippet:
+          '《明日方舟》中的主角。<span class="searchmatch">阿米娅</span>是罗德岛的&nbsp;领导人…',
         timestamp: '2026-07-30T12:00:00Z',
       },
     ],
@@ -102,7 +103,10 @@ const REST_PAGE_FIXTURE = {
   title: '阿米娅',
   latest: { id: 512345, timestamp: '2026-08-01T00:00:00Z' },
   content_model: 'wikitext',
-  license: { url: 'https://creativecommons.org/licenses/by-nc-sa/3.0/cn/', title: '知识共享 署名-非商业性使用-相同方式共享 3.0' },
+  license: {
+    url: 'https://creativecommons.org/licenses/by-nc-sa/3.0/cn/',
+    title: '知识共享 署名-非商业性使用-相同方式共享 3.0',
+  },
   source: WIKITEXT_FIXTURE,
 };
 
@@ -116,16 +120,29 @@ const PARSE_FIXTURE = {
   },
 };
 
-const API_ERROR_FIXTURE = { error: { code: 'action-notallowed', info: 'The action you have requested is limited to users in the group' } };
+const API_ERROR_FIXTURE = {
+  error: {
+    code: 'action-notallowed',
+    info: 'The action you have requested is limited to users in the group',
+  },
+};
 
 // ── Test helpers ──
 
 function ctx(params: Record<string, unknown>) {
-  return { params, projectDir: '/proj/alpha', sessionId: 's1', abort: new AbortController().signal };
+  return {
+    params,
+    projectDir: '/proj/alpha',
+    sessionId: 's1',
+    abort: new AbortController().signal,
+  };
 }
 
 /** Recording fetcher routing by predicate; default = generic failure. */
-function makeFetcher(route: (url: string) => WikiJsonResult): { fn: WikiJsonFetcher; calls: string[] } {
+function makeFetcher(route: (url: string) => WikiJsonResult): {
+  fn: WikiJsonFetcher;
+  calls: string[];
+} {
   const calls: string[] = [];
   return {
     calls,
@@ -137,7 +154,11 @@ function makeFetcher(route: (url: string) => WikiJsonResult): { fn: WikiJsonFetc
 }
 
 const okJson = (json: unknown): WikiJsonResult => ({ ok: true, status: 200, json });
-const httpFail = (status: number): WikiJsonResult => ({ ok: false, status, error: `HTTP ${status}` });
+const httpFail = (status: number): WikiJsonResult => ({
+  ok: false,
+  status,
+  error: `HTTP ${status}`,
+});
 const netFail: WikiJsonResult = { ok: false, status: 0, error: '网络请求失败：timeout' };
 
 function zeroDeps(fetcher: WikiJsonFetcher, sites?: readonly WikiSite[]) {
@@ -174,8 +195,12 @@ describe('URL builders', () => {
 
   it('parsePageUrl / restPageUrl / articleUrl — encoded title', () => {
     const title = '阿米娅（明日方舟）';
-    expect(parsePageUrl(UK, title)).toBe(`https://moegirl.uk/api.php?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json`);
-    expect(restPageUrl(CN, title)).toBe(`https://zh.moegirl.org.cn/rest.php/v1/page/${encodeURIComponent(title)}`);
+    expect(parsePageUrl(UK, title)).toBe(
+      `https://moegirl.uk/api.php?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json`,
+    );
+    expect(restPageUrl(CN, title)).toBe(
+      `https://zh.moegirl.org.cn/rest.php/v1/page/${encodeURIComponent(title)}`,
+    );
     expect(articleUrl(CN, title)).toBe(`https://zh.moegirl.org.cn/${encodeURIComponent(title)}`);
   });
 });
@@ -186,8 +211,15 @@ describe('parseOpenSearchResponse', () => {
   it('zips [term, titles, descs, urls] into hits with API-provided urls', () => {
     const hits = parseOpenSearchResponse(OPENSEARCH_FIXTURE, CN);
     expect(hits).toHaveLength(2);
-    expect(hits[0]).toMatchObject({ title: '阿米娅', url: 'https://zh.moegirl.org.cn/阿米娅', site: 'moegirl-cn' });
-    expect(hits[1]).toMatchObject({ title: '阿米娅（明日方舟）', snippet: '罗德岛公开领导人之一。' });
+    expect(hits[0]).toMatchObject({
+      title: '阿米娅',
+      url: 'https://zh.moegirl.org.cn/阿米娅',
+      site: 'moegirl-cn',
+    });
+    expect(hits[1]).toMatchObject({
+      title: '阿米娅（明日方舟）',
+      snippet: '罗德岛公开领导人之一。',
+    });
   });
 
   it('tolerates the legacy [term, titles] form — constructed urls (encoded), empty snippets', () => {
@@ -206,14 +238,20 @@ describe('parseFulltextSearchResponse', () => {
   it('maps query.search[] — snippet HTML stripped, entities decoded, constructed url', () => {
     const hits = parseFulltextSearchResponse(FULLTEXT_FIXTURE, UK);
     expect(hits).toHaveLength(1);
-    expect(hits[0]).toMatchObject({ title: '阿米娅', url: articleUrl(UK, '阿米娅'), site: 'moegirl-uk' });
+    expect(hits[0]).toMatchObject({
+      title: '阿米娅',
+      url: articleUrl(UK, '阿米娅'),
+      site: 'moegirl-uk',
+    });
     expect(hits[0].snippet).toContain('阿米娅');
     expect(hits[0].snippet).not.toContain('<span');
     expect(hits[0].snippet).not.toContain('&nbsp;');
   });
 
   it('drops entries without a title; malformed json → []', () => {
-    expect(parseFulltextSearchResponse({ query: { search: [{ snippet: 'x' }, { title: 'ok' }] } }, UK)).toHaveLength(1);
+    expect(
+      parseFulltextSearchResponse({ query: { search: [{ snippet: 'x' }, { title: 'ok' }] } }, UK),
+    ).toHaveLength(1);
     expect(parseFulltextSearchResponse({ batchcomplete: true }, UK)).toEqual([]);
     expect(parseFulltextSearchResponse('nope', UK)).toEqual([]);
   });
@@ -252,8 +290,12 @@ describe('parseRestPage / extractParseWikitext / extractApiError', () => {
 
 describe('cleanSnippet', () => {
   it('strips tags, decodes entities (&amp; last so &amp;lt; stays single-decoded), collapses ws', () => {
-    expect(cleanSnippet('<span class="searchmatch">阿米娅</span>&nbsp;是&nbsp;罗德岛的')).toBe('阿米娅 是 罗德岛的');
-    expect(cleanSnippet('a &amp;lt; b &quot;q&quot; &#39;r&#39; &amp; c')).toBe(`a &lt; b "q" 'r' & c`);
+    expect(cleanSnippet('<span class="searchmatch">阿米娅</span>&nbsp;是&nbsp;罗德岛的')).toBe(
+      '阿米娅 是 罗德岛的',
+    );
+    expect(cleanSnippet('a &amp;lt; b &quot;q&quot; &#39;r&#39; &amp; c')).toBe(
+      `a &lt; b "q" 'r' & c`,
+    );
     expect(cleanSnippet('   x\t\ty   ')).toBe('x y');
   });
 });
@@ -275,7 +317,9 @@ describe('cleanWikitext / capWikitext', () => {
   });
 
   it('strips hidden divs with flexible style spacing/quotes (blank line left, collapsed)', () => {
-    const out = cleanWikitext('前\n<div style="display: none">a</div>\n<div style=\'display:none\'>b</div>\n后');
+    const out = cleanWikitext(
+      '前\n<div style="display: none">a</div>\n<div style=\'display:none\'>b</div>\n后',
+    );
     expect(out).toBe('前\n\n后');
   });
 
@@ -288,18 +332,33 @@ describe('cleanWikitext / capWikitext', () => {
     const short = capWikitext('abc', 'https://x');
     expect(short).toEqual({ text: 'abc', truncated: false });
 
-    const long = capWikitext('x'.repeat(WIKITEXT_CAP + 500), 'https://zh.moegirl.org.cn/rest.php/v1/page/%E9%98%BF%E7%B1%B3%E5%A8%85');
+    const long = capWikitext(
+      'x'.repeat(WIKITEXT_CAP + 500),
+      'https://zh.moegirl.org.cn/rest.php/v1/page/%E9%98%BF%E7%B1%B3%E5%A8%85',
+    );
     expect(long.truncated).toBe(true);
     expect(long.text.length).toBeGreaterThan(WIKITEXT_CAP);
-    expect(long.text).toContain('[已截断，全文：https://zh.moegirl.org.cn/rest.php/v1/page/%E9%98%BF%E7%B1%B3%E5%A8%85]');
+    expect(long.text).toContain(
+      '[已截断，全文：https://zh.moegirl.org.cn/rest.php/v1/page/%E9%98%BF%E7%B1%B3%E5%A8%85]',
+    );
   });
 });
 
 // ── Merge / format ──
 
 describe('mergeSearchHits / formatSearchOutput', () => {
-  const officialHit = (title: string): WikiSearchHit => ({ title, url: `https://zh.moegirl.org.cn/${title}`, snippet: '', site: 'moegirl-cn' });
-  const mirrorHit = (title: string): WikiSearchHit => ({ title, url: `https://moegirl.uk/${title}`, snippet: 's', site: 'moegirl-uk' });
+  const officialHit = (title: string): WikiSearchHit => ({
+    title,
+    url: `https://zh.moegirl.org.cn/${title}`,
+    snippet: '',
+    site: 'moegirl-cn',
+  });
+  const mirrorHit = (title: string): WikiSearchHit => ({
+    title,
+    url: `https://moegirl.uk/${title}`,
+    snippet: 's',
+    site: 'moegirl-uk',
+  });
 
   it('exact-title dedup keeps the FIRST (official priority) occurrence', () => {
     const merged = mergeSearchHits([
@@ -311,10 +370,19 @@ describe('mergeSearchHits / formatSearchOutput', () => {
   });
 
   it('formatSearchOutput — numbered title+site, url, snippet line, notes appended', () => {
-    const out = formatSearchOutput('阿米娅', [
-      { title: '阿米娅', url: 'https://zh.moegirl.org.cn/阿米娅', snippet: '主角。', site: 'moegirl-cn' },
-      { title: '凯尔希', url: 'https://moegirl.uk/凯尔希', snippet: '', site: 'moegirl-uk' },
-    ], ['注：官方站（前缀搜索）无命中。']);
+    const out = formatSearchOutput(
+      '阿米娅',
+      [
+        {
+          title: '阿米娅',
+          url: 'https://zh.moegirl.org.cn/阿米娅',
+          snippet: '主角。',
+          site: 'moegirl-cn',
+        },
+        { title: '凯尔希', url: 'https://moegirl.uk/凯尔希', snippet: '', site: 'moegirl-uk' },
+      ],
+      ['注：官方站（前缀搜索）无命中。'],
+    );
     expect(out).toContain('「阿米娅」的 wiki 搜索结果（2 条）');
     expect(out).toContain('1. **阿米娅**（moegirl-cn）');
     expect(out).toContain('https://zh.moegirl.org.cn/阿米娅');
@@ -359,13 +427,19 @@ describe('netFetchJson', () => {
 describe('wiki_search handler', () => {
   it('auto mode: queries BOTH sites (opensearch on cn, list=search on uk), merges with official priority', async () => {
     const fetcher = makeFetcher((url) =>
-      url.startsWith('https://zh.moegirl.org.cn/') ? okJson(OPENSEARCH_FIXTURE)
-        : url.startsWith('https://moegirl.uk/') ? okJson({ query: { search: [{ title: '阿米娅', snippet: '镜像摘要' }] } })
-        : httpFail(500),
+      url.startsWith('https://zh.moegirl.org.cn/')
+        ? okJson(OPENSEARCH_FIXTURE)
+        : url.startsWith('https://moegirl.uk/')
+          ? okJson({ query: { search: [{ title: '阿米娅', snippet: '镜像摘要' }] } })
+          : httpFail(500),
     );
     const gate = new EngineGate(0);
     const acquireSpy = vi.spyOn(gate, 'acquire');
-    const handler = createWikiSearchHandler({ sites: loadWikiSites(), gate, fetchJson: fetcher.fn });
+    const handler = createWikiSearchHandler({
+      sites: loadWikiSites(),
+      gate,
+      fetchJson: fetcher.fn,
+    });
 
     const result = await handler(ctx({ query: '阿米' }));
 
@@ -396,15 +470,16 @@ describe('wiki_search handler', () => {
     expect(result.output).toContain('罗德岛公开领导人之一。');
   });
 
-  it('clamps limit into [1,10] (LLM params never reach a URL raw)', async () => {
+  it('clamps limit into [1,50] (LLM params never reach a URL raw)', async () => {
     const fetcher = makeFetcher(() => okJson(OPENSEARCH_FIXTURE));
     const handler = createWikiSearchHandler(zeroDeps(fetcher.fn));
 
     await handler(ctx({ query: '阿米', limit: 999 }));
-    expect(fetcher.calls[0]).toContain('limit=10');
+    expect(fetcher.calls[0]).toContain('limit=50');
 
+    const beforeSecond = fetcher.calls.length;
     await handler(ctx({ query: '阿米', limit: -3 }));
-    expect(fetcher.calls[1]).toContain('limit=1');
+    expect(fetcher.calls[beforeSecond]).toContain('limit=1');
   });
 
   it('invalid / empty params → friendly message, zero network', async () => {
@@ -423,11 +498,63 @@ describe('wiki_search handler', () => {
     const fetcher = makeFetcher(() => okJson(OPENSEARCH_FIXTURE));
     const handler = createWikiSearchHandler(zeroDeps(fetcher.fn));
 
-    const result = await handler(ctx({ query: '阿米', site: 'prts' }));
+    const result = await handler(ctx({ query: '阿米', site: 'unknown-wiki' }));
     expect(result.output).toContain('未知站点');
     expect(result.output).toContain('moegirl-cn');
     expect(result.output).toContain('moegirl-uk');
+    expect(result.output).toContain('zhwiki');
+    expect(result.output).toContain('prts');
     expect(fetcher.calls).toHaveLength(0);
+  });
+
+  it('built-in encyclopedia presets (zhwiki, enwiki, prts, bwiki, fandom-zh) hit standard /api.php endpoints', async () => {
+    const fetcher = makeFetcher((url) =>
+      url.includes('action=opensearch')
+        ? okJson(OPENSEARCH_FIXTURE)
+        : okJson({ query: { search: [{ title: '阿米娅', snippet: '罗德岛领袖' }] } }),
+    );
+    const handler = createWikiSearchHandler(zeroDeps(fetcher.fn));
+
+    await handler(ctx({ query: '阿米娅', site: 'zhwiki' }));
+    await handler(ctx({ query: 'Amiya', site: 'enwiki' }));
+    await handler(ctx({ query: '阿米娅', site: 'prts' }));
+    await handler(ctx({ query: '阿米娅', site: 'bwiki' }));
+    await handler(ctx({ query: '阿米娅', site: 'fandom-zh' }));
+
+    expect(fetcher.calls[0]).toContain('https://zh.wikipedia.org/w/api.php?');
+    expect(fetcher.calls[1]).toContain('https://en.wikipedia.org/w/api.php?');
+    expect(fetcher.calls[2]).toContain('https://prts.wiki/api.php?');
+    expect(fetcher.calls[3]).toContain('https://wiki.biligame.com/arknights/api.php?');
+    expect(fetcher.calls[4]).toContain('https://community.fandom.com/zh/api.php?');
+  });
+
+  it('Wave U2 P1-C: site=bwiki routes by game keyword (umamusume) and supports explicit site=bwiki:<slug> without root /api.php 404', async () => {
+    const fetcher = makeFetcher((url) =>
+      url.startsWith('https://wiki.biligame.com/umamusume/api.php?')
+        ? okJson({ query: { search: [{ title: '东海帝王', snippet: '赛马娘角色资料' }] } })
+        : httpFail(404),
+    );
+    const handler = createWikiSearchHandler(zeroDeps(fetcher.fn));
+
+    const autoRouted = await handler(ctx({ query: '东海帝王', site: 'bwiki' }));
+    expect(fetcher.calls).toHaveLength(1);
+    expect(fetcher.calls[0]).toContain('https://wiki.biligame.com/umamusume/api.php?');
+    expect(fetcher.calls[0]).not.toContain('https://wiki.biligame.com/api.php');
+    expect((autoRouted.metadata?.hits as WikiSearchHit[])[0]).toMatchObject({
+      title: '东海帝王',
+      site: 'bwiki:umamusume',
+    });
+
+    const explicit = await handler(ctx({ query: '特别周', site: 'bwiki:umamusume' }));
+    expect(fetcher.calls).toHaveLength(2);
+    expect(fetcher.calls[1]).toContain('https://wiki.biligame.com/umamusume/api.php?');
+    expect(explicit.metadata?.count).toBe(1);
+
+    // Unmatched query on site='bwiki' must NOT fire a guaranteed 404 to root wiki.biligame.com/api.php; returns actionable hint.
+    const unmatched = await handler(ctx({ query: '量子力学导论', site: 'bwiki' }));
+    expect(fetcher.calls).toHaveLength(2);
+    expect(unmatched.output).toContain('bwiki:<游戏代号>');
+    expect(unmatched.metadata?.count).toBe(0);
   });
 
   it('opensearch empty (site=moegirl-cn) → 未找到 + prefix hint', async () => {
@@ -466,7 +593,9 @@ describe('wiki_search handler', () => {
 
   it('auto: a 200 response carrying an api.php error object still degrades (action-notallowed)', async () => {
     const fetcher = makeFetcher((url) =>
-      url.startsWith('https://zh.moegirl.org.cn/') ? okJson(API_ERROR_FIXTURE) : okJson(FULLTEXT_FIXTURE),
+      url.startsWith('https://zh.moegirl.org.cn/')
+        ? okJson(API_ERROR_FIXTURE)
+        : okJson(FULLTEXT_FIXTURE),
     );
     const handler = createWikiSearchHandler(zeroDeps(fetcher.fn));
 
@@ -476,7 +605,9 @@ describe('wiki_search handler', () => {
   });
 
   it('auto: BOTH sites fail → friendly summary, never throws', async () => {
-    const fetcher = makeFetcher((url) => (url.includes('moegirl.org.cn') ? httpFail(403) : netFail));
+    const fetcher = makeFetcher((url) =>
+      url.includes('moegirl.org.cn') ? httpFail(403) : netFail,
+    );
     const handler = createWikiSearchHandler(zeroDeps(fetcher.fn));
 
     const result = await handler(ctx({ query: '阿米娅' }));
@@ -506,7 +637,11 @@ describe('wiki_search handler', () => {
         ? okJson({ query: { search: [{ title: '阿米娅', snippet: 'PRTS 摘要' }] } })
         : httpFail(500),
     );
-    const handler = createWikiSearchHandler({ gate: new EngineGate(0), fetchJson: fetcher.fn, guard: async () => {} });
+    const handler = createWikiSearchHandler({
+      gate: new EngineGate(0),
+      fetchJson: fetcher.fn,
+      guard: async () => {},
+    });
 
     // site='prts' routes to the custom site (unknown-site branch would not fetch).
     const result = await handler(ctx({ query: '阿米娅', site: 'prts' }));
@@ -581,7 +716,11 @@ describe('wiki_search handler', () => {
       fetchJson: fetcher.fn,
       guard: async (url) => {
         if (url.startsWith('http://10.0.0.5:9000/')) {
-          throw new SsrfBlockedError(url, 'private-ip', `目标 IP 10.0.0.5 是私网/环回/链路本地地址，已拦截：${url}`);
+          throw new SsrfBlockedError(
+            url,
+            'private-ip',
+            `目标 IP 10.0.0.5 是私网/环回/链路本地地址，已拦截：${url}`,
+          );
         }
       },
     });
@@ -611,7 +750,12 @@ describe('wiki_read handler', () => {
     // cleaning applied
     expect(result.output).not.toContain('<ref');
     expect(result.output).toContain('{{明日方舟人物信息|称号=首领}}');
-    expect(result.metadata).toMatchObject({ site: 'moegirl-cn', via: 'rest', truncated: false, url: restPageUrl(CN, '阿米娅') });
+    expect(result.metadata).toMatchObject({
+      site: 'moegirl-cn',
+      via: 'rest',
+      truncated: false,
+      url: restPageUrl(CN, '阿米娅'),
+    });
   });
 
   it('official 404 → degrades to mirror api.php?action=parse (via=mirror-parse + 备注)', async () => {
@@ -623,7 +767,11 @@ describe('wiki_read handler', () => {
     const result = await handler(ctx({ title: '阿米娅' }));
 
     expect(fetcher.calls).toEqual([restPageUrl(CN, '阿米娅'), parsePageUrl(UK, '阿米娅')]);
-    expect(result.metadata).toMatchObject({ site: 'moegirl-uk', via: 'mirror-parse', url: parsePageUrl(UK, '阿米娅') });
+    expect(result.metadata).toMatchObject({
+      site: 'moegirl-uk',
+      via: 'mirror-parse',
+      url: parsePageUrl(UK, '阿米娅'),
+    });
     expect(result.output).toContain(`来源: ${parsePageUrl(UK, '阿米娅')}`);
     expect(result.output).toContain('降级镜像站');
     expect(result.output).toContain('# 阿米娅');
@@ -642,7 +790,9 @@ describe('wiki_read handler', () => {
 
   it('official 200 non-JSON → mirror degradation (shape failure degrades)', async () => {
     const fetcher = makeFetcher((url) =>
-      url.startsWith('https://zh.moegirl.org.cn/') ? { ok: true, status: 200 } : okJson(PARSE_FIXTURE),
+      url.startsWith('https://zh.moegirl.org.cn/')
+        ? { ok: true, status: 200 }
+        : okJson(PARSE_FIXTURE),
     );
     const handler = createWikiReadHandler(zeroDeps(fetcher.fn));
 
@@ -678,7 +828,7 @@ describe('wiki_read handler', () => {
 
     const result = await handler(ctx({ title: '阿米娅' }));
 
-    expect(fetcher.calls).toHaveLength(2); // official rest + mirror parse both attempted
+    expect(fetcher.calls).toHaveLength(WIKI_SITE_PRESETS.length); // official rest + mirror/preset fallbacks all attempted
     expect(result.output).toContain('读取失败');
     expect(result.output).toContain('官方站');
     expect(result.output).toContain('镜像站');
@@ -710,7 +860,12 @@ describe('wiki_read handler', () => {
     });
     const handler = createWikiReadHandler(zeroDeps(fetcher.fn));
 
-    const result = await handler({ params: { title: '阿米娅' }, projectDir: '/proj/alpha', sessionId: 's1', abort: controller.signal });
+    const result = await handler({
+      params: { title: '阿米娅' },
+      projectDir: '/proj/alpha',
+      sessionId: 's1',
+      abort: controller.signal,
+    });
 
     expect(fetcher.calls).toHaveLength(1); // no fallback site was contacted
     expect(result.output).toContain('已取消');
@@ -736,7 +891,7 @@ describe('wiki_read handler', () => {
     expect(result.output).toContain('读取失败'); // still the friendly all-sources summary
   });
 
-  it('oversized wikitext → capped at 16000 with truncation tail + full url', async () => {
+  it('oversized wikitext → capped at WIKITEXT_CAP (64000) with pagination tail + full url', async () => {
     const big = `${'长'.repeat(WIKITEXT_CAP + 2000)}`;
     const fetcher = makeFetcher(() => okJson({ ...REST_PAGE_FIXTURE, source: big }));
     const handler = createWikiReadHandler(zeroDeps(fetcher.fn));
@@ -744,8 +899,10 @@ describe('wiki_read handler', () => {
     const result = await handler(ctx({ title: '阿米娅' }));
 
     expect(result.metadata?.truncated).toBe(true);
-    expect((result.metadata?.chars as number)).toBeGreaterThanOrEqual(WIKITEXT_CAP);
-    expect(result.output).toContain('[已截断，全文：');
+    expect(result.metadata?.nextOffset).toBe(WIKITEXT_CAP);
+    expect(result.metadata?.chars as number).toBeGreaterThanOrEqual(WIKITEXT_CAP);
+    expect(result.output).toContain('[已截断，');
+    expect(result.output).toContain(`offset=${WIKITEXT_CAP}`);
     expect(result.output).toContain(restPageUrl(CN, '阿米娅'));
   });
 
@@ -771,18 +928,58 @@ describe('wiki_read handler', () => {
     expect(result.output).toContain('moegirl-cn');
     expect(fetcher.calls).toHaveLength(0);
   });
+
+  it('Wave U2 P1-C: wiki_read on site=bwiki / bwiki:<slug> reads per-game sub-wiki api.php parse cleanly without 404 or wrong Moegirl license', async () => {
+    const fetcher = makeFetcher((url) =>
+      url.startsWith('https://wiki.biligame.com/umamusume/api.php?action=parse')
+        ? okJson({
+            parse: {
+              title: '东海帝王',
+              wikitext: { '*': '{{赛马娘|名=东海帝王}}\n帝王舞步简介。' },
+            },
+          })
+        : httpFail(404),
+    );
+    const handler = createWikiReadHandler(zeroDeps(fetcher.fn));
+
+    const byKeyword = await handler(ctx({ title: '东海帝王', site: 'bwiki' }));
+    expect(fetcher.calls).toHaveLength(1);
+    expect(fetcher.calls[0]).toContain('https://wiki.biligame.com/umamusume/api.php?action=parse');
+    expect(byKeyword.output).toContain('# 东海帝王');
+    expect(byKeyword.output).toContain('帝王舞步简介');
+    expect(byKeyword.output).not.toContain('萌娘百科');
+    expect(byKeyword.metadata).toMatchObject({ site: 'bwiki:umamusume', via: 'rest' });
+
+    const byExplicit = await handler(ctx({ title: '特别周', site: 'bwiki:umamusume' }));
+    expect(fetcher.calls).toHaveLength(2);
+    expect(fetcher.calls[1]).toContain('https://wiki.biligame.com/umamusume/api.php?action=parse');
+    expect(byExplicit.metadata).toMatchObject({ site: 'bwiki:umamusume', via: 'rest' });
+
+    // Unmatched title on site='bwiki' makes zero doomed wiki.biligame.com 404 calls while preserving fallback to other wikis.
+    const unmatched = await handler(ctx({ title: '相对论基础', site: 'bwiki' }));
+    expect(fetcher.calls.slice(2).every((url) => !url.includes('wiki.biligame.com'))).toBe(true);
+    expect(unmatched.output).toContain('bwiki:<游戏代号>');
+  });
 });
 
 // ── Param coercion (pure) ──
 
 describe('coerceSearchParams', () => {
   it('passes valid shapes through; clamps limit; drops invalid shapes', () => {
-    expect(coerceSearchParams({ query: '阿米娅', site: 'auto', limit: 5 })).toEqual({ query: '阿米娅', site: 'auto', limit: 5 });
-    expect(coerceSearchParams({ query: 'x', limit: 99 }).limit).toBe(10);
+    expect(coerceSearchParams({ query: '阿米娅', site: 'auto', limit: 5 })).toEqual({
+      query: '阿米娅',
+      site: 'auto',
+      limit: 5,
+    });
+    expect(coerceSearchParams({ query: 'x', limit: 99 }).limit).toBe(50);
     expect(coerceSearchParams({ query: 'x', limit: 0 }).limit).toBe(1);
     expect(coerceSearchParams({ query: 'x', limit: 'ten' }).limit).toBeUndefined();
     expect(coerceSearchParams({ query: 'x', site: '' }).site).toBeUndefined();
-    expect(coerceSearchParams({ query: 42, site: 'auto' })).toEqual({ query: undefined, site: 'auto', limit: undefined });
+    expect(coerceSearchParams({ query: 42, site: 'auto' })).toEqual({
+      query: undefined,
+      site: 'auto',
+      limit: undefined,
+    });
   });
 });
 
@@ -790,7 +987,9 @@ describe('coerceSearchParams', () => {
 
 describe('default handler exports', () => {
   it('are functions (registered by toolExecution as wiki_search / wiki_read)', async () => {
-    const { wikiSearchHandler, wikiReadHandler } = await import('../main/ipc/toolHandlers/wikiHandlers');
+    const { wikiSearchHandler, wikiReadHandler } = await import(
+      '../main/ipc/toolHandlers/wikiHandlers'
+    );
     expect(typeof wikiSearchHandler).toBe('function');
     expect(typeof wikiReadHandler).toBe('function');
   });

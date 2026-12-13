@@ -44,7 +44,9 @@ describe('catalogEntriesRequestSchema', () => {
   it('offset 负 / limit 0 / limit 超 max / 非整数 → reject', () => {
     expect(() => catalogEntriesRequestSchema.parse({ offset: -1 })).toThrow();
     expect(() => catalogEntriesRequestSchema.parse({ limit: 0 })).toThrow();
-    expect(() => catalogEntriesRequestSchema.parse({ limit: CATALOG_ENTRIES_LIMIT_MAX + 1 })).toThrow();
+    expect(() =>
+      catalogEntriesRequestSchema.parse({ limit: CATALOG_ENTRIES_LIMIT_MAX + 1 }),
+    ).toThrow();
     expect(() => catalogEntriesRequestSchema.parse({ limit: 1.5 })).toThrow();
     expect(() => catalogEntriesRequestSchema.parse({ offset: 1.5 })).toThrow();
   });
@@ -75,9 +77,7 @@ describe('catalogRowSchema / catalogEntriesResultSchema', () => {
 
   it('薄行缺 entryId/name → reject；mentionChapterCount 负数 reject', () => {
     expect(() => catalogRowSchema.parse({ entryType: 'character', name: '李玄' })).toThrow();
-    expect(() =>
-      catalogRowSchema.parse({ entryId: 'e', entryType: 'character' }),
-    ).toThrow();
+    expect(() => catalogRowSchema.parse({ entryId: 'e', entryType: 'character' })).toThrow();
     expect(() =>
       catalogRowSchema.parse({ entryId: 'e', entryType: 'c', name: 'n', mentionChapterCount: -1 }),
     ).toThrow();

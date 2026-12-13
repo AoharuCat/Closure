@@ -1,0 +1,27 @@
+{
+  // Copy to an operator-owned ignored config (wrangler.local.jsonc); do not commit credentials or IDs.
+  // Required Worker Secrets: ADMIN_SECRET, RATE_SECRET (each >= 32 random bytes).
+  // Recommended Production Secret: INGEST_CLIENT_KEY (32 random bytes / 64-hex for HMAC-SHA256 client admission;
+  // leave unset if you want an open self-hosted receiver without client HMAC signing).
+  // Optional Google Drive Secrets (when DRIVE_ENABLED="true"): DRIVE_CLIENT_ID, DRIVE_CLIENT_SECRET, DRIVE_REFRESH_TOKEN, DRIVE_FOLDER_ID.
+  "name": "closure-diagnostics",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-12",
+  "workers_dev": false,
+  "vars": {
+    "ENABLED": "false",
+    "DRIVE_ENABLED": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "closure-diagnostics",
+      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["17 * * * *"] },
+  "observability": {
+    "enabled": false
+  }
+}

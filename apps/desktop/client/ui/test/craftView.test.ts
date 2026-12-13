@@ -20,7 +20,7 @@ import type {
   CraftDistillProgressEvent,
   CraftMergeReview,
   CraftTerm,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   CRAFT_CONFIDENCE_LOW_MAX,
   CRAFT_CONFIDENCE_MID_MAX,
@@ -144,10 +144,18 @@ describe('待阅队列（成员判定 + 排序）', () => {
 
   it('排序：有并排任务 > 分歧 > 置信升序 > 最近更新', () => {
     const cards = [
-      cardFixture({ cardId: 'card-00000000000a', confidence: 0.2, updatedAt: '2026-09-05T01:00:00.000Z' }),
+      cardFixture({
+        cardId: 'card-00000000000a',
+        confidence: 0.2,
+        updatedAt: '2026-09-05T01:00:00.000Z',
+      }),
       cardFixture({ cardId: 'card-00000000000b', confidence: 0.1, dispute: true }),
       cardFixture({ cardId: 'card-00000000000c', confidence: 0.9 }),
-      cardFixture({ cardId: 'card-00000000000d', confidence: 0.3, updatedAt: '2026-09-05T02:00:00.000Z' }),
+      cardFixture({
+        cardId: 'card-00000000000d',
+        confidence: 0.3,
+        updatedAt: '2026-09-05T02:00:00.000Z',
+      }),
     ];
     // c 有待决并排任务（existingCardId 指向它）——置顶压过分歧与低置信。
     const ids = craftQueueCards(cards, [reviewFixture('card-00000000000c')]).map((c) => c.cardId);
@@ -160,7 +168,10 @@ describe('待阅队列（成员判定 + 排序）', () => {
   });
 
   it('resolved 并排任务不算候选（resolution 非空不计入 reviewCardIds）', () => {
-    const resolved = { ...reviewFixture('card-00000000000c'), resolution: { action: 'merge' as const, resolvedAt: '2026-09-05T00:00:00.000Z', note: null } };
+    const resolved = {
+      ...reviewFixture('card-00000000000c'),
+      resolution: { action: 'merge' as const, resolvedAt: '2026-09-05T00:00:00.000Z', note: null },
+    };
     const cards = [cardFixture({ cardId: 'card-00000000000c', confidence: 0.9 })];
     const ids = craftQueueCards(cards, [resolved]).map((c) => c.cardId);
     expect(ids).toEqual(['card-00000000000c']);
@@ -170,12 +181,20 @@ describe('待阅队列（成员判定 + 排序）', () => {
 describe('按材料分组', () => {
   it('多来源卡出现在每个材料组；无材料卡归未关联组末位', () => {
     const cards = [
-      cardFixture({ cardId: 'card-000000000001', materialIds: ['mat-aaaaaaaaaaaa', 'mat-bbbbbbbbbbbb'] }),
+      cardFixture({
+        cardId: 'card-000000000001',
+        materialIds: ['mat-aaaaaaaaaaaa', 'mat-bbbbbbbbbbbb'],
+      }),
       cardFixture({ cardId: 'card-000000000002', materialIds: ['mat-cccccccccccc'] }),
       cardFixture({ cardId: 'card-000000000003', materialIds: [] }),
     ];
     const groups = groupCraftCardsByMaterial(cards);
-    expect(groups.map((g) => g.materialId)).toEqual(['mat-aaaaaaaaaaaa', 'mat-bbbbbbbbbbbb', 'mat-cccccccccccc', null]);
+    expect(groups.map((g) => g.materialId)).toEqual([
+      'mat-aaaaaaaaaaaa',
+      'mat-bbbbbbbbbbbb',
+      'mat-cccccccccccc',
+      null,
+    ]);
     expect(groups[0].cards.map((c) => c.cardId)).toEqual(['card-000000000001']);
     expect(groups[3].cards.map((c) => c.cardId)).toEqual(['card-000000000003']);
   });
@@ -186,21 +205,33 @@ describe('客户端过滤', () => {
     const cards = [
       cardFixture({ cardId: 'card-000000000001', tags: ['都市', '爽点'], status: 'verified' }),
       cardFixture({ cardId: 'card-000000000002', tags: ['仙侠'], status: 'pending_review' }),
-      cardFixture({ cardId: 'card-000000000003', tags: [], status: 'pending_review', materialIds: ['mat-bbbbbbbbbbbb'] }),
+      cardFixture({
+        cardId: 'card-000000000003',
+        tags: [],
+        status: 'pending_review',
+        materialIds: ['mat-bbbbbbbbbbbb'],
+      }),
     ];
     expect(filterCraftCards(cards, { tags: ['都市', '仙侠'] }).map((c) => c.cardId)).toEqual([
       'card-000000000001',
       'card-000000000002',
     ]);
     expect(
-      filterCraftCards(cards, { status: 'pending_review', materialId: 'mat-bbbbbbbbbbbb' }).map((c) => c.cardId),
+      filterCraftCards(cards, { status: 'pending_review', materialId: 'mat-bbbbbbbbbbbb' }).map(
+        (c) => c.cardId,
+      ),
     ).toEqual(['card-000000000003']);
     // 空标签数组 = 无过滤。
     expect(filterCraftCards(cards, { tags: [] }).length).toBe(3);
   });
 
   it('并排任务过滤（pending only + newClaim materialId/tags）', () => {
-    const make = (reviewId: string, materialId: string, tags: string[], resolution: CraftMergeReview['resolution'] = null): CraftMergeReview =>
+    const make = (
+      reviewId: string,
+      materialId: string,
+      tags: string[],
+      resolution: CraftMergeReview['resolution'] = null,
+    ): CraftMergeReview =>
       ({
         reviewId,
         newClaim: {
@@ -223,16 +254,22 @@ describe('客户端过滤', () => {
     const reviews = [
       make('mrev-000000000001', 'mat-aaaaaaaaaaaa', ['都市']),
       make('mrev-000000000002', 'mat-bbbbbbbbbbbb', []),
-      make('mrev-000000000003', 'mat-aaaaaaaaaaaa', [], { action: 'merge', resolvedAt: 't', note: null }),
+      make('mrev-000000000003', 'mat-aaaaaaaaaaaa', [], {
+        action: 'merge',
+        resolvedAt: 't',
+        note: null,
+      }),
     ];
     expect(filterCraftMergeReviews(reviews, {}).map((r) => r.reviewId)).toEqual([
       'mrev-000000000001',
       'mrev-000000000002',
     ]);
-    expect(filterCraftMergeReviews(reviews, { materialId: 'mat-aaaaaaaaaaaa' }).map((r) => r.reviewId)).toEqual([
+    expect(
+      filterCraftMergeReviews(reviews, { materialId: 'mat-aaaaaaaaaaaa' }).map((r) => r.reviewId),
+    ).toEqual(['mrev-000000000001']);
+    expect(filterCraftMergeReviews(reviews, { tags: ['都市'] }).map((r) => r.reviewId)).toEqual([
       'mrev-000000000001',
     ]);
-    expect(filterCraftMergeReviews(reviews, { tags: ['都市'] }).map((r) => r.reviewId)).toEqual(['mrev-000000000001']);
   });
 });
 
@@ -283,7 +320,12 @@ describe('蒸馏徽章合成（台账 + progress 事件）', () => {
 
   it('progress pending 态 → 排队徽章（无相位）', () => {
     const progress: Record<string, CraftDistillProgressEvent> = {
-      'mat-aaaaaaaaaaaa': { materialId: 'mat-aaaaaaaaaaaa', status: 'pending', phase: null, elapsedMs: 0 },
+      'mat-aaaaaaaaaaaa': {
+        materialId: 'mat-aaaaaaaaaaaa',
+        status: 'pending',
+        phase: null,
+        elapsedMs: 0,
+      },
     };
     expect(materialDistillBadge('mat-aaaaaaaaaaaa', [], progress)).toEqual({ state: 'pending' });
   });
@@ -317,14 +359,28 @@ describe('蒸馏徽章合成（台账 + progress 事件）', () => {
   });
 
   it('failed 带 error；material-deleted；台账 running 兜底（事件可丢）', () => {
-    expect(materialDistillBadge('mat-aaaaaaaaaaaa', [ledgerFixture({ status: 'failed', error: 'LLM 不可用' })], {})).toEqual({
+    expect(
+      materialDistillBadge(
+        'mat-aaaaaaaaaaaa',
+        [ledgerFixture({ status: 'failed', error: 'LLM 不可用' })],
+        {},
+      ),
+    ).toEqual({
       state: 'failed',
       error: 'LLM 不可用',
     });
-    expect(materialDistillBadge('mat-aaaaaaaaaaaa', [ledgerFixture({ status: 'material-deleted' })], {})).toEqual({
+    expect(
+      materialDistillBadge('mat-aaaaaaaaaaaa', [ledgerFixture({ status: 'material-deleted' })], {}),
+    ).toEqual({
       state: 'material-deleted',
     });
-    expect(materialDistillBadge('mat-aaaaaaaaaaaa', [ledgerFixture({ status: 'running', phase: 'extracting' })], {})).toEqual({
+    expect(
+      materialDistillBadge(
+        'mat-aaaaaaaaaaaa',
+        [ledgerFixture({ status: 'running', phase: 'extracting' })],
+        {},
+      ),
+    ).toEqual({
       state: 'running',
       phase: 'extracting',
       elapsedMs: 0,

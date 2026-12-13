@@ -1,157 +1,220 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "双层审核漏斗 — 纯代码先滤，LLM 合批精审",
+    "id": "review-funnel",
+    "kicker": "CLOSURE v0.5.0 · TWO-LAYER REVIEW & AUDIT-RESCUE FUNNEL",
+    "title": "双层审核漏斗与微创急救 — 本地零成本先滤，带引证精审拍板",
+    "subtitle": "三层引号掩码护台词 · <30ms 跨章复读雷达 · 8 维强制原文引证 · 词级 LCS 保义修订 · Audit-Rescue 微创急救与防漏导出",
     "locale": "zh-CN",
     "quality_profile": "showcase",
+    "viewBox": [1460, 748],
     "views": [
       {
-        "id": "funnel",
-        "label": "漏斗主路径",
-        "focus": [
-          "draft",
-          "l1",
-          "l2",
-          "findings",
-          "revision",
-          "final"
-        ],
-        "note": "章稿如何经两层过滤抵达落章。"
+        "id": "full-funnel",
+        "label": "双层精审主路径",
+        "focus": ["draft", "rules", "l1", "canon", "l2", "triage", "revision", "final"],
+        "note": "章稿结合保护词表经 L1 本地掩码与复读雷达初筛，存疑稿件对照 k-1 基线进入 L2 8 维引证细审、三级聚合与词级 Diff 拍板落章。"
       },
       {
-        "id": "cost",
-        "label": "成本闸门",
-        "focus": [
-          "l1",
-          "pass",
-          "final"
-        ],
-        "note": "零命中稿不进 LLM，直接放行。"
+        "id": "zero-cost-gate",
+        "label": "零命中免费直通",
+        "focus": ["draft", "rules", "l1", "pass", "final"],
+        "note": "L1 本地静态与轻量初筛全程 0 Token 账单；干净章稿无需调用云端大模型，经免费直通道直接进入终审落章。"
       },
       {
-        "id": "human",
-        "label": "人审终点",
-        "focus": [
-          "findings",
-          "revision",
-          "final"
-        ],
-        "note": "分级 findings 与词级 diff 修订走到作者面前。"
+        "id": "surgical-rescue",
+        "label": "词级修订与微创急救",
+        "focus": ["triage", "rules", "revision", "final"],
+        "note": "三级结论定位原文段落，支持词级 LCS 保义修订、驳回重修、公开连载 Audit-Rescue 锚点微创置换及导出自动物理隔离 R18 番外。"
       }
-    ],
-    "viewBox": [
-      1057,
-      486
     ]
   },
-  "lanes": [
+  "legend": [
     {
-      "id": "l1lane",
-      "label": "L1 纯代码"
+      "kind": "author",
+      "label": "输入章稿"
     },
     {
-      "id": "l2lane",
-      "label": "L2 LLM"
+      "kind": "localai",
+      "label": "L1 本地零费初筛与直通"
     },
     {
-      "id": "gate",
-      "label": "人审与落章"
+      "kind": "backend",
+      "label": "L2 8 维引证细审与分级"
+    },
+    {
+      "kind": "security",
+      "label": "词级修订与微创急救"
+    },
+    {
+      "kind": "database",
+      "label": "保护基线与防漏落章"
     }
   ],
   "phases": [
     {
-      "id": "scan",
-      "label": "静态扫描",
-      "fromCol": 0,
-      "toCol": 1
+      "id": "rf1",
+      "label": "01 · 待审稿件与保护基线",
+      "x": 58,
+      "width": 336,
+      "variant": "default"
     },
     {
-      "id": "judge",
-      "label": "语义精审",
-      "fromCol": 2,
-      "toCol": 3,
+      "id": "rf2",
+      "label": "02 · L1 零费初筛与 L2 8 维引证细审",
+      "x": 482,
+      "width": 396,
       "variant": "emphasis"
     },
     {
-      "id": "settle",
-      "label": "修订落章",
-      "fromCol": 4,
-      "toCol": 5,
+      "id": "rf3",
+      "label": "03 · 免费直通 · 三级聚合与防漏落章",
+      "x": 966,
+      "width": 344,
       "variant": "dashed"
     }
   ],
-  "mainPath": [
-    "draft",
-    "l1",
-    "l2",
-    "findings",
-    "revision",
-    "final"
+  "lanes": [
+    {
+      "id": "l1lane",
+      "index": "01",
+      "label": "L1 本地零成本静态与轻量初筛",
+      "x": 38,
+      "y": 86,
+      "width": 1296,
+      "height": 178
+    },
+    {
+      "id": "l2lane",
+      "index": "02",
+      "label": "L2 8 维带引证语义细审",
+      "x": 38,
+      "y": 316,
+      "width": 1296,
+      "height": 178
+    },
+    {
+      "id": "gate",
+      "index": "03",
+      "label": "词级保义修订 · 微创急救与落章",
+      "x": 38,
+      "y": 546,
+      "width": 1296,
+      "height": 178
+    }
   ],
   "nodes": [
     {
       "id": "draft",
       "lane": "l1lane",
       "col": 0,
-      "type": "external",
-      "label": "章稿",
-      "sublabel": "写手产出",
-      "width": 90
+      "type": "author",
+      "badge": "待审输入",
+      "label": "待审章稿",
+      "lines": ["两阶段核证成稿 / TVD 终验草稿", "本地已安全落盘 · 送入双层审校漏斗"],
+      "pos": [58, 124],
+      "size": [336, 124]
     },
     {
       "id": "l1",
       "lane": "l1lane",
       "col": 1,
-      "type": "backend",
-      "label": "L1 规则引擎",
-      "sublabel": "llmlint · 零成本",
-      "width": 110
+      "type": "localai",
+      "badge": "0 Token 账单 · 纯本地",
+      "label": "L1 本地静态与初筛引擎",
+      "lines": [
+        "三层引号掩码 llmlint 护台词 · 4 套去味与 12 族八股",
+        "<30ms 跨章复读词雷达 · 可选本地 H2O-4B 初筛"
+      ],
+      "pos": [482, 124],
+      "size": [396, 124]
     },
     {
       "id": "pass",
       "lane": "l1lane",
-      "col": 4,
-      "type": "messagebus",
-      "label": "零命中放行",
-      "sublabel": "不进 LLM",
-      "width": 90
+      "col": 2,
+      "type": "localai",
+      "badge": "省费快车道",
+      "label": "零命中免费直通",
+      "lines": ["干净章稿跳过云端大模型细审", "0 Token 推理开销直接进入终审落章"],
+      "pos": [966, 124],
+      "size": [344, 124]
+    },
+    {
+      "id": "canon",
+      "lane": "l2lane",
+      "col": 0,
+      "type": "database",
+      "badge": "零剧透一致性基准",
+      "label": "k-1 图谱快照与声口基线",
+      "lines": ["内置 SQLite 世界事实与在场角色声口卡", "马甲知情白名单 · 伏笔台账与能力封禁锁"],
+      "pos": [58, 354],
+      "size": [336, 124]
     },
     {
       "id": "l2",
       "lane": "l2lane",
-      "col": 2,
+      "col": 1,
       "type": "backend",
-      "label": "L2 合批审核",
-      "sublabel": "六组语义裁判",
-      "width": 100
+      "badge": "逐条附原文引证",
+      "label": "L2 8 维带原文引证语义细审",
+      "lines": [
+        "剧情逻辑/人物声口/视角/节奏等 8 维合批精审",
+        "强制附原文引证定位段落 · 杜绝无据臆断与假通过"
+      ],
+      "pos": [482, 354],
+      "size": [396, 124]
     },
     {
-      "id": "findings",
+      "id": "triage",
       "lane": "l2lane",
-      "col": 3,
+      "col": 2,
       "type": "backend",
-      "label": "findings 分级",
-      "sublabel": "阻断 · 建议 · 记录",
-      "width": 102
+      "badge": "结构化审稿单",
+      "label": "三级审稿结论聚合",
+      "lines": ["阻断项 / 优化建议 / 观察记录清晰分级", "逐条绑定原文锚点与修订建议依据"],
+      "pos": [966, 354],
+      "size": [344, 124]
+    },
+    {
+      "id": "rules",
+      "lane": "gate",
+      "col": 0,
+      "type": "database",
+      "badge": "护台词与尺度契约",
+      "label": "保护规则与上下文基线",
+      "lines": ["对白/心声豁免词表 · 设定专名白名单", "公开主线 / R18 解限番外双轨尺度契约"],
+      "pos": [58, 584],
+      "size": [336, 124]
     },
     {
       "id": "revision",
       "lane": "gate",
-      "col": 4,
+      "col": 1,
       "type": "security",
-      "label": "修订人审",
-      "sublabel": "词级 diff 保义",
-      "width": 100
+      "badge": "Audit-Rescue · 逐处拍板",
+      "label": "词级 LCS 保义修订与微创急救",
+      "lines": [
+        "词级差异对照由作者逐处拍板 · 驳回回环重修",
+        "公开连载卡点锚点微创置换（免推倒重写整章）"
+      ],
+      "pos": [482, 584],
+      "size": [396, 124]
     },
     {
       "id": "final",
       "lane": "gate",
-      "col": 5,
+      "col": 2,
       "type": "database",
-      "label": "通过落章",
-      "sublabel": "chapters/ 落盘",
-      "width": 94
+      "badge": "防漏安检 + 快照",
+      "label": "终审落章与公开导出防漏护栏",
+      "lines": [
+        "chapters/*.md 终稿落盘 + isomorphic-git 快照",
+        "公开连载导出自动物理隔离 R18 解限番外章节"
+      ],
+      "pos": [966, 584],
+      "size": [344, 124]
     }
   ],
   "edges": [
@@ -159,18 +222,37 @@
       "id": "draft-l1",
       "from": "draft",
       "to": "l1",
-      "variant": "emphasis"
+      "label": "送审",
+      "variant": "emphasis",
+      "points": [[394, 186], [482, 186]],
+      "labelPos": [438, 160]
     },
     {
-      "id": "l1-l2",
-      "from": "l1",
-      "to": "l2",
-      "label": "命中 / 抽样",
+      "id": "rules-l1",
+      "from": "rules",
+      "to": "l1",
+      "label": "豁免词表与专名白名单",
       "variant": "default",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "route": "drop",
-      "labelDx": 48
+      "points": [[58, 636], [18, 636], [18, 290], [560, 290], [560, 248]],
+      "labelPos": [272, 290]
+    },
+    {
+      "id": "rules-revision",
+      "from": "rules",
+      "to": "revision",
+      "label": "双轨尺度",
+      "variant": "default",
+      "points": [[394, 646], [482, 646]],
+      "labelPos": [438, 620]
+    },
+    {
+      "id": "canon-l2",
+      "from": "canon",
+      "to": "l2",
+      "label": "k-1 基准",
+      "variant": "default",
+      "points": [[394, 416], [482, 416]],
+      "labelPos": [438, 390]
     },
     {
       "id": "l1-pass",
@@ -178,50 +260,88 @@
       "to": "pass",
       "label": "零命中",
       "variant": "dashed",
-      "role": "branch",
-      "labelDy": -22
+      "points": [[878, 186], [966, 186]],
+      "labelPos": [922, 160]
+    },
+    {
+      "id": "l1-l2",
+      "from": "l1",
+      "to": "l2",
+      "label": "命中 / 重点审读",
+      "variant": "emphasis",
+      "points": [[706, 248], [706, 354]],
+      "labelPos": [706, 290]
     },
     {
       "id": "pass-final",
       "from": "pass",
       "to": "final",
+      "label": "免费直通",
       "variant": "dashed",
-      "role": "return",
-      "fromSide": "bottom",
-      "toSide": "top"
+      "points": [[1310, 186], [1394, 186], [1394, 646], [1310, 646]],
+      "labelPos": [1394, 290]
     },
     {
-      "id": "l2-findings",
+      "id": "l2-triage",
       "from": "l2",
-      "to": "findings",
-      "variant": "default"
-    },
-    {
-      "id": "findings-revision",
-      "from": "findings",
-      "to": "revision",
-      "label": "阻断 / 建议",
+      "to": "triage",
+      "label": "附引证结论",
       "variant": "emphasis",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDx": 44
+      "points": [[878, 416], [966, 416]],
+      "labelPos": [922, 390]
     },
     {
-      "id": "revision-final",
-      "from": "revision",
-      "to": "final",
-      "label": "接受",
-      "variant": "emphasis"
+      "id": "triage-revision",
+      "from": "triage",
+      "to": "revision",
+      "label": "阻断项 / 优化建议",
+      "variant": "emphasis",
+      "points": [[1138, 478], [1138, 520], [766, 520], [766, 584]],
+      "labelPos": [952, 520]
     },
     {
       "id": "revision-l2",
       "from": "revision",
       "to": "l2",
-      "label": "驳回重修",
+      "label": "驳回回环重修",
       "variant": "dashed",
-      "role": "return",
-      "route": "return-left",
-      "labelSegment": 0
+      "points": [[600, 584], [600, 478]],
+      "labelPos": [600, 520]
+    },
+    {
+      "id": "revision-final",
+      "from": "revision",
+      "to": "final",
+      "label": "Diff 拍板",
+      "variant": "emphasis",
+      "points": [[878, 646], [966, 646]],
+      "labelPos": [922, 620]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "零 Token 本地护台词去味（L1）",
+      "items": [
+        "独创旁白 / 对白 / 心声三层引号状态机掩码，结合豁免词表与设定专名白名单，去八股绝不误伤角色口癖",
+        "融合 4 套去味词表、12 族网文重灾八股与 <30ms 跨章复读词雷达，干净稿件零推理费直接放行"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "8 维强制原文引证细审（L2）",
+      "items": [
+        "对照第 k-1 章 SQLite 故事世界快照与人物声口基线，合批执行逻辑、人设、视角、伏笔与节奏 8 维精审",
+        "每条审稿结论强制附带原文引证并聚合为「阻断项 / 优化建议 / 观察记录」三级结构化审稿单，杜绝假通过"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "词级保义拍板与公开导出防漏",
+      "items": [
+        "LCS 词级差异对比保留作者文气，支持逐处采纳或驳回回环重修；公开连载受阻段落可用 Audit-Rescue 锚点微创急救",
+        "终审落盘自动生成 isomorphic-git 快照，公开连载导出底层物理剔除全部 R18 解限番外章节"
+      ]
     }
   ]
 }

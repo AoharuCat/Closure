@@ -1,54 +1,75 @@
 name: Bug report
-description: Report a problem with Closure
+description: Report a problem with Closure / 报告 Closure 的问题或异常
 labels: [bug]
 body:
   - type: textarea
     id: description
     attributes:
-      label: Description
-      description: A clear description of what the bug is.
+      label: Description / 问题描述
+      description: A clear description of what went wrong. / 请简明描述遇到的问题现象。
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Steps to reproduce
-      description: How can we reproduce the issue?
+      label: Steps to reproduce / 复现步骤
+      description: How can we reproduce the issue? / 请列出触发该问题的具体步骤。
       placeholder: |
         1. Open ...
         2. Click ...
-        3. See error
+        3. See error ...
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected behavior
-      description: What did you expect to happen instead?
+      label: Expected behavior / 预期结果
+      description: What did you expect to happen instead? / 正常情况下你期望发生什么？
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: App version
-      description: Find it in Settings → About ("Current version").
-      placeholder: "0.1.0"
+      label: App version / 应用版本
+      description: >-
+        Check Settings → About ("Current version") / 可在应用内「设置 → 关于」查看当前版本号。
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: package_flavor
+    attributes:
+      label: Package flavor / 安装包类型
+      description: Which installation package or build are you using? / 你当前使用的是哪种安装包或构建形态？
+      options:
+        - Windows Lite Setup
+        - Windows Full Offline Setup
+        - Windows Portable
+        - macOS DMG-ZIP
+        - Linux AppImage
+        - Source build
     validations:
       required: true
   - type: dropdown
     id: os
     attributes:
-      label: Operating system
+      label: Operating system / 操作系统
       options:
-        - Windows
-        - macOS
-        - Linux
+        - Windows (x64)
+        - Windows (ARM64)
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / x64)
+        - Linux (x64)
+        - Linux (ARM64)
     validations:
       required: true
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics / logs / screenshots
+      label: Diagnostics / logs / screenshots（脱敏诊断包与截图）
       description: >-
-        Anything that helps us reproduce: error messages shown in the app,
-        screenshots, or logs. Do not include API keys.
+        Recommended: open Settings → Privacy & diagnostics → Submit feedback… →
+        Export to local file… (设置 → 隐私与诊断 → 提交问题反馈… → 导出到本地文件…) to
+        export a locally sanitized diagnostic bundle, and attach screenshots or
+        error messages here. Never include API keys, login tokens, or private
+        manuscript prose.

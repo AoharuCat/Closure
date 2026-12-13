@@ -5,33 +5,79 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import type { PendingDiff } from '../../shared/store/agentSlice';
 import { diffLineWords } from '../../shared/diff/wordDiff';
 import type { TokenDiff } from '../../shared/diff/wordDiff';
+import { CardFluentIcon } from './fluentCardIcons';
 
-type DiffLine = { type: 'same' | 'add' | 'remove'; left: string; right: string; lineLeft: number; lineRight: number };
+type DiffLine = {
+  type: 'same' | 'add' | 'remove';
+  left: string;
+  right: string;
+  lineLeft: number;
+  lineRight: number;
+};
 
 function computeDiff(oldText: string, newText: string): DiffLine[] {
   const oldLines = oldText.split('\n');
   const newLines = newText.split('\n');
   const result: DiffLine[] = [];
-  let i = 0, j = 0;
+  let i = 0,
+    j = 0;
 
   while (i < oldLines.length || j < newLines.length) {
     if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) {
-      result.push({ type: 'same', left: oldLines[i], right: newLines[j], lineLeft: i + 1, lineRight: j + 1 });
-      i++; j++;
+      result.push({
+        type: 'same',
+        left: oldLines[i],
+        right: newLines[j],
+        lineLeft: i + 1,
+        lineRight: j + 1,
+      });
+      i++;
+      j++;
     } else {
       // Simple greedy: look ahead for a match
-      let foundI = -1, foundJ = -1;
+      let foundI = -1,
+        foundJ = -1;
       for (let lookahead = 1; lookahead < 10; lookahead++) {
-        if (i + lookahead < oldLines.length && oldLines[i + lookahead] === newLines[j]) { foundI = i + lookahead; break; }
-        if (j + lookahead < newLines.length && oldLines[i] === newLines[j + lookahead]) { foundJ = j + lookahead; break; }
+        if (i + lookahead < oldLines.length && oldLines[i + lookahead] === newLines[j]) {
+          foundI = i + lookahead;
+          break;
+        }
+        if (j + lookahead < newLines.length && oldLines[i] === newLines[j + lookahead]) {
+          foundJ = j + lookahead;
+          break;
+        }
       }
       if (foundI > 0) {
-        while (i < foundI) { result.push({ type: 'remove', left: oldLines[i], right: '', lineLeft: i + 1, lineRight: 0 }); i++; }
+        while (i < foundI) {
+          result.push({
+            type: 'remove',
+            left: oldLines[i],
+            right: '',
+            lineLeft: i + 1,
+            lineRight: 0,
+          });
+          i++;
+        }
       } else if (foundJ > 0) {
-        while (j < foundJ) { result.push({ type: 'add', left: '', right: newLines[j], lineLeft: 0, lineRight: j + 1 }); j++; }
+        while (j < foundJ) {
+          result.push({ type: 'add', left: '', right: newLines[j], lineLeft: 0, lineRight: j + 1 });
+          j++;
+        }
       } else {
-        if (i < oldLines.length) { result.push({ type: 'remove', left: oldLines[i], right: '', lineLeft: i + 1, lineRight: 0 }); i++; }
-        if (j < newLines.length) { result.push({ type: 'add', left: '', right: newLines[j], lineLeft: 0, lineRight: j + 1 }); j++; }
+        if (i < oldLines.length) {
+          result.push({
+            type: 'remove',
+            left: oldLines[i],
+            right: '',
+            lineLeft: i + 1,
+            lineRight: 0,
+          });
+          i++;
+        }
+        if (j < newLines.length) {
+          result.push({ type: 'add', left: '', right: newLines[j], lineLeft: 0, lineRight: j + 1 });
+          j++;
+        }
       }
     }
   }
@@ -45,8 +91,8 @@ function computeDiff(oldText: string, newText: string): DiffLine[] {
  * 返回每行附带 `pairedWith`：paired = 与之成词级 diff 的对侧文本（undefined = 不配对，整行渲染）。
  */
 function pairChangedLines(lines: DiffLine[]): {
-  leftPair: Map<number, string>;   // leftIdx（在 lines 里的索引）→ 对侧 right 文本
-  rightPair: Map<number, string>;  // rightIdx → 对侧 left 文本
+  leftPair: Map<number, string>; // leftIdx（在 lines 里的索引）→ 对侧 right 文本
+  rightPair: Map<number, string>; // rightIdx → 对侧 left 文本
 } {
   const leftPair = new Map<number, string>();
   const rightPair = new Map<number, string>();
@@ -77,13 +123,13 @@ function pairChangedLines(lines: DiffLine[]): {
 }
 
 type Props = {
-  /** DiffCard 传（chapter/passage 写）；revision-guard 卡不传（裸 before/after + readonly）。 */
+  /** 待应用 diff（chapter/passage 写）；revision-guard 卡不传（裸 before/after + readonly）。 */
   diff?: PendingDiff;
   /** 改前文本（既有必填）。 */
   oldContent: string;
-  /** 改后文本。缺省时从 diff 推导（既有行为，DiffCard 向后兼容零改）。 */
+  /** 改后文本。缺省时从 diff 推导。 */
   newContent?: string;
-  /** 关闭回调（DiffCard 展开/折叠用）。readonly 模式可不传。 */
+  /** 关闭回调。readonly 模式可不传。 */
   onClose?: () => void;
   /** 只读模式（revision-guard 卡）：隐藏 Accept All/Reject All/close 按钮 + gutter。 */
   readonly?: boolean;
@@ -114,8 +160,7 @@ const FOLDED_PREVIEW_LINES = 40;
  * 两层 diff（GitHub 范式）：行级 computeDiff（贪心，既有）定 changed 行 → 词级 diffLineWords
  * （LCS，新增）在成对 changed 行内画红绿词块。
  *
- * 两消费者共用（design §3）：
- * - DiffCard（passage/chapter 写）：传 diff + oldContent + onClose，整 diff 级 accept/reject。
+ * 消费者（design §3）：
  * - ChapterReviewPanel revision-guard 卡：传 oldContent=beforeText + newContent=afterText + readonly，
  *   纯展示（force-accept/abort 在卡级别，非 diff 内）。
  *
@@ -123,19 +168,36 @@ const FOLDED_PREVIEW_LINES = 40;
  * per-line override 但 handleAcceptAll 应用整个 diff，15 个月未兑现，误导作者）。accept/reject
  * 现如实表达为整 diff 级（Accept All / Reject All）。微调编辑不在 diff 内（留给人改稿的地方）。
  */
-export function SideBySideDiff({ diff, oldContent, newContent, onClose, readonly, fileName, leftLabel, rightLabel }: Props) {
-  const { sessionId, acceptDiff, rejectDiff, resolvedLocale } = useAppStore(useShallow((s) => ({
-    // dogfood T1 Stage 3（r8 键控）：accept/reject 按当前视图会话的 diff 键（diff 本身也来自视图会话）。
-    sessionId: s.agentSessionId,
-    acceptDiff: s.acceptDiff,
-    rejectDiff: s.rejectDiff,
-    resolvedLocale: s.resolvedLocale,
-  })));
-  const { t } = useI18n(resolvedLocale);
-  // newContent：传了用传的（revision-guard 裸 afterText）；否则从 diff 推导（既有行为，DiffCard 零改）。
-  const resolvedNew = newContent ?? (diff ? (diff.kind === 'chapter' ? diff.content : diff.replacement) : '');
-  const resolvedFileName = fileName
-    ?? (diff ? (diff.kind === 'chapter' ? diff.fileName : (diff.filePath ?? diff.chapterId ?? 'passage')) : '');
+export function SideBySideDiff({
+  diff,
+  oldContent,
+  newContent,
+  onClose,
+  readonly,
+  fileName,
+  leftLabel,
+  rightLabel,
+}: Props) {
+  const { sessionId, acceptDiff, rejectDiff, resolvedLocale } = useAppStore(
+    useShallow((s) => ({
+      // dogfood T1 Stage 3（r8 键控）：accept/reject 按当前视图会话的 diff 键（diff 本身也来自视图会话）。
+      sessionId: s.agentSessionId,
+      acceptDiff: s.acceptDiff,
+      rejectDiff: s.rejectDiff,
+      resolvedLocale: s.resolvedLocale,
+    })),
+  );
+  const { t, tOr } = useI18n(resolvedLocale);
+  // newContent：传了用传的（revision-guard 裸 afterText）；否则从 diff 推导。
+  const resolvedNew =
+    newContent ?? (diff ? (diff.kind === 'chapter' ? diff.content : diff.replacement) : '');
+  const resolvedFileName =
+    fileName ??
+    (diff
+      ? diff.kind === 'chapter'
+        ? diff.fileName
+        : (diff.filePath ?? diff.chapterId ?? 'passage')
+      : '');
   const lines = useMemo(() => computeDiff(oldContent, resolvedNew), [oldContent, resolvedNew]);
   const { leftPair, rightPair } = useMemo(() => pairChangedLines(lines), [lines]);
 
@@ -162,11 +224,18 @@ export function SideBySideDiff({ diff, oldContent, newContent, onClose, readonly
 
   const [viewMode, setViewMode] = useState<ViewMode>('split');
 
-  const handleAcceptAll = () => { if (diff && sessionId) acceptDiff(sessionId, diff.id); };
-  const handleRejectAll = () => { if (diff && sessionId) { rejectDiff(sessionId, diff.id); onClose?.(); } };
+  const handleAcceptAll = () => {
+    if (diff && sessionId) acceptDiff(sessionId, diff.id);
+  };
+  const handleRejectAll = () => {
+    if (diff && sessionId) {
+      rejectDiff(sessionId, diff.id);
+      onClose?.();
+    }
+  };
 
-  const resolvedLeftLabel = leftLabel ?? (t('agent.original') || 'Original');
-  const resolvedRightLabel = rightLabel ?? (t('agent.modified') || 'Modified');
+  const resolvedLeftLabel = leftLabel ?? tOr('agent.original', 'Original');
+  const resolvedRightLabel = rightLabel ?? tOr('agent.modified', 'Modified');
 
   // 体量门：超限走折叠视图（摘要 + 预览），不渲染逐行对比表。
   if (oldContent.length + resolvedNew.length > LARGE_DIFF_TOTAL_CHARS) {
@@ -182,7 +251,11 @@ export function SideBySideDiff({ diff, oldContent, newContent, onClose, readonly
           </div>
         </div>
         <div className="diff-sbs-folded-stats">
-          {t('agent.diffFoldedStats', { added: addedLines, removed: removedLines, total: resolvedNew.length })}
+          {t('agent.diffFoldedStats', {
+            added: addedLines,
+            removed: removedLines,
+            total: resolvedNew.length,
+          })}
         </div>
         <pre className="diff-sbs-folded-preview">{preview}</pre>
         <div className="diff-sbs-folded-hint">{t('agent.diffFoldedHint')}</div>
@@ -201,23 +274,33 @@ export function SideBySideDiff({ diff, oldContent, newContent, onClose, readonly
             className="diff-sbs-btn diff-sbs-view-toggle"
             onClick={() => setViewMode((m) => (m === 'split' ? 'unified' : 'split'))}
             title={viewMode === 'split' ? t('agent.diffViewUnified') : t('agent.diffViewSplit')}
-            aria-label={viewMode === 'split' ? t('agent.diffViewUnified') : t('agent.diffViewSplit')}
+            aria-label={
+              viewMode === 'split' ? t('agent.diffViewUnified') : t('agent.diffViewSplit')
+            }
           >
-            <span className="material-symbols-outlined">{viewMode === 'split' ? 'view_stream' : 'compare'}</span>
+            <CardFluentIcon name={viewMode === 'split' ? 'view_stream' : 'compare'} />
           </button>
           {!readonly && (
             <>
-              <button type="button" className="diff-sbs-btn diff-sbs-btn--accept" onClick={handleAcceptAll}>
+              <button
+                type="button"
+                className="diff-sbs-btn diff-sbs-btn--accept"
+                onClick={handleAcceptAll}
+              >
                 {t('agent.acceptAll')}
               </button>
-              <button type="button" className="diff-sbs-btn diff-sbs-btn--reject" onClick={handleRejectAll}>
+              <button
+                type="button"
+                className="diff-sbs-btn diff-sbs-btn--reject"
+                onClick={handleRejectAll}
+              >
                 {t('agent.rejectAll')}
               </button>
             </>
           )}
           {onClose && (
             <button type="button" className="diff-sbs-btn" onClick={onClose}>
-              <span className="material-symbols-outlined">close</span>
+              <CardFluentIcon name="close" />
             </button>
           )}
         </div>
@@ -259,11 +342,12 @@ export function SideBySideDiff({ diff, oldContent, newContent, onClose, readonly
         <div className="diff-unified-body">
           {lines.map((l, idx) => {
             const sign = l.type === 'add' ? '+' : l.type === 'remove' ? '-' : ' ';
-            const wordDiff = l.type === 'remove'
-              ? leftWordDiffs.get(idx)
-              : l.type === 'add'
-                ? rightWordDiffs.get(idx)
-                : undefined;
+            const wordDiff =
+              l.type === 'remove'
+                ? leftWordDiffs.get(idx)
+                : l.type === 'add'
+                  ? rightWordDiffs.get(idx)
+                  : undefined;
             return (
               <div key={idx} className={`diff-unified-line diff-unified-line--${l.type}`}>
                 <span className="diff-unified-sign">{sign}</span>
@@ -292,9 +376,15 @@ export function SideBySideDiff({ diff, oldContent, newContent, onClose, readonly
 function renderWordDiff(tokenDiffs: TokenDiff[], side: 'left' | 'right'): ReactNode {
   return tokenDiffs.map((td, i) => {
     const showAs =
-      td.kind === 'equal' ? 'equal'
-        : td.kind === 'remove' ? (side === 'left' ? 'remove' : 'skip')
-          : /* add */ (side === 'right' ? 'add' : 'skip');
+      td.kind === 'equal'
+        ? 'equal'
+        : td.kind === 'remove'
+          ? side === 'left'
+            ? 'remove'
+            : 'skip'
+          : /* add */ side === 'right'
+            ? 'add'
+            : 'skip';
     if (showAs === 'skip') return null;
     // space 的 remove/add 不染色（空格差异纯文本显示）。
     if ((showAs === 'add' || showAs === 'remove') && td.token.kind === 'space') {

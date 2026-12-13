@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import type { z } from 'zod';
-import { outlineV2Schema, type SceneGraph } from '@orison/shared-contracts';
-import { episodeOutlineSchema } from '@orison/shared-contracts';
+import { outlineV2Schema, type SceneGraph } from '@closure/shared-contracts';
+import { episodeOutlineSchema } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { isSceneGraphLike } from './layout';
@@ -141,7 +141,7 @@ export function classifyAssoc(facts: AssocSceneFacts): AssocKind {
  */
 export function buildChapterVolumeKey(
   episodes: readonly EpisodeOutline[],
-  phaseIds: readonly string[]
+  phaseIds: readonly string[],
 ): ReadonlyMap<number, string | null> {
   const phaseExists = new Set(phaseIds);
   const m = new Map<number, string | null>();
@@ -159,7 +159,7 @@ export function buildChapterVolumeKey(
 export function chaptersCrossVolume(
   chapterA: number,
   chapterB: number,
-  volumeByChapter: ReadonlyMap<number, string | null>
+  volumeByChapter: ReadonlyMap<number, string | null>,
 ): boolean {
   const a = volumeByChapter.get(chapterA);
   const b = volumeByChapter.get(chapterB);
@@ -240,7 +240,7 @@ export type PendingFoldInfo = {
  */
 export function planPendingAggregation(
   candidates: readonly AssocCandidate[],
-  threshold: number = PENDING_ASSOC_FOLD_THRESHOLD
+  threshold: number = PENDING_ASSOC_FOLD_THRESHOLD,
 ): ReadonlyMap<string, PendingFoldInfo> {
   // edge V-8（08-27 三轮 CR）：非有限阈值防呆——NaN 曾穿透 Math.max(0,·) 使
   // `length <= NaN` 恒 false → 连单成员束也全体折叠；±Infinity 同族归入回退。
@@ -304,7 +304,7 @@ export type AssocPaint =
 export function assocGradientId(owner: 'node' | 'edge', id: string, seq: number): string {
   const safe = id.replace(
     /_|[^A-Za-z0-9-]/g,
-    (c) => `_${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+    (c) => `_${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
   return `assoc-grad-${owner}-${safe}-${seq}`;
 }
@@ -314,7 +314,7 @@ export function resolveAssocPaint(
   toHue: number,
   owner: 'node' | 'edge',
   id: string,
-  seq: number
+  seq: number,
 ): AssocPaint {
   if (fromHue === toHue) return { mode: 'solid' };
   return { mode: 'gradient', fromHue, toHue, gradientId: assocGradientId(owner, id, seq) };
@@ -358,7 +358,15 @@ type AssocLink = AssocCandidate & {
  * `.structure-canvas` 的后代（closest 自定位坐标原点）。
  */
 export function AssocLayer() {
-  const { sceneGraph, episodes, rawOutline, selectedNodeId, canvasZoom } = useAppStore(
+  const {
+    sceneGraph,
+    episodes,
+    rawOutline,
+    selectedNodeId,
+    canvasZoom,
+    lineGroupingMode,
+    bandToggles,
+  } = useAppStore(
     useShallow((s) => ({
       sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
         ? (s.creativeFields.scene_graph as SceneGraph)
@@ -368,7 +376,9 @@ export function AssocLayer() {
       rawOutline: s.creativeFields.outline,
       selectedNodeId: s.selectedNodeId,
       canvasZoom: s.canvasZoom,
-    }))
+      lineGroupingMode: s.lineGroupingMode,
+      bandToggles: s.bandToggles,
+    })),
   );
 
   // ── 数据侧候选：**逐实例**（nodeId × lineId，T25）+ 异常事实提取（纯 memo；
@@ -384,7 +394,10 @@ export function AssocLayer() {
     // 卷键：episode.phase_ref → outline.phases（safeParse 静默降级，同卷带）。
     const parsed = outlineV2Schema.safeParse(rawOutline);
     const phaseIds = (parsed.success ? parsed.data.phases : []).map((p) => p.id);
-    const volumeByChapter = buildChapterVolumeKey(Array.isArray(episodes) ? episodes : [], phaseIds);
+    const volumeByChapter = buildChapterVolumeKey(
+      Array.isArray(episodes) ? episodes : [],
+      phaseIds,
+    );
 
     const fromChip = (entry: WorkbenchChipData | PendingChipData): AssocCandidate => {
       const pending = entry.pending === true;
@@ -441,24 +454,29 @@ export function AssocLayer() {
     // 屏坐标 → canvas 自然坐标（SVG user unit；zoom 后 rect 相除天然兼容 design §3.4）。
     // 尺寸与端点同一 rect ÷ zoom 公式（同原点同量纲——文件头注「重测触发」上一节的
     // 口径注）。
-    const toNaturalX = (left: number, width: number) => (left + width / 2 - canvasRect.left) / zoomF;
+    const toNaturalX = (left: number, width: number) =>
+      (left + width / 2 - canvasRect.left) / zoomF;
 
     const next: AssocLink[] = [];
     // T25 成本注记：候选自「每场景一份（primary 线）」涨为「每 (场景×线) 一份」——
     // 候选量 ~N → ~N×平均线数（用户工程实测预期 ~30 → ~60 querySelector/次重测）。
     // 重测本就 DOM 查表驱动（RO/横滚/zoom 触发，非指针频率），数量级增长可接受。
+    const hasCanvasLayout = canvasRect.width > 0 && canvasRect.height > 0;
     for (const cand of candidates) {
       const escapedNodeId = cssAttrEscape(cand.nodeId);
       const escapedLineId = cssAttrEscape(cand.lineId);
       const cardEl = canvas.querySelector(
-        `.scene-card[data-node-id="${escapedNodeId}"][data-line-id="${escapedLineId}"]`
+        `.scene-card[data-node-id="${escapedNodeId}"][data-line-id="${escapedLineId}"]`,
       );
       const chipEl = canvas.querySelector(
-        `.workbench-chip[data-node-id="${escapedNodeId}"][data-line-id="${escapedLineId}"]`
+        `.workbench-chip[data-node-id="${escapedNodeId}"][data-line-id="${escapedLineId}"]`,
       );
       if (!cardEl || !chipEl) continue; // 任一端不在 DOM——跳过（多线节点各线独立配对）
       const a = cardEl.getBoundingClientRect();
       const b = chipEl.getBoundingClientRect();
+      // 真实布局下若任一端被折叠/隐藏成 0×0 盒，跳过——绝不向 (0,0) 画悬空尾线（jsdom 零 canvas 兼容不变）。
+      if (hasCanvasLayout && (a.width <= 0 || a.height <= 0 || b.width <= 0 || b.height <= 0))
+        continue;
       next.push({
         ...cand,
         from: { x: toNaturalX(a.left, a.width), y: (a.bottom - canvasRect.top) / zoomF + 2 },
@@ -466,17 +484,17 @@ export function AssocLayer() {
       });
     }
     setLinks((prev) =>
-      prev.length === next.length && prev.every((l, i) => linkEquals(l, next[i]!)) ? prev : next
+      prev.length === next.length && prev.every((l, i) => linkEquals(l, next[i]!)) ? prev : next,
     );
     const width = canvasRect.width / zoomF;
     const height = canvasRect.height / zoomF;
-    setSize((prev) =>
-      prev.width === width && prev.height === height ? prev : { width, height }
-    );
+    setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     // candidates 是 useCallback dep——measure 随其重建，闭包里的 candidates 恒新鲜。
     // ⚠️ selectedNodeId 刻意不在 dep：选中态只影响渲染层 kind 分类，不重建测量回调
     // （点选/缩放即全量 DOM 重测的热路径，BMad CR 组2a 测量解耦条款）。
-  }, [candidates, canvasZoom, hostCanvas]);
+    // lineGroupingMode / bandToggles 变化会改变画布内两区相对纵坐标，需触发重测。
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- layout shift trigger keys
+  }, [candidates, canvasZoom, hostCanvas, lineGroupingMode, bandToggles]);
 
   useDomMeasure(measure, hostCanvas, resolveScrollRoot);
 
@@ -492,9 +510,9 @@ export function AssocLayer() {
   // defs 与 path 消费同一滤后数组同一序号——gradientId 引用与 def 恒一致。
   const renderedLinks = links.filter(
     (l) =>
-      !l.pending
-      && ((hover != null && l.nodeId === hover.nodeId && l.lineId === hover.lineId)
-        || (selectedNodeId != null && l.nodeId === selectedNodeId))
+      !l.pending &&
+      ((hover != null && l.nodeId === hover.nodeId && l.lineId === hover.lineId) ||
+        (selectedNodeId != null && l.nodeId === selectedNodeId)),
   );
 
   return (
@@ -562,7 +580,9 @@ export function AssocLayer() {
               ]
                 .filter(Boolean)
                 .join(' ')}
-              style={paint.mode === 'gradient' ? { stroke: `url(#${paint.gradientId})` } : undefined}
+              style={
+                paint.mode === 'gradient' ? { stroke: `url(#${paint.gradientId})` } : undefined
+              }
               d={buildAssocPath(link.from, link.to)}
               data-node-id={link.nodeId}
               data-line-id={link.lineId}
@@ -603,14 +623,16 @@ export function AssocLayer() {
  * 直到任一坐标变化才自愈。T4 后 pending 更是**渲染滤集的键**：挂章/撤章的坐标
  * 在 jsdom 零 rect 下不动，全靠本旗比较驱动 links 换新。 */
 function linkEquals(a: AssocLink, b: AssocLink): boolean {
-  return a.nodeId === b.nodeId
-    && a.lineId === b.lineId
-    && a.reordered === b.reordered
-    && a.spansChapters === b.spansChapters
-    && a.crossVolume === b.crossVolume
-    && a.pending === b.pending
-    && a.from.x === b.from.x
-    && a.from.y === b.from.y
-    && a.to.x === b.to.x
-    && a.to.y === b.to.y;
+  return (
+    a.nodeId === b.nodeId &&
+    a.lineId === b.lineId &&
+    a.reordered === b.reordered &&
+    a.spansChapters === b.spansChapters &&
+    a.crossVolume === b.crossVolume &&
+    a.pending === b.pending &&
+    a.from.x === b.from.x &&
+    a.from.y === b.from.y &&
+    a.to.x === b.to.x &&
+    a.to.y === b.to.y
+  );
 }

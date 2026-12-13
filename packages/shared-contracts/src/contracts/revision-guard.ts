@@ -66,7 +66,13 @@ export const GUARD_DRIFT_PATTERN_LABELS_ZH: Record<string, string> = {
  * （authority='soft'，violatedScope 取本词表值）。用户显式 lockedItems 的 field 仍是 finding.violatedScope
  * （原样透传，非本词表）。
  */
-export const AUTHOR_VOICE_DIMENSIONS = ['tone', 'viewpoint', 'rhythm', 'imagery', 'agency'] as const;
+export const AUTHOR_VOICE_DIMENSIONS = [
+  'tone',
+  'viewpoint',
+  'rhythm',
+  'imagery',
+  'agency',
+] as const;
 
 /** L2 越界判定——per-lock / per-作者声音维度。 */
 export interface GuardFinding {

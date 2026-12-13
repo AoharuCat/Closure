@@ -51,9 +51,13 @@ describe('registerBuiltinTools — Story 8.5 arc-pipeline write trio', () => {
     expect(() => parse.parse({})).toThrow();
     expect(() => parse.parse({ actions: [] })).toThrow();
     // 坏 action（缺 character_id）zod 层拒。
-    expect(() => parse.parse({ actions: [{ op: 'add_curve', curve: { start_state: 'x' } }] })).toThrow();
+    expect(() =>
+      parse.parse({ actions: [{ op: 'add_curve', curve: { start_state: 'x' } }] }),
+    ).toThrow();
     // autoApply optional。
-    expect(() => parse.parse({ actions: [{ op: 'remove_curve', character_id: 'c' }], autoApply: true })).not.toThrow();
+    expect(() =>
+      parse.parse({ actions: [{ op: 'remove_curve', character_id: 'c' }], autoApply: true }),
+    ).not.toThrow();
     // description 与 Step 4 prompt 措辞对齐（弧设计语义词表进 LLM-facing 描述）。
     expect(tool.description).toContain('wound_or_lack');
     expect(tool.description).toContain('turning_points');
@@ -71,7 +75,9 @@ describe('registerBuiltinTools — Story 8.5 arc-pipeline write trio', () => {
     });
     expect(params.actions).toHaveLength(3);
     // 坏 point（intensity 超 0-10）zod 层拒。
-    expect(() => parse.parse({ actions: [{ op: 'add_point', point: { refId: 'e', intensity: 11 } }] })).toThrow();
+    expect(() =>
+      parse.parse({ actions: [{ op: 'add_point', point: { refId: 'e', intensity: 11 } }] }),
+    ).toThrow();
     expect(() => parse.parse({ actions: [] })).toThrow();
     expect(tool.description).toContain('refId');
   });
@@ -87,7 +93,9 @@ describe('registerBuiltinTools — Story 8.5 arc-pipeline write trio', () => {
             id: 'ep-10',
             index: 10,
             title: '审判日',
-            character_progressions: [{ characterId: 'char-lin', from: '自保沉默', to: '为同伴作证' }],
+            character_progressions: [
+              { characterId: 'char-lin', from: '自保沉默', to: '为同伴作证' },
+            ],
             phase_ref: 'phase-1',
           },
         },
@@ -97,7 +105,9 @@ describe('registerBuiltinTools — Story 8.5 arc-pipeline write trio', () => {
     });
     expect(params.actions).toHaveLength(3);
     // 坏 episode（缺 title）zod 层拒。
-    expect(() => parse.parse({ actions: [{ op: 'add_episode', episode: { id: 'e', index: 0 } }] })).toThrow();
+    expect(() =>
+      parse.parse({ actions: [{ op: 'add_episode', episode: { id: 'e', index: 0 } }] }),
+    ).toThrow();
     expect(() => parse.parse({ actions: [] })).toThrow();
     // description 与 Step 4 episode-planner yaml 措辞对齐（phase_ref 挂钩 + progression 对号）。
     expect(tool.description).toContain('phase_ref');
@@ -114,21 +124,29 @@ describe('Story 8.5 分类与 mode filtering（B01 checklist 行为面）', () =
   });
 
   it('readonly：三工具全拦（diff 类不可用）', () => {
-    const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'readonly' }).map((t) => t.id);
+    const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'readonly' }).map(
+      (t) => t.id,
+    );
     for (const id of TRIO) {
       expect(visible, `${id} readonly 应拦`).not.toContain(id);
     }
   });
 
-  it('suggest：三工具保留（缺省档主路径——B01 断链形态的前提是 suggest 可见，UI WRITE_TOOLS 门由 ui 测试锚定）', () => {
-    const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'suggest' }).map((t) => t.id);
-    for (const id of TRIO) {
-      expect(visible, `${id} suggest 应可用`).toContain(id);
+  it('discussion/suggest/auto（无 execution 作用域）：三工具拦截（diff 类需授权执行作用域）', () => {
+    for (const mode of ['discussion', 'suggest', 'auto'] as const) {
+      const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: mode }).map(
+        (t) => t.id,
+      );
+      for (const id of TRIO) {
+        expect(visible, `${id} ${mode} 应拦`).not.toContain(id);
+      }
     }
   });
 
-  it('auto：三工具可用', () => {
-    const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'auto' }).map((t) => t.id);
+  it('execution：三工具可用', () => {
+    const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'execution' }).map(
+      (t) => t.id,
+    );
     for (const id of TRIO) {
       expect(visible).toContain(id);
     }
@@ -137,7 +155,7 @@ describe('Story 8.5 分类与 mode filtering（B01 checklist 行为面）', () =
 
 describe('Story 5.2 emotion_curve_update B01 追补（8.5 Step 5 latent finding）', () => {
   // 5.2 只落了 shell handler，agent 侧注册三处同步全缺——runAgentWithExplicitSystem 的 allowedTools
-  // 经 registry.all().filter 把未注册 id 静默滤掉，Director auto 档从未见过此工具。write-chapter-director
+  // 经 registry.all().filter 把未注册 id 静默滤掉，Director execution 档从未见过此工具。write-chapter-director
   // 测试 mock 了 runAgentWithExplicitSystem（只锁声明的 allowedTools 列表），故该断链在 mock 层不可见——
   // 本 block 锚定真 registry 面（注册 + 分类 + mode filtering），防回归。
   it('已注册（id 与 shell toolExecution register 逐字一致）', () => {
@@ -145,13 +163,22 @@ describe('Story 5.2 emotion_curve_update B01 追补（8.5 Step 5 latent finding�
     expect(registry.get('emotion_curve_update')!.id).toBe('emotion_curve_update');
   });
 
-  it('classifyTool diff + readonly 拦 + suggest/auto 可用', () => {
+  it('classifyTool diff + 非 execution 拦 + execution 可用', () => {
     expect(classifyTool('emotion_curve_update')).toBe('diff');
-    const readonlyVisible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'readonly' }).map((t) => t.id);
+    const readonlyVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'readonly',
+    }).map((t) => t.id);
     expect(readonlyVisible).not.toContain('emotion_curve_update');
-    const suggestVisible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'suggest' }).map((t) => t.id);
-    expect(suggestVisible).toContain('emotion_curve_update');
-    const autoVisible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'auto' }).map((t) => t.id);
-    expect(autoVisible).toContain('emotion_curve_update');
+    const suggestVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'suggest',
+    }).map((t) => t.id);
+    expect(suggestVisible).not.toContain('emotion_curve_update');
+    const executionVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'execution',
+    }).map((t) => t.id);
+    expect(executionVisible).toContain('emotion_curve_update');
   });
 });

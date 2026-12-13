@@ -1,3 +1,15 @@
+import { useState } from 'react';
+import {
+  SaveRegular,
+  TargetArrowRegular,
+  TextGrammarCheckmarkRegular,
+  TextIndentIncreaseLtrRegular,
+  TextWordCountRegular,
+  TimerRegular,
+} from '@fluentui/react-icons';
+import { Input, Switch, ToggleButton } from '../fluent';
+import { SettingsCard, SettingsGroup, SettingsPageHeader } from './SettingsCard';
+
 type Props = {
   t: (key: string) => string;
   paragraphIndent: boolean;
@@ -25,13 +37,24 @@ const INTERVAL_OPTIONS: { value: number; key: string }[] = [
 
 export function WritingSettingsPage({
   t,
-  paragraphIndent, setParagraphIndent,
-  showWordCount, setShowWordCount,
-  autoSaveEnabled, setAutoSaveEnabled, persistPreferences,
-  autoSaveInterval, setAutoSaveInterval,
-  spellCheck, setSpellCheck,
-  wordCountGoal, setWordCountGoal,
+  paragraphIndent,
+  setParagraphIndent,
+  showWordCount,
+  setShowWordCount,
+  autoSaveEnabled,
+  setAutoSaveEnabled,
+  persistPreferences,
+  autoSaveInterval,
+  setAutoSaveInterval,
+  spellCheck,
+  setSpellCheck,
+  wordCountGoal,
+  setWordCountGoal,
 }: Props) {
+  // Transient input ("-"/"1e"/empty) is invalid for Number(); committing it
+  // rendered "NaN" and empty snapped to 0, blocking clearing to retype. Keep a
+  // local draft, commit only parseable values, drop the draft on blur.
+  const [goalDraft, setGoalDraft] = useState<string | null>(null);
   const handleAutoSaveToggle = (value: boolean) => {
     // autoSaveEnabled lives in autoSaveSlice; persist the snapshot explicitly.
     setAutoSaveEnabled(value);
@@ -40,90 +63,108 @@ export function WritingSettingsPage({
 
   return (
     <div className="settings-page">
-      <div className="settings-page-header">
-        <h3 className="settings-page-title">{t('settings.writing')}</h3>
-      </div>
+      <SettingsPageHeader title={t('settings.editorPreferences')} />
 
-      <div className="form-field-row">
-        <span className="form-field-label">{t('settings.autoSave')}</span>
-        <div className="form-field-toggle-row">
-          <input
-            type="checkbox"
-            checked={autoSaveEnabled}
-            onChange={(e) => handleAutoSaveToggle(e.target.checked)}
-            className="form-field-checkbox"
-            id="setting-autosave-enabled"
-          />
-          <label htmlFor="setting-autosave-enabled">{t('settings.autoSaveEnabled')}</label>
-        </div>
-        <span className="form-field-hint">{t('settings.autoSaveEnabledHint')}</span>
-        <span className="form-field-label">{t('settings.autoSaveInterval')}</span>
-        <div className="form-field-options">
-          {INTERVAL_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className={`form-field-option${autoSaveInterval === opt.value ? ' is-active' : ''}`}
-              disabled={!autoSaveEnabled}
-              onClick={() => setAutoSaveInterval(opt.value)}
+      <SettingsGroup title={t('settings.autoSave')}>
+        <SettingsCard
+          icon={<SaveRegular />}
+          header={t('settings.autoSaveEnabled')}
+          description={t('settings.autoSaveEnabledHint')}
+          action={
+            <Switch
+              checked={autoSaveEnabled}
+              aria-label={t('settings.autoSaveEnabled')}
+              onChange={(_, data) => handleAutoSaveToggle(data.checked)}
+            />
+          }
+        />
+        <SettingsCard
+          icon={<TimerRegular />}
+          header={t('settings.autoSaveInterval')}
+          layout="stacked"
+          description={t('settings.autoSaveIntervalHint')}
+          disabled={!autoSaveEnabled}
+          action={
+            <div
+              className="form-field-options"
+              role="group"
+              aria-label={t('settings.autoSaveInterval')}
             >
-              {t(opt.key)}
-            </button>
-          ))}
-        </div>
-        <span className="form-field-hint">{t('settings.autoSaveIntervalHint')}</span>
-      </div>
+              {INTERVAL_OPTIONS.map((opt) => (
+                <ToggleButton
+                  key={opt.value}
+                  checked={autoSaveInterval === opt.value}
+                  disabled={!autoSaveEnabled}
+                  onClick={() => setAutoSaveInterval(opt.value)}
+                >
+                  {t(opt.key)}
+                </ToggleButton>
+              ))}
+            </div>
+          }
+        />
+      </SettingsGroup>
 
-      <div className="form-field-row">
-        <span className="form-field-label">{t('settings.editor')}</span>
-        <div className="form-field-toggle-row">
-          <input
-            type="checkbox"
-            checked={paragraphIndent}
-            onChange={(e) => setParagraphIndent(e.target.checked)}
-            className="form-field-checkbox"
-            id="setting-paragraph-indent"
-          />
-          <label htmlFor="setting-paragraph-indent">{t('settings.paragraphIndent')}</label>
-        </div>
-        <span className="form-field-hint">{t('settings.paragraphIndentHint')}</span>
-        <div className="form-field-toggle-row">
-          <input
-            type="checkbox"
-            checked={showWordCount}
-            onChange={(e) => setShowWordCount(e.target.checked)}
-            className="form-field-checkbox"
-            id="setting-show-word-count"
-          />
-          <label htmlFor="setting-show-word-count">{t('settings.showWordCount')}</label>
-        </div>
-        <span className="form-field-hint">{t('settings.showWordCountHint')}</span>
-        <div className="form-field-toggle-row">
-          <input
-            type="checkbox"
-            checked={spellCheck}
-            onChange={(e) => setSpellCheck(e.target.checked)}
-            className="form-field-checkbox"
-            id="setting-spellcheck"
-          />
-          <label htmlFor="setting-spellcheck">{t('settings.spellCheck')}</label>
-        </div>
-        <span className="form-field-hint">{t('settings.spellCheckHint')}</span>
-      </div>
-
-      <div className="form-field-row">
-        <span className="form-field-label">{t('settings.wordCountGoal')}</span>
-        <div className="form-field-input-row">
-          <input
-            type="number"
-            min={0}
-            value={wordCountGoal}
-            onChange={(e) => setWordCountGoal(Math.max(0, Number(e.target.value)))}
-            className="form-field-input form-field-input-narrow"
-          />
-        </div>
-        <span className="form-field-hint">{t('settings.wordCountGoalHint')}</span>
-      </div>
+      <SettingsGroup title={t('settings.editor')}>
+        <SettingsCard
+          icon={<TextIndentIncreaseLtrRegular />}
+          header={t('settings.paragraphIndent')}
+          description={t('settings.paragraphIndentHint')}
+          action={
+            <Switch
+              checked={paragraphIndent}
+              aria-label={t('settings.paragraphIndent')}
+              onChange={(_, data) => setParagraphIndent(data.checked)}
+            />
+          }
+        />
+        <SettingsCard
+          icon={<TextWordCountRegular />}
+          header={t('settings.showWordCount')}
+          description={t('settings.showWordCountHint')}
+          action={
+            <Switch
+              checked={showWordCount}
+              aria-label={t('settings.showWordCount')}
+              onChange={(_, data) => setShowWordCount(data.checked)}
+            />
+          }
+        />
+        <SettingsCard
+          icon={<TextGrammarCheckmarkRegular />}
+          header={t('settings.spellCheck')}
+          description={t('settings.spellCheckHint')}
+          action={
+            <Switch
+              checked={spellCheck}
+              aria-label={t('settings.spellCheck')}
+              onChange={(_, data) => setSpellCheck(data.checked)}
+            />
+          }
+        />
+        <SettingsCard
+          icon={<TargetArrowRegular />}
+          header={t('settings.wordCountGoal')}
+          description={t('settings.wordCountGoalHint')}
+          action={
+            <Input
+              type="number"
+              min={0}
+              aria-label={t('settings.wordCountGoal')}
+              value={goalDraft ?? String(wordCountGoal)}
+              onChange={(_, data) => {
+                setGoalDraft(data.value);
+                const parsed = Number(data.value);
+                if (data.value.trim() !== '' && Number.isFinite(parsed)) {
+                  setWordCountGoal(Math.max(0, parsed));
+                }
+              }}
+              onBlur={() => setGoalDraft(null)}
+              className="form-field-input form-field-input-narrow"
+            />
+          }
+        />
+      </SettingsGroup>
     </div>
   );
 }

@@ -13,13 +13,34 @@
  *   - store-attachment-description：回写落 sidecar、generatedAt = now、
  *     回写后 resolve 精确命中；载荷不信任（哈希 shell 现算）。
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { handle, safeStorage, setProxy, reindexAll, reindexAllCraft, reindexAllAssetCards, reindexAllSettingMd, getProjectById, getProject, getDb, warn, info } = vi.hoisted(() => ({
+const {
+  handle,
+  safeStorage,
+  setProxy,
+  reindexAll,
+  reindexAllCraft,
+  reindexAllAssetCards,
+  reindexAllSettingMd,
+  getProjectById,
+  getProject,
+  getDb,
+  warn,
+  info,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => false),
@@ -46,13 +67,22 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../main/db/closureIndexer', () => ({ reindexAll }));
 vi.mock('../main/db/closureCraftIndexer', () => ({ reindexAllCraft }));
-vi.mock('../main/db/assetCardsIndexer', () => ({ reindexAllAssetCards }));
+vi.mock('../main/db/assetCardsIndexer', () => ({
+  reindexAllAssetCards,
+  reindexAssetCards: vi.fn(),
+}));
 vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
+vi.mock('../main/db/projectRepository', () => ({
+  getProjectById,
+  getProject,
+  listProjects: () => [],
+  getEphemeralShowcaseProject: () => undefined,
+  SHOWCASE_SANDBOX_PROJECT_ID: '00000',
+}));
 vi.mock('../main/db/index', () => ({ getDb }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import type { PdfTextExtraction } from '../main/research/docParsing';
+import type { ParseDocumentResult } from '../main/ipc/toolHandlers/parseDocumentHandlers';
 import {
   createInboxAttachmentIpc,
   type InboxAttachmentIpcDeps,
@@ -66,44 +96,44 @@ import { rmBestEffort } from './rmBestEffort';
 
 const FIXED_NOW = 1_725_000_000_000;
 
-const TEXT_PDF: PdfTextExtraction = {
-  kind: 'text',
+const TEXT_PDF: ParseDocumentResult = {
+  ok: true,
+  kind: 'pdf',
+  via: 'endpoint-mineru',
   pages: 2,
-  text: '# PDF 大纲\n第一章内容。',
-  avgCharsPerPage: 400,
-  scannedPages: [],
+  content: '# PDF 大纲\n第一章内容。',
+  notes: [],
 };
-const SCANNED_PDF: PdfTextExtraction = {
-  kind: 'scanned',
-  pages: 5,
-  text: '',
-  avgCharsPerPage: 2,
-  scannedPages: [1, 2, 3, 4, 5],
+const UNAVAILABLE_PDF: ParseDocumentResult = {
+  ok: false,
+  reason: 'parse-failed',
+  kind: 'pdf',
+  error: '本地 MinerU 尚无可用解析产物。原件已保留；请在材料中明确启动解析。',
 };
 
 const DOCX_TEXT = 'DOCX 角色卡正文（mammoth 提取）。';
 
 interface IpcOverrides {
-  pdf?: PdfTextExtraction;
+  pdf?: ParseDocumentResult;
   docxText?: string;
 }
 
 function makeIpc(overrides: IpcOverrides = {}) {
   const notify = vi.fn();
   const now = vi.fn(() => FIXED_NOW);
-  const extractPdf = vi.fn(async () => overrides.pdf ?? TEXT_PDF);
+  const parseMineruPdf = vi.fn(async () => overrides.pdf ?? TEXT_PDF);
   const extractDocx = vi.fn(async () => overrides.docxText ?? DOCX_TEXT);
   const deps: InboxAttachmentIpcDeps = {
     loadConfig: () => ({}),
     probe: async () => ({ ok: false, detail: '未配置' }),
     parseEndpoint: async () => ({ ok: false, error: 'unused' }),
-    extractPdf,
+    parseMineruPdf,
     extractDocx,
     now,
     notify,
   };
   const handlers: InboxAttachmentIpcHandlers = createInboxAttachmentIpc(deps);
-  return { handlers, notify, now, extractPdf, extractDocx };
+  return { handlers, notify, now, parseMineruPdf, extractDocx };
 }
 
 function sha256Of(content: string): string {
@@ -112,7 +142,7 @@ function sha256Of(content: string): string {
 
 /** 确定性伪随机文本（跨 seed 零 5-gram 重叠，mirror attachmentMeta.test.ts）。 */
 function lcgText(n: number, seed: number): string {
-  let state = (seed >>> 0) || 1;
+  let state = seed >>> 0 || 1;
   let out = '';
   for (let i = 0; i < n; i += 1) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -146,7 +176,10 @@ describe('project:parse-inbox-doc', () => {
   it('txt：preview-only 直挂原件指针（不写派生 .md、不发 file:changed）', async () => {
     const { handlers, notify } = makeIpc();
     writeFile('inbox/大纲.txt', '第一行设定\n第二行设定\n第三行设定');
-    const result = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/大纲.txt' });
+    const result = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.txt',
+    });
 
     expect(result).toMatchObject({ ok: true, markdownPath: 'inbox/大纲.txt', via: 'direct-read' });
     expect(result.ok && result.preview).toBe('第一行设定 第二行设定 第三行设定');
@@ -158,7 +191,10 @@ describe('project:parse-inbox-doc', () => {
     const { handlers } = makeIpc();
     const long = Array.from({ length: 60 }, (_, i) => `第${i}行内容`).join('\n');
     writeFile('inbox/长文.txt', long);
-    const result = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/长文.txt' });
+    const result = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/长文.txt',
+    });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.preview).not.toContain('\n');
@@ -169,34 +205,53 @@ describe('project:parse-inbox-doc', () => {
   it('docx：解析派生 inbox/<原名>.md 落盘 + file:changed（import-files 先例形态）', async () => {
     const { handlers, notify } = makeIpc();
     writeFile('inbox/角色卡.docx', Buffer.from('docx-bytes'));
-    const result = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
+    const result = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/角色卡.docx',
+    });
 
-    expect(result).toMatchObject({ ok: true, markdownPath: 'inbox/角色卡.md', via: 'builtin-mammoth' });
+    expect(result).toMatchObject({
+      ok: true,
+      markdownPath: 'inbox/角色卡.md',
+      via: 'builtin-mammoth',
+    });
     expect(readFileSync(path.join(projectDir, 'inbox/角色卡.md'), 'utf-8')).toBe(DOCX_TEXT);
-    expect(notify).toHaveBeenCalledWith({ type: 'file:changed', projectPath: projectDir, path: '/inbox/角色卡.md' });
+    expect(notify).toHaveBeenCalledWith({
+      type: 'file:changed',
+      projectPath: projectDir,
+      path: '/inbox/角色卡.md',
+    });
   });
 
-  it('pdf：内置文本层解析派生 .md（via=builtin-pdfjs）', async () => {
+  it('pdf：已授权 MinerU 产物派生 .md', async () => {
     const { handlers, notify } = makeIpc();
     writeFile('inbox/设定.pdf', '%PDF-fixture');
-    const result = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/设定.pdf' });
+    const result = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/设定.pdf',
+    });
 
-    expect(result).toMatchObject({ ok: true, markdownPath: 'inbox/设定.md', via: 'builtin-pdfjs' });
+    expect(result).toMatchObject({
+      ok: true,
+      markdownPath: 'inbox/设定.md',
+      via: 'endpoint-mineru',
+    });
     expect(readFileSync(path.join(projectDir, 'inbox/设定.md'), 'utf-8')).toContain('PDF 大纲');
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it('扫描件 PDF：ok:false + kind=scanned 指引（配 docParser 端点/识图模型），原件保留、不写派生件', async () => {
-    const { handlers, notify } = makeIpc({ pdf: SCANNED_PDF });
+    const { handlers, notify } = makeIpc({ pdf: UNAVAILABLE_PDF });
     writeFile('inbox/扫描件.pdf', '%PDF-fixture');
-    const result = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/扫描件.pdf' });
+    const result = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/扫描件.pdf',
+    });
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.kind).toBe('scanned');
-    expect(result.error).toContain('疑似扫描件');
-    expect(result.error).toContain('MinerU / docling');
-    expect(result.error).toContain('识图模型');
+    expect(result.kind).toBeUndefined();
+    expect(result.error).toContain('MinerU');
     expect(result.error).toContain('原件已保留');
     expect(existsSync(path.join(projectDir, 'inbox/扫描件.pdf'))).toBe(true);
     expect(existsSync(path.join(projectDir, 'inbox/扫描件.md'))).toBe(false);
@@ -207,7 +262,11 @@ describe('project:parse-inbox-doc', () => {
     const { handlers } = makeIpc();
     // CR-005 后三 IPC 入口强制 inbox/ 前缀：'../x'、绝对路径、'inbox/../x'（归一逃逸）
     // 一律 ok:false（renderer 传错路径是预期失败，模式 A），不再走 throw 路径。
-    for (const bad of ['../outside.txt', path.resolve(os.tmpdir(), 'evil.txt'), 'inbox/../大纲.md']) {
+    for (const bad of [
+      '../outside.txt',
+      path.resolve(os.tmpdir(), 'evil.txt'),
+      'inbox/../大纲.md',
+    ]) {
       const r = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: bad });
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error).toContain('仅支持 inbox/ 内文件');
@@ -220,7 +279,10 @@ describe('project:parse-inbox-doc', () => {
     const gbkBytes: number[] = [];
     for (let i = 0; i < 30; i += 1) gbkBytes.push(0xc9, 0xe8, 0xb6, 0xa8);
     writeFile('inbox/gbk.txt', Buffer.from(gbkBytes));
-    const result = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/gbk.txt' });
+    const result = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/gbk.txt',
+    });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -232,11 +294,17 @@ describe('project:parse-inbox-doc', () => {
   it('不支持的格式 / 文件不存在 / 参数无效 → ok:false 友好错误', async () => {
     const { handlers } = makeIpc();
     writeFile('inbox/book.epub', Buffer.from('zip'));
-    const unsupported = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/book.epub' });
+    const unsupported = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/book.epub',
+    });
     expect(unsupported).toMatchObject({ ok: false });
     expect(!unsupported.ok && unsupported.error).toContain('不支持的附件格式');
 
-    const missing = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/nope.docx' });
+    const missing = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/nope.docx',
+    });
     expect(!missing.ok && missing.error).toContain('文件不存在');
 
     const invalid = await handlers.parseInboxDoc({ projectPath: '', filePath: '' });
@@ -249,7 +317,10 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
     const { handlers } = makeIpc();
     const content = lcgText(2_000, 42);
     writeFile('inbox/新大纲.md', content);
-    const result = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/新大纲.md' });
+    const result = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/新大纲.md',
+    });
 
     expect(result).toMatchObject({
       ok: true,
@@ -285,7 +356,10 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
       sample: content.slice(0, 8_000),
     });
 
-    const resolved = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/大纲.md' });
+    const resolved = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+    });
     expect(resolved).toMatchObject({
       ok: true,
       reused: 'exact',
@@ -299,11 +373,23 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
     const { handlers } = makeIpc();
     const content = lcgText(2_000, 42);
     writeFile('inbox/原名.md', content);
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/原名.md', description: '定性' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/原名.md',
+      description: '定性',
+    });
 
     writeFile('inbox/改名后.md', content);
-    const resolved = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/改名后.md' });
-    expect(resolved).toMatchObject({ ok: true, reused: 'exact', description: '定性', describedAt: FIXED_NOW });
+    const resolved = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/改名后.md',
+    });
+    expect(resolved).toMatchObject({
+      ok: true,
+      reused: 'exact',
+      description: '定性',
+      describedAt: FIXED_NOW,
+    });
 
     const meta = loadAttachmentMeta(projectDir);
     expect(meta.entries[0]!.lastSeenPath).toBe('inbox/改名后.md');
@@ -313,12 +399,19 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
     const { handlers } = makeIpc();
     const base = lcgText(2_000, 42);
     writeFile('inbox/大纲.md', base);
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/大纲.md', description: '原描述' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+      description: '原描述',
+    });
 
     // 小幅修改：保留开头 + 追加 ~20% 新内容（Jaccard ≈ 0.83 ≥ 0.8）。
     const edited = base + lcgText(400, 777);
     writeFile('inbox/大纲.md', edited);
-    const resolved = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/大纲.md' });
+    const resolved = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+    });
 
     expect(resolved).toMatchObject({
       ok: true,
@@ -337,7 +430,10 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
     });
 
     // 迁移后再 resolve 同内容 → 精确命中（下次零差分）。
-    const again = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/大纲.md' });
+    const again = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+    });
     expect(again).toMatchObject({ ok: true, reused: 'exact' });
   });
 
@@ -345,11 +441,18 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
     const { handlers } = makeIpc();
     const base = lcgText(2_000, 42);
     writeFile('inbox/大纲.md', base);
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/大纲.md', description: '旧描述' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+      description: '旧描述',
+    });
 
     const rewritten = base.slice(0, 600) + lcgText(1_400, 999);
     writeFile('inbox/大纲.md', rewritten);
-    const resolved = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/大纲.md' });
+    const resolved = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+    });
     expect(resolved).toMatchObject({ ok: true, reused: false });
     expect(resolved.ok && resolved.description).toBeUndefined();
   });
@@ -374,11 +477,24 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
 
     const v2 = makeIpc({ docxText: '第二版内容（原件已改）' });
     const before = v2.extractDocx.mock.calls.length;
-    const resolved = await v2.handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
+    const resolved = await v2.handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/角色卡.docx',
+    });
     expect(v2.extractDocx.mock.calls.length).toBe(before + 1);
-    expect(resolved).toMatchObject({ ok: true, derivedPath: 'inbox/角色卡.md', contentHash: sha256Of('第二版内容（原件已改）') });
-    expect(readFileSync(path.join(projectDir, 'inbox/角色卡.md'), 'utf-8')).toBe('第二版内容（原件已改）');
-    expect(v2.notify).toHaveBeenCalledWith({ type: 'file:changed', projectPath: projectDir, path: '/inbox/角色卡.md' });
+    expect(resolved).toMatchObject({
+      ok: true,
+      derivedPath: 'inbox/角色卡.md',
+      contentHash: sha256Of('第二版内容（原件已改）'),
+    });
+    expect(readFileSync(path.join(projectDir, 'inbox/角色卡.md'), 'utf-8')).toBe(
+      '第二版内容（原件已改）',
+    );
+    expect(v2.notify).toHaveBeenCalledWith({
+      type: 'file:changed',
+      projectPath: projectDir,
+      path: '/inbox/角色卡.md',
+    });
     void notify;
   });
 
@@ -388,18 +504,47 @@ describe('project:resolve-inbox-attachment 协议（design §1.2c）', () => {
     await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
     const callsAfterParse = extractDocx.mock.calls.length;
 
-    const resolved = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
+    const resolved = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/角色卡.docx',
+    });
     expect(extractDocx.mock.calls.length).toBe(callsAfterParse); // 未重解析
-    expect(resolved).toMatchObject({ ok: true, reused: false, derivedPath: 'inbox/角色卡.md', contentHash: sha256Of(DOCX_TEXT) });
+    expect(resolved).toMatchObject({
+      ok: true,
+      reused: false,
+      derivedPath: 'inbox/角色卡.md',
+      contentHash: sha256Of(DOCX_TEXT),
+    });
   });
 
-  it('resolve 扫描件 / store 参数无效 → ok:false', async () => {
-    const { handlers } = makeIpc({ pdf: SCANNED_PDF });
+  it('fresh PDF derived mtime cannot bypass the current MinerU artifact/config proof', async () => {
+    const { handlers, parseMineruPdf } = makeIpc({ pdf: UNAVAILABLE_PDF });
+    writeFile('inbox/current.pdf', '%PDF-fixture');
+    writeFile('inbox/current.md', 'obsolete extraction');
+    const result = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/current.pdf',
+    });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('MinerU') });
+    expect(parseMineruPdf).toHaveBeenCalledTimes(1);
+    expect(readFileSync(path.join(projectDir, 'inbox/current.md'), 'utf8')).toBe(
+      'obsolete extraction',
+    );
+  });
+  it('resolve unavailable PDF / store 参数无效 → ok:false', async () => {
+    const { handlers } = makeIpc({ pdf: UNAVAILABLE_PDF });
     writeFile('inbox/扫描件.pdf', '%PDF-fixture');
-    const scanned = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/扫描件.pdf' });
-    expect(scanned).toMatchObject({ ok: false, kind: 'scanned' });
+    const scanned = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/扫描件.pdf',
+    });
+    expect(scanned).toMatchObject({ ok: false, error: expect.stringContaining('MinerU') });
 
-    const badStore = await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/扫描件.pdf', description: '   ' });
+    const badStore = await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/扫描件.pdf',
+      description: '   ',
+    });
     expect(!badStore.ok && badStore.error).toContain('参数无效');
   });
 });
@@ -426,7 +571,10 @@ describe('CR-005：inbox/ 前缀守卫（三入口一致）', () => {
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error).toContain('仅支持 inbox/ 内文件');
     }
-    const r2 = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'chapters/x.md' });
+    const r2 = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'chapters/x.md',
+    });
     expect(!r2.ok && r2.error).toContain('仅支持 inbox/ 内文件');
     const r3 = await handlers.storeAttachmentDescription({
       projectPath: projectDir,
@@ -439,11 +587,17 @@ describe('CR-005：inbox/ 前缀守卫（三入口一致）', () => {
   it('前导斜杠 / 内部点段归一后放行（返回归一 posix 路径）', async () => {
     const { handlers } = makeIpc();
     writeFile('inbox/斜杠.txt', '内容一行');
-    const r = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: '/inbox/斜杠.txt' });
+    const r = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: '/inbox/斜杠.txt',
+    });
     expect(r).toMatchObject({ ok: true, markdownPath: 'inbox/斜杠.txt' });
 
     writeFile('inbox/点段.txt', '内容两行');
-    const r2 = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/./点段.txt' });
+    const r2 = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/./点段.txt',
+    });
     expect(r2).toMatchObject({ ok: true, markdownPath: 'inbox/点段.txt' });
   });
 });
@@ -453,13 +607,18 @@ describe('CR-005：派生目标覆盖守卫（防 renderer 覆盖用户既有 .m
     const { handlers, notify } = makeIpc();
     writeFile('inbox/笔记.docx', Buffer.from('docx-bytes'));
     writeFile('inbox/笔记.md', '用户手写的笔记——不是派生文件');
-    const r = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/笔记.docx' });
+    const r = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/笔记.docx',
+    });
 
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error).toContain('无法确认');
     expect(r.error).toContain('拒绝写入');
-    expect(readFileSync(path.join(projectDir, 'inbox/笔记.md'), 'utf-8')).toBe('用户手写的笔记——不是派生文件');
+    expect(readFileSync(path.join(projectDir, 'inbox/笔记.md'), 'utf-8')).toBe(
+      '用户手写的笔记——不是派生文件',
+    );
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -467,39 +626,60 @@ describe('CR-005：派生目标覆盖守卫（防 renderer 覆盖用户既有 .m
     const { handlers } = makeIpc();
     writeFile('inbox/角色卡.docx', Buffer.from('docx-bytes'));
     await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/角色卡.docx', description: '角色设定' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/角色卡.docx',
+      description: '角色设定',
+    });
 
     const future = new Date(Date.now() + 10_000);
     utimesSync(path.join(projectDir, 'inbox/角色卡.docx'), future, future);
     const v2 = makeIpc({ docxText: '第二版（原件已改）' });
-    const r = await v2.handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
+    const r = await v2.handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/角色卡.docx',
+    });
 
     expect(r).toMatchObject({ ok: true, contentHash: sha256Of('第二版（原件已改）') });
-    expect(readFileSync(path.join(projectDir, 'inbox/角色卡.md'), 'utf-8')).toBe('第二版（原件已改）');
+    expect(readFileSync(path.join(projectDir, 'inbox/角色卡.md'), 'utf-8')).toBe(
+      '第二版（原件已改）',
+    );
   });
 
   it('溯源在案但 .md 被手改（内容回声不符）→ 拒写保护用户改动', async () => {
     const { handlers } = makeIpc();
     writeFile('inbox/角色卡.docx', Buffer.from('docx-bytes'));
     await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/角色卡.docx', description: '角色设定' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/角色卡.docx',
+      description: '角色设定',
+    });
     // 用户随后手改派生 .md（在案 hash 不再回声盘上内容）+ 原件前进触发重解析。
     writeFile('inbox/角色卡.md', '用户手改后的角色卡');
     const future = new Date(Date.now() + 10_000);
     utimesSync(path.join(projectDir, 'inbox/角色卡.docx'), future, future);
 
-    const r = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/角色卡.docx' });
+    const r = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/角色卡.docx',
+    });
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error).toContain('拒绝写入');
-    expect(readFileSync(path.join(projectDir, 'inbox/角色卡.md'), 'utf-8')).toBe('用户手改后的角色卡');
+    expect(readFileSync(path.join(projectDir, 'inbox/角色卡.md'), 'utf-8')).toBe(
+      '用户手改后的角色卡',
+    );
   });
 
   it('no-op 豁免：既有内容与新解析逐字一致（sidecar 冷）→ ok 且不写盘不发事件', async () => {
     const { handlers, notify } = makeIpc();
     writeFile('inbox/大纲.docx', Buffer.from('docx-bytes'));
     writeFile('inbox/大纲.md', DOCX_TEXT); // 与解析输出逐字一致
-    const r = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/大纲.docx' });
+    const r = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.docx',
+    });
 
     expect(r).toMatchObject({ ok: true, markdownPath: 'inbox/大纲.md' });
     expect(readFileSync(path.join(projectDir, 'inbox/大纲.md'), 'utf-8')).toBe(DOCX_TEXT);
@@ -513,8 +693,16 @@ describe('CR-008：sidecar 读-改-写串行（resolve/store 入口过锁）', (
     writeFile('inbox/a.md', lcgText(2_000, 21));
     writeFile('inbox/b.md', lcgText(2_000, 22));
     await Promise.all([
-      handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/a.md', description: 'A 定性' }),
-      handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/b.md', description: 'B 定性' }),
+      handlers.storeAttachmentDescription({
+        projectPath: projectDir,
+        filePath: 'inbox/a.md',
+        description: 'A 定性',
+      }),
+      handlers.storeAttachmentDescription({
+        projectPath: projectDir,
+        filePath: 'inbox/b.md',
+        description: 'B 定性',
+      }),
     ]);
     const meta = loadAttachmentMeta(projectDir);
     expect(meta.entries).toHaveLength(2);
@@ -528,7 +716,10 @@ describe('CR-010：resolve 透传 notes（非 UTF-8 提示可达）', () => {
     const gbkBytes: number[] = [];
     for (let i = 0; i < 30; i += 1) gbkBytes.push(0xc9, 0xe8, 0xb6, 0xa8);
     writeFile('inbox/gbk.txt', Buffer.from(gbkBytes));
-    const r = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/gbk.txt' });
+    const r = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/gbk.txt',
+    });
 
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -539,7 +730,10 @@ describe('CR-010：resolve 透传 notes（非 UTF-8 提示可达）', () => {
   it('无备注时 notes 键省略（additive 形态）', async () => {
     const { handlers } = makeIpc();
     writeFile('inbox/普通.md', lcgText(2_000, 13));
-    const r = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/普通.md' });
+    const r = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/普通.md',
+    });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect('notes' in r).toBe(false);
@@ -592,7 +786,10 @@ describe("CR-014：docx 空文本守卫（防 sha256('') 跨文件伪命中）",
   it('extractDocx 返回纯空白 → parse-failed 拒、不落空派生 .md', async () => {
     const { handlers } = makeIpc({ docxText: '   \n\t  ' });
     writeFile('inbox/空文档.docx', Buffer.from('docx-bytes'));
-    const r = await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/空文档.docx' });
+    const r = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/空文档.docx',
+    });
 
     expect(r.ok).toBe(false);
     if (r.ok) return;
@@ -606,10 +803,18 @@ describe('CR-017：溯源字段不盲覆（derivedOf 防系统性丢失）', () 
     const { handlers } = makeIpc();
     writeFile('inbox/大纲.docx', Buffer.from('docx-bytes'));
     await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/大纲.docx' });
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/大纲.docx', description: '定性 v1' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.docx',
+      description: '定性 v1',
+    });
 
     // 附件指针指向派生 .md（material.derivedOf = null）重生成描述——derivedOf 保持原件路径。
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/大纲.md', description: '定性 v2' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+      description: '定性 v2',
+    });
 
     const meta = loadAttachmentMeta(projectDir);
     expect(meta.entries).toHaveLength(1);
@@ -622,9 +827,16 @@ describe('CR-017：溯源字段不盲覆（derivedOf 防系统性丢失）', () 
     const { handlers } = makeIpc();
     writeFile('inbox/大纲.docx', Buffer.from('docx-bytes'));
     await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/大纲.docx' });
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/大纲.docx', description: '定性' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.docx',
+      description: '定性',
+    });
 
-    const r = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/大纲.md' });
+    const r = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/大纲.md',
+    });
     expect(r).toMatchObject({ ok: true, reused: 'exact', description: '定性' });
 
     const meta = loadAttachmentMeta(projectDir);
@@ -636,11 +848,18 @@ describe('CR-017：溯源字段不盲覆（derivedOf 防系统性丢失）', () 
     const { handlers } = makeIpc();
     writeFile('inbox/旧名.docx', Buffer.from('docx-bytes'));
     await handlers.parseInboxDoc({ projectPath: projectDir, filePath: 'inbox/旧名.docx' });
-    await handlers.storeAttachmentDescription({ projectPath: projectDir, filePath: 'inbox/旧名.docx', description: '定性' });
+    await handlers.storeAttachmentDescription({
+      projectPath: projectDir,
+      filePath: 'inbox/旧名.docx',
+      description: '定性',
+    });
 
     // 同内容改名重传（哈希身份跟内容走）→ exact 命中 + derivedOf 刷新到新原件。
     writeFile('inbox/新名.docx', Buffer.from('docx-bytes'));
-    const r = await handlers.resolveInboxAttachment({ projectPath: projectDir, filePath: 'inbox/新名.docx' });
+    const r = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/新名.docx',
+    });
     expect(r).toMatchObject({ ok: true, reused: 'exact', description: '定性' });
 
     const meta = loadAttachmentMeta(projectDir);

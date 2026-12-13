@@ -3,7 +3,14 @@ import { z } from 'zod';
 // ── 标签分类 ──
 
 export const tagCategorySchema = z.enum([
-  'character', 'event', 'foreshadow', 'setting', 'location', 'item', 'emotion', 'power'
+  'character',
+  'event',
+  'foreshadow',
+  'setting',
+  'location',
+  'item',
+  'emotion',
+  'power',
 ]);
 export type TagCategory = z.infer<typeof tagCategorySchema>;
 

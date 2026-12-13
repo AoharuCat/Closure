@@ -1,12 +1,27 @@
+import { isMacosSystemJunkName } from '@closure/shared-contracts';
 import type { FileEntry } from './types';
+import type { FluentIconName } from '../../shared/components/fluent';
 
-export function getFileIcon(name: string, isDir: boolean, isOpen: boolean): string {
-  if (isDir) return isOpen ? 'folder_open' : 'folder';
-  if (name.endsWith('.yaml') || name.endsWith('.yml')) return 'data_object';
-  if (name.endsWith('.md')) return 'article';
-  if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.webp')) return 'image';
-  if (name.endsWith('.mp4') || name.endsWith('.mov') || name.endsWith('.webm')) return 'movie';
-  return 'draft';
+/** Recursively strip macOS Finder / AppleDouble system junk entries (`.DS_Store`, `._*`, `__MACOSX`, etc.). */
+export function filterProjectTreeEntries(entries: FileEntry[]): FileEntry[] {
+  const out: FileEntry[] = [];
+  for (const entry of entries) {
+    if (isMacosSystemJunkName(entry.name)) continue;
+    if (entry.children) {
+      out.push({ ...entry, children: filterProjectTreeEntries(entry.children) });
+    } else {
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
+export function getFileIcon(name: string, isDir: boolean, isOpen: boolean): FluentIconName {
+  if (isDir) return isOpen ? 'openFolder' : 'folder';
+  if (name.endsWith('.md')) return 'book';
+  if (/\.(png|jpe?g|webp|gif)$/i.test(name)) return 'attach';
+  if (/\.(mp4|mov|webm)$/i.test(name)) return 'play';
+  return 'document';
 }
 
 export function getDisplayName(name: string): string {
@@ -62,7 +77,11 @@ export function findNode(tree: FileEntry[] | null, targetPath: string): FileEntr
   return null;
 }
 
-export function updateChildren(tree: FileEntry[], parentPath: string, children: FileEntry[]): FileEntry[] {
+export function updateChildren(
+  tree: FileEntry[],
+  parentPath: string,
+  children: FileEntry[],
+): FileEntry[] {
   return tree.map((node) => {
     if (node.path === parentPath && node.isDir) {
       return { ...node, children };

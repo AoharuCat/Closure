@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -17,20 +18,28 @@ describe('session meta legacy modelRef tolerance (S5 retirement gate)', () => {
 
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-session-meta-tolerance-'));
-    const sessionsDir = path.join(projectPath, '.orison', 'sessions');
+    const sessionsDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions');
     mkdirSync(sessionsDir, { recursive: true });
     // 退役前形态的 meta：含 modelRef（其余字段 mirror persistSessionMeta 产出）。
-    writeFileSync(path.join(sessionsDir, `${sessionId}.meta.json`), JSON.stringify({
-      id: sessionId,
-      agentName: 'writer',
-      projectPath,
-      status: 'idle',
-      permissionMode: 'suggest',
-      modelRef: { keyId: 'key_001', modelId: 'gpt-4o' },
-      children: [],
-      createdAt: 1,
-      updatedAt: 2,
-    }, null, 2), 'utf8');
+    writeFileSync(
+      path.join(sessionsDir, `${sessionId}.meta.json`),
+      JSON.stringify(
+        {
+          id: sessionId,
+          agentName: 'writer',
+          projectPath,
+          status: 'idle',
+          permissionMode: 'suggest',
+          modelRef: { keyId: 'key_001', modelId: 'gpt-4o' },
+          children: [],
+          createdAt: 1,
+          updatedAt: 2,
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
     writeFileSync(
       path.join(sessionsDir, `${sessionId}.jsonl`),
       `${JSON.stringify({ id: 'm1', role: 'user', content: '旧会话第一条', createdAt: 1 })}\n`,
@@ -64,7 +73,12 @@ describe('session meta legacy modelRef tolerance (S5 retirement gate)', () => {
     expect(session).toBeDefined();
 
     persistSession(session!);
-    const metaPath = path.join(projectPath, '.orison', 'sessions', `${sessionId}.meta.json`);
+    const metaPath = path.join(
+      projectPath,
+      WORKSPACE_DIRECTORY_NAME,
+      'sessions',
+      `${sessionId}.meta.json`,
+    );
     const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as Record<string, unknown>;
     expect('modelRef' in meta).toBe(false);
   });

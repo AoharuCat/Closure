@@ -1,3 +1,17 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
+import {
+  qualifyWriterEntries,
+  hasCurrentVectorProjection,
+  vectorIntegrationAvailable,
+  vectorIntegrationDescriptor,
+  VECTOR_POLICIES,
+} from '../db/vectorIntegration';
+import { isEmbeddingSweepInflight, startBackgroundEmbeddingSweep } from '../db/embeddingSweepGate';
+import {
+  resetAutoBackfillCooldown,
+  schedulePendingIndexAutoBackfill,
+} from '../db/embeddingAutoBackfill';
+import { rebuildProjectVectorSources } from '../db/vectorRebuild';
 /**
  * Closure KB index management IPC (Story 2.7 B段, design §3 B1). Mirrors
  * `closureCraftIpc.ts` (模式 A 错误处理) for the two story-2.7 management
@@ -31,24 +45,22 @@
  * button for — the page calls `rebuildCraftKb()` directly via preload, no new
  * handler here.
  */
-import { ipcMain } from 'electron';
-import type { IndexStatus, StoryRebuildResult } from '@orison/shared-contracts';
-import { isVectorArmDegraded } from '@orison/shared-contracts';
-import { reindexAll } from '../db/closureIndexer';
-import { reindexAssetCards, ASSET_CARD_SOURCE_KIND } from '../db/assetCardsIndexer';
-import { reindexAllSettingMd, SETTING_MD_SOURCE_KIND } from '../db/settingMdIndexer';
-import { CHAPTER_SOURCE_KIND, rebuildChapterChunks } from '../db/chapterChunkIndexer';
+import type { IndexStatus, StoryRebuildResult } from '@closure/shared-contracts';
+import { isVectorArmDegraded } from '@closure/shared-contracts/server';
+import { registerGuardedIpc } from '../security/guardedIpc';
 import {
-  CHAPTER_SUMMARY_SOURCE_KIND,
-  reindexChapterSummaryEntry,
-} from '../db/chapterSummaryIndexer';
+  assertNotShowcaseSandboxBilling,
+  assertSenderBoundToProject,
+  isShowcaseSandboxTarget,
+} from './showcaseExecutionPolicy';
+
+import { ASSET_CARD_SOURCE_KIND } from '../db/assetCardsIndexer';
+import { SETTING_MD_SOURCE_KIND } from '../db/settingMdIndexer';
+import { CHAPTER_SOURCE_KIND } from '../db/chapterChunkIndexer';
+import { CHAPTER_SUMMARY_SOURCE_KIND } from '../db/chapterSummaryIndexer';
 import { getProjectById } from '../db/projectRepository';
-import { listChapterSummaries } from '../db/worldStateRepository';
-import { isSqliteVecAvailable } from '../db/sqliteVecLoader';
-import { isEmbeddingSweepInflight } from '../db/embeddingSweepGate';
 import { getDb } from '../db';
 import { getLogger } from '../logger';
-import { resolveEmbeddingModel } from './modelGatewayIpc';
 
 /**
  * `source_kind` for OrisonSpace file assets (project_assets rows). This is the
@@ -71,21 +83,71 @@ type FaceStatus = { count: number; pending: number; model: string | null };
  * unavailable) → zero counts + log so the settings page always renders (never
  * throws — mirror closureCraftIpc).
  */
-function readFaceStatus(table: string, whereBody: string, params: unknown[]): FaceStatus {
+async function readFaceStatus(
+  table: string,
+  whereBody: string,
+  params: unknown[],
+): Promise<FaceStatus> {
   try {
     const db = getDb();
     const countRow = db
       .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${whereBody}`)
       .get(...params) as { n: number } | undefined;
-    const pendingRow = db
-      .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${whereBody} AND content_hash IS NULL`)
-      .get(...params) as { n: number } | undefined;
+    const lane = table === 'closure_entry' ? 'entry' : 'craft';
+    const idColumn = lane === 'entry' ? 'entry_id' : 'craft_id';
+    const entries = db
+      .prepare(
+        `SELECT ${idColumn} AS id,source_kind,content_hash,${lane === 'entry' ? 'entry_type' : 'NULL AS entry_type'} FROM ${table} WHERE ${whereBody}`,
+      )
+      .all(...params) as Array<{
+      id: string;
+      source_kind: string;
+      content_hash: string | null;
+      entry_type: string | null;
+    }>;
+    const current = new Set(
+      await qualifyWriterEntries(
+        lane,
+        entries.map((row) => row.id),
+      ),
+    );
+    const policies: Record<string, (typeof VECTOR_POLICIES)[keyof typeof VECTOR_POLICIES]> = {
+      asset_card: VECTOR_POLICIES.assets,
+      setting_card: VECTOR_POLICIES.cards,
+      setting_md: VECTOR_POLICIES.settings,
+      chapter: VECTOR_POLICIES.chapters,
+      chapter_summary: VECTOR_POLICIES.summaries,
+      material: VECTOR_POLICIES.materials,
+      material_chunk: VECTOR_POLICIES.materials,
+      craft_card: VECTOR_POLICIES.claims,
+      bundled: VECTOR_POLICIES.craft,
+      user: VECTOR_POLICIES.craft,
+    };
+    let pending = 0;
+    let checked = 0;
+    for (const row of entries) {
+      if (checked > 0 && checked % 4 === 0) {
+        await yieldToEventLoop();
+      }
+      checked += 1;
+      const policy =
+        row.source_kind === PROJECT_ASSET_SOURCE_KIND && row.entry_type === 'image'
+          ? VECTOR_POLICIES.images
+          : policies[row.source_kind];
+      if (
+        row.content_hash === null ||
+        !current.has(row.id) ||
+        !policy ||
+        !(await hasCurrentVectorProjection(lane, row.id, policy))
+      )
+        pending++;
+    }
     const modelRow = db
       .prepare(`SELECT model FROM ${table} WHERE ${whereBody} AND model IS NOT NULL LIMIT 1`)
       .get(...params) as { model: string } | undefined;
     return {
       count: Number(countRow?.n ?? 0),
-      pending: Number(pendingRow?.n ?? 0),
+      pending,
       model: modelRow?.model ?? null,
     };
   } catch (err) {
@@ -117,213 +179,242 @@ function readDistinctModels(table: string, whereBody: string, params: unknown[])
   }
 }
 
-export function registerClosureIndexIpc(): void {
-  ipcMain.handle('closure:index-status', async (_, input: { projectId?: string }): Promise<IndexStatus> => {
-    // dogfood #39（T2 C2）：配置面模型 + 各 scope 的 DISTINCT 存量模型 + pending →
-    // isVectorArmDegraded 判 degraded（与启动 reconcile db/embeddingIndexReconcile.ts
-    // 同一谓词同一语义——自动触发与 UI 信号判定单源，UI 只渲染不推导）。
-    // resolveEmbeddingModel 读本地小文件，status 轮询（重建中 2s）频率下成本可忽略。
-    //
-    // CR-T2-004（2026-08-25）：NEVER-throws 契约两处防御——
-    // ① resolveEmbeddingModel 的「NEVER throws」承诺不覆盖 readModelConfigFromDisk 的
-    //   fs 异常（readdirSync EACCES/锁）——包 try/catch，解析失败按未配置上报（页面恒渲染）；
-    // ② sqlite-vec 不可用（打包回归/扩展加载失败）= 结构性无向量臂——pending 是常态且
-    //   重建不可治，degraded 恒 false（否则永久降级横幅指引用户去点修不好的重建；
-    //   mirror embeddingIndexReconcile 的同款前置判断）。
-    let configuredModelId: string | null = null;
-    try {
-      configuredModelId = resolveEmbeddingModel()?.modelId ?? null;
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'closure index-status: embedding model resolve failed - reporting as unconfigured',
-      );
-    }
-    const vecArmAvailable = isSqliteVecAvailable();
-    // CR-T2-006：DISTINCT 存量模型随状态面 additive 透出（UI 不再用 LIMIT 1 回退链本地
-    // 重算 mismatch——混合态「存量含多模型版本」有因可陈）。CR-T2-014：sweepInflight 并入
-    // 状态面（UI 并进「重建中」防横幅闪）。
-    const craftFace = readFaceStatus('closure_craft_entry', '1=1', []);
-    const craftStoredModels = readDistinctModels('closure_craft_entry', '1=1', []);
-    const craft = {
-      ...craftFace,
-      degraded:
+export interface RegisterClosureIndexIpcOptions {
+  /** When true, `closure:index-status` gently wakes background auto-backfill when pending items exist and a vector model is ready. */
+  autoBackfillOnStatus?: boolean;
+  /** Cooperative abort signal wired from app quit drain. */
+  signal?: AbortSignal;
+}
+
+export function registerClosureIndexIpc(options: RegisterClosureIndexIpcOptions = {}): void {
+  registerGuardedIpc('closure:index-status', {
+    frame: 'main',
+    handler: async (
+      event,
+      input: { projectId?: string; triggerAutoBackfill?: boolean },
+    ): Promise<IndexStatus> => {
+      const projectId = input?.projectId?.trim() || null;
+      if (projectId) {
+        assertSenderBoundToProject(event, { projectId, channel: 'closure:index-status' });
+      }
+      // dogfood #39（T2 C2）：配置面模型 + 各 scope 的 DISTINCT 存量模型 + pending →
+      // isVectorArmDegraded 判 degraded（与启动 reconcile db/embeddingIndexReconcile.ts
+      // 同一谓词同一语义——自动触发与 UI 信号判定单源，UI 只渲染不推导）。
+      // resolveEmbeddingModel 读本地小文件，status 轮询（重建中 2s）频率下成本可忽略。
+      //
+      // CR-T2-004（2026-08-25）：NEVER-throws 契约两处防御——
+      // ① resolveEmbeddingModel 的「NEVER throws」承诺不覆盖 readModelConfigFromDisk 的
+      //   fs 异常（readdirSync EACCES/锁）——包 try/catch，解析失败按未配置上报（页面恒渲染）；
+      // ② sqlite-vec 不可用（打包回归/扩展加载失败）= 结构性无向量臂——pending 是常态且
+      //   重建不可治，degraded 恒 false（否则永久降级横幅指引用户去点修不好的重建；
+      //   mirror embeddingIndexReconcile 的同款前置判断）。
+      let configuredModelId: string | null = null;
+      try {
+        configuredModelId = vectorIntegrationDescriptor()?.model ?? null;
+      } catch (err) {
+        getLogger().warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'closure index-status: embedding model resolve failed - reporting as unconfigured',
+        );
+      }
+      const vecArmAvailable = vectorIntegrationAvailable();
+      // CR-T2-006：DISTINCT 存量模型随状态面 additive 透出（UI 不再用 LIMIT 1 回退链本地
+      // 重算 mismatch——混合态「存量含多模型版本」有因可陈）。CR-T2-014：sweepInflight 并入
+      // 状态面（UI 并进「重建中」防横幅闪）。
+      const craftFace = await readFaceStatus('closure_craft_entry', '1=1', []);
+      const craftStoredModels = readDistinctModels('closure_craft_entry', '1=1', []);
+      const craft = {
+        ...craftFace,
+        degraded:
+          vecArmAvailable &&
+          isVectorArmDegraded({
+            configuredModelId,
+            pending: craftFace.pending,
+            storedModels: craftStoredModels,
+          }),
+        storedModels: craftStoredModels,
+      };
+      const projectPath = projectId ? getProjectById(projectId)?.path : undefined;
+      const isSandbox = isShowcaseSandboxTarget({ projectId, projectPath, event });
+      const allowAutoBackfill =
+        !isSandbox &&
+        (options.autoBackfillOnStatus === true || input?.triggerAutoBackfill === true) &&
+        vecArmAvailable &&
+        configuredModelId !== null &&
+        !isEmbeddingSweepInflight();
+      if (!projectId) {
+        if (allowAutoBackfill && (craft.pending > 0 || craft.degraded)) {
+          schedulePendingIndexAutoBackfill({
+            reason: 'index-status',
+            configuredModelId,
+            craftPending: craft.pending,
+            craftDegraded: craft.degraded,
+            projectId: null,
+            storyPending: 0,
+            storyDegraded: false,
+            signal: options.signal,
+          });
+        }
+        return {
+          embeddingConfiguredModelId: configuredModelId,
+          sweepInflight: isEmbeddingSweepInflight(),
+          craft,
+          story: {
+            projectId: null,
+            projectAssets: 0,
+            assetCards: 0,
+            settingMd: 0,
+            chapterChunks: 0,
+            chapterSummaries: 0,
+            pending: 0,
+            model: null,
+            degraded: false,
+            storedModels: [],
+          },
+        };
+      }
+      // project_assets (`'asset_card'`) vs asset_cards (`'setting_card'`) vs setting_md
+      // (`'setting_md'`, Story 2.3 long-form prose) vs chapter (`'chapter'`, Story 8.3
+      // body chunks) vs chapter_summary (`'chapter_summary'`, Story 8.3) counts are
+      // scoped by project_id + source_kind; source_kind is bound as a param (the
+      // literals are trusted internal constants, but param-binding keeps the SQL
+      // uniform). readFaceStatus appends the pending/model predicates.
+      const pa = await readFaceStatus('closure_entry', 'project_id=? AND source_kind=?', [
+        projectId,
+        PROJECT_ASSET_SOURCE_KIND,
+      ]);
+      const ac = await readFaceStatus('closure_entry', 'project_id=? AND source_kind=?', [
+        projectId,
+        ASSET_CARD_SOURCE_KIND,
+      ]);
+      const sm = await readFaceStatus('closure_entry', 'project_id=? AND source_kind=?', [
+        projectId,
+        SETTING_MD_SOURCE_KIND,
+      ]);
+      const ch = await readFaceStatus('closure_entry', 'project_id=? AND source_kind=?', [
+        projectId,
+        CHAPTER_SOURCE_KIND,
+      ]);
+      const cs = await readFaceStatus('closure_entry', 'project_id=? AND source_kind=?', [
+        projectId,
+        CHAPTER_SUMMARY_SOURCE_KIND,
+      ]);
+      const storyPending = pa.pending + ac.pending + sm.pending + ch.pending + cs.pending;
+      const storyStoredModels = readDistinctModels('closure_entry', 'project_id=?', [projectId]);
+      const storyDegraded =
         vecArmAvailable &&
         isVectorArmDegraded({
           configuredModelId,
-          pending: craftFace.pending,
-          storedModels: craftStoredModels,
-        }),
-      storedModels: craftStoredModels,
-    };
-    const projectId = input?.projectId ?? null;
-    if (!projectId) {
+          pending: storyPending,
+          storedModels: storyStoredModels,
+        });
+      if (
+        allowAutoBackfill &&
+        (craft.pending > 0 || craft.degraded || storyPending > 0 || storyDegraded)
+      ) {
+        schedulePendingIndexAutoBackfill({
+          reason: 'index-status',
+          configuredModelId,
+          craftPending: craft.pending,
+          craftDegraded: craft.degraded,
+          projectId,
+          storyPending,
+          storyDegraded,
+          signal: options.signal,
+        });
+      }
       return {
         embeddingConfiguredModelId: configuredModelId,
         sweepInflight: isEmbeddingSweepInflight(),
         craft,
         story: {
-          projectId: null,
-          projectAssets: 0,
-          assetCards: 0,
-          settingMd: 0,
-          chapterChunks: 0,
-          chapterSummaries: 0,
-          pending: 0,
-          model: null,
-          degraded: false,
-          storedModels: [],
+          projectId,
+          projectAssets: pa.count,
+          assetCards: ac.count,
+          settingMd: sm.count,
+          chapterChunks: ch.count,
+          chapterSummaries: cs.count,
+          // pending across ALL FIVE story source kinds (a story-level pending total).
+          pending: storyPending,
+          // model provenance: project_assets rows are the canonical story face, so
+          // prefer its model; fall back down the chain when only later faces are
+          // indexed (a pure-setting-prose project has no project_assets rows).
+          model: pa.model ?? ac.model ?? sm.model ?? ch.model ?? cs.model,
+          degraded: storyDegraded,
+          storedModels: storyStoredModels,
         },
       };
-    }
-    // project_assets (`'asset_card'`) vs asset_cards (`'setting_card'`) vs setting_md
-    // (`'setting_md'`, Story 2.3 long-form prose) vs chapter (`'chapter'`, Story 8.3
-    // body chunks) vs chapter_summary (`'chapter_summary'`, Story 8.3) counts are
-    // scoped by project_id + source_kind; source_kind is bound as a param (the
-    // literals are trusted internal constants, but param-binding keeps the SQL
-    // uniform). readFaceStatus appends the pending/model predicates.
-    const pa = readFaceStatus(
-      'closure_entry',
-      'project_id=? AND source_kind=?',
-      [projectId, PROJECT_ASSET_SOURCE_KIND],
-    );
-    const ac = readFaceStatus(
-      'closure_entry',
-      'project_id=? AND source_kind=?',
-      [projectId, ASSET_CARD_SOURCE_KIND],
-    );
-    const sm = readFaceStatus(
-      'closure_entry',
-      'project_id=? AND source_kind=?',
-      [projectId, SETTING_MD_SOURCE_KIND],
-    );
-    const ch = readFaceStatus(
-      'closure_entry',
-      'project_id=? AND source_kind=?',
-      [projectId, CHAPTER_SOURCE_KIND],
-    );
-    const cs = readFaceStatus(
-      'closure_entry',
-      'project_id=? AND source_kind=?',
-      [projectId, CHAPTER_SUMMARY_SOURCE_KIND],
-    );
-    const storyPending = pa.pending + ac.pending + sm.pending + ch.pending + cs.pending;
-    const storyStoredModels = readDistinctModels('closure_entry', 'project_id=?', [projectId]);
-    return {
-      embeddingConfiguredModelId: configuredModelId,
-      sweepInflight: isEmbeddingSweepInflight(),
-      craft,
-      story: {
-        projectId,
-        projectAssets: pa.count,
-        assetCards: ac.count,
-        settingMd: sm.count,
-        chapterChunks: ch.count,
-        chapterSummaries: cs.count,
-        // pending across ALL FIVE story source kinds (a story-level pending total).
-        pending: storyPending,
-        // model provenance: project_assets rows are the canonical story face, so
-        // prefer its model; fall back down the chain when only later faces are
-        // indexed (a pure-setting-prose project has no project_assets rows).
-        model: pa.model ?? ac.model ?? sm.model ?? ch.model ?? cs.model,
-        degraded:
-          vecArmAvailable &&
-          isVectorArmDegraded({
-            configuredModelId,
-            pending: storyPending,
-            storedModels: storyStoredModels,
-          }),
-        storedModels: storyStoredModels,
-      },
-    };
+    },
   });
 
-  ipcMain.handle(
-    'closure:rebuild-story-index',
-    async (_, input: { projectId: string }): Promise<StoryRebuildResult> => {
-      // CR-T2-005：与在途 embedding 重建扫互斥（启动 reconcile / save-model 迁移扫）——
-      // 并发重嵌竞争 entry_vec 的 DROP+重建。选「拒绝 + 模式 A error code」而非排队等待
-      // （UI toast 提示稍后重试，扫完成后状态面自动翻绿）。craft 重建（closure:rebuild-
-      // craft-kb）不在本闸面：其独立 vec0 表（closure_craft_vec）无 entry_vec 竞争面。
+  registerGuardedIpc('closure:rebuild-story-index', {
+    frame: 'main',
+    sandboxPolicy: 'deny-showcase-billing',
+    extractSandboxTarget: (input: { projectId?: string } | undefined) => {
+      const pid = typeof input?.projectId === 'string' ? input.projectId : undefined;
+      const resolvedPath = pid ? getProjectById(pid)?.path : undefined;
+      return { projectId: pid, projectPath: resolvedPath };
+    },
+    handler: async (event, input: { projectId: string }): Promise<StoryRebuildResult> => {
+      const projectId = input?.projectId;
+      const projectPath = projectId ? getProjectById(projectId)?.path : undefined;
+      assertNotShowcaseSandboxBilling({ projectId, projectPath, event });
+      if (projectId) {
+        assertSenderBoundToProject(event, {
+          projectId,
+          projectDir: projectPath,
+          channel: 'closure:rebuild-story-index',
+        });
+      }
+      // CR-T2-005：与在途 embedding 重建扫互斥（启动 reconcile / 自动补建 / 手动重建）。
       if (isEmbeddingSweepInflight()) {
         getLogger().warn('closure rebuild-story-index: rejected - embedding sweep in flight');
         return { ok: false, error: 'sweep-in-progress' };
       }
-      const projectId = input?.projectId;
-      const projectPath = projectId ? getProjectById(projectId)?.path : undefined;
       if (!projectPath) {
-        getLogger().warn({ projectId }, 'closure rebuild-story-index: no project path for projectId');
+        getLogger().warn(
+          { projectId },
+          'closure rebuild-story-index: no project path for projectId',
+        );
         return { ok: false, error: 'no-project-path' };
       }
-      try {
-        // reindexAll throws on a missing embedding model (expected user state)
-        // and on an embed-probe failure (operation-failed). It also DROPs+
-        // reCREATEs entry_vec on a dim change (global event) — same path the
-        // model-swap sweep uses. asset_cards share the per-project vec0 space,
-        // so they are re-embedded under the same resolved model right after.
-        const assetResult = await reindexAll(projectId);
-        const cardResult = await reindexAssetCards(projectPath, { force: true });
-        // Story 2.3: re-embed long-form setting prose (settings/*.md) under the
-        // same resolved model. reindexAll above throws on a missing model, so this
-        // is only reached when a model IS configured; reindexAllSettingMd shares
-        // the project's entry_vec (idempotent ensureEntryVecDim no-ops when the
-        // dim already matches reindexAll's probe).
-        const settingResult = await reindexAllSettingMd(projectPath, { force: true });
-        // Story 8.3 E1（CR 2026-08-20）：恢复面扩章源——entry_vec 结构/dim DROP 重建（启动迁移或
-        // reindexAll 的 dim change）会全项目丢向量，reindexAll 只重嵌 project_assets；章源（chunk
-        // 行 + 章摘要行）不在其恢复面 = 章向量永久丢失直到该章真实变更（迁移点已同步清 content_hash
-        // = pending_embed，本面补上重嵌路径）。
-        // - chunk：rebuildChapterChunks force 全量重扫（未变章也重嵌——手动重建按钮语义）。
-        // - 章摘要：逐 live summary episode 重索引（**无 force**——E1 迁移后 hash 已 NULL 必重嵌；
-        //   无迁移的手动重建下未变摘要 hash-skip 零成本，且其 synopsis 联动对刚 force 重建过的
-        //   章必然 hash-skip，不产生双份 embed）。
-        const chapterResult = await rebuildChapterChunks(projectId, projectPath, { force: true });
-        let summaryReindexed = 0;
-        for (const { episodeId } of listChapterSummaries(projectId)) {
-          try {
-            await reindexChapterSummaryEntry(projectId, projectPath, episodeId);
-            summaryReindexed += 1;
-          } catch (err) {
+      if (!vectorIntegrationAvailable()) {
+        return { ok: false, error: 'no-embedding-model' };
+      }
+      resetAutoBackfillCooldown();
+      const started = startBackgroundEmbeddingSweep(
+        async () => {
+          if (options.signal?.aborted) return;
+          const report = await rebuildProjectVectorSources(projectId, {
+            force: true,
+            signal: options.signal,
+          });
+          if (report.gaps.length) {
             getLogger().warn(
-              { err: err instanceof Error ? err.message : String(err), projectId, episodeId },
-              'closure rebuild-story-index: chapter_summary entry reindex failed - continuing',
+              { projectId, gaps: report.gaps },
+              'closure rebuild-story-index: background rebuild finished with gaps',
+            );
+          } else {
+            getLogger().info(
+              { projectId, payloads: report.payloads, originalUnits: report.originalUnits },
+              'closure rebuild-story-index: background rebuild completed',
             );
           }
-        }
-        getLogger().info(
-          {
-            projectId,
-            projectAssets: assetResult.reindexed,
-            assetCards: cardResult.reindexed,
-            settingMd: settingResult.reindexed,
-            chapterChunks: chapterResult.reindexed,
-            chapterSummaries: summaryReindexed,
-            orphaned: cardResult.orphaned + settingResult.orphaned + chapterResult.orphaned,
-            dimChanged: assetResult.dimChanged,
-            newDim: assetResult.newDim,
-          },
-          'closure rebuild-story-index: succeeded',
-        );
-        return {
-          ok: true,
-          reindexed:
-            assetResult.reindexed +
-            cardResult.reindexed +
-            settingResult.reindexed +
-            chapterResult.reindexed +
-            summaryReindexed,
-          dimChanged: assetResult.dimChanged,
-          newDim: assetResult.newDim,
-        };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        // Match the stable error thrown by reindexAll on a missing model.
-        const error: 'no-embedding-model' | 'operation-failed' = /no embedding model configured/i.test(msg)
-          ? 'no-embedding-model'
-          : 'operation-failed';
-        getLogger().warn({ err: msg, projectId }, 'closure rebuild-story-index: failed');
-        return { ok: false, error };
+        },
+        (err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          getLogger().warn(
+            { err: msg, projectId },
+            'closure rebuild-story-index: background rebuild failed',
+          );
+        },
+      );
+      if (!started) {
+        getLogger().warn('closure rebuild-story-index: rejected - embedding sweep in flight');
+        return { ok: false, error: 'sweep-in-progress' };
       }
+      // 立即非阻塞返回：扫闸已同步置 true，后台分批异步推进，UI 通过 closure:index-status 节流轮询观察实时进度。
+      return { ok: false, error: 'verification-pending' };
     },
-  );
+  });
 }

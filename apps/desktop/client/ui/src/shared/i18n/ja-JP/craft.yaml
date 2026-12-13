@@ -1,0 +1,1040 @@
+# ── craft ──
+craft:
+  title: "技法"
+  tabs:
+    guides: "公式ガイドとジャンル庫"
+    skills: "執筆方法論"
+    packs: "作品横断プリセット"
+    queue: "承認待ちキュー"
+    all: "すべてのカード"
+    rejected: "却下トレイ"
+    terms: "用語管理"
+  status:
+    pending_review: "審査待ち"
+    verified: "承認済み"
+    rejected: "却下"
+  badge:
+    stale: "解説要確認"
+    staleHint: "出典の再検証待ち、または変更・校正・削除された可能性があります — {count} 件の解説が再確認待ち（カード状態は維持）"
+    dispute: "見解相違"
+    disputeHint: "複数の出典で意味が対立しています — 裁定せず併記し、ランクで絞り込み可能"
+    mergeCandidate: "重複候補"
+  confidence:
+    low: "信頼度・低"
+    mid: "信頼度・中"
+    high: "信頼度・高"
+    tooltip: "AI 信頼度 {value}"
+  category:
+    qingxu: "感情表現技法"
+    xinxicha: "情報格差"
+    fubi: "伏線"
+    qiaoduan: "定番展開"
+    jiegou: "構造"
+    huoke: "読者引き込み"
+    qidaigan: "期待感制御"
+    jiegoudafa: "構造戦術"
+    zaogeng: "ネタ・掛け合い"
+    shijieguan: "世界観容量"
+    manzu: "カタルシス設計"
+    renshe: "キャラ設計"
+    sucai: "素材活用"
+  rank:
+    approved: "推奨"
+    normal: "通常"
+    rejected: "非推奨"
+  phase:
+    extracting: "切り出し中"
+    categorizing: "分類中"
+    dedup: "重複除去中"
+    landing: "カード生成中"
+  stats:
+    pending: "審査待ち {count}"
+    verified: "承認済み {count}"
+    rejected: "却下 {count}"
+    pendingTerms: "統合待ち用語 {count}"
+    dispute: "相違あり {count}"
+  list:
+    loading: "読み込み中…"
+    error: "読み込みに失敗：{message}"
+    empty: "技法カードがまだありません — 素材ページで講義やインタビューの蒸留を実行するか、右上の「新規技法カード」から手動登録してください"
+    searchPlaceholder: "技法名、タグ、主張、用語で検索…"
+    clearSearch: "クリア"
+    searchEmpty: "検索条件に一致する技法カードまたは用語がありません"
+  queue:
+    unlinkedMaterial: "未連携の素材"
+    groupCount: "{count} 枚"
+    emptyWithTargets: "{count} 件の素材を蒸留できます — 素材 → 蒸留 → 承認待ち：上の「一括蒸留」を押すか、素材ページから個別に実行してください"
+    emptyRunning: "素材を蒸留中です — 完了すると審査待ちカードがここに表示されます"
+    emptyDone: "すべて処理済みです — 承認待ちカード、統合待ちタスク、未蒸留の素材はありません"
+    importMaterialsCta: "参考資料をインポート"
+    emptyUnknown: "素材プールの準備がまだ整っていません（未読込または取得失敗）。蒸留可能数が不明なため「更新」で再試行してください"
+  rejected:
+    empty: "却下トレイは空です — 却下されたカードは復元用にここへ保管されます"
+  card:
+    back: "一覧へ戻る"
+    verify: "承認済みにする"
+    reject: "却下"
+    rejectConfirm: "却下を確定"
+    rejectReasonLabel: "却下理由（任意・却下トレイで確認可能）"
+    rejectReasonShown: "却下理由：{reason}"
+    recover: "復元する"
+    title: "技法名"
+    term: "用語（カテゴリは用語に自動連動）"
+    disputeToggle: "相違フラグ"
+    disputeOn: "見解相違あり（クリックで解除）"
+    disputeOff: "相違なし（クリックでマーク）"
+    tags: "タグ"
+    tagPlaceholder: "タグを追加…"
+    tagAdd: "追加"
+    tagRemove: "タグ {tag} を削除"
+    condensed: "主張（要点凝縮）"
+    sourceMaterials: "出典：{names}"
+    points: "実践ポイント（1 行 1 項目）"
+    scenarios: "適用場面（1 行 1 項目）"
+    counterexamples: "アンチパターン（1 行 1 項目）"
+    listFieldPlaceholder: "1 行に 1 件ずつ記入（空欄でなし）"
+    teachingCount: "解説 {count} 件"
+    teachings: "解説・教え（{count}）"
+    unknownAuthor: "著者不明"
+    originDecon: "作品分析実例『{book}』"
+    originDeconNoTitle: "作品分析実例"
+    tierOriginal: "一次・原作"
+    tierCommunity: "コミュニティ"
+    tierCriticism: "批評・論考"
+    staleHint: "元素材の再検証待ち、または変更・校正・削除済みです — 引用スナップショットは有効ですがアンカーがずれている可能性があります"
+    mediaStaleBadge: "出典要再確認"
+    mediaStaleHint: "このビューでは元メディアファイルを再検証していないか、移動・変更された可能性があります — 観察記録とアンカーは保持されているため、元メディアを確認してからご活用ください"
+    anchorJump: "原文の位置を開く"
+    anchorHint: "段落 {para} · 文字 {chars}（派生 .md 基準）"
+    anchorOpened: "素材の原文を開きました（段落 {para}）"
+    anchorMissing: "素材または派生 .md が見つかりません（削除済み？）— 引用スナップショットはカードに保持されています"
+    anchorOpenFailed: "原文を開けませんでした"
+    anchorPathCopied: "グローバルライブラリ素材のパスをコピーしました。システムエディタで開いてください：{path}"
+    originMediaWeb: "Web スナップショット解析"
+    originMediaVideo: "ローカル動画解析"
+    mediaSourceJump: "元メディアファイルを表示"
+    mediaSourceJumpHint: "フォルダで元メディアを表示またはパスをコピー（出典：{sourceId}）"
+    mediaSourceMissing: "元メディアファイルが見つかりません（移動または削除された可能性）— 観察記録はカードに保持されています"
+    mediaSourceRevealed: "フォルダ内で元メディアファイルを表示しました"
+    observationLabel: "研究員の視覚観察メモ"
+    observationNotQuote: "原文の逐語引用ではありません · 作者確認待ち"
+    consumedModalitiesLabel: "今回実際に消費したモダリティ"
+    modality_screenshots: "Web 元スクリーンショット"
+    modality_frames: "動画精密抽出フレーム"
+    modality_subtitles: "外部字幕タイムライン"
+    modalityNoAudio: "元音声トラックは未解析"
+    anchorWebScreenshot: "Web スクショアンカー #{id}"
+    anchorVideoFrame: "動画フレーム {time}（デコード時刻 {pts} 秒）"
+    anchorBasisExact: "精密フレームアンカー"
+    anchorSubtitleCues: "字幕区間 {range}（{count} 件）"
+    anchorCueCalibrated: "校正済みタイムライン"
+    anchorCueApproximate: "概算タイムライン（ずれ {offset} ms）"
+    mediaExpandImage: "元画像を拡大"
+    mediaCollapseImage: "画像をたたむ"
+    mediaPreviewUnavailable: "アンカー画像を読み込めません：{path}"
+    mediaPreviewLoading: "アンカー画像を読み込み中…"
+    mediaLimitationsLabel: "根拠の限界・補足"
+    delete: "削除"
+    deleteTitle: "クラフトカードを削除"
+    deleteConfirm: "クラフトカード「{title}」を完全に削除しますか？この操作は元に戻せません。"
+  tagFilterHint: "クリックしてこのタグで絞り込み"
+  merge:
+    title: "並列比較"
+    pendingTitle: "統合判断待ち（{count}）"
+    rowTitle: "重複候補の主張"
+    newClaim: "新しい主張"
+    existing: "既存カード"
+    similarity: "類似度 {value}"
+    similarityHint: "埋め込みコサイン類似度（純粋な数値計測）— 0.98 以上は自動統合済み、ここは 0.85–0.98 の人間レビュー帯です"
+    disputePredicted: "LLM による意味対立予測：{reason}"
+    noDispute: "LLM 判定：見解の対立なし"
+    disputeUnavailable: "対立判定を利用できません（蒸留時の LLM 判定に失敗）"
+    existingGone: "既存カードが削除されているため統合できません。左側で新しい主張を確認し、「別カードとして独立」または「却下」を選択してください。"
+    merge: "統合する"
+    independent: "別カードにする"
+    dismiss: "却下"
+    reviewGone: "この並列比較タスクはすでに裁定済みか存在しません"
+  terms:
+    pendingTitle: "統合待ち用語（{count}）"
+    pendingEmpty: "統合待ち用語はありません — AI 語彙外の提案があればここに表示されます"
+    approve: "承認"
+    merge: "統合先へまとめる"
+    mergeTargetPlaceholder: "統合先を選択…"
+    allTitle: "すべての用語（{count}）"
+    mergedInto: "統合済み → {target}"
+    pendingSuffix: "（統合待ち）"
+  distill:
+    run: "蒸留"
+    jump: "技法カードを見る"
+    idleBadge: "未蒸留"
+    pendingBadge: "蒸留待機中"
+    runningBadge: "{phase} · {elapsed}"
+    runningTooltip: "{phase} · 経過 {elapsed}"
+    doneBadge: "蒸留済み · 出力 {count}"
+    doneTooltip: "新規 {newCards} 枚 · 自動統合解説 {mergedAuto} 件"
+    doneTooltipStats: "台帳：主張 {claims} · アンカー付き {anchored} · アンカーなし破棄 {droppedNoAnchor} · 形式不正破棄 {droppedMalformed} · 未分類破棄 {droppedNoCategory}"
+    doneErrorNote: "備考：{note}"
+    failedBadge: "蒸留失敗 · クリックして再試行"
+    deletedBadge: "素材削除済み"
+    notDistillable: "素材が未準備です（保留中／失敗は蒸留不可）"
+    queuedToast: "蒸留キューに追加しました"
+    failedToast: "蒸留キューへの追加に失敗：{message}"
+    batchHead: "一括蒸留"
+    batchCount: "未蒸留 {count} 件"
+    batchRun: "未蒸留の素材を一括蒸留"
+    batchRunHint: "未蒸留・蒸留失敗の素材 {count} 件をキューへ追加します（進行状況は上の実行バーに表示）"
+    batchEmpty: "蒸留できる素材がありません（未準備、またはすべて蒸留済み／実行中）"
+    batchQueuedToast: "{count} 件の素材を一括でキューへ追加しました"
+    batchCountUnknown: "蒸留可能数不明"
+    batchPoolUnknown: "素材プールの準備がまだ整っていません — 「更新」を押して再試行してください"
+    skip:
+      not-found: "素材が存在しません"
+      not-ready: "素材が未準備です（保留中／失敗は蒸留不可）"
+      already-running: "すでに蒸留が進行中です"
+      hash-unchanged: "蒸留済みかつ元ファイル未変更 — スキップ"
+  action:
+    refresh: "更新"
+    newCard: "新規技法カード"
+  detail:
+    label: "技法詳細"
+    close: "詳細を閉じる"
+    resize: "詳細ペインの幅を調整"
+  hub:
+    docType:
+      shuangdian: "カタルシス設計"
+      jinshouzhi: "チート・固有能力"
+      playbook: "ジャンル攻略書"
+      qiaoduan: "シーン展開定石"
+      jiezou: "テンポ規範"
+      liliang: "パワー体系"
+      pattern: "プロット骨格"
+      character: "キャラ造形"
+      kaogu: "考証資料"
+      uncategorized: "未分類"
+    source:
+      bundled: "公式内蔵"
+      user_overlay: "自分用上書き"
+      user_research: "AI リサーチ"
+      decon: "作品分析の蓄積"
+    guides:
+      detailLabel: "公式ガイドと知識ドキュメント詳細"
+      searchPlaceholder: "タイトル、要約、タグ、ジャンルでガイドを検索…"
+      filterType: "技法カテゴリで絞り込み"
+      filterSource: "出典で絞り込み"
+      allTypes: "全カテゴリ"
+      allSources: "全出典"
+      pinnedOnly: "本作に固定済みのみ（{count}）"
+      summaryCount: "{shown} / {total} 編を表示（上書き {overlays}）"
+      empty: "現在ナレッジベースに表示できるガイド文書がありません"
+      filterEmpty: "現在の条件に一致する文書がありません"
+      overlayBadge: "カスタム上書き済み"
+      adultBadge: "成人向け"
+      recommendedBadge: "本作ジャンル推奨"
+      pinnedBadge: "本作に固定済み"
+      pinAction: "現在の作品に固定"
+      unpinAction: "本作から固定解除"
+      pinNeedsProject: "作品へガイドを固定するには先にプロジェクトを開いてください"
+      pinLimitReached: 1作品につき常駐固定できるガイドは最大 {max} 件までです。先に1件解除してください
+      pinnedToast: "現在の作品へ固定しました。執筆参照時に最上部へ表示されます"
+      unpinnedToast: "現在の作品から固定を解除しました"
+      quoteInChatAction: 会話に引用
+      quoteInChatPrompt: "技法ガイド『{title}』（ID: {id}）を参照して現在の執筆を支援してください：{summary}"
+      quotedInChatToast: 『{title}』をクロージャとの会話へ引用しました
+      editOverlay: "自分のグローバル上書きを編集"
+      cancelEdit: "編集をキャンセル"
+      saveOverlay: "グローバル上書きとして保存"
+      savingOverlay: "保存中…"
+      resetDefault: "公式既定に戻す"
+      deleteCustom: "カスタム文書を削除"
+      overlayEmptyError: "本文を空にすることはできません"
+      overlaySavedToast: "自分用のグローバル上書きとして保存しました"
+      overlaySaveFailed: "上書きの保存に失敗：{message}"
+      overlayResetToast: "公式の既定バージョンに戻しました"
+      customDeletedToast: "カスタム文書を削除しました"
+      overlayResetFailed: "復元に失敗：{message}"
+      fieldTitle: "文書タイトル"
+      fieldType: "技法カテゴリ"
+      fieldSummary: "要約"
+      fieldTags: "タグ（カンマ区切り）"
+      fieldBody: "本文（Markdown）"
+      sourceUrlLabel: "参考出典：{url}"
+    skills:
+      detailLabel: "執筆方法論の詳細"
+      searchPlaceholder: "方法論名、用途、参考資料で検索…"
+      summaryCount: "全 {count} 件の方法論"
+      empty: "内蔵の執筆方法論はまだありません"
+      filterEmpty: "検索条件に一致する方法論がありません"
+      refsCount: "参考資料 {count} 点"
+      mainDocTab: "主ガイド（SKILL.md）"
+      copyAction: "全文をコピー"
+      copiedToast: "方法論の全文をクリップボードにコピーしました"
+      copyFailedToast: "コピーに失敗しました。手動で選択してコピーしてください"
+      launchInChatAction: 会話で起動（@{skillId}）
+      launchInChatPrompt: "@{skillId} 「{title}」の方法論に沿って現在の作品を分析し、次のステップを進めてください："
+      launchedInChatToast: 「{title}」をクロージャとの会話に読み込みました
+      categories:
+        screenwriting: 脚本スタジオ＆冒頭改稿
+        methodology: 構成・ナラティブ方法論
+        craftOverlay: 単発ターン執筆強化
+        coldStart: 新作コールドスタート案内
+        custom: 作品ノウハウ＆カスタムスキル
+      displayNames:
+        screenwritingCraft: 脚本式シーン構想と3案展開
+        openingThreeChaptersOptimizer: 冒頭3章 商業連載診断
+        writersRoomRevisionCoach: ライターズルーム読み合わせ改稿コーチ
+        antiCollapseGuardrailsMethod: 長編破綻防止ガードレール設計
+        characterArchitect: キャラクター造形と立体設計
+        desireEmotionMethod: 欲望駆動と感情テンション法
+        fourCausesMethod: 四因ナラティブ因果法
+        informationGapMethod: 情報格差とサスペンス構築法
+        pacingRhythmMethod: テンポ制御とカタルシス設計
+        sceneDramaMethod: シーン劇的葛藤の構築法
+        sixStepMethod: 6段階長編メインアーク推論法
+        storyPremiseMethod: ログラインと高コンセプト抽出
+        worldBuildingMethod: 世界観とルール体系の構築
+        worldSystemArchitect: 世界ルール＆システム表設計
+        characterNaming: 考証ベース命名アシスタント
+        narrativeDepthArchitect: 叙事の奥行きと行間・サブテキスト精査
+        sceneStorycraftDirector: 単場シーン演出・ブロッキング監督
+        characterCraftArchitect: 人物アーク＆言動一貫性チェック
+        coldStartThorough: コールドスタート：重厚・立体設計
+        coldStartBackbone: コールドスタート：骨格高速構築
+        coldStartLightweight: コールドスタート：軽量最速執筆
+      descriptions:
+        screenwritingCraft: 極性反転・サブテキスト演出・同一テーマ3シーン比較で緊張感の高い場面を構想します。
+        openingThreeChaptersOptimizer: 商業連載基準に基づき、第1〜3章のフック・葛藤の回収・舞台転換ノードを章ごとに診断します。
+        writersRoomRevisionCoach: ライターズルームの多視点読み合わせを模擬し、行き詰まった草稿や平坦な場面の構造診断と部分書き直しを行います。
+        antiCollapseGuardrailsMethod: 長編連載向けに境界設定・敵役の合理性・力量上限・破綻防止ガードレールを設計します。
+        characterArchitect: 主人公と群像の欲望チェーン・内面の欠落・独自のアジェンダ・相関図の緊張感を構築します。
+        desireEmotionMethod: 登場人物の表層目標・深層渇望・感情の起伏カーブを分解して設計します。
+        fourCausesMethod: 質料因・形相因・動力因・目的因の4つの因果から本筋と転換点の必然性を検証します。
+        informationGapMethod: 読者と登場人物の間の情報格差を設計し、サスペンスとどんでん返しを精密に仕掛けます。
+        sixStepMethod: 6段階構成でメインストーリーの段階的エスカレーション・危機・カタルシス回収を推進します。
+        worldSystemArchitect: 論理的に破綻しない世界の土台・勢力駆け引き・追跡可能な数値／システム表を構築します。
+        characterNaming: 時代背景・階層の気品・音の響きに合わせて、被りがなく印象に残るキャラクター名を生成します。
+        narrativeDepthArchitect: 単一シーンのサブテキスト密度・モチーフの照応・重層的な劇的余韻を高めます。
+        sceneStorycraftDirector: 具体的な1シーンの立ち位置・導線・五感アンカー・感情ビートを精密に演出します。
+        characterCraftArchitect: キャラクターのセリフの口調・行動動機・成長アークの一貫性を厳密に保ちます。
+        coldStartThorough: じっくり作り込む長編向け：企画ブリーフ・世界観・群像・巻別プロットを順に磨き上げます。
+        coldStartBackbone: 素早く骨格を固める向け：核となるフック・主人公の目標・最初の3章の進行ルートを確定します。
+        coldStartLightweight: 閃きからすぐ書きたい向け：最小限の設定だけで即座に第1章の試筆とドローへ進みます。
+      producesLabels:
+        worldGuardrails: 世界ガードレール
+        characterEnsemble: 群像キャラ設計
+        characterDesign: キャラ設計
+        storyPremise: 物語前提
+        informationGap: 情報格差
+        pacingRhythm: テンポ設計
+        sceneDrama: シーン葛藤
+        outlineArchitecture: プロット構造
+        writingRules: 執筆ルール
+    packs:
+      detailLabel: "作品横断プリセットパック詳細"
+      searchPlaceholder: "パック名、概要、元プロジェクトで検索…"
+      filterKind: "パック種別で絞り込み"
+      allKinds: "全種別"
+      summaryCount: "全 {count} 個のプリセットパック"
+      empty: "作品横断の個人プリセットパックはまだありません — 文体・ガードレール・テンポ・作品分析ページからワンクリックで保存できます"
+      filterEmpty: "現在の条件に一致するプリセットパックがありません"
+      fromProject: "『{project}』より"
+      payloadLabel: "プリセット内容プレビュー（JSON）"
+      copyAction: "JSON をコピー"
+      exportAction: "ファイルへ書き出し"
+      deleteAction: "プリセットパックを削除"
+      copiedToast: "プリセット内容をクリップボードにコピーしました"
+      copyFailedToast: "コピーに失敗しました"
+      exportedToast: "プリセットパック「{name}」を書き出しました"
+      deleteConfirmTitle: "作品横断プリセットパックを削除"
+      deleteConfirmMessage: "プリセットパック「{name}」を完全に削除しますか？他の作品にすでに適用済みの設定には影響しません。"
+      deletedToast: "プリセットパック「{name}」を削除しました"
+      deleteFailedToast: "プリセットパックの削除に失敗：{message}"
+      kind:
+        writing_rules: "文体と執筆ルール"
+        guardrails: "ガードレールと禁忌"
+        plot_ruler: "テンポ基準"
+        card_schema: "設定カードテンプレート"
+        custom_table: "カスタムシステム表"
+        world_sim: "世界シミュレータールール"
+        atlas: "地図図鑑プリセット"
+        genre_bundle: "ジャンル一式パック"
+        anti_cliche_wordbank: "アンチクリシェ辞書"
+        decon_bundle: "作品分析レシピ"
+      reuseHint:
+        writing_rules: "任意のプロジェクトの「文体ルール」ページから直接インポートしてこの文体と規範を再利用できます。"
+        guardrails: "プロジェクトのガードレール設定ページで適用すると、創作境界と禁止語ルールを一括同期できます。"
+        plot_ruler: "プロットと構成パネルで、巻・章のテンポ配分を参考にしたりそのまま適用したりできます。"
+        card_schema: "設定ページで新しい設定カードやカスタム項目を作るときにこの項目骨格を再利用できます。"
+        custom_table: "システム表／数値パネルでこの表構造のまま新作のシステム表を初期化できます。"
+        world_sim: "世界シミュレーションページで新しいサンドボックスを作る際にこの勢力・推論設定を再利用できます。"
+        atlas: "世界図鑑ページでこの空間凡例とレイヤー設定を再利用できます。"
+        genre_bundle: "同じジャンルの新作を始めるとき、初期設計図として丸ごと再利用できます。"
+        anti_cliche_wordbank: "文体ルールや文体チェックで有効化し、陳腐な表現の反復を防げます。"
+        decon_bundle: "作品分析の軸、設定要約、文体統計をまとめており、新作の立ち上げ基準合わせや文体対照に使えます。"
+      openWritingRules: 文体ルールを開く
+      openDecon: 作品分析を開く
+    manualCard:
+      dialogTitle: "技法カードを手動作成"
+      titlePlaceholder: "例：3 段階エスカレート逆転カタルシス"
+      summaryPlaceholder: "この技法がどの執筆課題を解決するか一言で要約…"
+      condensedPlaceholder: "核となる原理と具体的な書き方を明記（技法カードのコア主張として保存されます）…"
+      tagsPlaceholder: "例：カタルシス, 布石, サスペンス（カンマ区切り）"
+      ratingScopeLabel: "適用対象範囲"
+      scopeGeneral: "全年齢向け汎用"
+      scopeAdult: "成人向け限定（R18）"
+      sectionClaim: "コア主張"
+      sectionPoints: "実践ポイント"
+      sectionScenarios: "適用シーン"
+      sectionCounterexamples: "よくあるアンチパターン"
+      cancel: "キャンセル"
+      submit: "グローバル技法ライブラリへ保存"
+      saving: "保存中…"
+      createdToast: "技法カード「{title}」を作成し、グローバル知識庫に保存しました"
+      createFailedToast: "技法カードの作成に失敗：{message}"
+    terms:
+      preWriteReadiness: 執筆前レディネスチェック
+      cognitionGraph: キャラクター認知視点
+      independentAgenda: 独立行動アジェンダ
+      syncIntoStoryFiles: 作品の設定・プロットファイルへ自動反映
+      storyUnits: ストーリーユニット
+      settingArchive: 対応設定アーカイブ
+    experts:
+      sectionTitle: 深掘りエキスパート設定（組み込み・プロジェクト）
+      countSummary: 組み込み {builtin} 件 · プロジェクト独自 {project} 件
+      loadError: エキスパート設定の読み込みに失敗しました：{message}
+      layerBuiltin: 組み込み
+      layerProject: プロジェクト独自
+      securityWarn: セキュリティ警告
+      securityWarnHint: このエキスパート設定はセキュリティ確認警告を検出しました。指示範囲を確認してください。
+      securityBlocked: セキュリティによりブロック
+      securityBlockedHint: 高リスクのセキュリティ規則によりブロックされ、深掘り実行時には読み込まれません。
+    learn:
+      openBtn: 経験からスキル結晶化（/learn）
+      dialogTitle: 経験からプロジェクトスキルを結晶化（/learn）
+      dialogSubtitle: 執筆の振り返りで得た有効な技法や注意点をプロジェクトスキルとして保存し、安全検査後に自動で活用します。
+      needsProject: プロジェクトにスキルを保存するには、先にプロジェクトを開いてください。
+      requiredFieldsError: スキル名・概要説明・方法論本文をすべて入力してください。
+      bridgeUnavailable: デスクトップのスキル結晶化インターフェースが利用できません。アプリを再起動するか後でもう一度お試しください。
+      savedToast: プロジェクトスキル「{slug}」を結晶化しました
+      saveFailedGeneric: スキルの結晶化に失敗しました。入力内容を確認して再試行してください。
+      successTitle: プロジェクトスキルを保存しました：{slug}
+      savedPathLabel: 保存先：
+      descriptionTruncatedHint: 補足：概要説明が文字数上限を超えたため、自動で短縮されました。
+      securityWarningsTitle: 保存済み（セキュリティ確認警告あり）
+      securityBlockedTitle: セキュリティ検査によりブロックされました（未保存）
+      alreadyExistsHint: 同名のスキル「{slug}」が既に存在します。上書きする場合は下のチェックを有効にして再保存してください。
+      reasonInvalidSlug: スキル名から有効な識別子を生成できませんでした。別の名称をお試しください。
+      reasonEmptyBody: 方法論本文は空にできません。
+      reasonSecurityBlocked: 高リスクのセキュリティ規則（命令上書きや情報持ち出し等）に該当しました。該当箇所を取り除いて再試行してください。
+      reasonAlreadyExists: 同名のプロジェクトスキルが既に存在します
+      reasonSandboxReadonly: サンプルサンドボックス作品は読み取り専用のため、プロジェクトスキルを保存できません。
+      reasonPathEscape: 保存先パスがプロジェクトの安全ディレクトリ境界を越えたため拒否されました。
+      reasonRatingTrackBlocked: 現在の作品レーティング設定ではこの内容を保存できません。
+      reasonInvalidInput: 入力形式が正しくありません。各項目を確認して再試行してください。
+      fieldName: スキル名
+      fieldNamePlaceholder: 例：faction-info-gap-pacing
+      fieldPermission: 適用権限モード
+      permission_discussion: ディスカッション
+      permission_execution: 実行反映
+      permission_readonly: 読み取り専用
+      permission_suggest: 提案モード
+      permission_auto: 自動協調
+      fieldDescription: 短い起動説明
+      fieldDescriptionHint: いつこのスキルを呼び出すかを一文で記入します（クロージャの選択時に参照）。
+      fieldDescriptionPlaceholder: 例：3勢力以上の情報格差や反転の伏線を組む章で使用する
+      fieldBody: 方法論本文（Markdown）
+      fieldBodyPlaceholder: 再利用できる判断手順、避けるべき反例チェックリスト、執筆原則を記入…
+      fieldAppliesTo: 適用場面（任意）
+      fieldAppliesToPlaceholder: 例：策謀章、クライマックス反転前
+      fieldProduces: 出力タイプ（任意）
+      fieldProducesPlaceholder: 例：scene-drama、information-gap
+      fieldSourceSummary: 経験の出典メモ（任意）
+      fieldSourceSummaryPlaceholder: 例：第12章の改稿振り返りとギャップ深掘り第3ラウンドの結論
+      fieldOverwrite: 同名のプロジェクトスキルが存在する場合は上書きする
+      createAnother: もう1件結晶化
+      cancelBtn: キャンセル
+      doneBtn: 完了
+      submitBtn: 検査して結晶化保存
+      submittingBtn: 安全検査・保存中…
+  toast:
+    saved: "保存しました"
+    savedDowngraded: "保存しました — 承認済みカードを編集したため審査待ちに戻りました"
+    saveFailed: "保存に失敗：{message}"
+    reviewFailed: "操作に失敗：{message}"
+    verified: "承認しました — 検索対象に登録されました"
+    rejected: "却下しました — カードは却下トレイに保管され、いつでも復元できます"
+    recovered: "復元しました — カードは審査待ちに戻りました"
+    rankSaved: "解説ランクを更新しました（カード状態は変更されません）"
+    mergeMerged: "統合しました — 解説を既存カードへ紐付けました（審査待ちへ戻ります）"
+    mergeIndependent: "独立させました — 新しいカードを作成しました（審査待ち）"
+    mergeDismissed: "この主張を却下しました（記録保持）"
+    mergeFailed: "裁定に失敗：{message}"
+    termApproved: "用語「{name}」を承認しました"
+    termMerged: "用語「{name}」を統合しました — {count} 枚のカードを移行先用語へ切り替えました"
+    termFailed: "用語操作に失敗：{message}"
+    deleted: "クラフトカードを削除しました"
+    deleteFailed: "クラフトカードの削除に失敗しました：{message}"
+
+# ── materials ──
+materials:
+  parser:
+    jobSummary: "{status} · {mode}"
+    historyEntry: "{status} · {mode} · {created}"
+    stoppedLocalNotice: "ローカル待機を停止しました。実際の実行状態は元のタスクを確認してください（キャンセルはまだ確定していません）。"
+    taskRevision: "このタスク開始時の設定リビジョン：{revision}"
+    settings: "解析設定"
+    title: "ドキュメント解析 · {name}"
+    refresh: "解析進捗を照会"
+    loading: "解析記録を読み込み中…"
+    readFailed: "解析記録の読み込みに失敗：{message}"
+    unavailable: "解析は現在利用できません：{message}"
+    notStarted: "この PDF にはまだ解析記録がありません。"
+    startLocal: "ローカル解析を開始"
+    startOnline: "アップロードして公式オンライン解析を開始"
+    uploadNotice: "この PDF を MinerU 公式サービスへアップロードします。利用枠と制限は公式案内をご確認ください。"
+    localNotice: "この PC 上で解析します。失敗しても自動でアップロードされることはありません。"
+    frozenSettings: "このタスクは開始時点の処理場所と設定を引き継ぎます。設定変更は以降のタスクにのみ反映されます。"
+    stages: "解析とインポート進捗"
+    working: "ドキュメントを処理中"
+    retrySuffix: "未完了ステージを続行"
+    stopWaiting: "待機を停止"
+    stoppedNotice: "ローカル待機を停止しました。オンラインタスクは処理中の可能性があります。照会や続行時は元のタスクを引き継ぎます。"
+    source: "元ページ出典を見る"
+    sourcePage: "第 {page} ページ"
+    noPageText: "このページには表示できる抽出テキストがありません。"
+    region: "元ページ領域（PDF ポイント）：{bounds}"
+    normalizedRegion: "元ページ領域（正規化座標）：{bounds}"
+    pageOnly: "信頼できる領域情報が提供されていないため、元ページ単位でのみ特定しています。"
+    confidence: "パーサー提供の信頼度：{value}"
+    viewFigure: "図表リソースを見る"
+    viewPageImage: "元ページ画像を見る"
+    noPageImage: "パーサーから検証可能なページ全体画像が提供されていません。図表リソースはページ全体を表すものではありません。"
+    loadingImage: "保存済み画像を読み込み中"
+    imageFailed: "画像の読み込みに失敗しました。リソースを選び直して再試行してください。"
+    sourceImage: "第 {page} ページの全体画像"
+    figureImage: "第 {page} ページの図表リソース"
+    detailsTruncated: "現在の表示では一部のページまたは内容が省略されています（抽出欠落ではありません）。"
+    history: "解析記録"
+    mode:
+      local: "ローカル MinerU"
+      online: "公式オンライン MinerU"
+    status:
+      pending: "処理待ち"
+      running: "処理中"
+      completed: "解析とインポート完了"
+      failed: "未完了"
+      partial: "一部のみ完了"
+      unknown: "上流実行結果の確認待ち"
+      stopped: "待機停止"
+      stale: "元ファイルまたは設定が変更されたため、古い結果は公開されませんでした"
+    stage:
+      execution: "解析"
+      fetch: "結果を取得"
+      persist: "構造とリソースを保存"
+      import: "素材として取り込み"
+      index: "検索インデックスを準備"
+      notify: "更新を通知"
+    stageState:
+      pending: "未開始"
+      running: "進行中"
+      done: "完了"
+      failed: "失敗（復旧方法を確認できます）"
+      unknown: "確認待ち"
+    coverage:
+      partial: "一部のページのみ取得されたため、文書全体の解析成功とはみなされません。"
+      unknown: "ページカバー範囲が未確定のため、文書全体の解析成功とはみなされません。"
+  library:
+    metadataUnavailable: "グローバルライブラリが現在利用できません。編集内容はこのフォームに保持されています。状態を確認してから保存してください。"
+    importUnavailable: "グローバルライブラリが現在利用できません。入力と既存結果は保持されています。状態を確認してからインポートするか、「このプロジェクト」を選択してください。"
+    title: "グローバルライブラリを有効化"
+    loading: "グローバルライブラリを照会中…"
+    unavailable: "既存の資料は引き続き閲覧できます。処理を進めるにはグローバルライブラリを有効化してください。"
+    enable: "グローバルライブラリを有効化"
+    busy: "有効化中…"
+    ready: "グローバルライブラリ利用可能"
+    confirm: "現在ライブラリには {count} 件の資料があります。既存の資料・校正内容・出典情報は保持されます。有効化すると新たな処理履歴の記録が始まります（過去の処理履歴は復元できません）。この手順で資料が再処理されることはありません。"
+    failed: "グローバルライブラリの有効化または照会に失敗：{message}。更新して現在の状態を確認してください。"
+    recovery: "グローバルライブラリの復旧が必要です：{message}"
+  title: "素材"
+  scope:
+    project: "このプロジェクト"
+    global: "グローバルライブラリ"
+    projectDisabledHint: "プロジェクト未開放 — グローバルライブラリへ切り替えるか先にプロジェクトを開いてください"
+  list:
+    name: "名称"
+    medium: "出典種別"
+    quality: "品質"
+    chapters: "章分け"
+    chars: "文字数"
+    time: "取り込み日時"
+    empty: "まだ素材がありません — ファイルをドロップするか選択して取り込んでください"
+    searchPlaceholder: "素材名・作者・形式・出典で検索…"
+    clearSearch: "クリア"
+    searchEmpty: "現在の検索条件に一致する素材がありません"
+    loading: "読み込み中…"
+    error: "読み込みに失敗：{message}"
+    retry: "再試行"
+    emptyGuide: 参考小説・設定メモ・考証資料・サンプル原稿（Markdown / TXT / PDF / DOCX / EPUB）をドロップすると、AI 検索・作品分析・クラフトカード抽出にすぐ使えます。
+    emptyBrowse: ローカルファイルを選択
+  preview:
+    paneLabel: "グローバル素材本文プレビュー"
+    readOnlyBadge: "グローバル読み取り専用プレビュー"
+    charsInfo: "{shown} / {total} 文字を表示中"
+    copyPath: "パスをコピー"
+    loading: "グローバル素材の本文を読み込み中…"
+    error: "本文プレビューの読み込みに失敗：{message}"
+    truncatedHint: "先頭 {shown} 文字のみ読み込み済み（全 {total} 文字）"
+    loadMore: "さらに読み込む"
+    loadingMore: "読み込み中…"
+    loadMoreFailed: "続きの読み込みに失敗：{message}"
+  format:
+    txt: "TXT"
+    md: "MD"
+    docx: "DOCX"
+    pdf: "PDF"
+    epub: "EPUB"
+    srt: "SRT"
+    ass: "ASS"
+    vtt: "VTT"
+    mp4: "MP4"
+    mkv: "MKV"
+    webm: "WEBM"
+    mov: "MOV"
+    m4v: "M4V"
+  medium:
+    novel_text: "小説テキスト"
+    lecture: "講義録"
+    interview: "インタビュー"
+    criticism: "批評・論考"
+    wiki: "百科・コミュニティ"
+    other: "その他"
+    game_files: "ゲームファイル"
+    community_data: "コミュニティ文字起こし"
+    runtime_hook: "ランタイムフック"
+    screen_capture: "画面キャプチャ"
+    video: "動画"
+  tier:
+    original: "一次・原作"
+    community: "コミュニティ"
+    criticism: "批評・研究"
+    unspecified: "未指定"
+  quality:
+    scanned: "スキャン PDF"
+    nonUtf8: "文字コード要注意"
+    ok: "品質正常"
+    failed: "取り込み失敗"
+  chapter:
+    separator: "·"
+    count: "{count} 章"
+    method:
+      regex: "正規表現分割"
+      llm-fallback: "AI 補完分割"
+      manual: "手動校正"
+      none: "章分割なし"
+    confidence:
+      high: "高信頼"
+      medium: "中信頼"
+      low: "低信頼"
+      manual: "手動"
+    lowConfidenceBadge: "章区切り要確認"
+    lowConfidenceHint: "章境界の信頼性が低く手動校正待ちですが、検索機能には影響しません。派生 .md の章マーカーを編集して再取り込みすると校正が完了します。"
+  action:
+    delete: "削除"
+    deletePending: "削除処理中"
+    deletePendingHint: "削除が未完了のため、残存ファイルと元の削除リクエストは確認用に保持されています。更新して状態を確認できます。"
+    deleteConfirmTitle: "素材を削除"
+    deleteConfirmMessage: "「{name}」を削除しますか？元ファイル、派生 .md、検索インデックスがすべて削除されます。"
+    deleteConfirmLabel: "削除"
+    deleteAgain: "削除を再確認"
+    deleteAgainTitle: "素材の削除を再確認"
+    deleteAgainMessage: "前回の「{name}」の削除が完了しませんでした。現在のファイルは変更または差し替えられている可能性があります。
+
+      元ファイルパス：{path}
+
+      確定すると新しい削除リクエストを発行し、現在登録されている元ファイル・派生 .md・検索インデックスを削除します。"
+    reingest: "再取り込み"
+    openDerived: "派生 .md を開く"
+    revealDerived: "フォルダで表示"
+    revealInFinder: Finder で表示
+    editProvenance: "出典情報"
+    refresh: "更新"
+    import: "ファイル取り込み"
+    importHint: "ローカルからファイルを選んで取り込む"
+    decon: "作品分析"
+    deconHint: "この素材から新規作品分析を作成 — 作品分析ページでティアと分析軸を選択"
+    deconNotEligible: "分析不可：素材が未準備、0 章、または章分割の信頼度が低いため（先に再取り込みまたは校正してください）"
+    deepRead: 共読 DAG で精読
+    deepReadHint: この資料を共読 DAG ワークスペースで開き、クロージャと精読します
+    deepReadNotReady: 資料の取り込みが完了していないため、完了後に共読 DAG で開けます
+  detail:
+    label: "素材の詳細と出典"
+    close: "詳細パネルを閉じる"
+    resize: "ドラッグして詳細パネルの幅を調整"
+  import:
+    entrySeparator: " — "
+    dropzone: "ファイルをドロップするか選択して取り込み — 文書・字幕 TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT は 1 件最大 50MB、ローカル動画 MP4 / MKV / WEBM / MOV / M4V は 1 件最大 {videoMaxMb}MB（1 回最大 250 件）"
+    dropzoneGlobal: "ファイルをドロップするか選択してグローバルライブラリへ取り込み — TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT（1 回最大 250 件・1 件 50MB まで。ローカル動画は「このプロジェクト」専用です）"
+    dropzoneActive: "ドロップして取り込む"
+    browse: "ファイルを選択…"
+    progress: "取り込み中 {done}/{total}…"
+    summary: "{count} 件取り込み完了"
+    rejectedSummary: "{count} 件拒否"
+    failedSummary: "{count} 件取り込み失敗（ファイルはコピー済みのため確認して再試行してください）"
+    rejectedKind:
+      unsupported-format: "未対応の形式"
+      video-project-only: "ローカル動画は「このプロジェクト」のみ対応"
+      too-large: "50MB 超過"
+      too-large-video: "ローカル動画上限 {maxMb}MB 超過"
+      batch-overflow: "1 回のバッチ上限 250 件超過"
+      stem-conflict: "同名・別拡張子の競合（派生 .md を上書きします）"
+      sensitive: "保護されたシステムディレクトリ内のソース"
+      missing: "元ファイルにアクセスできません"
+    failedTitle: "取り込みに失敗：{message}"
+    source:
+      title: "出典をラベリング（スキップ可 — 一覧バッジ・検索・作品分析ですぐ使えます）"
+      skipMedium: "スキップ（既定：「その他」）"
+      skipTier: "スキップ（既定：「未指定」）"
+      saved: "保存済み"
+    sourceSaveFailed: "出典ラベルの保存に失敗：{message}"
+  provenance:
+    title: "出典情報"
+    nameLabel: "タイトル"
+    medium: "出典種別"
+    tier: "出典階層"
+    author: "作者"
+    lang: "言語"
+    originDate: "年代"
+    description: "概要"
+    mediumPlaceholder: "出典種別を選択"
+    tierPlaceholder: "出典階層を選択"
+    saved: "出典情報を更新しました"
+    nameSaved: "タイトルを更新しました"
+    saveFailed: "保存に失敗：{message}"
+    loading: "読み込み中…"
+    loadFailed: "読み込みに失敗：{message}"
+  online:
+    open: "オンライン取り込み"
+    title: "オンライン取り込み"
+    tabUrl: "URL 直接入力"
+    tabSearch: "キーワード検索"
+    scopeLabel: "取り込み先"
+    urlLabel: "Web アドレス"
+    urlPlaceholder: "https://…"
+    categoryLabel: "出典種別"
+    categoryHint: "事前入力される出典：{medium} · {tier}（取り込み後に出典情報から変更可能）"
+    category:
+      community-wiki: "百科・コミュニティ"
+      criticism: "批評記事"
+      author-interview: "作者インタビュー"
+      other: "その他"
+    import: "取り込む"
+    importing: "取り込み中…"
+    close: "閉じる"
+    queryPlaceholder: "キーワードを入力して Web と百科事典を同時検索"
+    search: "検索"
+    searching: "検索中…"
+    searchFailed: "検索に失敗：{message}"
+    searchEmpty: "結果がありません — 別のキーワードをお試しください"
+    importChecked: "選択した {count} 件を取り込む"
+    batchOverflow: "1 回に取り込めるのは最大 {max} 件です"
+    needProject: "プロジェクトレーンを使うには先にプロジェクトを開いてください（グローバル庫へ切替可）"
+    sourceWeb: "Web"
+    sourceWiki: "Wiki"
+    resultTitle: "取り込み結果"
+    outcome:
+      registered: "取り込み完了"
+      reused: "登録済み（内容変更なし・スキップ）"
+      orphaned: "処理中にソースファイルが消失したため保持しませんでした"
+    resultTruncated: "長文切り詰め"
+    resultFailed: "失敗"
+    failureKind:
+      bad-url: "URL 形式が無効です — http/https リンクを指定してください"
+      fetch-failed: "取得失敗 — ネットワークエラーまたはセキュリティポリシーによる拒否"
+      empty-content: "本文を取得できませんでした — テンプレートページまたはスクリプト描画の可能性があります"
+      oversize: "ページが大きすぎて取り込み上限を超えています"
+      stem-conflict: "既存の素材と名前が競合しています"
+      ingest-failed: "格納処理に失敗しました"
+      invalid-input: "入力値が無効です"
+      unregistered: "プロジェクト未登録 — プロジェクトを開き直して再試行してください"
+  toast:
+    deletePending: "「{name}」の削除は処理中です。残存ファイルは確認待ちとして保持されています。"
+    deleted: "「{name}」を削除しました"
+    deleteFailed: "削除に失敗：{message}"
+    reingested: "「{name}」を再取り込みしました"
+    reingestFailed: "再取り込みに失敗：{message}"
+    openDerivedFailed: "派生ファイルを開けませんでした"
+    derivedMissing: "派生 .md がまだ生成されていません — 先に再取り込みしてください"
+    pathCopied: "パスをコピーしました。システムエディタで開いてください：{path}"
+    pathUnavailable: "ファイルパスを取得できなかったため取り込めません — 「ファイルを選択…」をお試しください"
+  media:
+    sectionTitle: "メディアと時間アンカー証拠"
+    anchorStatus_exact: "精密時間アンカー"
+    anchorStatus_approximate: "概算時間アンカー"
+    anchorStatus_unanchored: "時間アンカーなし"
+    anchorDesc_exact: "デコードフレーム時刻または校正済み字幕マッピングに紐付いており、正確な再生時点で元映像クリップを照合できます。"
+    anchorDesc_approximate: "現在は生の字幕タイムラインまたはコンタクトシート概要のみを保持しており、時間指定は概算目安となります（フレーム単位校正は未完了）。"
+    anchorDesc_unanchored: "現在は派生テキストのみを保持し、管理されたメディアやタイムライン対応表がないため、架空の時間ジャンプは行いません。元動画の追加や再取り込みでアンカーを復元できます。"
+    kindLocalVideo: "ローカル動画原版"
+    kindSubtitle: "外部字幕トラック"
+    audioUnanalyzedBadge: "既定では元音声トラックを解析しません"
+    revealSource: "元メディアファイルを表示"
+    openDerivedText: "派生 .md を開く"
+    reingestForAnchor: "再取り込みしてアンカーを更新"
+    sourcePathLabel: "登録済み元ファイルパス"
+    videoEvidenceLabel: "管理対象動画エビデンス"
+    manifestPath: "メディアマニフェスト：{path}"
+    viewPath: "概要ビュー：{path}"
+    sourceDigest: "元ファイルチェックサム：{hash}"
+    transcriptEvidenceLabel: "管理対象字幕エビデンス"
+    rawCuesPath: "生の字幕トラック：{path}"
+    mappingPath: "時間対応表：{path}"
+    mappingAbsent: "段落からタイムラインへの校正済み対応表はまだ生成されていません"
+    transcriptDigest: "字幕チェックサム：{hash}"
+    modalityBoundaryNote: "コンタクトシートは簡易一覧表示のみで、フレーム抽出解析もサンプリングされた区間のみを対象とします。音声認識を有効化するまで BGM・環境音・声のトーンは解析されません。"
+
+# ── kbIndex ──
+kbIndex:
+  pageSubtitle: "派生検索インデックスの状態を確認し、手動で再構築します。インデックスは派生データのため、いつでも元ファイルから再生成できます。"
+  loading: "インデックス状態を読み込み中…"
+  craftTitle: "グローバル知識・プリセットライブラリ"
+  craftSubtitle: "プロジェクト間で共有される公式ガイド、AI リサーチノート、個人オーバーレイ、汎用プリセットパック（グローバル知識ディレクトリに保存）。"
+  openPresetHub: "グローバル知識・プリセットセンターを開く"
+  overviewBundled: "組み込み公式ガイド"
+  overviewResearch: "AI リサーチ文書"
+  overviewOverlays: "自分のグローバル上書き"
+  overviewPacks: "作品横断プリセットパック"
+  storyTitle: "現在のプロジェクト設定インデックス"
+  storySubtitle: "現在のプロジェクトのアセット（画像など）および設定カード（キャラ／場所／…／チート要素）の派生インデックスです。"
+  noProjectHint: "設定インデックスを確認・再構築するには、先にプロジェクトを開いてください。"
+  count: "エントリ数"
+  projectAssets: "アセット（画像など）"
+  assetCards: "設定カード"
+  settingMd: "設定散文（settings/*.md）"
+  chapterChunks: "章の本文チャンク"
+  chapterSummaries: "章の要約"
+  pending: "計算待ちベクトル"
+  pendingHint: "保留 {n}"
+  model: "埋め込みモデル"
+  modelNone: "インデックス済みのベクトルモデルはありません"
+  modelPending: "ベクトル計算待ち（{n} 件）"
+  degradedTitle: "ベクトル検索が縮退動作中"
+  degradedPending: "{n} 件のエントリでベクトルが未計算です。現在はテキスト検索のみで照合されます。"
+  degradedModel: "既存のベクトルは「{stored}」で作成されており、現在設定中の「{configured}」と一致しません。反映するには再構築してください。"
+  degradedMixed: "既存のベクトルが {n} 種類の異なるモデルバージョンから混在しています。全体を統一するにはフル再構築が必要です。"
+  degradedAction: "現在の検索バックエンドを確認してから再構築してください。必要に応じて先にモデルを読み込むかクラウドへ接続してください。"
+  rebuildCraft: "Craft KB を再構築"
+  rebuildStory: "設定インデックスを再構築"
+  rebuilding: "再構築中…"
+  rebuildCraftSuccess: "Craft ナレッジベースを再構築しました（全 {n} 件）。"
+  rebuildStorySuccess: "設定インデックスを再構築しました（全 {n} 件）。"
+  indexedSuccess: "設定カードインデックスの準備が完了しました（全 {n} 枚）。"
+  indexedError: "設定カードのインデックス作成に失敗：{reason}"
+  statusLoadFailed: "インデックス状態の読み込みに失敗：{reason}"
+  errorNoEmbeddingModel: "埋め込みモデルが未設定です。「モデル役割」ページで指定してください（使用可能なモデルは先に「モデル」ページで有効化する必要があります）。"
+  errorNoProjectPath: "現在のプロジェクトパスを解決できませんでした。プロジェクトを開き直して再試行してください。"
+  errorSweepInProgress: "バックグラウンドでインデックス再構築（起動時整合）が進行中です。完了後にこのページは自動更新されますので、少し待ってから再試行してください。"
+  errorOperationFailed: "再構築中にエラーが発生しました。詳細はログをご確認ください。"
+  rebuildStoryVerificationPending: "インデックスの検証が保留中です。現在の状態を確認してください。再構築の完了はまだ確定していません。"
+  maintenanceTitle: "グローバル索引メンテナンスと予算"
+  maintenanceSubtitle: "プロジェクト横断の素材再構築における 1 回あたりのトークン予算上限を設定します。"
+
+# ── sourceUpdates ──
+sourceUpdates:
+  title: "プロジェクト資料"
+  details: "資料詳細"
+  source: "出典"
+  task: "更新タスク"
+  detailTabs: "資料とタスク"
+  close: "詳細を閉じる"
+  resize: "詳細ペインの幅を調整"
+  refresh: "更新"
+  back: "執筆へ戻る"
+  loading: "確認中"
+  scanning: "絞り込み範囲内の出典を 1 ページずつ照合中…"
+  preparing: "出典を保存して確認中…"
+  awaitingReceipt: "今回のリクエストの実際の受理結果を待機中…"
+  search: "章を検索"
+  statusFilter: "ステータス"
+  from: "開始章"
+  to: "終了章"
+  selected: "{n} 件選択中"
+  clear: "クリア"
+  viewScope: "表示範囲"
+  selectedScope: "選択した出典"
+  updateSelected: "選択資料を更新 · {n}"
+  updateOne: "この章の資料を更新"
+  viewAll: "全巻の資料を見る"
+  selectionCleared: "絞り込み条件または段階が変更されたため、以前の選択をクリアしました。"
+  selectPage: "このページの更新対象を選択"
+  selectChapter: "第 {n} 章を選択"
+  chapter: "第 {n} 章"
+  remaining: "未処理の段階"
+  none: "なし"
+  page: "{page} / {total} ページ"
+  previous: "前へ"
+  next: "次へ"
+  noSources: "章の出典はまだありません"
+  noMatches: "一致する出典がありません"
+  selectSource: "詳細を確認する出典を選択"
+  sourceUnavailable: "現在の本文を検証できないため、資料更新を開始しません。"
+  diagnosticsReadOnly: "診断記録は独立して閲覧でき、今回の資料更新には関与しません。"
+  actionIdentity: "元の操作：{id}"
+  scopeCount: "出典 {n} 件"
+  scopeLabelsNote: "現在の章番号とタイトルは位置特定用の表示であり、タスク本来の出典は不変です。"
+  unmappedChapter: "元の章（現在の対応付けなし）"
+  actualStatus: "ホストに記録された状態のみを表示しています。停止後も、進行中だった結果は確認が必要です。"
+  continue: "この更新を開始"
+  resume: "未完了の段階を続行"
+  resend: "元のリクエストを再送"
+  stop: "以降の更新を停止"
+  check: "結果を確認"
+  pendingNotice: "このリクエストは完全には検証されていません。新しい操作を始める前に元の操作を確認してください。"
+  noSelectedTask: "更新タスクを選択してください"
+  recent: "更新履歴"
+  lastReceipt: "前回の段階レシート"
+  receiptIdentity: "レシート対象リクエスト：{id}"
+  previousReceipt: "このリクエストは未完了です。前回受理されたレシートを下に保持しています。"
+  historicalQualification: "適格性は実行時点の記録です。最新状態は出典詳細を更新して確認してください。"
+  absentReceipt: "記録された段階のみを一覧表示しています。記載がない段階が未実行とは限りません。"
+  noStageReceipt: "表示できる段階レシートがまだないため、実行結果は未確定です。"
+  resultDetail: "段階の詳細を見る"
+  axisUsage:
+    title: "5 軸の出典適格性と履歴使用量"
+    readOnly: "現在の出典適格性と元の実行精算は分けて表示されます。出典が変わっても過去の精算済み使用量は保持されます。更新は既存記録を読むだけです。"
+    chapterScope: "この軸診断は元の章のみを対象としています：{id}"
+    rows: "各軸の診断"
+    qualification: "現在の出典適格性"
+    accounting: "過去の精算"
+    gaps: "診断ギャップ："
+    noGaps: "ギャップの報告なし"
+    unavailable: "照合可能な診断または使用量がないため確認待ちです。使用量ゼロや出典の有効性を意味しません。"
+    pending: "確認待ち"
+    callsDetail: "ネイティブ呼び出し明細（{n} グループ）"
+    step: "元のステップ：{id}"
+    callKey: "呼び出しグループ：{id}"
+    callUsage: "このグループ · 記録 {tokens} トークン · 呼び出し {calls} 回 · 保留 {held} トークン · 不明分：{unknown}"
+    attempt: "試行：{id} · 会話：{conversation} · タスク：{task} · ネイティブ状態：{status}"
+    attemptUsage: "この試行 · 記録 {tokens} トークン · 保留 {held} トークン"
+    operationTotal: "元の操作の合計使用量"
+    operationScope: "元の操作全体の全章・全呼び出しを網羅します。各軸の明細はすでにこの合計に含まれているため、重複加算しないでください。"
+    tokens: "記録トークン"
+    calls: "呼び出し回数"
+    held: "保留トークン"
+    hasUnknown: "不明使用量を含む"
+    reported: "ネイティブ記録値であり、実際の請求額や実測トークン数ではありません。不明分はゼロ扱いしません。"
+    estimated: "ネイティブ推定値を含みます。実際の請求額や実測トークン数ではなく、不明分もゼロ扱いしません。"
+    violation: "ネイティブ使用量に予算違反記録があります。元の操作を確認してください。"
+    unattributed: "この章の軸に帰属しない呼び出しグループ"
+    unknown:
+      'yes': "はい、確認待ち"
+      'no': "いいえ"
+    coverage:
+      qualified: "この章の軸診断と出典適格性はすべて検証済みです。"
+      incomplete: "この章の軸診断の一部が未適格です。各軸とギャップを確認してください。"
+      no-axis-steps: "元の操作にこの章の軸ステップが存在しません。これによって出典の有効性や使用量ゼロが証明されるわけではありません。"
+    qualifications:
+      current: "最新・有効"
+      stale: "出典またはレシピが変更（要更新）"
+      unverified: "未検証"
+      cancelled: "キャンセル済み"
+      partial: "一部適格"
+      missing: "欠損"
+    accountings:
+      settled: "精算済み"
+      unknown: "不明・確認待ち"
+      not-recorded: "未記録"
+      unavailable: "取得不可・確認待ち"
+    gapLabels:
+      native-read-unavailable: "ネイティブ事実を読み取れませんでした"
+      native-usage-unavailable: "ネイティブ使用量を読み取れませんでした"
+      native-usage-owner-mismatch: "ネイティブ使用量が元の操作と一致しません"
+      native-completed-axis-proof-unavailable: "軸完了証明を取得できません"
+      native-completed-axis-proof-rejected: "軸完了証明が承認されませんでした"
+      native-completed-axis-proof-mismatch: "軸完了証明が一致しません"
+      native-facts-changed: "確認中にネイティブ事実が変化しました"
+      operation-not-completed: "元の操作がまだ完了していません"
+      operation-cancelled: "元の操作がキャンセルされました"
+      source-not-current: "出典が変更されました"
+      recipe-not-current: "レシピが変更されました"
+      recipe-unavailable: "レシピを検証できませんでした"
+      axis-usage-not-recorded: "軸の使用量が記録されていません"
+      axis-usage-unsettled: "軸の使用量が未精算です"
+      unattributed-native-calls: "未帰属のネイティブ呼び出しがあります"
+  outcomes:
+    current-reused: "既存結果を再利用"
+    rebuilt: "再構築を実行"
+    host-required: "設定またはホスト対応が必要"
+    cancelled: "停止信号を受信"
+    failed: "実行が成功しませんでした"
+  moreTasks: "次の履歴ページ"
+  previousTasks: "前の履歴ページ"
+  stages:
+    world: "世界イベント"
+    summary: "章の要約"
+    index: "検索インデックス"
+    promise: "伏線・約束"
+    arc: "成長アーク"
+    mention: "登場・言及"
+    story-sync: "物語同期"
+    atlas: "アトラス"
+    world-sim: "世界シミュ"
+  states:
+    current: "最新"
+    stale: "要更新"
+    partial: "一部完了"
+    missing: "未生成"
+    unverified: "要確認"
+    unavailable: "利用不可"
+    not-applicable: "対象外"
+  filters:
+    all: "すべての状態"
+    needs: "要更新"
+    current: "最新"
+    blocked: "要確認"
+  taskStates:
+    prepared: "準備済み"
+    running: "更新中"
+    completed: "完了"
+    stopped: "以降の更新を停止"
+    recovery: "結果確認待ち"
+    blocked: "一部完了または対処が必要"
+  errors:
+    historyReadFailed: "更新履歴を読み込めませんでした。再試行してください。"
+    readFailed: "現在の資料を照合できませんでした。更新して再試行してください。"
+    saveFailed: "選択した出典をすべて保存できませんでした。編集と選択状態は保持されており、更新タスクは作成されていません。"
+    sourceChanged: "出典内容または章の対応付けが変更されました。続行前に元の操作を確認してください。"
+    existingAction: "これらの出典にはすでに更新タスクが存在するため、元のタスクを開きました。"
+    unknown: "リクエスト結果が未確定です。先に元の操作を確認してください。"
+    scopeChanged: "作品 ID が変更されたため、古い資料と選択状態をクリアしました。画面を開き直してください。"
+    selectionLimit: "一度に選択できる出典は 128 件までです。範囲を狭めてください。"
+  focusedRepair:
+    title: "この章の世界状態のみ微調整"
+    subtitle: "章全体を再抽出せず、一言の指示だけで抽出済みの世界状態を部分修正します。反映前に差分をプレビューでき、反映後もワンクリックで取り消せます。"
+    instructionLabel: "補正の指示"
+    instructionPlaceholder: "例：主人公はこの章で酒場に到着しており、左腕の軽傷はまだ癒えていない…"
+    sandboxReadonly: "読み取り専用のサンプル作品（サンドボックス）のため、状態補正の実行および保存はできません。"
+    previewButton: "テストプレビュー"
+    previewing: "プレビューを実行中…"
+    commitButton: "選択項目を反映"
+    committing: "反映中…"
+    cancelButton: "プレビューを破棄"
+    undoButton: "この補正を取り消す"
+    undoing: "取り消し中…"
+    repreviewButton: "再プレビュー"
+    previewTitle: "反映予定の変更"
+    diffCount: "計 {n} 件の変更"
+    selectedCount: "{n} 件選択中"
+    beforeLabel: "変更前"
+    afterLabel: "変更後"
+    emptyValue: "（空）"
+    attemptsNote: "自動再検証を経て試行 {n} 回目で合格しました"
+    committedNotice: "{n} 件の状態補正を反映しました。"
+    undoneNotice: "直前の状態補正を取り消し、元の状態に戻しました。"
+    errors:
+      zero_effective_change: "テスト実行で有効な状態変化が発生しなかったため、変更は行われませんでした。"
+      dry_run_rejected: "今回のテスト結果が整合性チェックを通過しませんでした。より具体的な指示に補筆して再試行してください。"
+      cas_conflict: "プレビュー中に世界状態が変化したか、プレビューの有効期限が切れました。再度プレビューを実行してください。"
+      undo_cas_conflict: "反映後に世界状態へ新たな変更が加えられたため、後続の更新を保護するために自動取り消しできません。"
+      rating_track_blocked: "現在のレーティング設定では、この章の状態を補正できません。"
+      sandbox_blocked: "サンプルサンドボックス作品では状態補正を実行・保存できません。"
+      model_unavailable: "利用可能な抽出モデルがありません。「モデル」設定でモデルを構成・有効化してください。"
+      unknown: "状態補正を完了できませんでした。しばらくしてから再試行してください。"

@@ -1,7 +1,8 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
-import { getLintEngine, type LintEngine } from './lintEngine';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { getLintEngine, resolveChapterLintScanContext, type LintEngine } from './lintEngine';
 import { logger } from '../logger';
 
 // ── C1.2 R6（design §3.3）：post-settle 终稿 lint 账（纯代码记账，ADR-3）──
@@ -57,7 +58,7 @@ function sanitizeChapterIdForLedger(chapterId: string): string {
 
 export function lintChapterLedgerPath(projectPath: string, chapterId: string): string {
   const safeId = sanitizeChapterIdForLedger(chapterId);
-  return path.join(projectPath, '.orison', 'lint', `${safeId}.json`);
+  return path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'lint', `${safeId}.json`);
 }
 
 /**
@@ -80,7 +81,10 @@ export async function writeLintChapterLedger(args: {
     return false;
   }
   if (!text || text.length === 0) {
-    logger.info({ projectPath, chapterId }, 'lintLedger: draftText missing → skip (no final prose)');
+    logger.info(
+      { projectPath, chapterId },
+      'lintLedger: draftText missing → skip (no final prose)',
+    );
     return false;
   }
 
@@ -95,7 +99,12 @@ export async function writeLintChapterLedger(args: {
       return false;
     }
     // 全量桶（review=all 语义：issue 自带 review 字段；链段 L2 agent 桶投影归消费侧）。
-    const report = engine.scanText(text, { chapterId });
+    const lintCtx = resolveChapterLintScanContext({
+      projectPath,
+      chapterId,
+      chapterText: text,
+    });
+    const report = engine.scanText(text, { chapterId, ...lintCtx });
     const dir = path.dirname(filePath);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     atomicWriteFileSync(filePath, JSON.stringify(report, null, 2), 'utf-8');

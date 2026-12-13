@@ -1,4 +1,5 @@
 import type { ResolvedReferencePayload } from '../skill/runtime/referenceResolver';
+import type { NativeTurnReference } from '../types';
 
 export interface PendingSkillUserAction {
   type: 'ask_user';
@@ -10,6 +11,7 @@ export interface PendingSkillUserAction {
 
 export interface SerializedSkillRunState {
   skill: string;
+  nativeTurnReference?: NativeTurnReference;
   currentNodeId?: string;
   completedNodeIds: string[];
   loadedReferenceKeys: string[];
@@ -25,6 +27,7 @@ export interface SkillRunState extends SerializedSkillRunState {
 
 export function createSkillRunState(input: {
   skill: string;
+  nativeTurnReference?: NativeTurnReference;
   currentNodeId?: string;
   completedNodeIds?: string[];
   loadedReferenceKeys?: string[];
@@ -35,12 +38,24 @@ export function createSkillRunState(input: {
   referenceCache?: Map<string, ResolvedReferencePayload>;
 }): SkillRunState {
   const resolvedReferences = [...(input.resolvedReferences ?? [])];
-  const referenceCache = input.referenceCache ?? new Map<string, ResolvedReferencePayload>(
-    resolvedReferences.map((payload) => [payload.key, payload]),
-  );
+  const referenceCache =
+    input.referenceCache ??
+    new Map<string, ResolvedReferencePayload>(
+      resolvedReferences.map((payload) => [payload.key, payload]),
+    );
 
   return {
     skill: input.skill,
+    ...(input.nativeTurnReference
+      ? {
+          nativeTurnReference: Object.freeze({
+            ...input.nativeTurnReference,
+            ...(input.nativeTurnReference.toolOccurrence === undefined
+              ? {}
+              : { toolOccurrence: Object.freeze({ ...input.nativeTurnReference.toolOccurrence }) }),
+          }),
+        }
+      : {}),
     currentNodeId: input.currentNodeId,
     completedNodeIds: [...(input.completedNodeIds ?? [])],
     loadedReferenceKeys: [...(input.loadedReferenceKeys ?? [])],
@@ -56,6 +71,9 @@ export function serializeSkillRunState(state?: SkillRunState): SerializedSkillRu
   if (!state) return undefined;
   return {
     skill: state.skill,
+    ...(state.nativeTurnReference
+      ? { nativeTurnReference: structuredClone(state.nativeTurnReference) }
+      : {}),
     currentNodeId: state.currentNodeId,
     completedNodeIds: [...state.completedNodeIds],
     loadedReferenceKeys: [...state.loadedReferenceKeys],
@@ -70,6 +88,7 @@ export function restoreSkillRunState(state?: SerializedSkillRunState): SkillRunS
   if (!state) return undefined;
   return createSkillRunState({
     skill: state.skill,
+    nativeTurnReference: state.nativeTurnReference,
     currentNodeId: state.currentNodeId,
     completedNodeIds: state.completedNodeIds,
     loadedReferenceKeys: state.loadedReferenceKeys,

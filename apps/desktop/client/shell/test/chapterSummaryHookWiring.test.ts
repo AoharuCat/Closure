@@ -10,7 +10,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 // 参数正确、hook 抛错不阻摘要落盘」——vi.mock 索引器模块捕获调用（wiring 测试）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-chapter-summary-hook-wiring');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() +
+    (process.platform === 'win32' ? '\\' : '/') +
+    'test-tmp-chapter-summary-hook-wiring',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -34,7 +39,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 const { loadProject } = vi.hoisted(() => ({ loadProject: vi.fn() }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/sync')>();
+  return { ...actual, loadProject };
+});
 
 // 索引器 spy（wiring 测试不跑真索引——本体已在他套锚定；prune 同 mock 免真跑）。
 const { reindexChapterSummaryEntry, pruneOrphanChapterSummaryEntries } = vi.hoisted(() => ({
@@ -46,6 +54,8 @@ vi.mock('../main/db/chapterSummaryIndexer', () => ({
   pruneOrphanChapterSummaryEntries,
 }));
 
+import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import { projectDocumentSchema } from '@closure/shared-contracts';
 import { closeDb, getDb } from '../main/db/index';
 import {
   materializeChapterSummaryCore,
@@ -70,16 +80,17 @@ function clean() {
 }
 
 const PID = '00007';
-const PROJECT_DIR = '/proj/summary-hook-wiring'; // loadProject 已 mock——projectDir 只透传。
+const PROJECT_DIR = path.join(TEST_HOME, 'summary-hook-wiring');
 
-const DOC = {
+const DOC = projectDocumentSchema.parse({
+  ...createEmptyProjectDocument('HookWiring', 'novel'),
   episode_outlines: [
     { id: 'ep-1', index: 0, title: '一章' },
     { id: 'ep-2', index: 1, title: '二章' },
   ],
   promise_registry: { promises: [], beats: [] },
   scene_graph: { nodes: [] },
-};
+});
 
 function seedEpisode(episodeId: string, storyTime: number): void {
   insertWorldSlice(
@@ -94,7 +105,9 @@ function seedEpisode(episodeId: string, storyTime: number): void {
 describe.skipIf(!sqliteUsable)('章摘要物化点 → 摘要检索行 hook 接线（Story 8.3 S3）', () => {
   beforeAll(() => {
     clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
+    mkdirSync(PROJECT_DIR, { recursive: true });
+    saveProject(PROJECT_DIR, DOC);
     getDb();
   });
   afterAll(clean);
@@ -112,7 +125,7 @@ describe.skipIf(!sqliteUsable)('章摘要物化点 → 摘要检索行 hook 接�
     // X1：hook 已 fire-and-forget（后台串行链）——排空队列后断言（物化不再等待检索行索引）。
     await waitForSummaryIndexQueue();
     expect(reindexChapterSummaryEntry).toHaveBeenCalledTimes(1);
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledWith(PID, PROJECT_DIR, 'ep-1');
+    expect(reindexChapterSummaryEntry).toHaveBeenCalledWith(PID, PROJECT_DIR, 'ep-1', undefined);
   });
 
   it('hook 抛错 → best-effort：摘要行照常落盘、物化不抛（never-throws 契约）', async () => {

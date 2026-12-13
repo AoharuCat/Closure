@@ -35,7 +35,9 @@ describe('stripChapterMarkers / spliceChapterMarkers 恒等双射（R10）', () 
     const { body, markers } = stripChapterMarkers(md);
     expect(body).not.toContain('mat-chapter');
     expect(body).toContain('book_id=7546823812877143065');
-    expect(body).toBe('书名：无法告白：\nbook_id=7546823812877143065\n\n\n预付200万日元\n正文第一段。\n');
+    expect(body).toBe(
+      '书名：无法告白：\nbook_id=7546823812877143065\n\n\n预付200万日元\n正文第一段。\n',
+    );
     expect(markers).toHaveLength(2);
     expect(markers[0]!.markerLine).toBe(`${M0}\n`);
     expect(markers[1]!.markerLine).toBe(`${M1}\n`);

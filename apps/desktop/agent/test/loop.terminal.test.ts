@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { runLoop } from '../src/agent/loop';
+import { runGatewayPolicyFixture as runPolicyFixture } from './scriptedNativeFixtures';
 import type { SessionMessage, ToolCall, ToolDefinition } from '../src/types';
 
 /**
@@ -30,7 +30,7 @@ describe('runLoop terminal tool', () => {
     const collected: SessionMessage[] = [];
     let calls = 0;
 
-    await runLoop({
+    await runPolicyFixture({
       sessionId: 's1',
       projectPath: '.',
       messages: [{ id: 'u1', role: 'user', content: 'hi', createdAt: Date.now() }],
@@ -41,7 +41,11 @@ describe('runLoop terminal tool', () => {
         calls++;
         // 第 1 轮：助手调用 terminal 工具。如果主循环正确停止，
         // 第 2 轮 generate 不应被调用。
-        return { content: '调用 skill', toolCalls: [toolCall('call_a', 'skill')], finishReason: 'tool_calls' };
+        return {
+          content: '调用 skill',
+          toolCalls: [toolCall('call_a', 'skill')],
+          finishReason: 'tool_calls',
+        };
       },
       onMessage: (m) => collected.push(m),
       abort: new AbortController().signal,
@@ -52,7 +56,10 @@ describe('runLoop terminal tool', () => {
 
     // tool 结果照常持久化并与 tool_call 配对。
     const toolMsg = collected.find((m) => m.role === 'tool');
-    expect(toolMsg?.toolResults?.[0]).toMatchObject({ toolCallId: 'call_a', output: 'skill 已经回答用户了' });
+    expect(toolMsg?.toolResults?.[0]).toMatchObject({
+      toolCallId: 'call_a',
+      output: 'skill 已经回答用户了',
+    });
 
     // 只有一条 assistant 消息（调用 skill 那条），没有重复收尾。
     const assistantMsgs = collected.filter((m) => m.role === 'assistant');
@@ -63,7 +70,7 @@ describe('runLoop terminal tool', () => {
     const collected: SessionMessage[] = [];
     let calls = 0;
 
-    await runLoop({
+    await runPolicyFixture({
       sessionId: 's2',
       projectPath: '.',
       messages: [{ id: 'u1', role: 'user', content: 'hi', createdAt: Date.now() }],
@@ -73,7 +80,11 @@ describe('runLoop terminal tool', () => {
       generate: async () => {
         calls++;
         if (calls === 1) {
-          return { content: '调用 echo', toolCalls: [toolCall('call_a', 'echo')], finishReason: 'tool_calls' };
+          return {
+            content: '调用 echo',
+            toolCalls: [toolCall('call_a', 'echo')],
+            finishReason: 'tool_calls',
+          };
         }
         return { content: '收尾', toolCalls: undefined, finishReason: 'stop' };
       },

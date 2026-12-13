@@ -26,11 +26,7 @@ import type { CompileReport, CompileReportDegraded, CompileReportSegment } from 
 // 报告随链段 `compile_report` 伴生 artifact 携带（NodeResult 单 stateKey + mutate 先例 = 7.2 revision-guard），
 // 经 summarizeRunSnapshot 透出 summary.compileReport（mirror 章摘要 tokenEstimate 先例）。
 //
-// expected_downstream_consumers:
-// - Story 8.4 Step 7：assembleChapterChainArtifacts（settings 侧段报告产侧）+ brief-compiler-node（汇总/
-//   判档/降级/报告 mutate）+ summarizeRunSnapshot（透出）+ write_chapter（L3 leader 一行，B 段唯一 leader 侧改动）。
-// - Story 8.4 Step 9（压测）：满配热层合成数据 total < COMPILE_TH_WARN 断言（「正常写作永不触发」规模侧背书）。
-// - dogfood：TH_* 校准（deferred-work 记档）。
+export * from './compile-report-acp';
 
 // ── token 估算单源（estimateTextTokens）──
 //
@@ -80,7 +76,10 @@ export type CompileTier = 'L0' | 'L1' | 'L2';
  * 总额判档（纯代码机械比较，非语义）。L0 正常（仅度量报告）/ L1 压缩 / L2 移出。
  * L3（复杂场景）= L2 降级后仍 > hard → `buildCompileReport` 标 overloaded，不在此枚举。
  */
-export function judgeCompileTier(total: number, th: Readonly<CompileThresholds> = DEFAULT_COMPILE_THRESHOLDS): CompileTier {
+export function judgeCompileTier(
+  total: number,
+  th: Readonly<CompileThresholds> = DEFAULT_COMPILE_THRESHOLDS,
+): CompileTier {
   if (total >= th.move) return 'L2';
   if (total >= th.warn) return 'L1';
   return 'L0';
@@ -100,51 +99,85 @@ export type BriefCompileSegmentName =
   | 'forbidden' // #5 禁写（doNotWrite + gap_whitelist）——骨架（用户点名）
   | 'emotion_target' // #10 情绪目标——骨架（用户点名）
   | 'readiness' // 就绪阶梯元数据（微小）——不裁（无意义）
+  | 'world_simulation_sheet' // L2 写前世界与局势推演门（铁律防裁——紧缩配额，96K 不裁）
   | 'plot_points' // #6 关键剧情点场列表（sceneId + continuity；stateAtT 单列）——纯代码汇编段
-  | 'plot_points_state' // #6 stateAtT 状态快照（纯代码汇编段，L1 主压缩对象）
-  | 'promise_tasks' // #7 Promise 任务（纯代码汇编段）
+  | 'plot_points_state' // #6 stateAtT 状态快照（纯代码汇编段，L1 主压缩对象，96K 末位保底）
+  | 'promise_tasks' // #7 Promise 任务（纯代码汇编段，96K 倒数第二位保底）
   | 'open_decisions' // #8 未决决策警告（纯代码汇编段）
   | 'manipulation_directives' // Director 操控指令 structured（纯代码汇编段；#3 自然语言骨架并行保留）
-  | 'character_progressions'; // 本章角色弧走向（纯代码汇编段）
+  | 'character_progressions' // 本章角色弧走向（纯代码汇编段）
+  | 'preload_feedback_memory' // L1 预装：历史扣分与故事记忆（优先移出，可查工具重取）
+  | 'preload_canon_terms' // L1 预装：技法术语与拆解正史摘要
+  | 'preload_curves' // L1 预装：三曲线切片
+  | 'preload_atlas' // L1 预装：地图与跨地路程耗时
+  | 'preload_time_horizon' // L1 预装：章内安全时间与历法计划
+  | 'preload_episode_anchors'; // L1 预装：本集概览锚点
 
 /** 全部 brief 编译段名（枚举单源，测试与遍引用）。 */
 export const BRIEF_COMPILE_SEGMENT_NAMES: readonly BriefCompileSegmentName[] = [
-  'goal', 'params', 'info_control', 'pacing', 'forbidden', 'emotion_target', 'readiness',
-  'plot_points', 'plot_points_state', 'promise_tasks', 'open_decisions',
-  'manipulation_directives', 'character_progressions',
+  'goal',
+  'params',
+  'info_control',
+  'pacing',
+  'forbidden',
+  'emotion_target',
+  'readiness',
+  'world_simulation_sheet',
+  'plot_points',
+  'plot_points_state',
+  'promise_tasks',
+  'open_decisions',
+  'manipulation_directives',
+  'character_progressions',
+  'preload_feedback_memory',
+  'preload_canon_terms',
+  'preload_curves',
+  'preload_atlas',
+  'preload_time_horizon',
+  'preload_episode_anchors',
 ];
 
 /**
  * 铁律段集（**永不裁**，测试钉死）：用户点名四件（goal/信息控制/禁写/情绪目标）+ 其余 LLM 意图段
- * （params/pacing）+ readiness 元数据。机械判据：凡 leader 填写或意图承载段一律不裁——降级只动纯代码
- * 汇编段（见 COMPILE_L2_MOVE_ORDER）。设定侧铁律（全书目录 + 可查指针）在段内容层（compileSettingPrefix
- * 产的目录/指针 item），settings 侧无降级动作（见 estimateSettingsSegments 注释），天然不受梯影响。
+ * （params/pacing）+ readiness 元数据 + L2 写前推演门（world_simulation_sheet）。机械判据：凡 leader 填写、
+ * 意图承载或核心禁令/推演段一律不裁——降级只动其余纯代码汇编段（见 COMPILE_L2_MOVE_ORDER）。设定侧铁律
+ * （全书目录 + 可查指针）在段内容层（compileSettingPrefix 产的目录/指针 item），settings 侧无降级动作
+ * （见 estimateSettingsSegments 注释），天然不受梯影响。
  */
 export const COMPILE_IRON_BRIEF_SEGMENTS: readonly BriefCompileSegmentName[] = [
-  'goal', 'params', 'info_control', 'pacing', 'forbidden', 'emotion_target', 'readiness',
+  'goal',
+  'params',
+  'info_control',
+  'pacing',
+  'forbidden',
+  'emotion_target',
+  'readiness',
+  'world_simulation_sheet',
 ];
 
 /**
- * L2 移出梯（**只含纯代码汇编段**，顺序即移出优先序——设计取舍非语义判断）：
- * 1. `plot_points_state`：stateAtT 状态反哺是 6.6 后加的增强段（非十段原始段），且 L1 已收窄仍超时先移
- *    （信息差笔误防护另有 Reader-Audit info-gap 维兜底）。
- * 2. `promise_tasks`：query_promise（伏笔账）可整段重取——写手自查通道一等公民。
- * 3. `character_progressions`：弧走向增强段（advisory；弧全量本就归可查询 growth_curve，8.5「不进 brief」原则）。
- * 4. `open_decisions`：未决决策警告（advisory）。
- * 5. `manipulation_directives`：Director 指令 structured 副本（#3 自然语言骨架并行保留，L2 裁判降级为
- *    仅 #3 文本——禁透露语义不丢）。
- * 6. `plot_points`：场列表 + 连续性（scene_graph_read 可重取）——结构核心最后移。
+ * L2 移出梯（**只含纯代码汇编段**，顺序即移出优先序——避坑 #1 防误裁核心防线）：
+ * 1. 先移 L1 可按需重查的辅助预装切片（feedback/canon/curves/atlas/time/anchors）；
+ * 2. 再保持既有核心段序：`plot_points_state` -> `promise_tasks` -> `open_decisions` ->
+ *    `manipulation_directives` -> `character_progressions` -> `plot_points`（`world_simulation_sheet` /
+ *    `mustHide` / `taboos` 属铁律永不裁）。
  *
  * L2 动作 = 移出低优段（sequential：按序移至 projected total < th.move 为止）+ 降级记录携可查指针文案
  * （「想查用 query_story」——design §2.2）；写手侧无需内嵌指针行：写手自查通道（A 段）本就是拉取路径
  * （PHASE1 指令已教它按需查询），指针面向 leader/人（compileReport.degraded / L3 报告）。
  */
 export const COMPILE_L2_MOVE_ORDER: readonly BriefCompileSegmentName[] = [
+  'preload_feedback_memory',
+  'preload_canon_terms',
+  'preload_curves',
+  'preload_atlas',
+  'preload_time_horizon',
+  'preload_episode_anchors',
   'plot_points_state',
   'promise_tasks',
-  'character_progressions',
   'open_decisions',
   'manipulation_directives',
+  'character_progressions',
   'plot_points',
 ];
 
@@ -158,8 +191,32 @@ export const COMPILE_L1_SNAPSHOT_SUBJECT_CAP = 6;
 
 // ── 段估算 ──
 
-/** brief 字段 → 编译段分组（plot_points / plot_points_state 特殊处理：plotPoints 字段按 stateAtT 拆两段）。 */
-const SEGMENT_FIELDS: Readonly<Record<Exclude<BriefCompileSegmentName, 'plot_points' | 'plot_points_state'>, readonly (keyof ChapterBrief)[]>> = {
+type PreloadSegmentName =
+  | 'preload_feedback_memory'
+  | 'preload_canon_terms'
+  | 'preload_curves'
+  | 'preload_atlas'
+  | 'preload_time_horizon'
+  | 'preload_episode_anchors';
+
+const PRELOAD_SEGMENT_KEYS: Readonly<
+  Record<PreloadSegmentName, keyof NonNullable<ChapterBrief['preloadedSections']>>
+> = {
+  preload_feedback_memory: 'feedbackAndMemory',
+  preload_canon_terms: 'canonAndTerms',
+  preload_curves: 'curves',
+  preload_atlas: 'atlas',
+  preload_time_horizon: 'timeHorizon',
+  preload_episode_anchors: 'episodeAnchors',
+};
+
+/** brief 字段 → 编译段分组（plot_points / plot_points_state / preload_* 特殊处理）。 */
+const SEGMENT_FIELDS: Readonly<
+  Record<
+    Exclude<BriefCompileSegmentName, 'plot_points' | 'plot_points_state' | PreloadSegmentName>,
+    readonly (keyof ChapterBrief)[]
+  >
+> = {
   goal: ['goal', 'ending'],
   params: ['pov', 'tone'],
   info_control: ['readerKnows', 'protagonistKnows', 'mustHide', 'hintOnly'],
@@ -167,6 +224,7 @@ const SEGMENT_FIELDS: Readonly<Record<Exclude<BriefCompileSegmentName, 'plot_poi
   forbidden: ['doNotWrite', 'gap_whitelist'],
   emotion_target: ['emotionTarget'],
   readiness: ['readiness'],
+  world_simulation_sheet: ['worldSimulationSheet'],
   promise_tasks: ['promiseTasks'],
   open_decisions: ['openDecisions'],
   manipulation_directives: ['manipulationDirectives'],
@@ -194,7 +252,15 @@ export function estimateBriefSegments(brief: ChapterBrief): CompileReportSegment
   const segments: CompileReportSegment[] = [];
   for (const name of BRIEF_COMPILE_SEGMENT_NAMES) {
     if (name === 'plot_points' || name === 'plot_points_state') continue;
-    const json = pickJson(brief, SEGMENT_FIELDS[name]);
+    if (name in PRELOAD_SEGMENT_KEYS) {
+      const preloadKey = PRELOAD_SEGMENT_KEYS[name as PreloadSegmentName];
+      const text = brief.preloadedSections?.[preloadKey];
+      if (typeof text === 'string' && text.length > 0) {
+        segments.push({ name, token_estimate: estimateTextTokens(text) });
+      }
+      continue;
+    }
+    const json = pickJson(brief, SEGMENT_FIELDS[name as keyof typeof SEGMENT_FIELDS]);
     if (json !== undefined) segments.push({ name, token_estimate: estimateTextTokens(json) });
   }
   if (brief.plotPoints !== undefined) {
@@ -220,7 +286,9 @@ export function estimateBriefSegments(brief: ChapterBrief): CompileReportSegment
  * 顶层是整体骨架单元，无「不伤铁律的机械子项裁剪通道」（卡内容是一体渲染文本）。设定侧膨胀（如卡数
  * 爆炸）落到 L3（overloaded → 建议拆章/清理，人裁）——与「阈值=机械异常量级」定位一致。
  */
-export function estimateSettingsSegments(items: readonly PinnedPrefixItem[]): CompileReportSegment[] {
+export function estimateSettingsSegments(
+  items: readonly PinnedPrefixItem[],
+): CompileReportSegment[] {
   return items.map((item) => ({
     name: `settings:${item.label}`,
     token_estimate: estimateTextTokens(`${item.label}：\n${item.content}`),
@@ -245,7 +313,9 @@ export function buildStoryPlanSegment(
 ): CompileReportSegment {
   return {
     name: 'story_plan',
-    token_estimate: estimateTextTokens(JSON.stringify(selectScenesForEpisode(sceneGraph, episodeId))),
+    token_estimate: estimateTextTokens(
+      JSON.stringify(selectScenesForEpisode(sceneGraph, episodeId)),
+    ),
   };
 }
 
@@ -262,7 +332,8 @@ export function readSettingsCompileSegments(raw: unknown): CompileReportSegment[
     const name = (entry as { name?: unknown }).name;
     const tokenEstimate = (entry as { token_estimate?: unknown }).token_estimate;
     if (typeof name !== 'string' || name.length === 0) continue;
-    if (typeof tokenEstimate !== 'number' || !Number.isInteger(tokenEstimate) || tokenEstimate < 0) continue;
+    if (typeof tokenEstimate !== 'number' || !Number.isInteger(tokenEstimate) || tokenEstimate < 0)
+      continue;
     out.push({ name, token_estimate: tokenEstimate });
   }
   return out;
@@ -288,7 +359,11 @@ function trimStateAtTSubjects(
   let trimmed = false;
   const points = brief.plotPoints.map((p) => {
     const state = p.stateAtT;
-    if (!state || typeof state !== 'object' || !Array.isArray((state as { subjects?: unknown }).subjects)) {
+    if (
+      !state ||
+      typeof state !== 'object' ||
+      !Array.isArray((state as { subjects?: unknown }).subjects)
+    ) {
       return p;
     }
     const subjects = (state as { subjects: unknown[] }).subjects;
@@ -309,12 +384,15 @@ function moveOutSegment(brief: ChapterBrief, name: BriefCompileSegmentName): Cha
       if (!brief.plotPoints || !brief.plotPoints.some((p) => p.stateAtT !== undefined)) return null;
       const { plotPoints, ...rest } = brief;
       void plotPoints;
-      return { ...rest, plotPoints: plotPoints.map((p) => {
-        if (p.stateAtT === undefined) return p;
-        const { stateAtT: _s, ...point } = p;
-        void _s;
-        return point;
-      }) };
+      return {
+        ...rest,
+        plotPoints: plotPoints.map((p) => {
+          if (p.stateAtT === undefined) return p;
+          const { stateAtT: _s, ...point } = p;
+          void _s;
+          return point;
+        }),
+      };
     }
     case 'promise_tasks': {
       if (brief.promiseTasks === undefined) return null;
@@ -346,7 +424,26 @@ function moveOutSegment(brief: ChapterBrief, name: BriefCompileSegmentName): Cha
       void _d;
       return rest;
     }
-    // 铁律段（goal/params/info_control/pacing/forbidden/emotion_target/readiness）不在白名单——机械挡。
+    case 'preload_feedback_memory':
+    case 'preload_canon_terms':
+    case 'preload_curves':
+    case 'preload_atlas':
+    case 'preload_time_horizon':
+    case 'preload_episode_anchors': {
+      const key = PRELOAD_SEGMENT_KEYS[name];
+      const current = brief.preloadedSections;
+      if (!current || current[key] === undefined) return null;
+      const nextPreloaded = { ...current };
+      delete nextPreloaded[key];
+      const hasRemaining = Object.values(nextPreloaded).some((v) => v !== undefined);
+      if (hasRemaining) {
+        return { ...brief, preloadedSections: nextPreloaded };
+      }
+      const { preloadedSections: _drop, ...rest } = brief;
+      void _drop;
+      return rest;
+    }
+    // 铁律段（goal/params/info_control/pacing/forbidden/emotion_target/readiness/world_simulation_sheet）不在白名单——机械挡。
     default:
       return null;
   }
@@ -427,7 +524,12 @@ export function buildCompileReport(
   } else {
     // L2 移出（sequential：按梯序移至 projected total < move）。plot_points_state 居梯首——L1 缩档
     // 在 L2 无意义（该段整体移出），不重复做。
-    const estimateByName = new Map(estimateBriefSegments(working).map((s) => [s.name as BriefCompileSegmentName, s.token_estimate]));
+    const estimateByName = new Map(
+      estimateBriefSegments(working).map((s) => [
+        s.name as BriefCompileSegmentName,
+        s.token_estimate,
+      ]),
+    );
     let projected = total;
     for (const name of COMPILE_L2_MOVE_ORDER) {
       if (projected < th.move) break;

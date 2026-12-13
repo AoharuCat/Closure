@@ -186,15 +186,17 @@ function splitClauses(fragment: string): string[] {
  * 防对话行被误判成两句。
  */
 function isSingleSentenceParagraph(paragraph: string): boolean {
-  return paragraph
-    .split(TERMINAL_SPLIT_RE)
-    .map((s) => s.trim())
-    .filter((s) => {
-      for (const ch of s) {
-        if (isProseChar(ch)) return true;
-      }
-      return false;
-    }).length <= 1;
+  return (
+    paragraph
+      .split(TERMINAL_SPLIT_RE)
+      .map((s) => s.trim())
+      .filter((s) => {
+        for (const ch of s) {
+          if (isProseChar(ch)) return true;
+        }
+        return false;
+      }).length <= 1
+  );
 }
 
 function round1(value: number): number {
@@ -210,9 +212,7 @@ function median(values: number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1
-    ? sorted[mid]!
-    : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 /** 计数 → 分桶直方（占比 round 4；空输入全零桶）。 */
@@ -325,11 +325,9 @@ export function computeStyleStats(fragment: string): StyleStats {
           ? round1(paragraphLengths.reduce((a, b) => a + b, 0) / paragraphLengths.length)
           : 0,
       histogram: bucketize(paragraphLengths, PARAGRAPH_BUCKETS),
-      singleSentenceRatio:
-        paragraphs.length > 0 ? round4(singleSentence / paragraphs.length) : 0,
+      singleSentenceRatio: paragraphs.length > 0 ? round4(singleSentence / paragraphs.length) : 0,
     },
-    dialogueLineRatio:
-      paragraphs.length > 0 ? round4(dialogueLines / paragraphs.length) : 0,
+    dialogueLineRatio: paragraphs.length > 0 ? round4(dialogueLines / paragraphs.length) : 0,
     punctuationPerKilo: {
       exclamation: perKilo(exclamation),
       question: perKilo(question),
@@ -358,15 +356,18 @@ export function renderStyleStatsBlock(stats: StyleStats): string {
   const paraHist = stats.paragraph.histogram
     .map((b) => `${b.label} ${percent(b.ratio)}（${b.count}）`)
     .join('｜');
-  const bigrams = stats.topBigrams.length > 0
-    ? stats.topBigrams.map((b) => `${b.text}（${b.count}）`).join('｜')
-    : '（无——样本过短或全被停用词过滤）';
-  const dialogue = stats.paragraph.count > 0
-    ? `${percent(stats.dialogueLineRatio)}（${Math.round(stats.dialogueLineRatio * stats.paragraph.count)}/${stats.paragraph.count} 行）`
-    : '0%（0/0 行）';
-  const single = stats.paragraph.count > 0
-    ? `${percent(stats.paragraph.singleSentenceRatio)}（${Math.round(stats.paragraph.singleSentenceRatio * stats.paragraph.count)} 段）`
-    : '0%（0 段）';
+  const bigrams =
+    stats.topBigrams.length > 0
+      ? stats.topBigrams.map((b) => `${b.text}（${b.count}）`).join('｜')
+      : '（无——样本过短或全被停用词过滤）';
+  const dialogue =
+    stats.paragraph.count > 0
+      ? `${percent(stats.dialogueLineRatio)}（${Math.round(stats.dialogueLineRatio * stats.paragraph.count)}/${stats.paragraph.count} 行）`
+      : '0%（0/0 行）';
+  const single =
+    stats.paragraph.count > 0
+      ? `${percent(stats.paragraph.singleSentenceRatio)}（${Math.round(stats.paragraph.singleSentenceRatio * stats.paragraph.count)} 段）`
+      : '0%（0 段）';
   return [
     '> 本节由代码对提交原文机械统计（分句按 。，！？；……切；每非空行一段）。第②节是 V2 统计指纹的升级插槽。',
     `- 字数（非空白字符）：${stats.totalChars}`,

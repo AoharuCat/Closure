@@ -1,0 +1,8 @@
+# 晴空 — Light（只写覆盖键；语义色禁止出现）
+# 强调色天蓝 + 第二色薄荷（压暗到图形对比 ≥3:1）。
+accent: "#2a73c0"
+accent-strong: "#1f5fa6"
+accent-soft: "rgba(42, 115, 192, 0.14)"
+accent-2: "#2a9686"
+active-indicator: "rgba(42, 115, 192, 0.12)"
+notice-bg: "rgba(42, 115, 192, 0.08)"

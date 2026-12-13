@@ -1,0 +1,659 @@
+[
+  {
+    "id": "closure.slop12.f01.pie-chart-expression",
+    "namespace": "cliche.webnovel-slop",
+    "family": "01-pie-chart-microexpression",
+    "title": "扇形图式“三分七分”神态",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "第1族（扇形图微表情）：严禁用分数比例拼凑眼神与笑意，改写为具体的视线落点与唇角动作。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:pie-chart-expr",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "三分(?:薄凉|凉薄|讥诮|漫不经心|慵懒|笑意)[^。！？!?\\n]{0,12}[三四五七]分",
+        "七分(?:讥诮|疏离|冷意|审视|玩味)"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "似笑非笑地睨了他一眼",
+        "唇角微挑，眼底却半点笑意也无",
+        "懒洋洋靠着椅背，目光冷淡地扫过来",
+        "嘴上应着客套话，眼神却隔着一层霜",
+        "轻哂一声，视线漫不经心地掠过他肩头"
+      ]
+    },
+    "suggestions": [
+      "似笑非笑地睨了他一眼",
+      "唇角微挑，眼底却半点笑意也无",
+      "懒洋洋靠着椅背，目光冷淡地扫过来",
+      "嘴上应着客套话，眼神却隔着一层霜",
+      "轻哂一声，视线漫不经心地掠过他肩头"
+    ]
+  },
+  {
+    "id": "closure.slop12.f02.industrial-male-perfume",
+    "namespace": "cliche.webnovel-slop",
+    "family": "02-industrial-perfume",
+    "title": "工业香精“雪松冷杉味”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "第2族（工业男主香精）：避免千篇一律的雪松/冷杉/苦橙木质香模板，改用符合角色职业与当下环境的真实气味。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:industrial-perfume",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "(?:清冽|凛冽|淡淡|清冷)的(?:雪松|冷杉|苦橙|白茶|薄荷烟草|乌木沉香)(?:气息|味道|冷香|清香|木质香)"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "外衣上刚从夜风里带进来的寒气",
+        "袖口干净清爽的皂角味",
+        "指间还未散尽的松烟墨香",
+        "雨夜赶路沾在衣襟上的潮气",
+        "常年泡在药庐留下的微苦草木味",
+        "晒过太阳的棉布气息"
+      ]
+    },
+    "suggestions": [
+      "外衣上刚从夜风里带进来的寒气",
+      "袖口干净清爽的皂角味",
+      "指间还未散尽的松烟墨香",
+      "雨夜赶路沾在衣襟上的潮气",
+      "常年泡在药庐留下的微苦草木味",
+      "晒过太阳的棉布气息"
+    ]
+  },
+  {
+    "id": "closure.slop12.f03.pupil-earthquake",
+    "namespace": "cliche.webnovel-slop",
+    "family": "03-somatic-stress-cliche",
+    "title": "生理套话“瞳孔地震”",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:pupil-earthquake",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["瞳孔(?:剧烈)?地震", "瞳孔骤然缩成(?:最危险的)?针尖"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "脸色骤变，猛地抬头盯住对方",
+        "手里的茶盏险些没端稳",
+        "呼吸骤然一滞，死死盯着那行字",
+        "眼皮猛地一跳，脱口欲问又硬生生刹住",
+        "整个人僵在原地，半晌没找回声音"
+      ]
+    },
+    "suggestions": [
+      "脸色骤变，猛地抬头盯住对方",
+      "手里的茶盏险些没端稳",
+      "呼吸骤然一滞，死死盯着那行字",
+      "眼皮猛地一跳，脱口欲问又硬生生刹住",
+      "整个人僵在原地，半晌没找回声音"
+    ]
+  },
+  {
+    "id": "closure.slop12.f03.adams-apple-jawline",
+    "namespace": "cliche.webnovel-slop",
+    "family": "03-somatic-stress-cliche",
+    "title": "“喉结滚动/下颌线”模板",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:jawline-throat",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "喉结(?:上下|艰难地)?滚动了一下",
+        "下颌线绷得(?:死紧|凌厉如刀)",
+        "后槽牙(?:都快)?咬碎了",
+        "咬碎了一口银牙"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "腮帮子暗暗绷紧，半天没吐出一个字",
+        "偏过头深吸了一口气，强压下火气",
+        "指腹在刀柄上摩挲了两下，终究没发作",
+        "嘴唇抿成一条直线",
+        "冷着脸咽下到嘴边的狠话"
+      ]
+    },
+    "suggestions": [
+      "腮帮子暗暗绷紧，半天没吐出一个字",
+      "偏过头深吸了一口气，强压下火气",
+      "指腹在刀柄上摩挲了两下，终究没发作",
+      "嘴唇抿成一条直线",
+      "冷着脸咽下到嘴边的狠话"
+    ]
+  },
+  {
+    "id": "closure.slop12.f03.butterfly-lashes-bleeding-ears",
+    "namespace": "cliche.webnovel-slop",
+    "family": "03-somatic-stress-cliche",
+    "title": "“蝶翼睫毛/耳根滴血”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:lashes-ears",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "睫毛像(?:受惊的)?蝶翼(?:一般|般)?(?:轻颤|颤抖)",
+        "耳根(?:子)?红得(?:仿佛|快)?要滴血",
+        "指甲深深掐进掌心(?:渗出血丝)?"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "垂下眼皮避开视线，耳廓一阵发烫",
+        "热意顺着脖颈一路漫到耳根",
+        "不自然地别开脸，抬手蹭了蹭发烫的耳垂",
+        "袖中的手暗暗攥紧了衣角",
+        "眼睫轻晃了下，终究没敢抬眼看他"
+      ]
+    },
+    "suggestions": [
+      "垂下眼皮避开视线，耳廓一阵发烫",
+      "热意顺着脖颈一路漫到耳根",
+      "不自然地别开脸，抬手蹭了蹭发烫的耳垂",
+      "袖中的手暗暗攥紧了衣角",
+      "眼睫轻晃了下，终究没敢抬眼看他"
+    ]
+  },
+  {
+    "id": "closure.slop12.f04.sandpaper-cello-voice",
+    "namespace": "cliche.webnovel-slop",
+    "family": "04-cheap-voice-gaze",
+    "title": "“砂纸大提琴嗓音”陈喻",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:voice-metaphor",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["嗓音像(?:粗粝的)?砂纸磨过", "大提琴般低沉醇厚的嗓音", "陈年威士忌般的声线"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "熬了一整夜，说话时嗓子有些发哑",
+        "声音压得很低，尾音带着点倦意",
+        "清了清发干的喉咙才开口",
+        "语速不紧不慢，听着格外沉稳",
+        "开口时带着刚睡醒的低哑"
+      ]
+    },
+    "suggestions": [
+      "熬了一整夜，说话时嗓子有些发哑",
+      "声音压得很低，尾音带着点倦意",
+      "清了清发干的喉咙才开口",
+      "语速不紧不慢，听着格外沉稳",
+      "开口时带着刚睡醒的低哑"
+    ]
+  },
+  {
+    "id": "closure.slop12.f04.ancient-well-abyss-eyes",
+    "namespace": "cliche.webnovel-slop",
+    "family": "04-cheap-voice-gaze",
+    "title": "“寒潭古井眸色一暗”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:gaze-metaphor",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "古井无波的眼眸",
+        "深不见底的寒潭",
+        "眸色(?:骤然|微微)?一暗",
+        "眸底翻涌着(?:看不懂的)?暗流"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "脸上看不出喜怒，只静静看着他把话说完",
+        "眼神冷了下来，没再接他的茬",
+        "目光落在他手背上停了两秒",
+        "神色丝毫未动，让人摸不准深浅",
+        "收敛了笑意，定定望过来"
+      ]
+    },
+    "suggestions": [
+      "脸上看不出喜怒，只静静看着他把话说完",
+      "眼神冷了下来，没再接他的茬",
+      "目光落在他手背上停了两秒",
+      "神色丝毫未动，让人摸不准深浅",
+      "收敛了笑意，定定望过来"
+    ]
+  },
+  {
+    "id": "closure.slop12.f05.feather-heart-frightened-deer",
+    "namespace": "cliche.webnovel-slop",
+    "family": "05-feather-and-deer",
+    "title": "“羽毛搔心/受惊小鹿”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:feather-deer",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "像(?:一根)?羽毛(?:轻轻)?搔过心尖",
+        "心尖仿佛被羽毛轻轻拂过",
+        "像一只受惊的小鹿",
+        "如受惊的幼鹿般仓皇"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "听得耳根一热，心跳莫名漏了半拍",
+        "下意识往后缩了半步，警惕地攥紧包带",
+        "心里酥麻了一下，慌忙找话岔开",
+        "惊得猛一抬头，手足无措地站在原地",
+        "被那句话烫了一下似的，飞快移开目光"
+      ]
+    },
+    "suggestions": [
+      "听得耳根一热，心跳莫名漏了半拍",
+      "下意识往后缩了半步，警惕地攥紧包带",
+      "心里酥麻了一下，慌忙找话岔开",
+      "惊得猛一抬头，手足无措地站在原地",
+      "被那句话烫了一下似的，飞快移开目光"
+    ]
+  },
+  {
+    "id": "closure.slop12.f06.predator-prey-territory",
+    "namespace": "cliche.webnovel-slop",
+    "family": "06-animal-world-predator",
+    "title": "“掠食者与宣示主权”",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "第6族（动物世界捕食者）：人类角色互动忌写得像《动物世界》解说词。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:predator-territory",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "像顶级掠食者审视猎物",
+        "宛如盯上猎物的猛兽",
+        "宣示着绝对的主权",
+        "将她彻底圈进自己的领地"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "单手撑在门框上挡住去路，慢条斯理地等她答话",
+        "不紧不慢地把她的退路全堵死了",
+        "当着众人的面自然地替她挡开了敬酒",
+        "目光寸步不让地锁在她脸上",
+        "俯身靠近半寸，压迫感十足"
+      ]
+    },
+    "suggestions": [
+      "单手撑在门框上挡住去路，慢条斯理地等她答话",
+      "不紧不慢地把她的退路全堵死了",
+      "当着众人的面自然地替她挡开了敬酒",
+      "目光寸步不让地锁在她脸上",
+      "俯身靠近半寸，压迫感十足"
+    ]
+  },
+  {
+    "id": "closure.slop12.f07.hormone-sanity-string",
+    "namespace": "cliche.webnovel-slop",
+    "family": "07-pseudo-medical-manual",
+    "title": "“肾上腺素/理智弦断”",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:medical-sanity-string",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "肾上腺素疯狂飙升",
+        "多巴胺疯狂分泌",
+        "荷尔蒙在空气中炸开",
+        "名为理智的弦(?:啪地|彻底)?(?:崩断|断裂)",
+        "理智之弦彻底崩断"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "太阳穴突突直跳，手背青筋全暴了起来",
+        "脑子里嗡的一声，再顾不上先前的忌惮",
+        "心跳快得几乎要撞出胸膛，手心全是冷汗",
+        "最后一点耐心也耗尽了",
+        "呼吸瞬间急促起来，彻底把规矩抛在了脑后"
+      ]
+    },
+    "suggestions": [
+      "太阳穴突突直跳，手背青筋全暴了起来",
+      "脑子里嗡的一声，再顾不上先前的忌惮",
+      "心跳快得几乎要撞出胸膛，手心全是冷汗",
+      "最后一点耐心也耗尽了",
+      "呼吸瞬间急促起来，彻底把规矩抛在了脑后"
+    ]
+  },
+  {
+    "id": "closure.slop12.f08.emotional-finance-jargon",
+    "namespace": "cliche.webnovel-slop",
+    "family": "08-finance-report-metaphor",
+    "title": "感情戏“沉没成本止损”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "第8族（非商战场景财报词）：叙述感情、生离死别或古风剧情时避免互联网投行黑话。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:finance-in-emotion",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "(?:感情|真心|婚姻|关系)的沉没成本",
+        "在这段关系里及时止损",
+        "情绪价值溢价",
+        "情感底层逻辑"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "这些年搭进去的心血与光阴",
+        "趁还没陷得太深，早早抽身",
+        "图他那几句哄人的好话",
+        "两人相处最要紧的根子",
+        "再耗下去只会两败俱伤"
+      ]
+    },
+    "suggestions": [
+      "这些年搭进去的心血与光阴",
+      "趁还没陷得太深，早早抽身",
+      "图他那几句哄人的好话",
+      "两人相处最要紧的根子",
+      "再耗下去只会两败俱伤"
+    ]
+  },
+  {
+    "id": "closure.slop12.f09.blackbox-mind-reading",
+    "namespace": "cliche.webnovel-slop",
+    "family": "09-epistemic-mind-reading",
+    "title": "视角越界直接“读心”",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "第9族（黑箱越界读心）：限知视角下严禁直接断言他人未表露的内心独白，改为基于微动作的观察推测。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:mind-reading",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "一眼就看穿了[他她]灵魂深处的",
+        "[他她]并不知道，此刻的[^，。！？!?\\n]{1,6}内心正",
+        "精准捕捉到了[他她]眼底一闪而过的千百种思绪"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "看他骤然发紧的指节，便猜到了七八分",
+        "从她欲言又止的神情里瞧出了端倪",
+        "只看对方躲闪的眼神，心里便有了底",
+        "谁也没瞧见他垂在袖中的手正微微发抖",
+        "凭她刚才那句反问，不难猜出她的顾虑"
+      ]
+    },
+    "suggestions": [
+      "看他骤然发紧的指节，便猜到了七八分",
+      "从她欲言又止的神情里瞧出了端倪",
+      "只看对方躲闪的眼神，心里便有了底",
+      "谁也没瞧见他垂在袖中的手正微微发抖",
+      "凭她刚才那句反问，不难猜出她的顾虑"
+    ]
+  },
+  {
+    "id": "closure.slop12.f10.register-anachronism",
+    "namespace": "cliche.webnovel-slop",
+    "family": "10-register-anachronism",
+    "title": "古今语体串味流行梗",
+    "level": "low",
+    "review": "human",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "第10族（古今语体串味）：轻喜剧/系统吐槽文可保留，古风正剧/仙侠严肃叙事建议换回古雅白话。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:register-anachronism",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["刻在DNA里的本能", "CPU都快干烧了", "降维打击般的碾压", "生理性厌恶"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "浸进骨血里的本能反应",
+        "脑子里乱成一团乱麻，一时转不过弯",
+        "根本不在一个层面的悬殊实力",
+        "打心底里泛起一阵反胃与排斥",
+        "多看一眼都觉得膈应"
+      ]
+    },
+    "suggestions": [
+      "浸进骨血里的本能反应",
+      "脑子里乱成一团乱麻，一时转不过弯",
+      "根本不在一个层面的悬殊实力",
+      "打心底里泛起一阵反胃与排斥",
+      "多看一眼都觉得膈应"
+    ]
+  },
+  {
+    "id": "closure.slop12.f11.ending-trailer-shell",
+    "namespace": "cliche.webnovel-slop",
+    "family": "11-ending-trailer-elevation",
+    "title": "章末预告与鸡汤升华壳",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": {
+      "layer": "narrative",
+      "position": { "kind": "ending", "chars": 280 }
+    },
+    "note": "第11族（章末预告升华壳）：章末最后两百字忌用旁白剧透“更大的风暴”，用具体动作、异响或物象定格。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:ending-trailer",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "殊不知，一场更大的风暴正在[^。！？!?\\n]{0,12}酝酿",
+        "[他她]还不知道，这一决定将彻底改写",
+        "而这一切，才刚刚开始",
+        "黑夜终将过去，黎明就在不远的前方"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "门外走廊尽头的声控灯，忽然无声地亮了一盏。",
+        "案头那封还没拆封的急信，火漆印已经裂开了一道细纹。",
+        "他吹灭灯火合上门，没留意巷口暗处亮起了一点猩红烟火。",
+        "掌心的旧铜钱还在发烫，远处的更鼓恰好敲响三声。",
+        "话音落下的瞬间，手机屏幕在桌角突兀地亮了起来。"
+      ]
+    },
+    "suggestions": [
+      "门外走廊尽头的声控灯，忽然无声地亮了一盏。",
+      "案头那封还没拆封的急信，火漆印已经裂开了一道细纹。",
+      "他吹灭灯火合上门，没留意巷口暗处亮起了一点猩红烟火。",
+      "掌心的旧铜钱还在发烫，远处的更鼓恰好敲响三声。",
+      "话音落下的瞬间，手机屏幕在桌角突兀地亮了起来。"
+    ]
+  },
+  {
+    "id": "closure.slop12.f12.unconscious-crutch-phrases",
+    "namespace": "cliche.webnovel-slop",
+    "family": "12-tier2-adverb-reflex-quota",
+    "title": "无意识拐杖词“鬼使神差”",
+    "level": "low",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:ghost-errand",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["鬼使神差地", "不知怎的竟情不自禁地"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "等回过神来时，手已经先一步伸了过去",
+        "心里一动，顺手便",
+        "顿了一瞬，还是没忍住",
+        "嘴比脑子更快地接了一句",
+        "脚步一拐，径直朝那边走了过去"
+      ]
+    },
+    "suggestions": [
+      "等回过神来时，手已经先一步伸了过去",
+      "心里一动，顺手便",
+      "顿了一瞬，还是没忍住",
+      "嘴比脑子更快地接了一句",
+      "脚步一拐，径直朝那边走了过去"
+    ]
+  },
+  {
+    "id": "closure.slop12.f12.tier2-softener-density",
+    "namespace": "cliche.webnovel-slop",
+    "family": "12-tier2-adverb-reflex-quota",
+    "title": "虚化副词千字密度超标",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "第12族（Tier-2 千字配额）：缓缓/微微/轻轻/下意识等词单用自然，但每千字超过6次会让叙事绵软拖沓。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "slop12:tier2-softener-density",
+      "importedFrom": "closure-original-12-families"
+    },
+    "detector": {
+      "type": "density",
+      "patterns": [
+        { "target": "缓缓|微微|轻轻|淡淡|隐隐|死死", "bucket": "soft-adverb", "core": true },
+        {
+          "target": "莫名|下意识|不由自主|情不自禁|鬼使神差",
+          "bucket": "reflex-crutch",
+          "core": true
+        }
+      ],
+      "minHits": 7,
+      "perKilo": 6,
+      "minChars": 800
+    },
+    "action": {
+      "type": "suggest",
+      "message": "叙述层“缓缓/微微/轻轻/下意识/不由自主”密度偏高：直接删掉一半修饰副词，把“微微皱眉/缓缓开口”改成干脆的“蹙眉/隔了两秒才开口”。"
+    },
+    "suggestions": [
+      "直接删去修饰副词，让动词裸立（如“缓缓推开门”改为“推门进去”）",
+      "用具体停顿时长替代模糊副词（如“缓缓开口”改为“默了两息才开口”）",
+      "用具体受力程度替代“死死/轻轻”（如“死死攥住”改为“攥得指骨咯吱作响”）",
+      "删去“下意识/不由自主”，直接写身体先一步做出的反应"
+    ]
+  }
+]

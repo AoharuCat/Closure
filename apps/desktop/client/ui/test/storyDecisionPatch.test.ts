@@ -8,13 +8,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import { createCreativeFieldsSlice, type CreativeFieldsSlice } from '../src/shared/store/creativeFieldsSlice';
+import {
+  createCreativeFieldsSlice,
+  type CreativeFieldsSlice,
+} from '../src/shared/store/creativeFieldsSlice';
 import { createProjectSlice, type ProjectSlice } from '../src/shared/store/projectSlice';
-import type { ProjectFieldPatch } from '@orison/shared-contracts';
+import type { ProjectFieldPatch } from '@closure/shared-contracts';
 
 declare global {
   interface Window {
-    orisonDesktop: any;
+    closureDesktop: any;
   }
 }
 
@@ -38,9 +41,10 @@ function selectPatches(selections: Record<string, boolean>) {
   const s = useTestStore.getState();
   const entry = s.pendingPatchBySession[SESS];
   if (!entry) throw new Error('no pending patch entry');
-  useTestStore.setState({ pendingPatchBySession: { ...s.pendingPatchBySession, [SESS]: { ...entry, selections } } });
+  useTestStore.setState({
+    pendingPatchBySession: { ...s.pendingPatchBySession, [SESS]: { ...entry, selections } },
+  });
 }
-
 
 function makeStoryDecisionsPatch(): ProjectFieldPatch {
   return {
@@ -54,7 +58,14 @@ function makeStoryDecisionsPatch(): ProjectFieldPatch {
           actions: [
             {
               op: 'register',
-              decision: { id: 'd1', summary: '女主真背叛', reason: '妹妹被挟持', risk: '铺垫不足弃书', status: 'open', source: 'user' },
+              decision: {
+                id: 'd1',
+                summary: '女主真背叛',
+                reason: '妹妹被挟持',
+                risk: '铺垫不足弃书',
+                status: 'open',
+                source: 'user',
+              },
             },
           ],
         },
@@ -68,16 +79,18 @@ function makeStoryDecisionsPatch(): ProjectFieldPatch {
 beforeEach(() => {
   useTestStore.setState({
     pendingPatchBySession: {},
-            creativeFields: {},
+    creativeFields: {},
     fieldMetadata: {},
     currentProject: { path: '/proj', name: 'P' } as any,
     agentSessionId: SESS,
     resolvedLocale: 'en-US',
   });
   (globalThis as any).window = globalThis as any;
-  (window as any).orisonDesktop = {
-    syncField: vi.fn().mockResolvedValue(undefined),
-    applyAgentFieldPatch: vi.fn().mockResolvedValue(undefined),
+  (window as any).closureDesktop = {
+    setting: {
+      syncField: vi.fn().mockResolvedValue(undefined),
+      applyAgentFieldPatch: vi.fn().mockResolvedValue(undefined),
+    },
   };
 });
 
@@ -88,18 +101,20 @@ describe('applySelectedPatches — story_decisions 路由（Story 2.6）', () =>
 
     useTestStore.getState().applySelectedPatches();
 
-    expect(window.orisonDesktop.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
-    const [path, patch] = (window.orisonDesktop.applyAgentFieldPatch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
+    const [path, patch] = (
+      window.closureDesktop.setting.applyAgentFieldPatch as ReturnType<typeof vi.fn>
+    ).mock.calls[0];
     expect(path).toBe('/proj');
     const first = patch.patches[0];
-    expect((first.field as string)).toBe('story_decisions');
+    expect(first.field as string).toBe('story_decisions');
     expect((first.data as { actions: unknown[] }).actions).toHaveLength(1);
     // syncField 不被调（story_decisions 非 creative field，parse 会抛）。
-    expect(window.orisonDesktop.syncField).not.toHaveBeenCalled();
+    expect(window.closureDesktop.setting.syncField).not.toHaveBeenCalled();
     // creativeFields 状态不被污染。
     expect(useTestStore.getState().creativeFields).toEqual({});
     // pendingPatch 清空（审阅完成）。
-    expect((useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null)).toBeNull();
+    expect(useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null).toBeNull();
   });
 
   it('story_decisions 未选中 -> 不路由（selection 门）', () => {
@@ -108,6 +123,6 @@ describe('applySelectedPatches — story_decisions 路由（Story 2.6）', () =>
 
     useTestStore.getState().applySelectedPatches();
 
-    expect(window.orisonDesktop.applyAgentFieldPatch).not.toHaveBeenCalled();
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).not.toHaveBeenCalled();
   });
 });

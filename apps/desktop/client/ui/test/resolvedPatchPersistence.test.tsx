@@ -1,45 +1,176 @@
 /**
- * dogfood R2 #27：两族 suggest 审阅卡（author_profile / setting_md）resolved map 的
- * localStorage 持久化。背景实录：#25 钉底后重启 app，resolved map（内存态）清空 →
- * 已应用过的「编辑笔记」卡重新钉底待决 → 再点接受 = 往作者档案**重复追加同一条**
- * （用户 14:03 应用 + 14:45 重启后重 accepting，档案双条，已手工去重）。
- *
- * 水合测试用 vi.resetModules + 动态 import 重建 appStore 模块图（slice 创建时读
- * storage）；写穿测试断言 storage.get 能读回 resolve 结果。
+ * R2 #27: processed author cards must stay processed after a renderer restart.
+ * Native receipts/decisions now own that guarantee; old localStorage flags must
+ * neither invent an application nor override the host's cold projection.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { create } from 'zustand';
+import type { AuthorDetailResult, AuthorProposalDetailView } from '@closure/shared-contracts';
 import { storage } from '../src/shared/store/storage';
-import { useAppStore } from '../src/shared/store/appStore';
+import {
+  createAuthorProfilePatchSlice,
+  nativeProfileCardKey,
+  type AuthorProfilePatchSlice,
+} from '../src/shared/store/authorProfilePatchSlice';
+import {
+  createSettingMdPatchSlice,
+  nativeSettingCardKey,
+  type SettingMdPatchSlice,
+} from '../src/shared/store/settingMdPatchSlice';
+import type { ProjectMeta } from '../src/shared/store/types';
+
+const projectPath = 'private-resolved-proposal-test';
+const proposalId = 'proposal-1';
+const manifestHash = 'f'.repeat(64);
+const profileKey = nativeProfileCardKey(projectPath, proposalId, 1);
+const settingKey = nativeSettingCardKey(projectPath, proposalId, 1, 'rules');
+
+type TestState = AuthorProfilePatchSlice &
+  SettingMdPatchSlice & { currentProject: ProjectMeta | null };
+function freshStore() {
+  return create<TestState>()((...args) => ({
+    currentProject: { name: 'Test', path: projectPath, type: 'novel' },
+    ...createAuthorProfilePatchSlice(...args),
+    ...createSettingMdPatchSlice(...args),
+  }));
+}
+
+const detail = vi.fn<(...args: [string, string]) => Promise<AuthorDetailResult>>();
+function resolvedView(): AuthorProposalDetailView {
+  return {
+    proposalId,
+    versions: [
+      {
+        proposalId,
+        version: 1,
+        manifestHash,
+        proposalKind: 'native-field',
+        summaryText: 'Author proposals',
+        generatedBy: 'test',
+        createdAtMs: 1,
+        sourceRefs: [],
+        targets: [
+          {
+            targetKind: 'author-profile-note',
+            targetId: 'author_profile',
+            note: 'Use concrete details.',
+            baseline: {
+              homePath: 'private-home',
+              profilePath: 'private-home/author_profile.md',
+              registryPath: 'private-home/projects.db',
+              realHomePath: 'private-home',
+              realOrisonPath: 'private-home/.orison',
+              realRegistryPath: 'private-home/projects.db',
+            },
+          },
+          {
+            targetKind: 'setting-md',
+            targetId: 'rules',
+            ops: [{ op: 'create_file', title: 'Rules', content: 'Rules' }],
+            preview: { before: '', after: 'Rules', created: true },
+            baseline: { absent: true },
+          },
+        ],
+      },
+    ],
+    receipts: [
+      {
+        proposalId,
+        proposalVersion: 1,
+        targetId: 'author_profile',
+        actionKeyHash: 'applied-key',
+        occurrenceKey: 'profile-effect',
+        occurrenceStatus: 'confirmed',
+        status: 'applied',
+      },
+    ],
+    decisions: [
+      {
+        proposalId,
+        proposalVersion: 1,
+        actionKey: 'reject-key',
+        manifestHash,
+        payloadHash: 'e'.repeat(64),
+        decisionId: 'decision-1',
+        sessionId: 'owner',
+        actor: 'author',
+        decision: 'rejected',
+        selectedTargetIds: ['rules'],
+        grantedAtMs: 1,
+      },
+    ],
+    staleDisclosure: [],
+  };
+}
 
 beforeEach(() => {
   localStorage.clear();
+  detail.mockReset();
+  detail.mockResolvedValue({ status: 'accepted', view: resolvedView() });
+  window.closureDesktop = {
+    research: { authorDetail: detail },
+  } as unknown as typeof window.closureDesktop;
 });
 
-describe('resolved map 持久化（R2 #27）', () => {
-  it('写穿：resolve 后 storage 能读回（重启前的落盘面）', () => {
-    useAppStore.getState().resolveAuthorProfilePatch('author-profile:call-1', 'applied');
-    useAppStore.getState().resolveSettingMdPatch('setting-md:call-2', 'rejected');
-    expect(
-      storage.get<Record<string, 'applied' | 'rejected'>>('resolvedAuthorProfilePatches', {})['author-profile:call-1'],
-    ).toBe('applied');
-    expect(
-      storage.get<Record<string, 'applied' | 'rejected'>>('resolvedSettingMdPatches', {})['setting-md:call-2'],
-    ).toBe('rejected');
+describe('resolved author cards across renderer restart', () => {
+  it('restores applied/rejected states from cold native detail in a fresh store', async () => {
+    const initial = freshStore();
+    await initial.getState().refreshAuthorProfileProposal(projectPath, proposalId);
+    await initial.getState().refreshSettingMdProposal(projectPath, proposalId);
+    expect(initial.getState().resolvedAuthorProfilePatches[profileKey]).toBe('applied');
+    expect(initial.getState().resolvedSettingMdPatches[settingKey]).toBe('rejected');
+    expect(storage.get('resolvedAuthorProfilePatches', null)).toBeNull();
+    expect(storage.get('resolvedSettingMdPatches', null)).toBeNull();
+
+    const restarted = freshStore();
+    expect(restarted.getState().resolvedAuthorProfilePatches).toEqual({});
+    expect(restarted.getState().resolvedSettingMdPatches).toEqual({});
+    await restarted.getState().refreshAuthorProfileProposal(projectPath, proposalId);
+    await restarted.getState().refreshSettingMdProposal(projectPath, proposalId);
+    expect(restarted.getState().resolvedAuthorProfilePatches[profileKey]).toBe('applied');
+    expect(restarted.getState().resolvedSettingMdPatches[settingKey]).toBe('rejected');
+    expect(detail).toHaveBeenCalledWith(projectPath, proposalId);
   });
 
-  it('水合：storage 预置 resolved → store 重建（= 重启）后初始 map 带上，已处理卡不复活', async () => {
-    storage.set('resolvedAuthorProfilePatches', { 'author-profile:call-9': 'applied' });
-    storage.set('resolvedSettingMdPatches', { 'setting-md:call-8': 'rejected' });
-    vi.resetModules();
-    const { useAppStore: fresh } = await import('../src/shared/store/appStore');
-    expect(fresh.getState().resolvedAuthorProfilePatches['author-profile:call-9']).toBe('applied');
-    expect(fresh.getState().resolvedSettingMdPatches['setting-md:call-8']).toBe('rejected');
+  it('ignores old local flags and follows the host even when those flags disagree', async () => {
+    storage.set('resolvedAuthorProfilePatches', { [profileKey]: 'rejected' });
+    storage.set('resolvedSettingMdPatches', { [settingKey]: 'applied' });
+    const store = freshStore();
+    expect(store.getState().resolvedAuthorProfilePatches).toEqual({});
+    expect(store.getState().resolvedSettingMdPatches).toEqual({});
+    await store.getState().refreshAuthorProfileProposal(projectPath, proposalId);
+    await store.getState().refreshSettingMdProposal(projectPath, proposalId);
+    expect(store.getState().resolvedAuthorProfilePatches[profileKey]).toBe('applied');
+    expect(store.getState().resolvedSettingMdPatches[settingKey]).toBe('rejected');
   });
 
-  it('水合安全面：storage 空 / 损坏 JSON → 初始 map 为空对象不抛（storage 助手 fail-soft）', async () => {
-    localStorage.setItem('orison_resolvedAuthorProfilePatches', '{not json');
-    vi.resetModules();
-    const { useAppStore: fresh } = await import('../src/shared/store/appStore');
-    expect(fresh.getState().resolvedAuthorProfilePatches).toEqual({});
+  it('does not turn an unresolved native effect into applied from an old local flag', async () => {
+    storage.set('resolvedAuthorProfilePatches', { [profileKey]: 'applied' });
+    const view = resolvedView();
+    detail.mockResolvedValue({
+      status: 'accepted',
+      view: {
+        ...view,
+        receipts: [
+          {
+            ...view.receipts[0]!,
+            status: 'reconciliation-waiting',
+            occurrenceStatus: 'dispatching',
+          },
+        ],
+      },
+    });
+    const store = freshStore();
+    await store.getState().refreshAuthorProfileProposal(projectPath, proposalId);
+    expect(store.getState().resolvedAuthorProfilePatches).toEqual({});
+  });
+
+  it('starts safely with empty or corrupt localStorage', () => {
+    expect(freshStore().getState().resolvedAuthorProfilePatches).toEqual({});
+    localStorage.setItem('closure_resolvedAuthorProfilePatches', '{not json');
+    localStorage.setItem('closure_resolvedSettingMdPatches', '{not json');
+    const store = freshStore();
+    expect(store.getState().resolvedAuthorProfilePatches).toEqual({});
+    expect(store.getState().resolvedSettingMdPatches).toEqual({});
   });
 });

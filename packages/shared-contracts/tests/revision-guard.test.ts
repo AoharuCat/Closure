@@ -74,7 +74,10 @@ describe('guardFindingSchema（pattern 自由 string 非封闭 enum）', () => {
     expect(() => guardFindingSchema.parse({ ...GOOD_FINDING, pattern: '' })).toThrow();
     expect(() => guardFindingSchema.parse({ ...GOOD_FINDING, violatedScope: '' })).toThrow();
     expect(() =>
-      guardFindingSchema.parse({ ...GOOD_FINDING, evidence: { ...GOOD_FINDING.evidence, explanation: '' } }),
+      guardFindingSchema.parse({
+        ...GOOD_FINDING,
+        evidence: { ...GOOD_FINDING.evidence, explanation: '' },
+      }),
     ).toThrow();
   });
 
@@ -153,7 +156,8 @@ describe('revisionGuardArtifactSchema', () => {
 
 describe('parseRevisionGuard（三路径鲁棒，mirror parseRevisionIntent）', () => {
   it('路径 1：fenced ```json 块', () => {
-    const content = '分析如下：\n```json\n{"verdict":"soft-violation","findings":[],"summary":"软锁越界"}\n```\n结束';
+    const content =
+      '分析如下：\n```json\n{"verdict":"soft-violation","findings":[],"summary":"软锁越界"}\n```\n结束';
     const parsed = parseRevisionGuard(content);
     expect(parsed?.verdict).toBe('soft-violation');
     expect(parsed?.summary).toBe('软锁越界');
@@ -166,7 +170,8 @@ describe('parseRevisionGuard（三路径鲁棒，mirror parseRevisionIntent）',
   });
 
   it('路径 3：整体 JSON（无 fence 单对象）', () => {
-    const content = '{"verdict":"hard-violation","findings":[{"pattern":"semantic-retreat","violatedScope":"结局","authority":"hard","evidence":{"before":"a","after":"b","explanation":"c"}}],"summary":"硬锁越界"}';
+    const content =
+      '{"verdict":"hard-violation","findings":[{"pattern":"semantic-retreat","violatedScope":"结局","authority":"hard","evidence":{"before":"a","after":"b","explanation":"c"}}],"summary":"硬锁越界"}';
     const parsed = parseRevisionGuard(content);
     expect(parsed?.verdict).toBe('hard-violation');
     expect(parsed?.findings).toHaveLength(1);
@@ -174,7 +179,8 @@ describe('parseRevisionGuard（三路径鲁棒，mirror parseRevisionIntent）',
   });
 
   it('multi-fence tolerant：取首个合法块', () => {
-    const content = '```json\n{"bad":1}\n```\n中间\n```json\n{"verdict":"clean","findings":[],"summary":""}\n```';
+    const content =
+      '```json\n{"bad":1}\n```\n中间\n```json\n{"verdict":"clean","findings":[],"summary":""}\n```';
     const parsed = parseRevisionGuard(content);
     expect(parsed?.verdict).toBe('clean');
   });
@@ -187,7 +193,8 @@ describe('parseRevisionGuard（三路径鲁棒，mirror parseRevisionIntent）',
   });
 
   it('含 findings 的完整解析（shape 守卫）', () => {
-    const content = '{"verdict":"soft-violation","findings":[{"pattern":"verbal-tic","violatedScope":"tone","authority":"soft","evidence":{"before":"解析","after":"算死","explanation":"万能副词"}}],"summary":"口癖注入"}';
+    const content =
+      '{"verdict":"soft-violation","findings":[{"pattern":"verbal-tic","violatedScope":"tone","authority":"soft","evidence":{"before":"解析","after":"算死","explanation":"万能副词"}}],"summary":"口癖注入"}';
     const parsed = parseRevisionGuard(content);
     expect(parsed?.findings[0]).toEqual({
       pattern: 'verbal-tic',
@@ -223,7 +230,19 @@ describe('BMad CR CR-EDGE-003：findings per-element filter（单条畸形不丢
     });
     const content = JSON.stringify({
       verdict: 'soft-violation',
-      findings: [good('s1'), good('s2'), good('s3'), good('s4'), good('s5'), { pattern: 'bad', violatedScope: 'x', authority: 'hard', evidence: { before: 'b', after: 'a', explanation: '' } }],
+      findings: [
+        good('s1'),
+        good('s2'),
+        good('s3'),
+        good('s4'),
+        good('s5'),
+        {
+          pattern: 'bad',
+          violatedScope: 'x',
+          authority: 'hard',
+          evidence: { before: 'b', after: 'a', explanation: '' },
+        },
+      ],
       summary: '软锁',
     });
     const parsed = parseRevisionGuard(content);
@@ -240,8 +259,18 @@ describe('BMad CR CR-EDGE-003：findings per-element filter（单条畸形不丢
 
   it('filterValidFindings 直接调：混好坏 → 过滤坏条目', () => {
     const result = filterValidFindings([
-      { pattern: 'verbal-tic', violatedScope: 'tone', authority: 'soft', evidence: { before: 'a', after: 'b', explanation: 'c' } },
-      { pattern: '', violatedScope: 'x', authority: 'hard', evidence: { before: '', after: '', explanation: '' } }, // 全坏
+      {
+        pattern: 'verbal-tic',
+        violatedScope: 'tone',
+        authority: 'soft',
+        evidence: { before: 'a', after: 'b', explanation: 'c' },
+      },
+      {
+        pattern: '',
+        violatedScope: 'x',
+        authority: 'hard',
+        evidence: { before: '', after: '', explanation: '' },
+      }, // 全坏
       'not-an-object',
     ]);
     expect(result).toHaveLength(1);
@@ -252,21 +281,29 @@ describe('BMad CR CR-EDGE-003：findings per-element filter（单条畸形不丢
 describe('BMad CR CR-001：resumeChapterChainInputSchema refinement（guardOverride 仅 redo 合法）', () => {
   it('guardOverride + redo 合法', () => {
     const result = resumeChapterChainInputSchema.safeParse({
-      projectPath: '/p', sessionId: 's', action: 'redo', guardOverride: 'force-accept',
+      projectPath: '/p',
+      sessionId: 's',
+      action: 'redo',
+      guardOverride: 'force-accept',
     });
     expect(result.success).toBe(true);
   });
 
   it('guardOverride + continue → reject（soft-violation pause 时 guard 在 completedNodes，continue 跳过）', () => {
     const result = resumeChapterChainInputSchema.safeParse({
-      projectPath: '/p', sessionId: 's', action: 'continue', guardOverride: 'force-accept',
+      projectPath: '/p',
+      sessionId: 's',
+      action: 'continue',
+      guardOverride: 'force-accept',
     });
     expect(result.success).toBe(false);
   });
 
   it('无 guardOverride + continue 合法（既有路径零回归）', () => {
     const result = resumeChapterChainInputSchema.safeParse({
-      projectPath: '/p', sessionId: 's', action: 'continue',
+      projectPath: '/p',
+      sessionId: 's',
+      action: 'continue',
     });
     expect(result.success).toBe(true);
   });
@@ -275,14 +312,20 @@ describe('BMad CR CR-001：resumeChapterChainInputSchema refinement（guardOverr
 describe('CR-13（09-13 CR 修复批）：editedDraft 空白串拒收（trim 非空 refine）', () => {
   it('accept + 有实质内容 editedDraft 合法', () => {
     const result = resumeChapterChainInputSchema.safeParse({
-      projectPath: '/p', sessionId: 's', action: 'accept', editedDraft: '# 第一章\n\n正文',
+      projectPath: '/p',
+      sessionId: 's',
+      action: 'accept',
+      editedDraft: '# 第一章\n\n正文',
     });
     expect(result.success).toBe(true);
   });
 
   it('accept + whitespace-only editedDraft → reject（防 F1a 以空白覆写正文）', () => {
     const result = resumeChapterChainInputSchema.safeParse({
-      projectPath: '/p', sessionId: 's', action: 'accept', editedDraft: " \n\t ",
+      projectPath: '/p',
+      sessionId: 's',
+      action: 'accept',
+      editedDraft: ' \n\t ',
     });
     expect(result.success).toBe(false);
     if (!result.success) {

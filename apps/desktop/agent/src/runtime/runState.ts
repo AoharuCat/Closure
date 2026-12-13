@@ -1,11 +1,6 @@
 import type { WorkflowRunStatus } from '../types';
 import type { RunSnapshot } from '../contracts/run';
 
-// Story 4.0（ADR-17）：stage 扩节点级 checkpoint（brief 落定 / draft 入库前 / verdict 分叉）。
-// union 扩向后兼容——既有 'loop'（session 级粗粒度）仍合法，workflow.ts:654 字符串拼接对新 stage
-// 同样工作。三类设点（design §4.6）：brief-compiler 后 'brief' / draft-writer 后 'draft' /
-// route 后 'verdict'。pause-at-checkpoint 行为（半自动）= Story 4.3 模式配置（4.0 全自动默认不 pause，
-// 只 resumable-abort）。
 export type RunCheckpointStage = 'loop' | 'brief' | 'draft' | 'verdict' | 'revision-guard';
 
 export interface RunCheckpoint {
@@ -36,6 +31,7 @@ export interface RunStateSnapshot {
 interface ActiveRun {
   controller: AbortController;
   checkpoint?: RunCheckpoint;
+  cleanupExternalAbort?: () => void;
 }
 
 export class SessionRunAlreadyActiveError extends Error {
@@ -48,6 +44,13 @@ export class RunStateStore {
   private readonly snapshots = new Map<string, RunStateSnapshot>();
   private readonly activeRuns = new Map<string, ActiveRun>();
 
+  private releaseActiveRun(sessionId: string): void {
+    const active = this.activeRuns.get(sessionId);
+    if (!active) return;
+    this.activeRuns.delete(sessionId);
+    active.cleanupExternalAbort?.();
+  }
+
   beginRun(sessionId: string, externalAbort?: AbortSignal): AbortSignal {
     const current = this.snapshots.get(sessionId);
     if (current?.status === 'running' || this.activeRuns.has(sessionId)) {
@@ -55,20 +58,20 @@ export class RunStateStore {
     }
 
     const controller = new AbortController();
+    let cleanupExternalAbort: (() => void) | undefined;
     if (externalAbort) {
       if (externalAbort.aborted) {
         controller.abort(externalAbort.reason);
       } else {
-        externalAbort.addEventListener('abort', () => controller.abort(externalAbort.reason), { once: true });
+        const onExternalAbort = () => controller.abort(externalAbort.reason);
+        externalAbort.addEventListener('abort', onExternalAbort, { once: true });
+        cleanupExternalAbort = () => {
+          externalAbort.removeEventListener('abort', onExternalAbort);
+        };
       }
     }
 
-    this.activeRuns.set(sessionId, { controller });
-    // Story 4.3 / CR-2：beginRun 保留既有 chainSnapshot（与其他生命周期方法 completeRun/failRun/
-    // abortRun/markAborted/resumeRun 一致——本字段 :30-31 文档意图「生命周期重建时保留既有值」）。
-    // resume 跨 turn：pause 结束 turn → resume 是新 turn（新 beginRun）→ 若不保留，chainSnapshot 被
-    // 清→getChainSnapshot 读 undefined→降级从头跑（CR-2 闭环在生产跨 turn 断）。chainSnapshot 只在
-    // 显式 resume directive 时被读，保留无害（新链段 onCheckpoint 覆盖写）。
+    this.activeRuns.set(sessionId, { controller, cleanupExternalAbort });
     this.snapshots.set(sessionId, {
       sessionId,
       status: 'running',
@@ -80,7 +83,7 @@ export class RunStateStore {
   }
 
   completeRun(sessionId: string): void {
-    this.activeRuns.delete(sessionId);
+    this.releaseActiveRun(sessionId);
     this.snapshots.set(sessionId, {
       sessionId,
       status: 'completed',
@@ -92,7 +95,7 @@ export class RunStateStore {
   }
 
   failRun(sessionId: string, error: string): void {
-    this.activeRuns.delete(sessionId);
+    this.releaseActiveRun(sessionId);
     this.snapshots.set(sessionId, {
       sessionId,
       status: 'error',
@@ -115,6 +118,8 @@ export class RunStateStore {
       reason: 'aborted',
     };
     active.checkpoint = checkpoint;
+    active.cleanupExternalAbort?.();
+    active.cleanupExternalAbort = undefined;
     this.snapshots.set(sessionId, {
       sessionId,
       status: 'aborted',
@@ -134,7 +139,7 @@ export class RunStateStore {
       createdAt: Date.now(),
       reason,
     };
-    this.activeRuns.delete(sessionId);
+    this.releaseActiveRun(sessionId);
     this.snapshots.set(sessionId, {
       sessionId,
       status: 'aborted',

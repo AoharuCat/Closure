@@ -1,8 +1,5 @@
-import {
-  craftDistillLedgerSchema,
-  type CraftDistillLedger,
-  type CraftDistillStatus,
-} from '@orison/shared-contracts';
+import { type CraftDistillLedger, type CraftDistillStatus } from '@closure/shared-contracts';
+import { craftDistillLedgerSchema } from '@closure/shared-contracts/server';
 import { getDb } from './index';
 
 // ── E10.2b（task 09-05）Wave 2：closure_craft_distill 蒸馏台账 repository（design §1.3）──
@@ -27,6 +24,8 @@ interface CraftDistillSqlRow {
   phase: string | null;
   error: string | null;
   distilled_at: string | null;
+  active_action_id?: string | null;
+  updated_at_ms?: number | null;
 }
 
 /** stats 的 snake_case（db 侧）↔ camelCase（契约侧）双向映射单源。 */
@@ -81,11 +80,13 @@ function rowToLedger(r: CraftDistillSqlRow): CraftDistillLedger | null {
  * ON CONFLICT 整行替换，无部分更新漂移面）。
  */
 export function upsertCraftDistillLedger(ledger: CraftDistillLedger): void {
+  const clearAction = ledger.status !== 'pending' && ledger.status !== 'running';
+  const nowMs = Date.now();
   getDb()
     .prepare(
       `INSERT INTO closure_craft_distill
-         (material_id, content_hash, derived_hash, status, stats_json, phase, error, distilled_at)
-       VALUES (?,?,?,?,?,?,?,?)
+         (material_id, content_hash, derived_hash, status, stats_json, phase, error, distilled_at, active_action_id, updated_at_ms)
+       VALUES (?,?,?,?,?,?,?,?,NULL,?)
        ON CONFLICT(material_id) DO UPDATE SET
          content_hash=excluded.content_hash,
          derived_hash=excluded.derived_hash,
@@ -93,7 +94,9 @@ export function upsertCraftDistillLedger(ledger: CraftDistillLedger): void {
          stats_json=excluded.stats_json,
          phase=excluded.phase,
          error=excluded.error,
-         distilled_at=excluded.distilled_at`,
+         distilled_at=excluded.distilled_at,
+         active_action_id=CASE WHEN ? = 1 THEN NULL ELSE closure_craft_distill.active_action_id END,
+         updated_at_ms=excluded.updated_at_ms`,
     )
     .run(
       ledger.materialId,
@@ -104,7 +107,25 @@ export function upsertCraftDistillLedger(ledger: CraftDistillLedger): void {
       ledger.phase,
       ledger.error,
       ledger.distilledAt,
+      nowMs,
+      clearAction ? 1 : 0,
     );
+}
+
+/** 登记/清除材料蒸馏对应的 pi-durable authorActionId（崩溃遗留 running 对账保留该值以零成本重放已完成阶段）。 */
+export function setCraftDistillActiveActionId(materialId: string, actionId: string | null): void {
+  getDb()
+    .prepare(
+      'UPDATE closure_craft_distill SET active_action_id=?, updated_at_ms=? WHERE material_id=?',
+    )
+    .run(actionId, Date.now(), materialId);
+}
+
+export function getCraftDistillActiveActionId(materialId: string): string | null {
+  const row = getDb()
+    .prepare('SELECT active_action_id FROM closure_craft_distill WHERE material_id=?')
+    .get(materialId) as { active_action_id: string | null } | undefined;
+  return row?.active_action_id ?? null;
 }
 
 /** 取台账行（无/坏行 → null）。 */
@@ -165,9 +186,86 @@ export function closeStaleRunningDistills(): number {
   const result = getDb()
     .prepare(
       `UPDATE closure_craft_distill
-       SET status = 'failed', phase = NULL, error = ?
+       SET status = 'failed', phase = NULL, error = ?, updated_at_ms = COALESCE(updated_at_ms, ?)
        WHERE status IN (${CRAFT_DISTILL_STALE_STATUSES.map(() => '?').join(',')})`,
     )
-    .run(CRAFT_DISTILL_INTERRUPTED_NOTE, ...CRAFT_DISTILL_STALE_STATUSES);
+    .run(CRAFT_DISTILL_INTERRUPTED_NOTE, Date.now(), ...CRAFT_DISTILL_STALE_STATUSES);
   return result.changes;
+}
+
+/**
+ * 运行期/查询期孤儿对账：仅将**不在内存 inflight 集合**中的 `pending`/`running` 台账行安全翻转为
+ * 可续跑中断态（`status='failed'`, `error=CRAFT_DISTILL_INTERRUPTED_NOTE`，保留 `active_action_id`）。
+ */
+export function reconcileOrphanRunningDistills(
+  isInflight: (materialId: string) => boolean,
+): number {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT material_id FROM closure_craft_distill WHERE status IN (${CRAFT_DISTILL_STALE_STATUSES.map(() => '?').join(',')})`,
+    )
+    .all(...CRAFT_DISTILL_STALE_STATUSES) as Array<{ material_id: string }>;
+  const orphans = rows.map((r) => r.material_id).filter((id) => !isInflight(id));
+  if (orphans.length === 0) return 0;
+  const nowMs = Date.now();
+  const stmt = db.prepare(
+    `UPDATE closure_craft_distill
+     SET status = 'failed', phase = NULL, error = ?, updated_at_ms = COALESCE(updated_at_ms, ?)
+     WHERE material_id = ? AND status IN (${CRAFT_DISTILL_STALE_STATUSES.map(() => '?').join(',')})`,
+  );
+  let changed = 0;
+  for (const materialId of orphans) {
+    changed += stmt.run(
+      CRAFT_DISTILL_INTERRUPTED_NOTE,
+      nowMs,
+      materialId,
+      ...CRAFT_DISTILL_STALE_STATUSES,
+    ).changes;
+  }
+  return changed;
+}
+
+export interface InterruptedCraftDistillRow {
+  ledger: CraftDistillLedger;
+  activeActionId: string | null;
+  updatedAtMs: number;
+}
+
+/** 列出当前处于异常中断可续跑状态的蒸馏台账行。 */
+export function listInterruptedCraftDistillRows(): InterruptedCraftDistillRow[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM closure_craft_distill
+       WHERE status = 'failed' AND (active_action_id IS NOT NULL OR error = ?)`,
+    )
+    .all(CRAFT_DISTILL_INTERRUPTED_NOTE) as CraftDistillSqlRow[];
+  const out: InterruptedCraftDistillRow[] = [];
+  for (const row of rows) {
+    const ledger = rowToLedger(row);
+    if (!ledger) continue;
+    const parsedDistilledAt = row.distilled_at ? Date.parse(row.distilled_at) : NaN;
+    const updatedAtMs =
+      typeof row.updated_at_ms === 'number' && Number.isFinite(row.updated_at_ms)
+        ? row.updated_at_ms
+        : Number.isFinite(parsedDistilledAt)
+          ? parsedDistilledAt
+          : 0;
+    out.push({ ledger, activeActionId: row.active_action_id ?? null, updatedAtMs });
+  }
+  return out;
+}
+
+/** 忽略异常中断提示（保留诚实 failed 台账，清除中断续跑标记使横幅不再重复提示）。 */
+export function dismissInterruptedCraftDistill(materialId: string): boolean {
+  const res = getDb()
+    .prepare(
+      `UPDATE closure_craft_distill
+       SET active_action_id = NULL,
+           error = CASE WHEN error = ? THEN '已忽略上次异常中断，可随时在手艺页重新蒸馏。' ELSE error END,
+           updated_at_ms = ?
+       WHERE material_id = ? AND status = 'failed' AND (active_action_id IS NOT NULL OR error = ?)`,
+    )
+    .run(CRAFT_DISTILL_INTERRUPTED_NOTE, Date.now(), materialId, CRAFT_DISTILL_INTERRUPTED_NOTE);
+  return res.changes > 0;
 }

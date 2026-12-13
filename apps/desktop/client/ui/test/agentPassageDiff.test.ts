@@ -3,9 +3,7 @@ import { useAppStore } from '../src/shared/store/appStore';
 
 describe('agent passage diff acceptance', () => {
   beforeEach(() => {
-    (window as any).orisonDesktop = {
-      writeFile: vi.fn().mockResolvedValue(true),
-    };
+    (window as any).closureDesktop = { fs: { writeFile: vi.fn().mockResolvedValue(true) } };
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'P1', path: 'I:/proj', type: 'novel' },
       openFiles: [],
@@ -24,43 +22,53 @@ describe('agent passage diff acceptance', () => {
     const to = from + 'Beta exact line'.length;
 
     useAppStore.setState({
-      openFiles: [{
-        id: 'tab-1',
-        path: filePath,
-        name: 'ch01.md',
-        content: current,
-        savedContent: current,
-        kind: 'text',
-      }],
-      agentMessages: [{
-        id: 'msg-1',
-        role: 'user',
-        content: '改写选段',
-        createdAt: 1,
-        references: [{
-          type: 'selection',
-          id: 'sel-1',
-          label: 'selection',
-          text: 'Beta exact line',
-          sourceType: 'file',
-          filePath,
-          anchor: {
-            quote: 'Beta exact line',
-            prefix: 'Alpha\n',
-            suffix: '\nOmega',
-            rangeHint: { from, to },
+      openFiles: [
+        {
+          id: 'tab-1',
+          path: filePath,
+          name: 'ch01.md',
+          content: current,
+          savedContent: current,
+          kind: 'text',
+        },
+      ],
+      agentMessages: [
+        {
+          id: 'msg-1',
+          role: 'user',
+          content: '改写选段',
+          createdAt: 1,
+          references: [
+            {
+              type: 'selection',
+              id: 'sel-1',
+              label: 'selection',
+              text: 'Beta exact line',
+              sourceType: 'file',
+              filePath,
+              anchor: {
+                quote: 'Beta exact line',
+                prefix: 'Alpha\n',
+                suffix: '\nOmega',
+                rangeHint: { from, to },
+              },
+            },
+          ],
+        },
+      ],
+      pendingDiffsBySession: {
+        'sess-diff': [
+          {
+            kind: 'passage',
+            id: 'diff-1',
+            toolId: 'rewrite_passage',
+            sourceType: 'file',
+            filePath,
+            originalText: 'Beta exact line ',
+            replacement: 'Beta rewritten',
           },
-        }],
-      }],
-      pendingDiffsBySession: { 'sess-diff': [{
-        kind: 'passage',
-        id: 'diff-1',
-        toolId: 'rewrite_passage',
-        sourceType: 'file',
-        filePath,
-        originalText: 'Beta exact line ',
-        replacement: 'Beta rewritten',
-      }] },
+        ],
+      },
     } as any);
 
     useAppStore.getState().acceptDiff('sess-diff', 'diff-1');
@@ -75,23 +83,29 @@ describe('agent passage diff acceptance', () => {
     const current = 'Alpha\r\nBeta exact line\r\nOmega';
 
     useAppStore.setState({
-      openFiles: [{
-        id: 'tab-1',
-        path: filePath,
-        name: 'ch01.md',
-        content: current,
-        savedContent: current,
-        kind: 'text',
-      }],
-      pendingDiffsBySession: { 'sess-diff': [{
-        kind: 'passage',
-        id: 'diff-1',
-        toolId: 'rewrite_passage',
-        sourceType: 'file',
-        filePath,
-        originalText: 'Alpha\nBeta exact line',
-        replacement: 'Alpha\nBeta rewritten',
-      }] },
+      openFiles: [
+        {
+          id: 'tab-1',
+          path: filePath,
+          name: 'ch01.md',
+          content: current,
+          savedContent: current,
+          kind: 'text',
+        },
+      ],
+      pendingDiffsBySession: {
+        'sess-diff': [
+          {
+            kind: 'passage',
+            id: 'diff-1',
+            toolId: 'rewrite_passage',
+            sourceType: 'file',
+            filePath,
+            originalText: 'Alpha\nBeta exact line',
+            replacement: 'Alpha\nBeta rewritten',
+          },
+        ],
+      },
     } as any);
 
     useAppStore.getState().acceptDiff('sess-diff', 'diff-1');
@@ -106,23 +120,29 @@ describe('agent passage diff acceptance', () => {
     const current = 'Hello world\nSecond line';
 
     useAppStore.setState({
-      openFiles: [{
-        id: 'tab-1',
-        path: absPath,
-        name: 'ch01.md',
-        content: current,
-        savedContent: current,
-        kind: 'text',
-      }],
-      pendingDiffsBySession: { 'sess-diff': [{
-        kind: 'passage',
-        id: 'diff-rel',
-        toolId: 'rewrite_passage',
-        sourceType: 'file',
-        filePath: 'chapters/ch01.md',
-        originalText: 'Hello world',
-        replacement: 'Hi world',
-      }] },
+      openFiles: [
+        {
+          id: 'tab-1',
+          path: absPath,
+          name: 'ch01.md',
+          content: current,
+          savedContent: current,
+          kind: 'text',
+        },
+      ],
+      pendingDiffsBySession: {
+        'sess-diff': [
+          {
+            kind: 'passage',
+            id: 'diff-rel',
+            toolId: 'rewrite_passage',
+            sourceType: 'file',
+            filePath: 'chapters/ch01.md',
+            originalText: 'Hello world',
+            replacement: 'Hi world',
+          },
+        ],
+      },
     } as any);
 
     useAppStore.getState().acceptDiff('sess-diff', 'diff-rel');
@@ -139,23 +159,29 @@ describe('agent passage diff acceptance', () => {
     const quote = 'Para one.\nPara two.';
 
     useAppStore.setState({
-      openFiles: [{
-        id: 'tab-1',
-        path: filePath,
-        name: 'ch01.md',
-        content: current,
-        savedContent: current,
-        kind: 'text',
-      }],
-      pendingDiffsBySession: { 'sess-diff': [{
-        kind: 'passage',
-        id: 'diff-para',
-        toolId: 'rewrite_passage',
-        sourceType: 'file',
-        filePath,
-        originalText: quote,
-        replacement: 'Para one rewritten.\n\nPara two rewritten.',
-      }] },
+      openFiles: [
+        {
+          id: 'tab-1',
+          path: filePath,
+          name: 'ch01.md',
+          content: current,
+          savedContent: current,
+          kind: 'text',
+        },
+      ],
+      pendingDiffsBySession: {
+        'sess-diff': [
+          {
+            kind: 'passage',
+            id: 'diff-para',
+            toolId: 'rewrite_passage',
+            sourceType: 'file',
+            filePath,
+            originalText: quote,
+            replacement: 'Para one rewritten.\n\nPara two rewritten.',
+          },
+        ],
+      },
     } as any);
 
     useAppStore.getState().acceptDiff('sess-diff', 'diff-para');
@@ -194,23 +220,29 @@ describe('agent passage diff acceptance', () => {
     ].join('\n');
 
     useAppStore.setState({
-      openFiles: [{
-        id: 'tab-1',
-        path: filePath,
-        name: 'ch01.md',
-        content: current,
-        savedContent: current,
-        kind: 'text',
-      }],
-      pendingDiffsBySession: { 'sess-diff': [{
-        kind: 'passage',
-        id: 'diff-1',
-        toolId: 'rewrite_passage',
-        sourceType: 'chapter',
-        chapterId: 'ch01',
-        originalText: driftedOriginal,
-        replacement,
-      }] },
+      openFiles: [
+        {
+          id: 'tab-1',
+          path: filePath,
+          name: 'ch01.md',
+          content: current,
+          savedContent: current,
+          kind: 'text',
+        },
+      ],
+      pendingDiffsBySession: {
+        'sess-diff': [
+          {
+            kind: 'passage',
+            id: 'diff-1',
+            toolId: 'rewrite_passage',
+            sourceType: 'chapter',
+            chapterId: 'ch01',
+            originalText: driftedOriginal,
+            replacement,
+          },
+        ],
+      },
     } as any);
 
     useAppStore.getState().acceptDiff('sess-diff', 'diff-1');

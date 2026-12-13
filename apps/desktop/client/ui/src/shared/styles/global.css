@@ -1,70 +1,67 @@
+@import "./base/fonts.css";
 @import "./tokens.css";
 @import "./scales.css";
-
-/* Import order matches the original monolithic layout so cascade-sensitive
- * overrides (e.g. `.image-gen-inspector-*` rules coming after `.image-gen-*`,
- * or `components.css` sitting last as a reset-like layer) resolve unchanged.
- *
- * Organization is folder-based — order is preserved. */
-
-@import "./base/welcome.css";
-
+@import "./materials.css";
+@import "./motion.css";
+@import "./primitives.css";
+@import "./base/forms.css";
+@import "../components/motion/motion-components.css";
+@import "../components/panel/panel.css";
+@import "../components/portrait.css";
 @import "./layout/topbar.css";
 @import "./layout/workspace.css";
 @import "./layout/statusbar.css";
 @import "./layout/notifications.css";
 @import "./layout/sidebar.css";
-@import "./layout/settings.css";
-
-
-/* editor/ holds what used to be a single 2000-line editor.css. Split order
- * mirrors the original section order (tiptap → script → image-gen
- * → image-dialog → novel → file). */
-@import "./editor/tiptap.css";
-@import "./editor/script.css";
-@import "./editor/image-gen.css";
-@import "./editor/image-dialog.css";
-@import "./editor/novel.css";
-@import "./editor/file.css";
-@import "./editor/timeline.css";
-@import "./editor/outline.css";
-
 @import "./layout/pages.css";
+@import "./layout/projects.css";
 @import "./base/components.css";
-@import "../../features/agent-panel/agent-panel.css";
-@import "../../features/agent-panel/style-input-dialog.css";
-@import "../../features/structure/structure.css";
-@import "../../features/world-state/world-state.css";
-@import "../../features/setting/setting.css";
-@import "../../features/materials/materials.css";
-@import "../../features/craft/craft.css";
-@import "../../features/decon/decon.css";
-@import "../../features/writing/writing.css";
-@import "../../features/usage/usage.css";
-@import "../../features/agent-panel/agy-bridge-consent.css";
-@import "../../features/model-settings/agy-bridge.css";
-@import "../../features/model-settings/agy-probe.css";
-@import "../../features/model-settings/agy-text-agent.css";
-
-/* ── Reset ── */
+@import "../../features/observability/observability.css";
+@import "./components/ellipsis-marquee.css";
 #root {
   display: flex;
   flex-direction: column;
   height: 100vh;
 }
 
+/* Fluent contributes tokens/focus management, while App retains its wallpaper
+ * and flex layout. An opaque provider would hide the single wallpaper layer. */
+
+.closure-fluent-root:not([data-portal-node]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background-color: transparent;
+}
+
+.fui-Listbox {
+  z-index: var(--z-context-menu);
+}
+
+:where(.closure-overlay-surface) {
+  max-height: var(--closure-overlay-max-height, calc(100dvh - 32px));
+  max-width: var(--closure-overlay-max-width, calc(100vw - 32px));
+}
+
+.closure-fluent-root.closure-fluent-root,
+.closure-fluent-root[data-portal-node] {
+  --fontSizeBase100: 11px;
+  --colorStrokeFocus2: var(--accent);
+}
+
+:where(.fui-Badge) {
+  font-size: max(11px, var(--fontSizeBase100, 11px));
+}
+:where(h1, h2, h3, h4, .closure-panel__title) {
+  text-wrap: pretty;
+}
 body {
   height: 100vh;
   overflow: hidden;
 }
 
-/* ── App wallpaper（08-25 设置：全窗口壁纸式背景，唯一层不分区）──
- * z-index: -1 + position: fixed paints it above the canvas background (body's
- * --background propagates to the canvas, so it stays as the color showing
- * through at opacity < 1) and below ALL other content — no panel, dialog, or
- * overlay can be covered by construction. pointer-events: none keeps it inert;
- * inset: 0 survives window resize. A failed image load just leaves the layer
- * empty (CSS background-image has no error path) — tolerated by construction. */
 .app-wallpaper {
   position: fixed;
   inset: 0;
@@ -75,114 +72,223 @@ body {
   background-repeat: no-repeat;
 }
 
-/* ── 08-29 滑杆化：可调磨砂（0–50px，0 = 关）──
- * blur 打在壁纸层自身（不是逐面板 backdrop-filter——大面积 blur 逐面算开销大，
- * 且各面已有透明度梯度），强度由 App.tsx 内联 filter 施加 + 过扫 scale(1 + N/400)
- * （N=20 时 =1.05，与旧固定磨砂严格一致；过扫防 blur 把层外虚空采样进边缘出
- * 暗圈）。旧 `.app-wallpaper--frost` 固定类已退役——强度连续可调，类切换无法
- * 表达；与 opacity 独立正交——先调不透明度再磨砂，或反之，均合法。 */
+html[data-custom-theme="on"][data-custom-theme="on"] {
+  --wallpaper-canvas-base: var(--custom-bg-base);
+  --wallpaper-surface-base: var(--custom-surface-base);
+  --wallpaper-chrome-base: var(--custom-chrome-base);
+  --wallpaper-container-base: var(--custom-surface-container-base);
+  --wallpaper-container-high-base: var(--custom-surface-high-base);
+  --wallpaper-container-highest-base: var(--custom-surface-highest-base);
+  --wallpaper-container-lowest-base: var(--custom-surface-lowest-base);
+  --wallpaper-variant-base: var(--custom-surface-variant-base);
+  --wallpaper-card-base: var(--custom-card-base);
+  --wallpaper-card-hover-base: var(--custom-card-hover-base);
+  --wallpaper-input-base: var(--custom-input-base);
+  --wallpaper-input-focus-base: var(--custom-input-focus-base);
+  --wallpaper-chip-base: var(--custom-chip-base);
+  --background: var(--custom-bg-base);
+  --surface: var(--custom-surface-base);
+  --surface-container-lowest: var(--custom-surface-lowest-base);
+  --surface-container-low: var(--custom-surface-low-base);
+  --surface-container: var(--custom-surface-container-base);
+  --surface-container-high: var(--custom-surface-high-base);
+  --surface-container-highest: var(--custom-surface-highest-base);
+  --surface-variant: var(--custom-surface-variant-base);
+  --layer-fill: var(--custom-surface-base);
+  --chrome-fill: var(--custom-chrome-base);
+  --sidebar-bg: var(--custom-chrome-base);
+  --project-tree-bg: var(--custom-chrome-base);
+  --agent-panel-bg: var(--custom-chrome-base);
+  --agent-panel-header-bg: var(--custom-chrome-base);
+  --agent-panel-card-bg: var(--custom-surface-base);
+  --agent-panel-skills-bg: var(--custom-surface-container-base);
+  --agent-panel-tail-bg: var(--custom-surface-container-base);
+  --assets-search-bg: var(--custom-surface-container-base);
+  --assets-card-bg: var(--custom-card-base);
+  --bottom-panel-bg: var(--custom-surface-base);
+  --bottom-panel-header-bg: var(--custom-chrome-base);
+  --bottom-panel-toolbar-bg: var(--custom-chrome-base);
+  --card-bg: var(--custom-card-base);
+  --card-bg-hover: var(--custom-card-hover-base);
+  --input-bg: var(--custom-input-base);
+  --input-bg-focus: var(--custom-input-focus-base);
+  --chip-bg: var(--custom-chip-base);
+  --material-chrome-fill: color-mix(in srgb, var(--custom-chrome-base) 68%, transparent);
+  --material-layer-fill: color-mix(in srgb, var(--custom-surface-base) 82%, transparent);
+}
 
-/* With a wallpaper set, EVERY surface becomes translucent so the wallpaper
- * shows through app-wide — panels differ ONLY by opacity (三层梯度：大面板
- * → 容器 → 卡片/输入，逐层更实；用户 08-26 拍板「替换所有背景，不同面板仅透明
- * 度该有区别」，取代 08-25「面板不透明盖壁纸」旧边界）。tokens.css 是生成物
- * （DO NOT EDIT），故 override 落此处；html[data-wallpaper]（0,1,1）> [data-theme]
- * （0,1,0）——无壁纸时 token 纯色原样，零影响。 */
-html[data-wallpaper] {
+/* With a wallpaper set (and transparency enabled), EVERY surface becomes translucent
+ * via color-mix() over --wallpaper-*-base (zero raw colors, works identically across
+ * light, dark, presets, and 12A custom themes).
+ * Canvas stacking (CSS 2.1 Appendix E):
+ * - Layer 1 (root canvas): <html> paints opaque var(--wallpaper-canvas-base) so
+ *   wallpaper opacity < 100% blends cleanly into the theme canvas (light #faf9f7 /
+ *   dark #1a1c1b / custom surface) and NEVER exposes an unstyled Electron window;
+ * - Layer 2 (z-index: -1): .app-wallpaper paints directly above Layer 1;
+ * - Layer 3+: body / #root / .projects-page / .workspace-shell stay transparent
+ *   so translucent panels composite cleanly over the wallpaper. */
+
+html[data-wallpaper="on"][data-wallpaper="on"]:not([data-transparency="off"]) {
+  background-color: var(--wallpaper-canvas-base);
   --background: transparent;
-  /* 第一层：大面板（侧栏 / agent 面板 / 底部面板 / 主 surface） */
-  --surface: rgba(250, 249, 247, 0.6);
-  --sidebar-bg: rgba(244, 243, 241, 0.6);
-  --project-tree-bg: rgba(244, 243, 241, 0.6);
-  --agent-panel-bg: rgba(244, 243, 241, 0.6);
-  --agent-panel-header-bg: rgba(244, 243, 241, 0.6);
-  --bottom-panel-bg: rgba(250, 249, 247, 0.6);
-  --bottom-panel-header-bg: rgba(244, 243, 241, 0.6);
-  --bottom-panel-toolbar-bg: rgba(244, 243, 241, 0.6);
-  /* 第二层：容器（技能区 / 输入底 / chip / 搜索框） */
-  --surface-container-low: rgba(244, 243, 241, 0.68);
-  --surface-container: rgba(239, 238, 236, 0.74);
-  --surface-variant: rgba(227, 226, 224, 0.74);
-  --agent-panel-skills-bg: rgba(239, 238, 236, 0.74);
-  --agent-panel-tail-bg: rgba(239, 238, 236, 0.74);
-  --assets-search-bg: rgba(239, 238, 236, 0.74);
-  --input-bg: rgba(239, 238, 236, 0.74);
-  --chip-bg: rgba(233, 232, 230, 0.74);
-  /* 第三层：卡片 / 高位容器 / 聚焦输入（最实，保正文可读） */
-  --surface-container-high: rgba(233, 232, 230, 0.86);
-  --surface-container-highest: rgba(227, 226, 224, 0.9);
-  --surface-container-lowest: rgba(255, 255, 255, 0.92);
-  --card-bg: rgba(255, 255, 255, 0.86);
-  --card-bg-hover: rgba(244, 243, 241, 0.86);
-  --assets-card-bg: rgba(255, 255, 255, 0.9);
-  --agent-panel-card-bg: rgba(250, 249, 247, 0.8);
-  --input-bg-focus: rgba(255, 255, 255, 0.92);
+  --surface: color-mix(in srgb, var(--wallpaper-surface-base) 60%, transparent);
+  --layer-fill: var(--surface);
+  --chrome-fill: var(--sidebar-bg);
+  --sidebar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
+  --project-tree-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
+  --agent-panel-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
+  --agent-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
+  --bottom-panel-bg: color-mix(in srgb, var(--wallpaper-surface-base) 60%, transparent);
+  --bottom-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
+  --bottom-panel-toolbar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
+  --surface-container-low: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
+  --surface-container: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
+  --surface-variant: color-mix(in srgb, var(--wallpaper-variant-base) 74%, transparent);
+  --agent-panel-skills-bg: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
+  --agent-panel-tail-bg: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
+  --assets-search-bg: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
+  --input-bg: color-mix(
+    in srgb,
+    var(--wallpaper-input-base, var(--wallpaper-container-base)) 74%,
+    transparent
+  );
+  --chip-bg: color-mix(
+    in srgb,
+    var(--wallpaper-chip-base, var(--wallpaper-container-high-base)) 74%,
+    transparent
+  );
+  --surface-container-high: color-mix(
+    in srgb,
+    var(--wallpaper-container-high-base) 86%,
+    transparent
+  );
+  --surface-container-highest: color-mix(
+    in srgb,
+    var(--wallpaper-container-highest-base) 90%,
+    transparent
+  );
+  --surface-container-lowest: color-mix(
+    in srgb,
+    var(--wallpaper-container-lowest-base) 92%,
+    transparent
+  );
+  --card-bg: color-mix(
+    in srgb,
+    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 86%,
+    transparent
+  );
+  --card-bg-hover: color-mix(
+    in srgb,
+    var(--wallpaper-card-hover-base, var(--wallpaper-chrome-base)) 86%,
+    transparent
+  );
+  --assets-card-bg: color-mix(
+    in srgb,
+    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 90%,
+    transparent
+  );
+  --agent-panel-card-bg: color-mix(in srgb, var(--wallpaper-surface-base) 80%, transparent);
+  --input-bg-focus: color-mix(
+    in srgb,
+    var(--wallpaper-input-focus-base, var(--wallpaper-container-lowest-base)) 92%,
+    transparent
+  );
+  --layer-on-chrome: color-mix(in srgb, var(--surface) 35%, transparent);
 }
 
-html[data-wallpaper][data-theme="dark"] {
+html[data-wallpaper="on"][data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"]) {
+  background-color: var(--wallpaper-canvas-base);
   --background: transparent;
-  /* 暗色面板叠亮壁纸易「灰蒙」——各层比 light 略实一档 */
-  --surface: rgba(30, 33, 32, 0.68);
-  --sidebar-bg: rgba(37, 40, 39, 0.68);
-  --project-tree-bg: rgba(37, 40, 39, 0.68);
-  --agent-panel-bg: rgba(37, 40, 39, 0.68);
-  --agent-panel-header-bg: rgba(37, 40, 39, 0.68);
-  --bottom-panel-bg: rgba(30, 33, 32, 0.68);
-  --bottom-panel-header-bg: rgba(37, 40, 39, 0.68);
-  --bottom-panel-toolbar-bg: rgba(37, 40, 39, 0.68);
-  --surface-container-low: rgba(37, 40, 39, 0.78);
-  --surface-container: rgba(44, 47, 46, 0.8);
-  --surface-variant: rgba(65, 68, 67, 0.8);
-  --agent-panel-skills-bg: rgba(44, 47, 46, 0.8);
-  --agent-panel-tail-bg: rgba(44, 47, 46, 0.8);
-  --assets-search-bg: rgba(44, 47, 46, 0.8);
-  --input-bg: rgba(44, 47, 46, 0.8);
-  --chip-bg: rgba(54, 57, 56, 0.8);
-  --surface-container-high: rgba(54, 57, 56, 0.88);
-  --surface-container-highest: rgba(65, 68, 67, 0.9);
-  --surface-container-lowest: rgba(17, 19, 18, 0.92);
-  --card-bg: rgba(17, 19, 18, 0.88);
-  --card-bg-hover: rgba(37, 40, 39, 0.88);
-  --assets-card-bg: rgba(17, 19, 18, 0.9);
-  --agent-panel-card-bg: rgba(30, 33, 32, 0.82);
-  --input-bg-focus: rgba(17, 19, 18, 0.92);
+  --surface: color-mix(in srgb, var(--wallpaper-surface-base) 68%, transparent);
+  --layer-fill: var(--surface);
+  --chrome-fill: var(--sidebar-bg);
+  --sidebar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
+  --project-tree-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
+  --agent-panel-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
+  --agent-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
+  --bottom-panel-bg: color-mix(in srgb, var(--wallpaper-surface-base) 68%, transparent);
+  --bottom-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
+  --bottom-panel-toolbar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
+  --surface-container-low: color-mix(in srgb, var(--wallpaper-chrome-base) 78%, transparent);
+  --surface-container: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
+  --surface-variant: color-mix(in srgb, var(--wallpaper-variant-base) 80%, transparent);
+  --agent-panel-skills-bg: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
+  --agent-panel-tail-bg: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
+  --assets-search-bg: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
+  --input-bg: color-mix(
+    in srgb,
+    var(--wallpaper-input-base, var(--wallpaper-container-base)) 80%,
+    transparent
+  );
+  --chip-bg: color-mix(
+    in srgb,
+    var(--wallpaper-chip-base, var(--wallpaper-container-high-base)) 80%,
+    transparent
+  );
+  --surface-container-high: color-mix(
+    in srgb,
+    var(--wallpaper-container-high-base) 88%,
+    transparent
+  );
+  --surface-container-highest: color-mix(
+    in srgb,
+    var(--wallpaper-container-highest-base) 90%,
+    transparent
+  );
+  --surface-container-lowest: color-mix(
+    in srgb,
+    var(--wallpaper-container-lowest-base) 92%,
+    transparent
+  );
+  --card-bg: color-mix(
+    in srgb,
+    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 88%,
+    transparent
+  );
+  --card-bg-hover: color-mix(
+    in srgb,
+    var(--wallpaper-card-hover-base, var(--wallpaper-chrome-base)) 88%,
+    transparent
+  );
+  --assets-card-bg: color-mix(
+    in srgb,
+    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 90%,
+    transparent
+  );
+  --agent-panel-card-bg: color-mix(in srgb, var(--wallpaper-surface-base) 82%, transparent);
+  --input-bg-focus: color-mix(
+    in srgb,
+    var(--wallpaper-input-focus-base, var(--wallpaper-container-lowest-base)) 92%,
+    transparent
+  );
+  --layer-on-chrome: color-mix(in srgb, var(--surface) 35%, transparent);
 }
 
-/* 两个全页基面让位（--background: transparent 之外的双保险，保留原规则） */
-html[data-wallpaper] .projects-page,
-html[data-wallpaper] .workspace-shell {
-  background: transparent;
-}
+/* body 与两个全页基面让位（壁纸开启且透明效果开启时透出 Layer 2 壁纸；
+ * 关闭「透明效果」时整体收敛为不透明主题表面）。 */
 
-/* ── Global scrollbar（08-26 壁纸半透明面板拍板的收尾）──
- * 默认 Chromium 滚动条自带不透明灰轨道，叠在半透明面板上突兀。全局统一：
- * 轨道透明（面板/壁纸透出）+ thumb 半透明 token 色（hover 加深）。无壁纸时
- * 同样成立（透出的是面板底色），非壁纸模式零回归风险——轨道本就近乎面板色。
- * 窄条 + 无上下箭头，对齐桌面写作应用惯例。 */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
+html[data-wallpaper="on"]:not([data-transparency="off"]) body,
+html[data-wallpaper="on"]:not([data-transparency="off"]) .projects-page,
+html[data-wallpaper="on"]:not([data-transparency="off"]) .workspace-shell,
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
 ::-webkit-scrollbar-thumb {
   background: var(--border-default);
   border-radius: 4px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
   background: var(--outline);
 }
-
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-/* ── Skip-link (a11y) ──
- * Hidden offscreen, visible on focus for keyboard navigation. */
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -194,17 +300,17 @@ html[data-wallpaper] .workspace-shell {
   font-size: var(--text-base);
   text-decoration: none;
 }
+
 .skip-link:focus {
   left: var(--space-lg);
   top: var(--space-lg);
 }
 
-/* ── Keyboard focus ring (a11y) ──
- * Many controls reset `outline: none` for mouse use. :focus-visible restores
- * a visible ring for keyboard/AT navigation only — it does not fire on click,
- * so existing custom :focus border styling stays intact. Placed last so it
- * wins over the scattered `outline: none` resets via source order. */
-:focus-visible {
+html[data-platform="darwin"]:not([data-window-fullscreen="true"]) .skip-link:focus {
+  top: calc(38px + var(--space-xs));
+}
+
+:focus-visible:not([class*="fui-"]) {
   outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: var(--focus-ring-offset);
   border-radius: var(--radius-2xs);
@@ -212,6 +318,7 @@ html[data-wallpaper] .workspace-shell {
 
 /* Inputs/textarea/contenteditable already show a focus border; keep their
  * ring tight to the field rather than offset. */
+
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
@@ -221,13 +328,25 @@ select:focus-visible,
 
 /* The main prose editor surface signals focus via the caret; a full-surface
  * ring there is redundant and visually heavy. */
+
 .tiptap-content .tiptap:focus-visible {
   outline: none;
 }
 
-/* ── Reduced motion ──
- * Respect the OS-level preference: collapse transitions/animations to a
- * near-instant duration rather than 0 so state changes still register. */
+::view-transition,
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  pointer-events: none;
+}
+
+html[data-theme-switching="1"] *,
+html[data-theme-switching="1"] *::before,
+html[data-theme-switching="1"] *::after {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

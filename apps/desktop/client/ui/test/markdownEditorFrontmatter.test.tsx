@@ -21,7 +21,13 @@ import { MarkdownEditor } from '../src/features/editor/file-editor/MarkdownEdito
 import type { FileTab } from '../src/shared/store/fileTabsSlice';
 
 vi.mock('../src/features/editor/TiptapEditor', () => ({
-  TiptapEditor: ({ content = '', onChange }: { content?: string; onChange?: (value: string) => void }) => (
+  TiptapEditor: ({
+    content = '',
+    onChange,
+  }: {
+    content?: string;
+    onChange?: (value: string) => void;
+  }) => (
     <textarea
       aria-label="Mock Tiptap"
       value={content}
@@ -32,7 +38,14 @@ vi.mock('../src/features/editor/TiptapEditor', () => ({
 
 function makeTab(id: string, path: string, content: string): FileTab {
   // kind:'text' — reconcileExternalFile/saveFile gate on it.
-  return { id, path, name: path.split('/').pop() ?? path, content, savedContent: content, kind: 'text' };
+  return {
+    id,
+    path,
+    name: path.split('/').pop() ?? path,
+    content,
+    savedContent: content,
+    kind: 'text',
+  };
 }
 
 /** Mirror FileEditor: select the tab from the live store so edits re-render. */
@@ -57,9 +70,7 @@ function getTab(path: string): FileTab {
 const PATH = '/demo/chapters/第01章.md';
 
 beforeEach(() => {
-  (window as any).orisonDesktop = {
-    writeFile: vi.fn(async () => true),
-  };
+  (window as any).closureDesktop = { fs: { writeFile: vi.fn(async () => true) } };
   useAppStore.setState({
     openFiles: [],
     activeFilePath: null,
@@ -108,7 +119,9 @@ describe('MarkdownEditor front-matter handling (#109)', () => {
 
   it('autosave red line: saveFile writes the front-matter to disk and stays clean after', async () => {
     const frontmatter = '---\r\norder: 3\r\n---\r\n';
-    useAppStore.setState({ openFiles: [makeTab('tab-3', PATH, frontmatter + '\r\n# 第二章\r\n')] } as any);
+    useAppStore.setState({
+      openFiles: [makeTab('tab-3', PATH, frontmatter + '\r\n# 第二章\r\n')],
+    } as any);
 
     const { container } = render(<Harness path={PATH} />);
     const ta = getEditor(container);
@@ -117,7 +130,7 @@ describe('MarkdownEditor front-matter handling (#109)', () => {
     const ok = await useAppStore.getState().saveFile(PATH);
     expect(ok).toBe(true);
 
-    const writeArg = (window.orisonDesktop.writeFile as any).mock.calls[0][1];
+    const writeArg = (window.closureDesktop.fs.writeFile as any).mock.calls[0][1];
     expect(writeArg.startsWith(frontmatter)).toBe(true);
     expect(writeArg).toContain('编辑后的正文');
 
@@ -129,7 +142,9 @@ describe('MarkdownEditor front-matter handling (#109)', () => {
   });
 
   it('external reload re-captures the front-matter from the new disk content', async () => {
-    useAppStore.setState({ openFiles: [makeTab('tab-4', PATH, '---\norder: 0\n---\n\n# 旧标题\n')] } as any);
+    useAppStore.setState({
+      openFiles: [makeTab('tab-4', PATH, '---\norder: 0\n---\n\n# 旧标题\n')],
+    } as any);
 
     const { container } = render(<Harness path={PATH} />);
     const ta = getEditor(container);
@@ -139,11 +154,16 @@ describe('MarkdownEditor front-matter handling (#109)', () => {
     // the new disk text (front-matter changed too).
     const disk = '---\norder: 5\n---\n\n# 新标题\n\n新正文。';
     act(() => {
-      useAppStore.setState((s) => ({
-        openFiles: s.openFiles.map((f) =>
-          f.path === PATH ? { ...f, content: disk, savedContent: disk, externalState: undefined } : f,
-        ),
-      }) as any);
+      useAppStore.setState(
+        (s) =>
+          ({
+            openFiles: s.openFiles.map((f) =>
+              f.path === PATH
+                ? { ...f, content: disk, savedContent: disk, externalState: undefined }
+                : f,
+            ),
+          }) as any,
+      );
     });
 
     await waitFor(() => expect(getEditor(container).value).toContain('# 新标题'));

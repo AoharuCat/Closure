@@ -1,4 +1,3 @@
-/* ── Top Bar ── */
 .workspace-topbar {
   position: relative;
   z-index: var(--z-sticky);
@@ -7,9 +6,7 @@
   gap: var(--space-lg);
   padding: 0 1.5rem;
   height: 38px;
-  border-bottom: 1px solid var(--border-default);
-  background: var(--surface);
-  backdrop-filter: blur(10px);
+  background: var(--chrome-fill);
   -webkit-app-region: drag;
 }
 
@@ -20,10 +17,15 @@
   -webkit-app-region: no-drag;
 }
 
-/* macOS 红绿灯占位 */
+/* macOS 红绿灯占位（左内边距 1.5rem=24px + spacer 42px + flex gap 12px = 78px，
+ * 精准避开 { x: 14, y: 13 } 交通灯右缘 66px 并保留 12px 呼吸间距；全屏态彻底收起）。 */
+
 .topbar-traffic-light-spacer {
-  width: 70px;
+  width: 42px;
   flex-shrink: 0;
+}
+html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
+  display: none;
 }
 
 .workspace-brand {
@@ -37,30 +39,24 @@
   flex-shrink: 0;
 }
 
-/* 08-25 logo：项目名左侧的品牌图（用户拍板「左上角项目名称左边加 logo」；08-26 放大）。 */
 .workspace-brand-logo {
   width: 24px;
   height: 24px;
   display: block;
 }
 
-/* ── Menu Bar ── */
 .topbar-menu {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: var(--space-3xs);
   flex: 1;
-}
-
-.topbar-menu-group {
-  position: relative;
 }
 
 .topbar-menu-trigger {
   display: inline-flex;
   align-items: center;
-  height: 26px;
-  padding: 0 0.6rem;
+  height: 28px;
+  padding: 0 var(--space-md);
   border: 0;
   border-radius: var(--radius-2xs);
   background: transparent;
@@ -68,71 +64,238 @@
   cursor: pointer;
   font: inherit;
   font-size: 0.8rem;
+  font-weight: 400;
   white-space: nowrap;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
+}
+
+/* 菜单钮是 Fluent Button：几何声明需双类特异性才压得过 Griffel 运行时注入的 min-width /
+ * 高度（spec ui/testing「Fluent 宿主上的布局 CSS」），否则每个菜单名被撑成 96px 宽。 */
+
+.topbar-menu .topbar-menu-trigger {
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-2xs);
+}
+
+.topbar-utility-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
   -webkit-app-region: no-drag;
 }
 
-.topbar-menu-trigger:hover,
-.topbar-menu-trigger.is-open {
-  background: var(--menu-item-hover);
+.topbar-utility-actions .topbar-settings-btn.topbar-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-2xs);
+  color: var(--on-surface-variant);
+}
+
+.topbar-utility-actions .topbar-settings-btn.topbar-settings-btn:hover {
+  background: var(--hover-overlay);
   color: var(--on-surface);
 }
 
-.topbar-menu-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: var(--z-dropdown);
-  min-width: 200px;
-  padding: 0.25rem 0;
-  background: var(--surface-container-lowest);
-  border: 1px solid var(--outline-variant);
-  border-radius: 0.4rem;
-  box-shadow: var(--shadow-elevated);
+.topbar-utility-actions .topbar-settings-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.topbar-fluent-menu {
+  min-width: 220px;
 }
 
-.topbar-menu-item {
+.topbar-fluent-menu .fui-MenuItem__content {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
-  padding: var(--space-xs) var(--space-lg);
-  border: 0;
-  background: transparent;
+  gap: var(--space-xl);
+  min-width: 0;
+}
+
+.topbar-menu-item-label {
+  min-width: 0;
+}
+
+.closure-global-dialog,
+.fui-DialogSurface.closure-global-dialog {
+  --closure-dialog-pad: 24px;
+  display: flex;
+  flex-direction: column;
+  max-height: min(86vh, 820px);
+  overflow: hidden;
+  background: var(--colorNeutralBackground1);
+}
+
+.fui-DialogSurface.closure-global-dialog:has(> .fui-DialogBody) {
+  padding: 0;
+}
+.closure-global-dialog.closure-global-dialog--sm {
+  width: min(440px, calc(100vw - 2rem));
+  max-width: none;
+}
+.closure-global-dialog.closure-global-dialog--md {
+  width: min(480px, calc(100vw - 2rem));
+  max-width: none;
+}
+.closure-global-dialog.closure-global-dialog--lg {
+  width: min(640px, calc(100vw - 2rem));
+  max-width: none;
+}
+.closure-global-dialog.closure-global-dialog--xl {
+  width: min(720px, calc(100vw - 2rem));
+  max-width: none;
+}
+
+.closure-global-dialog > .fui-DialogBody.fui-DialogBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  padding: var(--closure-dialog-pad);
+  overflow: hidden;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+:where(.closure-global-dialog) > .fui-DialogBody.fui-DialogBody {
+  row-gap: var(--space-lg);
+}
+.closure-global-dialog .fui-DialogContent.fui-DialogContent {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.closure-global-dialog > .fui-DialogBody > .fui-DialogContent.fui-DialogContent {
+  margin-inline: calc(-1 * var(--closure-dialog-pad));
+  padding-inline: var(--closure-dialog-pad);
+  padding-block: 2px;
+  overflow-x: hidden;
+}
+
+/* 对话框右上角关闭按钮与控件焦点环：消除 Fluent 默认刺眼粗黑双层矩形框（--colorStrokeFocus2 border + inset shadow），
+ * 非键盘 :focus-visible 态零描边，键盘 :focus-visible 态统一使用柔和主题色细环。 */
+
+.closure-global-dialog .fui-DialogTitle__action .fui-Button {
+  border-radius: var(--radius-sm);
+  color: var(--on-surface-variant);
+  outline: none;
+}
+
+.closure-global-dialog .fui-DialogTitle__action .fui-Button:hover:not(:disabled) {
+  background-color: var(--hover-overlay);
   color: var(--on-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.8rem;
-  text-align: left;
-  gap: var(--space-2xl);
 }
 
-.topbar-menu-item:hover:not(:disabled) {
+.closure-global-dialog
+  .fui-DialogTitle__action
+  .fui-Button[data-fui-focus-visible]:not(:focus-visible) {
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.closure-global-dialog .fui-Button[data-fui-focus-visible]:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 75%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  outline: none;
+}
+
+.closure-global-dialog [data-fui-focus-visible]:not(:focus-visible)::after {
+  display: none;
+}
+
+.closure-global-dialog [data-fui-focus-visible]:focus-visible::after {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 75%, transparent);
+  outline-color: transparent;
+  border-radius: var(--radius-sm);
+}
+
+.closure-global-dialog :is(.fui-Input, .fui-Textarea) {
+  transition:
+    border-color var(--duration-faster) var(--curve-easy-ease),
+    box-shadow var(--duration-faster) var(--curve-easy-ease);
+}
+
+.closure-global-dialog :is(.fui-Input, .fui-Textarea):focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.closure-global-dialog :is(.fui-Input, .fui-Textarea):focus-within::after {
+  border-bottom-color: transparent;
+}
+
+.closure-dialog-description {
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
+  color: var(--on-surface-variant);
+}
+
+.closure-global-dialog .fui-DialogActions.fui-DialogActions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  grid-row: 3;
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  align-self: stretch;
+  width: auto;
+  margin: var(--space-xs) calc(-1 * var(--closure-dialog-pad)) calc(-1 * var(--closure-dialog-pad));
+  padding: var(--space-md) var(--closure-dialog-pad);
+  border-top: 1px solid var(--border-subtle, var(--colorNeutralStroke2));
+  border-radius: 0 0 calc(var(--borderRadiusXLarge) - 1px) calc(var(--borderRadiusXLarge) - 1px);
+  background-color: var(--colorNeutralBackground3);
+}
+
+:where(.closure-global-dialog) .fui-DialogActions.fui-DialogActions {
+  justify-content: flex-end;
+}
+.new-project-fields {
+  display: grid;
+  gap: var(--space-lg);
+}
+.new-project-fields .fui-Input {
+  width: 100%;
+  min-width: 0;
+}
+.new-project-dir-row {
+  display: flex;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.new-project-dir-input {
+  flex: 1;
+  min-width: 0;
+}
+.new-project-cover-preview {
+  max-width: 100%;
+}
+
+.topbar-menu .topbar-menu-trigger:hover,
+.topbar-menu .topbar-menu-trigger.is-open {
   background: var(--menu-item-hover);
-}
-
-.topbar-menu-item.is-focused:not(:disabled) {
-  background: var(--menu-item-hover);
-}
-
-.topbar-menu-item:disabled {
-  color: var(--outline);
-  cursor: default;
+  color: var(--on-surface);
 }
 
 .topbar-menu-shortcut {
+  margin-left: auto;
   color: var(--on-surface-variant);
   font-size: var(--text-xs);
   flex-shrink: 0;
 }
 
-.topbar-menu-separator {
-  height: 1px;
-  margin: var(--space-2xs) var(--space-md);
-  background: var(--outline-variant);
-}
-
-/* ── Window Controls (Windows/Linux) ── */
 .window-controls {
   display: flex;
   align-items: stretch;
@@ -156,53 +319,22 @@
   font: inherit;
 }
 
-.window-control:hover {
+.window-controls .window-control {
+  width: 46px;
+  min-width: 46px;
+  max-width: 46px;
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.window-controls .window-control.window-control:hover {
   background: var(--hover-overlay);
 }
 
-.window-control-close:hover {
+.window-controls .window-control.window-control-close:hover {
   background: var(--window-close-hover);
   color: var(--on-accent);
-}
-
-/* ── New Project Dialog ── */
-.topbar-new-dialog-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-confirm-dialog);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-xl);
-  background: var(--overlay-backdrop);
-}
-
-.topbar-new-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-  padding: var(--space-2xl);
-  border-radius: var(--radius-lg);
-  background: var(--surface-container-lowest);
-  box-shadow: var(--shadow-soft);
-  min-width: 320px;
-}
-
-.topbar-new-dialog-actions {
-  display: flex;
-  gap: var(--space-md);
-  margin-top: auto;
-}
-
-/* .auth-submit 是登录表单的全宽按钮（width:100%）——混进并排按钮行会把 flex:1
- * 的取消键挤到零宽、汉字竖排（dogfood 2026-08-20）。行内改 auto 并等分两键。 */
-.topbar-new-dialog-actions .auth-submit {
-  width: auto;
-  flex: 1;
-}
-
-.topbar-new-dialog-actions .projects-cancel {
-  white-space: nowrap;
 }
 
 .workspace-brand-version {
@@ -231,47 +363,6 @@
   overflow: auto;
 }
 
-.update-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-md);
-  margin-top: var(--space-xl);
-  width: 100%;
-}
-
-.update-btn-secondary,
-.update-btn-primary {
-  min-width: 88px;
-  padding: 0.4rem 0.9rem;
-  border-radius: var(--radius-lg);
-  font: inherit;
-  font-size: var(--text-base);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
-}
-
-.update-btn-secondary {
-  background: transparent;
-  border: 1px solid var(--outline-variant);
-  color: var(--on-surface);
-}
-
-.update-btn-secondary:hover {
-  background: var(--hover-overlay);
-}
-
-.update-btn-primary {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--surface-container-lowest);
-}
-
-.update-btn-primary:hover {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-}
-
 .update-major-banner {
   margin: 0 0 0.75rem;
   padding: 0.6rem 0.85rem;
@@ -293,138 +384,107 @@
   margin-top: var(--space-xl);
 }
 
-.update-progress-track {
-  width: 100%;
-  height: 8px;
-  background: var(--surface-container-low);
-  border: 1px solid var(--outline-variant);
-  border-radius: 999px;
-  overflow: hidden;
+.closure-global-dialog .shortcuts-dialog-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2xl) var(--space-3xl);
+  align-content: start;
 }
 
-.update-progress-bar {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-  transition: width var(--duration-slow) ease;
-}
-
-.update-progress-label {
-  font-size: 0.8rem;
-  color: var(--on-surface-variant);
-  text-align: right;
-}
-
-/* ── Account Dialog Profile ── */
-.account-dialog-profile {
-  display: flex;
-  align-items: center;
-  gap: var(--space-lg);
-  padding: 0.5rem 0;
-}
-
-.account-dialog-avatar {
-  font-size: 40px;
-  color: var(--on-surface-variant);
-}
-
-.account-dialog-info {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
-  min-width: 0;
-}
-
-.account-dialog-name {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--on-surface);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.account-dialog-email {
-  font-size: var(--text-base);
-  color: var(--on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ── About Dialog ── */
-.about-dialog-body {
-  align-items: center;
-  text-align: center;
-  gap: var(--space-xs);
-}
-
-.about-dialog-brand {
-  font-family: var(--font-display);
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--on-surface);
-}
-
-.about-dialog-version {
-  font-size: var(--text-sm);
-  color: var(--on-surface-variant);
-  font-weight: 500;
-}
-
-.about-dialog-desc {
-  margin: 0.5rem 0 0;
-  font-size: var(--text-md);
-  color: var(--on-surface-variant);
-  line-height: 1.5;
-}
-
-/* ── Shortcuts Dialog ── */
-
-.shortcuts-dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
+@media (max-width: 600px) {
+  .closure-global-dialog .shortcuts-dialog-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .shortcuts-section-title {
-  font-size: 0.8rem;
+  margin: 0 0 var(--space-xs);
+  font-size: var(--fontSizeBase300, 14px);
+  line-height: var(--lineHeightBase300, 20px);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--on-surface-variant);
-  margin: 0 0 0.5rem;
+  color: var(--on-surface);
 }
 
 .shortcuts-list {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
 }
 
 .shortcuts-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.3rem 0;
+  gap: var(--space-xl);
+  min-height: 32px;
+  border-bottom: 1px solid var(--colorNeutralStroke2, var(--border-subtle));
 }
 
+.shortcuts-row:last-child {
+  border-bottom: 0;
+}
 .shortcuts-row dt {
-  font-size: var(--text-md);
+  min-width: 0;
+  font-size: var(--fontSizeBase300, 14px);
   color: var(--on-surface);
 }
-
 .shortcuts-row dd {
+  flex: 0 0 auto;
   margin: 0;
 }
 
 .shortcuts-row kbd {
-  font-family: inherit;
-  font-size: 0.75rem;
-  padding: var(--space-3xs) var(--space-sm);
-  border-radius: 4px;
-  background: var(--surface-container);
-  border: 1px solid var(--outline-variant);
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px var(--space-sm);
+  border: 1px solid var(--colorNeutralStroke1, var(--outline-variant));
+  border-bottom-width: 2px;
+  border-radius: var(--radius-2xs);
+  background: var(--colorNeutralBackground2, var(--surface-container));
   color: var(--on-surface-variant);
+  font-family: inherit;
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: var(--lineHeightBase200, 16px);
+  text-align: center;
+}
+
+.closure-global-dialog .update-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.update-macos-manual-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--colorNeutralStroke2, var(--outline-variant));
+  border-radius: var(--radius-md);
+  background: var(--colorNeutralBackground2, var(--surface-container));
+  color: var(--on-surface);
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: 1.5;
+}
+
+.update-macos-manual-guide__header {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.update-macos-manual-guide__steps {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  color: var(--on-surface-variant);
+}
+
+.closure-global-dialog .export-format-options {
+  display: flex;
+  flex-direction: column;
 }

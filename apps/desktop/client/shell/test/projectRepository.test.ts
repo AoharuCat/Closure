@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched. The db module derives its path from os.homedir() (node:os mock below).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-project-repo');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-project-repo',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -17,7 +19,17 @@ vi.mock('electron', () => ({
   app: { getPath: (_: string) => TEST_HOME },
 }));
 
-import { archiveProject, completeProjectIdentityBackfill, ensureProject, getProject, getProjectById, listProjects, purgeProject, renameProject, touchProject } from '../main/db/projectRepository';
+import {
+  archiveProject,
+  completeProjectIdentityBackfill,
+  ensureProject,
+  getProject,
+  getProjectById,
+  listProjects,
+  purgeProject,
+  renameProject,
+  touchProject,
+} from '../main/db/projectRepository';
 import { closeDb, getDb } from '../main/db/index';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI for the app;
@@ -43,7 +55,7 @@ describe.skipIf(!sqliteUsable)('projectRepository registry', () => {
   afterAll(clean);
 
   it('migrates the legacy schema and marks existing projects for one-time identity backfill', () => {
-    const dataDir = path.join(TEST_HOME, '.orison', 'data');
+    const dataDir = path.join(TEST_HOME, '.closure', 'data');
     const dbPath = path.join(dataDir, 'projects.db');
     mkdirSync(dataDir, { recursive: true });
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -75,10 +87,9 @@ describe.skipIf(!sqliteUsable)('projectRepository registry', () => {
     legacyDb.close();
 
     const columns = getDb().pragma('table_info(projects)') as Array<{ name: string }>;
-    expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining([
-      'deleted_at',
-      'identity_backfill_pending',
-    ]));
+    expect(columns.map((column) => column.name)).toEqual(
+      expect.arrayContaining(['deleted_at', 'identity_backfill_pending']),
+    );
 
     const legacy = getProject('/p/legacy');
     expect(legacy?.projectId).toBe('00001');
@@ -90,7 +101,12 @@ describe.skipIf(!sqliteUsable)('projectRepository registry', () => {
   });
 
   it('registers a project and lists it back', () => {
-    const rec = ensureProject({ name: 'Alpha', type: 'novel', localFingerprint: '/p/alpha', coverImage: 'cover.png' });
+    const rec = ensureProject({
+      name: 'Alpha',
+      type: 'novel',
+      localFingerprint: '/p/alpha',
+      coverImage: 'cover.png',
+    });
     expect(rec.projectId).toMatch(/^\d{5}$/);
     expect(rec.path).toBe('/p/alpha');
 
@@ -103,7 +119,13 @@ describe.skipIf(!sqliteUsable)('projectRepository registry', () => {
 
   it('is idempotent on re-registration and refreshes cover/path', () => {
     const first = ensureProject({ name: 'Beta', type: 'script', localFingerprint: '/p/beta' });
-    const second = ensureProject({ projectId: first.projectId, name: 'Beta', type: 'script', localFingerprint: '/p/beta', coverImage: 'b.png' });
+    const second = ensureProject({
+      projectId: first.projectId,
+      name: 'Beta',
+      type: 'script',
+      localFingerprint: '/p/beta',
+      coverImage: 'b.png',
+    });
     expect(second.projectId).toBe(first.projectId);
     expect(second.coverImage).toBe('b.png');
 
@@ -127,7 +149,11 @@ describe.skipIf(!sqliteUsable)('projectRepository registry', () => {
   });
 
   it('renames project metadata without changing its path identity', () => {
-    const original = ensureProject({ name: 'Before', type: 'novel', localFingerprint: '/p/rename' });
+    const original = ensureProject({
+      name: 'Before',
+      type: 'novel',
+      localFingerprint: '/p/rename',
+    });
     const renamed = renameProject('/p/rename', 'After');
 
     expect(renamed?.projectId).toBe(original.projectId);
@@ -136,31 +162,56 @@ describe.skipIf(!sqliteUsable)('projectRepository registry', () => {
   });
 
   it('archives deleted projects and only revives them when the persistent id matches', () => {
-    const archived = ensureProject({ name: 'Archived', type: 'script', localFingerprint: '/p/archived' });
+    const archived = ensureProject({
+      name: 'Archived',
+      type: 'script',
+      localFingerprint: '/p/archived',
+    });
     expect(archiveProject('/p/archived')).toBe(true);
     expect(listProjects().some((project) => project.projectId === archived.projectId)).toBe(false);
     expect(getProject('/p/archived')?.deletedAt).toBeTruthy();
 
-    const revived = ensureProject({ projectId: archived.projectId, name: 'Restored', type: 'script', localFingerprint: '/p/archived' });
+    const revived = ensureProject({
+      projectId: archived.projectId,
+      name: 'Restored',
+      type: 'script',
+      localFingerprint: '/p/archived',
+    });
     expect(revived.projectId).toBe(archived.projectId);
     expect(revived.name).toBe('Restored');
     expect(revived.deletedAt).toBeUndefined();
   });
 
   it('assigns a fresh id when a new project is created at an archived path', () => {
-    const archived = ensureProject({ name: 'Old', type: 'novel', localFingerprint: '/p/reused-path' });
+    const archived = ensureProject({
+      name: 'Old',
+      type: 'novel',
+      localFingerprint: '/p/reused-path',
+    });
     expect(archiveProject('/p/reused-path')).toBe(true);
 
-    const created = ensureProject({ name: 'New', type: 'novel', localFingerprint: '/p/reused-path' });
+    const created = ensureProject({
+      name: 'New',
+      type: 'novel',
+      localFingerprint: '/p/reused-path',
+    });
     expect(created.projectId).not.toBe(archived.projectId);
     expect(getProjectById(archived.projectId)?.deletedAt).toBeTruthy();
     expect(getProject('/p/reused-path')?.projectId).toBe(created.projectId);
   });
 
   it('archives an active identity when the same path is occupied by a different project', () => {
-    const original = ensureProject({ name: 'Original', type: 'novel', localFingerprint: '/p/active-reused' });
+    const original = ensureProject({
+      name: 'Original',
+      type: 'novel',
+      localFingerprint: '/p/active-reused',
+    });
 
-    const replacement = ensureProject({ name: 'Replacement', type: 'script', localFingerprint: '/p/active-reused' });
+    const replacement = ensureProject({
+      name: 'Replacement',
+      type: 'script',
+      localFingerprint: '/p/active-reused',
+    });
     expect(replacement.projectId).not.toBe(original.projectId);
     expect(getProjectById(original.projectId)?.deletedAt).toBeTruthy();
     expect(getProject('/p/active-reused')?.projectId).toBe(replacement.projectId);

@@ -14,20 +14,17 @@
  * - merge-review resolve / term merge → 对应清单重拉；
  * - runCraftDistill 入队成功 → 台账重拉；
  * - 订阅：桥缺面静默（旗标保持 false 可重试）、成功置旗标；
- * - **全局库跨项目：runProjectResets 不清 craft 状态**（无 registerProjectReset——
- *   design §3 拍板，回归守卫防误加）。
+ * - **项目/双轨隔离：runProjectResets 全量清零 craft 缓存、进度图与材料名映射**（防切项目/双轨串项）。
  *
  * mock 形态照 spec/ui/testing.md：最小组合 store（被测 slice + currentProject +
- * activePage）+ hand-made vi.fn 挂桥（文件级单 mock）。真实定时器（窗后断言用
- * sleepPastDebounce，beforeEach 排干上一测遗留窗口）。
+ * activePage）+ hand-made vi.fn 挂桥（文件级单 mock）。计时口径：真实定时器——窗后
+ * 正断言用 vi.waitFor 等聚合窗 flush 的可观测终态；负断言（窗过期后仍零调用）无正观测
+ * 锚，用 sleepPastDebounce 留窗过期余量让非法重拉在本测内显形。waitFor 一律显式
+ * timeout（10s）：vi.waitFor 默认 1s 顶与包 testTimeout 无关——负载画像下事件循环可停滞多秒。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import type {
-  CraftCard,
-  CraftCardSummary,
-  CraftTerm,
-} from '@orison/shared-contracts';
+import type { CraftCard, CraftCardSummary, CraftTerm } from '@closure/shared-contracts';
 import {
   CRAFT_EVENT_DEBOUNCE_MS,
   createCraftSlice,
@@ -103,24 +100,53 @@ function fullCardFixture(over: Partial<CraftCard> = {}): CraftCard {
 
 const listCardsSpy = vi.fn(async (): Promise<CraftCardSummary[]> => [cardFixture()]);
 const getCardSpy = vi.fn(async (): Promise<CraftCard | null> => fullCardFixture());
-const patchCardSpy = vi.fn(async () => ({ ok: true as const, card: fullCardFixture({ status: 'pending_review' }) }));
-const reviewCardSpy = vi.fn(async () => ({ ok: true as const, card: fullCardFixture({ status: 'verified' }) }));
+const patchCardSpy = vi.fn(async () => ({
+  ok: true as const,
+  card: fullCardFixture({ status: 'pending_review' }),
+}));
+const reviewCardSpy = vi.fn(async () => ({
+  ok: true as const,
+  card: fullCardFixture({ status: 'verified' }),
+}));
 const listMergeReviewsSpy = vi.fn(async () => []);
 const resolveMergeReviewSpy = vi.fn(async () => ({
   ok: true as const,
   review: {},
   mergedIntoCardId: 'card-aaaaaaaaaaaa',
 }));
-const listTermsSpy = vi.fn(async (): Promise<CraftTerm[]> => [
-  { termId: 'term-aaaaaaaa', category: 'qingxu', name: '先抑后扬', status: 'active', mergedInto: null, note: null },
-]);
+const listTermsSpy = vi.fn(
+  async (): Promise<CraftTerm[]> => [
+    {
+      termId: 'term-aaaaaaaa',
+      category: 'qingxu',
+      name: '先抑后扬',
+      status: 'active',
+      mergedInto: null,
+      note: null,
+    },
+  ],
+);
 const approveTermSpy = vi.fn(async () => ({
   ok: true as const,
-  term: { termId: 'term-bbbbbbbb', category: 'qingxu', name: '提案', status: 'active', mergedInto: null, note: null },
+  term: {
+    termId: 'term-bbbbbbbb',
+    category: 'qingxu',
+    name: '提案',
+    status: 'active',
+    mergedInto: null,
+    note: null,
+  },
 }));
 const mergeTermSpy = vi.fn(async () => ({
   ok: true as const,
-  term: { termId: 'term-bbbbbbbb', category: 'qingxu', name: '提案', status: 'merged', mergedInto: 'term-aaaaaaaa', note: null },
+  term: {
+    termId: 'term-bbbbbbbb',
+    category: 'qingxu',
+    name: '提案',
+    status: 'merged',
+    mergedInto: 'term-aaaaaaaa',
+    note: null,
+  },
   movedCardCount: 2,
 }));
 const distillRunSpy = vi.fn(async () => ({
@@ -156,33 +182,35 @@ let progressListener: ((event: never) => void) | null = null;
 
 function installBridge(withProgress = true) {
   progressListener = null;
-  (window as any).orisonDesktop = {
-    craftCardList: listCardsSpy,
-    craftCardGet: getCardSpy,
-    craftCardPatch: patchCardSpy,
-    craftCardReview: reviewCardSpy,
-    craftMergeReviewList: listMergeReviewsSpy,
-    craftMergeReviewResolve: resolveMergeReviewSpy,
-    craftTermList: listTermsSpy,
-    craftTermApprove: approveTermSpy,
-    craftTermMerge: mergeTermSpy,
-    craftDistillRun: distillRunSpy,
-    craftDistillStatus: distillStatusSpy,
-    ...(withProgress
-      ? {
-          onCraftDistillProgress: (cb: (event: never) => void) => {
-            progressListener = cb as typeof progressListener;
-            return () => {
-              progressListener = null;
-            };
-          },
-        }
-      : {}),
-    listMaterials: listMaterialsSpy,
+  (window as any).closureDesktop = {
+    craft: {
+      ...(withProgress
+        ? {
+            onCraftDistillProgress: (cb: (event: never) => void) => {
+              progressListener = cb as typeof progressListener;
+              return () => {
+                progressListener = null;
+              };
+            },
+          }
+        : {}),
+      craftCardList: listCardsSpy,
+      craftCardGet: getCardSpy,
+      craftCardPatch: patchCardSpy,
+      craftCardReview: reviewCardSpy,
+      craftMergeReviewList: listMergeReviewsSpy,
+      craftMergeReviewResolve: resolveMergeReviewSpy,
+      craftTermList: listTermsSpy,
+      craftTermApprove: approveTermSpy,
+      craftTermMerge: mergeTermSpy,
+      craftDistillRun: distillRunSpy,
+      craftDistillStatus: distillStatusSpy,
+    },
+    assets: { listMaterials: listMaterialsSpy },
   };
 }
 
-/** 真实定时器下等过聚合窗 + 余量（窗后断言与 beforeEach 跨测排干共用）。 */
+/** 真实定时器下等过聚合窗 + 余量（负断言窗过期等待——无正观测锚，waitFor 不适用）。 */
 async function sleepPastDebounce() {
   await new Promise((resolve) => setTimeout(resolve, CRAFT_EVENT_DEBOUNCE_MS + 80));
 }
@@ -217,7 +245,7 @@ function resetStore(over: Partial<TestState> = {}) {
     craftDistillLedgersLoaded: false,
     craftDistillLedgers: [],
     craftDistillProgress: {},
-    craftMaterialNamesLoaded: false,
+    craftMaterialNamesLoadedForProjectId: null,
     craftMaterialNames: {},
     craftEventsSubscribed: false,
     craftSurfacesVisible: false,
@@ -225,9 +253,12 @@ function resetStore(over: Partial<TestState> = {}) {
   } as any);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  installBridge(); // 先装桥：上一测遗留窗的 flush 有落点（craft 事件同走聚合窗）
+  // 排干上一测遗留聚合窗（真实定时器）——排水先行，遗留尾弹在本测 spy 清零前触发。
+  await sleepPastDebounce();
+  // 排水后再清点——遗留 flush 痕迹一并抹掉，不污染本测 spy 计数。
   vi.clearAllMocks();
-  installBridge();
   resetStore();
 });
 
@@ -258,12 +289,22 @@ describe('装载', () => {
 describe('craft:distill-progress 事件三件套', () => {
   it('可见性门控：两消费面外（overview）零响应', async () => {
     resetStore({ activePage: 'overview' });
-    emitProgress({ materialId: 'mat-aaaaaaaaaaaa', status: 'running', phase: 'extracting', elapsedMs: 1000 });
+    emitProgress({
+      materialId: 'mat-aaaaaaaaaaaa',
+      status: 'running',
+      phase: 'extracting',
+      elapsedMs: 1000,
+    });
     expect(useTestStore.getState().craftDistillProgress).toEqual({});
   });
 
   it('运行态事件 → 进度图 patch（零清单重拉）', () => {
-    emitProgress({ materialId: 'mat-aaaaaaaaaaaa', status: 'running', phase: 'dedup', elapsedMs: 2000 });
+    emitProgress({
+      materialId: 'mat-aaaaaaaaaaaa',
+      status: 'running',
+      phase: 'dedup',
+      elapsedMs: 2000,
+    });
     expect(useTestStore.getState().craftDistillProgress['mat-aaaaaaaaaaaa']).toMatchObject({
       status: 'running',
       phase: 'dedup',
@@ -281,17 +322,32 @@ describe('craft:distill-progress 事件三件套', () => {
     await useTestStore.getState().loadCraftDistillLedgers(false);
     vi.clearAllMocks();
 
-    emitProgress({ materialId: 'mat-aaaaaaaaaaaa', status: 'running', phase: 'landing', elapsedMs: 3000 });
+    emitProgress({
+      materialId: 'mat-aaaaaaaaaaaa',
+      status: 'running',
+      phase: 'landing',
+      elapsedMs: 3000,
+    });
     emitProgress({ materialId: 'mat-aaaaaaaaaaaa', status: 'done', phase: null, elapsedMs: 5000 });
-    emitProgress({ materialId: 'mat-bbbbbbbbbbbb', status: 'failed', phase: null, elapsedMs: 9000, error: 'x' });
+    emitProgress({
+      materialId: 'mat-bbbbbbbbbbbb',
+      status: 'failed',
+      phase: null,
+      elapsedMs: 9000,
+      error: 'x',
+    });
     // 终态即删条目（徽章回落台账）。
     expect(useTestStore.getState().craftDistillProgress).toEqual({});
-    await sleepPastDebounce();
     // craft 页可见 → 四清单全拉（cards/terms/mergeReviews/ledgers 各一次——连发合并）。
-    expect(listCardsSpy).toHaveBeenCalledTimes(1);
-    expect(listTermsSpy).toHaveBeenCalledTimes(1);
-    expect(listMergeReviewsSpy).toHaveBeenCalledTimes(1);
-    expect(distillStatusSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(
+      () => {
+        expect(listCardsSpy).toHaveBeenCalledTimes(1);
+        expect(listTermsSpy).toHaveBeenCalledTimes(1);
+        expect(listMergeReviewsSpy).toHaveBeenCalledTimes(1);
+        expect(distillStatusSpy).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('仅材料页可见（activePage=materials）→ 终态只拉台账不拉卡清单', async () => {
@@ -299,15 +355,15 @@ describe('craft:distill-progress 事件三件套', () => {
     vi.clearAllMocks();
     resetStore({ activePage: 'materials', craftCardsLoaded: true });
     emitProgress({ materialId: 'mat-aaaaaaaaaaaa', status: 'done', phase: null, elapsedMs: 5000 });
-    await sleepPastDebounce();
-    expect(distillStatusSpy).toHaveBeenCalledTimes(1);
+    // flush 执行的正观测锚（台账拉到 = 窗已 flush），随后负断言不再竞态。
+    await vi.waitFor(() => expect(distillStatusSpy).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     expect(listCardsSpy).not.toHaveBeenCalled();
   });
 
   it('窗内切走（craft→overview）→ 执行时二次门控丢弃', async () => {
     emitProgress({ materialId: 'mat-aaaaaaaaaaaa', status: 'done', phase: null, elapsedMs: 5000 });
     useTestStore.setState({ activePage: 'overview' } as any);
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（尾弹被二次门控丢弃，零副作用）——留窗过期余量给回归显形
     expect(distillStatusSpy).not.toHaveBeenCalled();
     expect(listCardsSpy).not.toHaveBeenCalled();
   });
@@ -330,16 +386,21 @@ describe('写路径回读', () => {
   it('patchCraftCard 成功 → 详情槽直写 result.card + 卡清单 force 重拉', async () => {
     await useTestStore.getState().loadCraftCard('card-aaaaaaaaaaaa');
     vi.clearAllMocks();
-    const result = await useTestStore.getState().patchCraftCard('card-aaaaaaaaaaaa', { title: '新名' });
+    const result = await useTestStore
+      .getState()
+      .patchCraftCard('card-aaaaaaaaaaaa', { title: '新名' });
     expect(result.ok).toBe(true);
     expect(useTestStore.getState().craftCardDetail?.cardId).toBe('card-aaaaaaaaaaaa');
     expect(listCardsSpy).toHaveBeenCalledTimes(1);
   });
 
   it('reviewCraftCard 成功（rank-only）→ 详情直写 + 清单重拉', async () => {
-    const result = await useTestStore
-      .getState()
-      .reviewCraftCard({ cardId: 'card-aaaaaaaaaaaa', teachingRank: { teachingId: 'tea-aaaaaaaaaaaa', rank: 'approved' } });
+    await useTestStore.getState().loadCraftCard('card-aaaaaaaaaaaa');
+    vi.clearAllMocks();
+    const result = await useTestStore.getState().reviewCraftCard({
+      cardId: 'card-aaaaaaaaaaaa',
+      teachingRank: { teachingId: 'tea-aaaaaaaaaaaa', rank: 'approved' },
+    });
     expect(result.ok).toBe(true);
     expect(useTestStore.getState().craftCardDetail?.status).toBe('verified');
     expect(listCardsSpy).toHaveBeenCalledTimes(1);
@@ -388,13 +449,62 @@ describe('订阅', () => {
   });
 });
 
-describe('全局库跨项目（无 registerProjectReset）', () => {
-  it('runProjectResets 不清 craft 状态（design §3 拍板——回归守卫防误加）', async () => {
+describe('项目/双轨隔离与材料名项目缓存', () => {
+  it('runProjectResets 全量清空 craft 卡、进度图与按项目缓存的材料名映射（防跨项目/双轨串项）', async () => {
+    listMaterialsSpy
+      .mockResolvedValueOnce([{ materialId: 'mat-g', name: '全局讲义' }] as never)
+      .mockResolvedValueOnce([{ materialId: 'mat-p1', name: '项目一讲义' }] as never);
     await useTestStore.getState().loadCraftCards(false);
-    emitProgress({ materialId: 'mat-aaaaaaaaaaaa', status: 'running', phase: 'extracting', elapsedMs: 1 });
+    await useTestStore.getState().loadCraftMaterialNames(false);
+    expect(useTestStore.getState().craftMaterialNamesLoadedForProjectId).toBe('00001');
+    expect(useTestStore.getState().craftMaterialNames['mat-p1']).toBe('项目一讲义');
+    emitProgress({
+      materialId: 'mat-aaaaaaaaaaaa',
+      status: 'running',
+      phase: 'extracting',
+      elapsedMs: 1,
+    });
     runProjectResets();
     const s = useTestStore.getState();
-    expect(s.craftCards.length).toBe(1);
-    expect(s.craftDistillProgress['mat-aaaaaaaaaaaa']).toBeDefined();
+    expect(s.craftCardsLoaded).toBe(false);
+    expect(s.craftCards).toEqual([]);
+    expect(s.craftDistillProgress).toEqual({});
+    expect(s.craftMaterialNamesLoadedForProjectId).toBeNull();
+    expect(s.craftMaterialNames).toEqual({});
+  });
+
+  it('loadCraftMaterialNames 同项目去重、切项目自动重拉、无项目态用 __global__ 去重', async () => {
+    listMaterialsSpy
+      .mockResolvedValueOnce([{ materialId: 'mat-g', name: '全局手艺' }] as never)
+      .mockResolvedValueOnce([{ materialId: 'mat-p1', name: '第一本书材料' }] as never);
+    await useTestStore.getState().loadCraftMaterialNames(false);
+    await useTestStore.getState().loadCraftMaterialNames(false);
+    expect(listMaterialsSpy).toHaveBeenCalledTimes(2);
+    expect(useTestStore.getState().craftMaterialNamesLoadedForProjectId).toBe('00001');
+    expect(useTestStore.getState().craftMaterialNames).toEqual({
+      'mat-g': '全局手艺',
+      'mat-p1': '第一本书材料',
+    });
+
+    // 切项目（即使未经过 runProjectResets），非 force 也必须自动重拉新项目材料名
+    useTestStore.setState({ currentProject: { projectId: '00002', path: '/proj-2' } });
+    listMaterialsSpy
+      .mockResolvedValueOnce([{ materialId: 'mat-g', name: '全局手艺' }] as never)
+      .mockResolvedValueOnce([{ materialId: 'mat-p2', name: '第二本书材料' }] as never);
+    await useTestStore.getState().loadCraftMaterialNames(false);
+    expect(listMaterialsSpy).toHaveBeenCalledTimes(4);
+    expect(useTestStore.getState().craftMaterialNamesLoadedForProjectId).toBe('00002');
+    expect(useTestStore.getState().craftMaterialNames).toEqual({
+      'mat-g': '全局手艺',
+      'mat-p2': '第二本书材料',
+    });
+
+    // 无项目打开时（projectId=null）仍可加载全局材料名并正确去重
+    useTestStore.setState({ currentProject: null, craftMaterialNamesLoadedForProjectId: null });
+    listMaterialsSpy.mockResolvedValueOnce([{ materialId: 'mat-g', name: '全局手艺' }] as never);
+    await useTestStore.getState().loadCraftMaterialNames(false);
+    await useTestStore.getState().loadCraftMaterialNames(false);
+    expect(listMaterialsSpy).toHaveBeenCalledTimes(5);
+    expect(useTestStore.getState().craftMaterialNamesLoadedForProjectId).toBe('__global__');
   });
 });

@@ -23,10 +23,14 @@ import {
 } from '../src/features/setting/formControls';
 import {
   appendCard,
+  asLegacyFields,
+  commitAuthorProfileDomain,
   commitTextField,
+  formatLegacyFieldValue,
   replaceCardById,
 } from '../src/features/setting/formCardOps';
-import type { AssetCard } from '@orison/shared-contracts';
+import { projectCardRelationshipView } from '../src/features/setting/relationshipProjection';
+import type { AssetCard } from '@closure/shared-contracts';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -163,9 +167,7 @@ describe('FormTextControl（CR P5/P17/P18）', () => {
 
   it('P17 对照：可选字段（缺省）清空提交空串（ops 层删键）', () => {
     const onCommit = vi.fn();
-    const { container } = render(
-      <FormTextControl label="摘要" value="有值" onCommit={onCommit} />,
-    );
+    const { container } = render(<FormTextControl label="摘要" value="有值" onCommit={onCommit} />);
     const input = container.querySelector('input') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.blur(input);
@@ -174,9 +176,7 @@ describe('FormTextControl（CR P5/P17/P18）', () => {
 
   it('P18：非字符串存值（42）显影空串——清空 blur 提交删键（非 no-op）', () => {
     const onCommit = vi.fn();
-    const { container } = render(
-      <FormTextControl label="x" value={42} onCommit={onCommit} />,
-    );
+    const { container } = render(<FormTextControl label="x" value={42} onCommit={onCommit} />);
     const input = container.querySelector('input') as HTMLInputElement;
     expect(input.value).toBe(''); // 非串显影空
 
@@ -195,13 +195,22 @@ describe('FormSelectControl（CR P5/P18 同族）', () => {
     const input = container.querySelector('input') as HTMLInputElement;
 
     fireEvent.focus(input);
-    rerender(<FormSelectControl label="x" value="超能" suggestions={suggestions} onCommit={onCommit} />);
+    rerender(
+      <FormSelectControl label="x" value="超能" suggestions={suggestions} onCommit={onCommit} />,
+    );
     expect(input.value).toBe('网游'); // 聚焦期不回写
     fireEvent.blur(input);
     expect(onCommit).not.toHaveBeenCalled();
     expect(input.value).toBe('超能'); // 收养
 
-    rerender(<FormSelectControl label="x" value={7 as unknown} suggestions={suggestions} onCommit={onCommit} />);
+    rerender(
+      <FormSelectControl
+        label="x"
+        value={7 as unknown}
+        suggestions={suggestions}
+        onCommit={onCommit}
+      />,
+    );
     fireEvent.blur(container.querySelector('input') as HTMLInputElement);
     expect(onCommit).toHaveBeenCalledWith(''); // P18：垃圾存值清空删键
   });
@@ -219,9 +228,7 @@ function kvValueInput(container: HTMLElement, index = 0): HTMLInputElement {
 describe('FormKvTable（CR P9 三修）', () => {
   it('P9①：仅改键行——原值对象类型保留（42 不被改写成 "42"）', () => {
     const onCommit = vi.fn();
-    const { container } = render(
-      <FormKvTable details={{ 宿舍号: 42 }} onCommit={onCommit} />,
-    );
+    const { container } = render(<FormKvTable details={{ 宿舍号: 42 }} onCommit={onCommit} />);
     fireEvent.change(kvKeyInput(container), { target: { value: '宿舍' } });
     fireEvent.blur(kvKeyInput(container));
     expect(onCommit).toHaveBeenCalledWith({ 宿舍: 42 }); // 数字类型保真
@@ -229,9 +236,7 @@ describe('FormKvTable（CR P9 三修）', () => {
 
   it('P9②：重复键（trim 后同键）首行生效 + 后行 is-dup 标记', () => {
     const onCommit = vi.fn();
-    const { container } = render(
-      <FormKvTable details={{ a: '1' }} onCommit={onCommit} />,
-    );
+    const { container } = render(<FormKvTable details={{ a: '1' }} onCommit={onCommit} />);
     // 加一行并键入同键 'a'。
     fireEvent.click(container.querySelector('.card-form-kv-add')!);
     fireEvent.change(kvKeyInput(container, 1), { target: { value: ' a ' } });
@@ -248,9 +253,7 @@ describe('FormKvTable（CR P9 三修）', () => {
     // rename 已有键撞上现存键：首行生效、被撞键的旧条目随之退场（标记可见非静默）。
     onCommit.mockClear();
     cleanup();
-    const second = render(
-      <FormKvTable details={{ a: '1', b: '2' }} onCommit={onCommit} />,
-    );
+    const second = render(<FormKvTable details={{ a: '1', b: '2' }} onCommit={onCommit} />);
     fireEvent.change(kvKeyInput(second.container, 1), { target: { value: 'a' } });
     expect(kvKeyInput(second.container, 1).classList.contains('is-dup')).toBe(true);
     fireEvent.blur(kvKeyInput(second.container, 1));
@@ -259,9 +262,7 @@ describe('FormKvTable（CR P9 三修）', () => {
 
   it('P9③：清键瞬态 blur 不丢原条目（沿 origKey 保留）；rename 落定后清键回落生效键', () => {
     const onCommit = vi.fn();
-    const { container } = render(
-      <FormKvTable details={{ 旧键: 'v' }} onCommit={onCommit} />,
-    );
+    const { container } = render(<FormKvTable details={{ 旧键: 'v' }} onCommit={onCommit} />);
 
     // 清键 blur（改键中途点到别处）：原条目保留——零提交（盘上记录未动）。
     fireEvent.change(kvKeyInput(container), { target: { value: '' } });
@@ -321,5 +322,188 @@ describe('formCardOps（CR P18/P19）', () => {
     const appended = appendCard(raw, next);
     expect(appended).toHaveLength(5); // 新建流显式追加
     expect(appended[4]).toBe(next);
+  });
+
+  it('S5：commitAuthorProfileDomain 保持其它字段与 identity/legacyFields，不变时返回 null', () => {
+    const richCard = {
+      ...card,
+      identity: { subjectId: 'subj-1', aliases: ['阿璃'] },
+      authorProfile: { domain: 'initial', customNote: '保留' },
+      legacyFields: [{ path: 'basics.oldField', value: { rank: 3 } }],
+    } as unknown as AssetCard;
+
+    expect(commitAuthorProfileDomain(richCard, 'initial')).toBeNull();
+    // 未显式声明 authorProfile 时默认视为 unspecified
+    expect(commitAuthorProfileDomain(card, 'unspecified')).toBeNull();
+
+    const planned = commitAuthorProfileDomain(richCard, 'planned');
+    expect(planned).not.toBeNull();
+    expect(planned?.authorProfile).toEqual({ domain: 'planned', customNote: '保留' });
+    expect(planned?.identity).toEqual({ subjectId: 'subj-1', aliases: ['阿璃'] });
+    expect(planned?.legacyFields).toEqual([{ path: 'basics.oldField', value: { rank: 3 } }]);
+  });
+
+  it('S5：asLegacyFields 过滤非法项并保真 value；formatLegacyFieldValue 清楚可读格式化', () => {
+    const rawCard = {
+      ...card,
+      legacyFields: [
+        { path: 'basics.height', value: '165cm' },
+        { path: 'extra.stats', value: { hp: 100, tags: ['rare'] } },
+        null,
+        { path: '   ', value: '丢弃空路径' },
+        'garbage',
+      ],
+    } as unknown as AssetCard;
+
+    const entries = asLegacyFields(rawCard);
+    expect(entries).toEqual([
+      { path: 'basics.height', value: '165cm' },
+      { path: 'extra.stats', value: { hp: 100, tags: ['rare'] } },
+    ]);
+    expect(formatLegacyFieldValue('165cm')).toBe('165cm');
+    expect(formatLegacyFieldValue(42)).toBe('42');
+    expect(formatLegacyFieldValue(null)).toBe('null');
+    expect(formatLegacyFieldValue({ hp: 100 })).toBe('{"hp":100}');
+  });
+});
+
+// ── S5：relationshipProjection 纯函数 ─────────────────────────────────────────
+
+describe('projectCardRelationshipView（S5 关系图唯一权威投影）', () => {
+  const resolveName = (id: string) =>
+    ({
+      c1: '琉璃月',
+      c2: '铃鹿雪',
+      loc1: '星舰学园',
+      org1: '白银议会',
+    })[id] ?? null;
+
+  it('按 cardId ↔ nodeId 投影出向/入向/对称关系，unknown 方向绝不猜为双向，保留 custom 原标签与冲突/缺口', () => {
+    const c1 = {
+      id: 'c1',
+      type: 'character',
+      name: '琉璃月',
+      status: 'draft',
+      // 旧 card.relationships 与 graph 存在分歧时进入 conflicts，不再作为主展示源
+      relationships: [
+        { targetId: 'c2', relationType: 'rivalry', label: '宿敌' },
+        { targetId: 'ghost-card', relationType: 'family' },
+      ],
+    } as unknown as AssetCard;
+
+    const graph = {
+      nodes: [
+        { id: 'n-c1', assetCardId: 'c1', label: '琉璃月', type: 'character' },
+        { id: 'n-c2', assetCardId: 'c2', label: '铃鹿雪', type: 'character' },
+        { id: 'n-loc1', assetCardId: 'loc1', label: '星舰学园', type: 'location' },
+        { id: 'n-orphan', assetCardId: 'unindexed-card', label: '神秘无卡节点', type: 'character' },
+      ],
+      edges: [
+        // 1. 出向 custom 关系 + originalRelationType + subjective 视角
+        {
+          id: 'e-out',
+          from: 'n-c1',
+          to: 'n-c2',
+          relationType: 'custom',
+          originalRelationType: '契约搭档',
+          label: '生死同盟',
+          actuality: 'established',
+          direction: 'directed',
+          assertionKind: 'subjective',
+          perspectiveCardId: 'c1',
+        },
+        // 2. 入向 unknown 方向关系：必须显示为 inbound（←），不能猜为 symmetric（↔）
+        {
+          id: 'e-in-unknown',
+          from: 'n-loc1',
+          to: 'n-c1',
+          relationType: 'organization',
+          label: '驻地管辖',
+          actuality: 'planned',
+          direction: 'unknown',
+          assertionKind: 'objective',
+        },
+        // 3. 明确 symmetric 关系：即使 c1 在 to 端也投影为 symmetric（↔）
+        {
+          id: 'e-sym',
+          from: 'n-c2',
+          to: 'n-c1',
+          relationType: 'alliance',
+          actuality: 'unknown',
+          direction: 'symmetric',
+          assertionKind: 'unknown',
+        },
+        // 4. 缺失目标节点（missing-node 缺口）
+        {
+          id: 'e-missing-node',
+          from: 'n-c1',
+          to: 'n-missing',
+          relationType: 'alliance',
+        },
+        // 5. 节点存在但目标 assetCardId 不在当前卡片库（missing-card 缺口）
+        {
+          id: 'e-orphan-card',
+          from: 'n-c1',
+          to: 'n-orphan',
+          relationType: 'romance',
+        },
+      ],
+      unresolvedRelations: [
+        {
+          path: '/asset_cards/c1/relationships/0',
+          value: { targetId: 'org1', relationType: 'rivalry', label: '待解析冲突' },
+          reason: 'unresolved-target',
+        },
+      ],
+    };
+
+    const view = projectCardRelationshipView(c1, graph, resolveName);
+    expect(view.fromLegacyFallback).toBe(false);
+    expect(view.nodeMappingStatus).toBe('mapped');
+    expect(view.nodeIds).toEqual(['n-c1']);
+
+    // shared projectCardRelationships 只含出向 + 明确 symmetric（且两端均有唯一下游 cardId）
+    expect(view.canonicalProjected.map((r) => r.targetId)).toEqual(['c2', 'c2', 'unindexed-card']);
+
+    // UI 边列表完整覆盖 5 条关联边（绝不因缺口丢边）
+    expect(view.edges).toHaveLength(5);
+
+    const outEdge = view.edges.find((e) => e.id === 'e-out')!;
+    expect(outEdge.orientation).toBe('outbound');
+    expect(outEdge.relationType).toBe('custom');
+    expect(outEdge.originalRelationType).toBe('契约搭档');
+    expect(outEdge.actuality).toBe('established');
+    expect(outEdge.direction).toBe('directed');
+    expect(outEdge.assertionKind).toBe('subjective');
+    expect(outEdge.perspectiveCardId).toBe('c1');
+    expect(outEdge.peerCardId).toBe('c2');
+    expect(outEdge.missingEndpoint).toBe(false);
+    expect(outEdge.hasConflict).toBe(true); // 与 e-sym 同端点对 (n-c1 <-> n-c2) 平行边标记
+
+    const inUnknownEdge = view.edges.find((e) => e.id === 'e-in-unknown')!;
+    expect(inUnknownEdge.orientation).toBe('inbound'); // 明确入向，未猜成 symmetric
+    expect(inUnknownEdge.direction).toBe('unknown');
+    expect(inUnknownEdge.actuality).toBe('planned');
+    expect(inUnknownEdge.assertionKind).toBe('objective');
+    expect(inUnknownEdge.peerCardId).toBe('loc1');
+
+    const symEdge = view.edges.find((e) => e.id === 'e-sym')!;
+    expect(symEdge.orientation).toBe('symmetric');
+    expect(symEdge.direction).toBe('symmetric');
+
+    const missingNodeEdge = view.edges.find((e) => e.id === 'e-missing-node')!;
+    expect(missingNodeEdge.missingEndpoint).toBe(true);
+    expect(missingNodeEdge.missingReason).toBe('missing-node');
+    expect(missingNodeEdge.peerCardId).toBeNull();
+
+    const orphanCardEdge = view.edges.find((e) => e.id === 'e-orphan-card')!;
+    expect(orphanCardEdge.missingEndpoint).toBe(true);
+    expect(orphanCardEdge.missingReason).toBe('missing-card');
+    expect(orphanCardEdge.peerFallbackLabel).toContain('神秘无卡节点');
+
+    // 冲突记录：unresolvedRelations + legacy card.relationships 分歧
+    const conflictReasons = view.conflicts.map((c) => c.reason);
+    expect(conflictReasons).toContain('unresolved-target');
+    expect(conflictReasons).toContain('legacy-card-relationship-conflict');
   });
 });

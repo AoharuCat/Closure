@@ -23,9 +23,7 @@ describe('feedback-ledger (Story 7.4 §2.2)', () => {
     it('serializes an artifact object to JSON and deserializes it back', () => {
       const payload = {
         verdict: 'pass',
-        dimensions: [
-          { name: 'ConStory', severity: 'pass', findings: [] },
-        ],
+        dimensions: [{ name: 'ConStory', severity: 'pass', findings: [] }],
         summary: '本章通过审核',
       };
       const raw = serializeFeedbackPayload(payload);

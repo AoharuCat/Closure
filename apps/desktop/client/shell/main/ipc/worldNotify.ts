@@ -16,9 +16,41 @@
  * 本身不可用（测试 mock 缺面 / 启动早期）也吞掉——任何环境下不得向上传播（写事务已提交，
  * 通知失败不能反过来把写报成失败）。
  */
+import path from 'node:path';
 import { BrowserWindow } from 'electron';
-import { WORLD_CHANGED_CHANNEL, type WorldChangedEvent } from '@orison/shared-contracts';
+import { type WorldChangedEvent } from '@closure/shared-contracts';
+import { WORLD_CHANGED_CHANNEL } from '@closure/shared-contracts/server';
 import { getLogger } from '../logger';
+import { resolveSenderActiveProjectScope } from './showcaseExecutionPolicy';
+
+function normalizeComparePath(p: string): string {
+  return path.resolve(p).replace(/\\/g, '/').toLowerCase();
+}
+
+function shouldDeliverWorldChangedToWindow(win: BrowserWindow, event: WorldChangedEvent): boolean {
+  if (!win || win.isDestroyed?.() || !win.webContents || win.webContents.isDestroyed?.())
+    return false;
+  if (typeof win.webContents.id !== 'number') return true;
+  const targetProjectId = typeof event.projectId === 'string' ? event.projectId.trim() : '';
+  const rawProjectPath = (event as { projectPath?: unknown }).projectPath;
+  const targetProjectPath = typeof rawProjectPath === 'string' ? rawProjectPath.trim() : '';
+  if (!targetProjectId && !targetProjectPath) return true;
+  let active: ReturnType<typeof resolveSenderActiveProjectScope>;
+  try {
+    active = resolveSenderActiveProjectScope(win.webContents.id);
+  } catch {
+    return true;
+  }
+  if (!active) return true;
+  if (targetProjectId && (!active.projectId || active.projectId !== targetProjectId)) return false;
+  if (
+    targetProjectPath &&
+    normalizeComparePath(active.watchedDir) !== normalizeComparePath(targetProjectPath)
+  ) {
+    return false;
+  }
+  return true;
+}
 
 /**
  * 推送通道名（单源常量在 shared-contracts contracts/world-panel.ts `WORLD_CHANGED_CHANNEL`，
@@ -52,6 +84,7 @@ export function sendWorldChanged(event: WorldChangedEvent): void {
     return;
   }
   for (const win of windows) {
+    if (!shouldDeliverWorldChangedToWindow(win, event)) continue;
     try {
       win.webContents.send(WORLD_CHANGED_CHANNEL, event);
     } catch (err) {

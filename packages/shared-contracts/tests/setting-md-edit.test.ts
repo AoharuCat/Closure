@@ -53,24 +53,34 @@ describe('settingMdActionSchema / settingMdUpdateRequestSchema', () => {
   });
 
   it('anchor quote min(1) (CR F8 mirror) + empty replacement is legal (pure deletion via replace)', () => {
-    expect(settingMdActionSchema.safeParse({ op: 'remove_span', anchor: { quote: '' } }).success).toBe(false);
     expect(
-      settingMdActionSchema.safeParse({ op: 'replace_span', anchor: { quote: 'q' }, replacement: '' }).success,
+      settingMdActionSchema.safeParse({ op: 'remove_span', anchor: { quote: '' } }).success,
+    ).toBe(false);
+    expect(
+      settingMdActionSchema.safeParse({
+        op: 'replace_span',
+        anchor: { quote: 'q' },
+        replacement: '',
+      }).success,
     ).toBe(true);
   });
 });
 
 describe('applySettingMdActions — create_file', () => {
   it('renders frontmatter (id/type/tags/linked_entities/source:agent) + ensured H1', () => {
-    const result = applySettingMdActions(undefined, [
-      {
-        op: 'create_file',
-        title: '幽冥秘境地理',
-        content: '## 入口\n位于北境冰原之下。',
-        type: 'location',
-        tags: ['地理', '北境'],
-      },
-    ], { settingId: 'nether-realm' });
+    const result = applySettingMdActions(
+      undefined,
+      [
+        {
+          op: 'create_file',
+          title: '幽冥秘境地理',
+          content: '## 入口\n位于北境冰原之下。',
+          type: 'location',
+          tags: ['地理', '北境'],
+        },
+      ],
+      { settingId: 'nether-realm' },
+    );
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -84,7 +94,9 @@ describe('applySettingMdActions — create_file', () => {
   });
 
   it('create_file without opts.settingId omits frontmatter id (filename fallback)', () => {
-    const result = applySettingMdActions(undefined, [{ op: 'create_file', title: 'T', content: '正文' }]);
+    const result = applySettingMdActions(undefined, [
+      { op: 'create_file', title: 'T', content: '正文' },
+    ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.content).not.toContain('id:');
@@ -102,7 +114,9 @@ describe('applySettingMdActions — create_file', () => {
   });
 
   it('create_file on an existing doc → whole failure (never whole-file replace)', () => {
-    const result = applySettingMdActions(EXISTING_DOC, [{ op: 'create_file', title: 'T', content: 'c' }]);
+    const result = applySettingMdActions(EXISTING_DOC, [
+      { op: 'create_file', title: 'T', content: 'c' },
+    ]);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toContain('requires the doc to NOT exist');
@@ -112,9 +126,11 @@ describe('applySettingMdActions — create_file', () => {
 
   it('create_file on a BLANK existing doc (empty / whitespace-only) succeeds — nothing to clobber (CR-016, 08-28-style-card-mvp)', () => {
     for (const blank of ['', '\n\n', '   \n\t']) {
-      const result = applySettingMdActions(blank, [
-        { op: 'create_file', title: '风格卡片', content: '# 风格卡片\n\n卡体。' },
-      ], { settingId: 'style' });
+      const result = applySettingMdActions(
+        blank,
+        [{ op: 'create_file', title: '风格卡片', content: '# 风格卡片\n\n卡体。' }],
+        { settingId: 'style' },
+      );
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.content).toContain("id: 'style'");
@@ -127,7 +143,11 @@ describe('applySettingMdActions — create_file', () => {
 describe('applySettingMdActions — span ops (7.1 primitives reuse)', () => {
   it('replace_span with a unique heading-line anchor splices exactly that span', () => {
     const result = applySettingMdActions(EXISTING_DOC, [
-      { op: 'replace_span', anchor: { quote: '施法消耗精神力。' }, replacement: '施法消耗精神力与生命力。' },
+      {
+        op: 'replace_span',
+        anchor: { quote: '施法消耗精神力。' },
+        replacement: '施法消耗精神力与生命力。',
+      },
     ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -151,7 +171,11 @@ describe('applySettingMdActions — span ops (7.1 primitives reuse)', () => {
   it('duplicate quote disambiguated by prefix/suffix context', () => {
     const doc = '前文甲。\n重复句。\n中间。\n前文乙。\n重复句。';
     const result = applySettingMdActions(doc, [
-      { op: 'replace_span', anchor: { quote: '重复句。', prefix: '前文乙。\n' }, replacement: '换过的。' },
+      {
+        op: 'replace_span',
+        anchor: { quote: '重复句。', prefix: '前文乙。\n' },
+        replacement: '换过的。',
+      },
     ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -163,7 +187,11 @@ describe('applySettingMdActions — span ops (7.1 primitives reuse)', () => {
     const crlfDoc = '# 法术体系\r\n\r\n施法消耗精神力。\r\n后续段落。\r\n';
     const lfQuote = '施法消耗精神力。\n后续段落。';
     const result = applySettingMdActions(crlfDoc, [
-      { op: 'replace_span', anchor: { quote: lfQuote, prefix: '# 法术体系\n\n' }, replacement: '整段替换后的文本。' },
+      {
+        op: 'replace_span',
+        anchor: { quote: lfQuote, prefix: '# 法术体系\n\n' },
+        replacement: '整段替换后的文本。',
+      },
     ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -224,11 +252,19 @@ describe('applySettingMdActions — span ops (7.1 primitives reuse)', () => {
 
 describe('applySettingMdActions — multi-action order + all-or-nothing', () => {
   it('actions apply sequentially (create → insert → replace chain over the evolving doc)', () => {
-    const result = applySettingMdActions(undefined, [
-      { op: 'create_file', title: '规则', content: '第一条规则。' },
-      { op: 'insert_after', anchor: { quote: '第一条规则。' }, insertion: '\n\n第二条规则。' },
-      { op: 'replace_span', anchor: { quote: '第二条规则。' }, replacement: '第二条规则（修订）。' },
-    ], { settingId: 'rules' });
+    const result = applySettingMdActions(
+      undefined,
+      [
+        { op: 'create_file', title: '规则', content: '第一条规则。' },
+        { op: 'insert_after', anchor: { quote: '第一条规则。' }, insertion: '\n\n第二条规则。' },
+        {
+          op: 'replace_span',
+          anchor: { quote: '第二条规则。' },
+          replacement: '第二条规则（修订）。',
+        },
+      ],
+      { settingId: 'rules' },
+    );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.appliedCount).toBe(3);
@@ -253,7 +289,7 @@ describe('applySettingMdActions — multi-action order + all-or-nothing', () => 
 describe('updateFrontmatter (surgical) + update_meta apply path', () => {
   it('replaces the provided key (block-sequence tags) and preserves unknown keys / comments verbatim', () => {
     const next = updateFrontmatter(EXISTING_DOC, { op: 'update_meta', tags: ['魔法'] });
-    expect(next).toContain('tags: [\'魔法\']');
+    expect(next).toContain("tags: ['魔法']");
     expect(next).not.toContain('  - 魔法');
     expect(next).toContain("# a user comment that must survive 'tags' surgery");
     expect(next).toContain("custom_key: 'kept-verbatim'");
@@ -271,7 +307,10 @@ describe('updateFrontmatter (surgical) + update_meta apply path', () => {
   });
 
   it('doc with no frontmatter gets one prepended (body untouched)', () => {
-    const next = updateFrontmatter('# 无 frontmatter\n\n正文', { op: 'update_meta', tags: ['新标签'] });
+    const next = updateFrontmatter('# 无 frontmatter\n\n正文', {
+      op: 'update_meta',
+      tags: ['新标签'],
+    });
     expect(next.startsWith("---\ntags: ['新标签']\n---\n")).toBe(true);
     expect(next).toContain('# 无 frontmatter');
   });

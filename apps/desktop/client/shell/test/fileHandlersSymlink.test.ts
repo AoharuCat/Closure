@@ -1,4 +1,16 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,10 +62,29 @@ import {
   searchProjectFiles,
   searchProjectFilesWithStats,
 } from '../main/ipc/toolHandlers/fileHandlers';
+import { nativeReadContextSchema } from '@closure/shared-contracts';
 
 const TEST_DIR = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'orison-symlink-')));
 
 const projectRoot = () => path.join(TEST_DIR, 'proj');
+
+// r4 D-C（unknown operands author-POV-only）+ P7（静默只列合格项）：未知操作数无阅读范围
+// 一律拒/不列；本文件的界内下钻/链接不穿墙机制断言改在作者整书范围下跑（作者 = 全项目
+// 合格，链接/越界/点前缀跳过与范围无关——机制断言面不变）。
+const AUTHOR_SCOPE = nativeReadContextSchema.parse({
+  version: 1,
+  projectPath: projectRoot(),
+  sessionId: 's1',
+  workId: 'work-symlink',
+  originalRequestId: 'req-1',
+  target: { episodeId: 'ep-1' },
+  presentationOrder: { orderedEpisodeIds: ['ep-1'], witnessSha256: 'a'.repeat(64) },
+  h: { kind: 'whole-book-author-plan' },
+  t: { kind: 'unknown', reason: 'author-story-time-unspecified' },
+  pov: { kind: 'author' },
+  provenance: { source: 'manual-chapter', manualActionId: 'action-1' },
+  contextSha256: 'a'.repeat(64),
+});
 
 function createDirLink(target: string, linkPath: string): boolean {
   for (const type of ['junction', 'dir'] as const) {
@@ -88,12 +119,54 @@ function rmBestEffort(target: string) {
   }
 }
 
+/**
+ * 链接项（junction / 目录符号链接）非跟随摘除：Windows 上 rmdir 只删链接本身
+ * （目标内容不动），两侧运行时（Node 24 与 Electron 44 捆绑 node）都可用。
+ * ⚠ Electron 44 实测（2026-10-20 依赖现代化）：`rmSync(dir, {recursive:true})`
+ * 对含**悬空 junction** 的目录**静默跳过该链接**（不报错、留残余——目标先被同轮
+ * 清理删除即成悬空）；Node 24 同形则整树删净。残余链接污染后续用例的
+ * skipped/count 断言（累积漂移：第 N 例起 skipped 多出前 N-1 例的链接数）。
+ * 故整树清理先递归摘链接、再 rmSync——两侧运行时同一结果，且永不跟随链接
+ * （比旧 rmSync-recursive 的跟随-删除目标语义更安全，见上方夹具陷阱 1）。
+ */
+function unlinkLinkBestEffort(linkPath: string) {
+  try {
+    if (process.platform === 'win32') rmdirSync(linkPath);
+    else rmSync(linkPath, { force: true });
+  } catch {
+    /* best-effort：句柄竞态；残余由最终 rmSync 兜底 */
+  }
+}
+
+function purgeTree(target: string) {
+  let entries: string[];
+  try {
+    entries = readdirSync(target);
+  } catch {
+    rmBestEffort(target); // 不存在/读不动：直接兜底
+    return;
+  }
+  for (const name of entries) {
+    const fp = path.join(target, name);
+    let st: ReturnType<typeof lstatSync>;
+    try {
+      st = lstatSync(fp);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink()) unlinkLinkBestEffort(fp);
+    else if (st.isDirectory()) purgeTree(fp);
+  }
+  rmBestEffort(target);
+}
+
 function ctx() {
   return {
     params: {} as Record<string, unknown>,
     projectDir: projectRoot(),
     sessionId: 's1',
     abort: new AbortController().signal,
+    readContext: AUTHOR_SCOPE,
   };
 }
 
@@ -104,10 +177,10 @@ function resetFixture() {
     return;
   }
   for (const name of readdirSync(TEST_DIR)) {
-    if (name === 'proj') continue; // 链接/外部目录另清，顺序无关（rmSync 不跟随 junction）
-    rmBestEffort(path.join(TEST_DIR, name));
+    if (name === 'proj') continue; // 链接/外部目录另清，顺序无关（purgeTree 摘链接不跟随）
+    purgeTree(path.join(TEST_DIR, name));
   }
-  rmBestEffort(path.join(TEST_DIR, 'proj'));
+  purgeTree(path.join(TEST_DIR, 'proj'));
   mkdirSync(projectRoot(), { recursive: true });
 }
 
@@ -118,7 +191,10 @@ function resetFixture() {
  */
 function makeEscapingLink(name: string): boolean {
   writeOutside(`outside-${name}/secret.txt`, `needle escaped-${name}`);
-  return createDirLink(path.join(TEST_DIR, `outside-${name}`), path.join(projectRoot(), `link-${name}`));
+  return createDirLink(
+    path.join(TEST_DIR, `outside-${name}`),
+    path.join(projectRoot(), `link-${name}`),
+  );
 }
 
 /** 目录链接能力探测（junction / 'dir'）——模块加载时判定一次（探针只在 TEST_DIR 内）。 */
@@ -130,7 +206,7 @@ function linkCapable(): boolean {
     mkdirSync(path.join(TEST_DIR, 'link-target'), { recursive: true });
     const probe = path.join(TEST_DIR, 'link-probe');
     canLinkDir = createDirLink(path.join(TEST_DIR, 'link-target'), probe);
-    rmBestEffort(probe);
+    unlinkLinkBestEffort(probe); // 非跟随摘除（rmSync recursive 会穿 junction 删目标内容——陷阱 1）
   }
   return canLinkDir;
 }
@@ -175,14 +251,17 @@ describe('项目内只读三件 — 符号链接界内判定强度对齐（R4）
     expect(skipped).toBe(1);
   });
 
-  it.skipIf(!LINK_SUPPORTED)('search 工具 handler 不返回项目外命中，metadata.skipped 计数正确', async () => {
-    expect(makeEscapingLink('handler')).toBe(true);
+  it.skipIf(!LINK_SUPPORTED)(
+    'search 工具 handler 不返回项目外命中，metadata.skipped 计数正确',
+    async () => {
+      expect(makeEscapingLink('handler')).toBe(true);
 
-    const res = await searchHandler({ ...ctx(), params: { query: 'needle' } });
+      const res = await searchHandler({ ...ctx(), params: { query: 'needle' } });
 
-    expect(res.output).toBe('未找到匹配的内容。');
-    expect(res.metadata).toMatchObject({ count: 0, skipped: 1 });
-  });
+      expect(res.output).toBe('未找到匹配的内容。');
+      expect(res.metadata).toMatchObject({ count: 0, skipped: 1 });
+    },
+  );
 
   it.skipIf(!LINK_SUPPORTED)('搜索面板共享内核（searchProjectFiles）形态：越界内容不回流', () => {
     write('visible.txt', 'needle visible');
@@ -195,41 +274,51 @@ describe('项目内只读三件 — 符号链接界内判定强度对齐（R4）
   });
 
   it('项目内普通子目录仍可下钻（界内不误伤）', async () => {
-    write('chapters/one.md', 'needle nested');
+    // raw-read scope（2026-10-23）：chapters/<stem>.md 是叙事操作数（无阅读范围不检）；本用例
+    // 验证的是目录下钻与检索不误伤，改用非叙事操作数 notes/one.md 保持同一意图。
+    write('notes/one.md', 'needle nested');
     mkdirSync(path.join(projectRoot(), 'empty-dir'), { recursive: true });
 
     const listRes = await listFilesHandler({ ...ctx(), params: { recursive: true } });
-    expect(listRes.output).toContain('chapters/one.md');
-    expect(listRes.output).toContain('empty-dir/');
+    expect(listRes.output).toContain('notes/one.md');
+    // r4 P7：空目录没有合格后代 → 静默不列（合格后代或显式安全域才可见）。
+    expect(listRes.output).not.toContain('empty-dir/');
     expect(listRes.metadata).toMatchObject({ skipped: 0 });
 
     const res = await searchHandler({ ...ctx(), params: { query: 'needle' } });
-    expect(res.output.replace(/\\/g, '/')).toContain('chapters/one.md:1: needle nested');
+    expect(res.output.replace(/\\/g, '/')).toContain('notes/one.md:1: needle nested');
     expect(res.metadata).toMatchObject({ count: 1, skipped: 0 });
   });
 
-  it.skipIf(!LINK_SUPPORTED)('指向项目内的链接同样不列不钻（统一规则），真实路径仍正常', async () => {
-    write('real/inside.md', 'needle inside-link');
-    expect(createDirLink(path.join(projectRoot(), 'real'), path.join(projectRoot(), 'alias'))).toBe(true);
+  it.skipIf(!LINK_SUPPORTED)(
+    '指向项目内的链接同样不列不钻（统一规则），真实路径仍正常',
+    async () => {
+      write('real/inside.md', 'needle inside-link');
+      expect(
+        createDirLink(path.join(projectRoot(), 'real'), path.join(projectRoot(), 'alias')),
+      ).toBe(true);
 
-    const listRes = await listFilesHandler({ ...ctx(), params: { recursive: true } });
-    const listed = listRes.output.split('\n').filter(Boolean);
-    // 真实路径照常列出；链接不列、不钻（不产生 alias/… 前缀的重复结果）
-    expect(listed).toContain('real/');
-    expect(listed).toContain('real/inside.md');
-    expect(listed.filter((p) => p.startsWith('alias'))).toEqual([]);
-    expect(listRes.metadata).toMatchObject({ skipped: 1 });
+      const listRes = await listFilesHandler({ ...ctx(), params: { recursive: true } });
+      const listed = listRes.output.split('\n').filter(Boolean);
+      // 真实路径照常列出；链接不列、不钻（不产生 alias/… 前缀的重复结果）
+      expect(listed).toContain('real/');
+      expect(listed).toContain('real/inside.md');
+      expect(listed.filter((p) => p.startsWith('alias'))).toEqual([]);
+      expect(listRes.metadata).toMatchObject({ skipped: 1 });
 
-    const res = await searchHandler({ ...ctx(), params: { query: 'needle' } });
-    // 链接不下钻 ⇒ 只经真实路径命中一次（重复结果 = 链接路径那份不会出现）
-    expect(res.metadata).toMatchObject({ count: 1, skipped: 1 });
-    expect(res.output.replace(/\\/g, '/')).toContain('real/inside.md:1: needle inside-link');
-  });
+      const res = await searchHandler({ ...ctx(), params: { query: 'needle' } });
+      // 链接不下钻 ⇒ 只经真实路径命中一次（重复结果 = 链接路径那份不会出现）
+      expect(res.metadata).toMatchObject({ count: 1, skipped: 1 });
+      expect(res.output.replace(/\\/g, '/')).toContain('real/inside.md:1: needle inside-link');
+    },
+  );
 
   it.skipIf(!LINK_SUPPORTED)('自指链接不无限递归：遍历正常终止且计数正确', async () => {
     write('loop/inside.md', 'needle loop');
     // A/L → A 自指：若下钻链接，walk/searchDir 会永不终止（前缀无限增长）
-    expect(createDirLink(path.join(projectRoot(), 'loop'), path.join(projectRoot(), 'loop', 'self'))).toBe(true);
+    expect(
+      createDirLink(path.join(projectRoot(), 'loop'), path.join(projectRoot(), 'loop', 'self')),
+    ).toBe(true);
 
     const listRes = await listFilesHandler({ ...ctx(), params: { recursive: true } });
     const listed = listRes.output.split('\n').filter(Boolean);
@@ -246,16 +335,21 @@ describe('项目内只读三件 — 符号链接界内判定强度对齐（R4）
     write('loop/inside.md', 'needle loop');
     mkdirSync(path.join(projectRoot(), 'a'), { recursive: true });
     mkdirSync(path.join(projectRoot(), 'b'), { recursive: true });
-    expect(createDirLink(path.join(projectRoot(), 'b'), path.join(projectRoot(), 'a', 'mutual'))).toBe(true);
-    expect(createDirLink(path.join(projectRoot(), 'a'), path.join(projectRoot(), 'b', 'mutual'))).toBe(true);
+    expect(
+      createDirLink(path.join(projectRoot(), 'b'), path.join(projectRoot(), 'a', 'mutual')),
+    ).toBe(true);
+    expect(
+      createDirLink(path.join(projectRoot(), 'a'), path.join(projectRoot(), 'b', 'mutual')),
+    ).toBe(true);
 
     const mutualList = await listFilesHandler({ ...ctx(), params: { recursive: true } });
     const mutualListed = mutualList.output.split('\n').filter(Boolean);
     expect(mutualListed.filter((p) => p.includes('mutual'))).toEqual([]);
     expect(mutualList.metadata).toMatchObject({ skipped: 2 }); // 两个互指链接项各计一次
     expect(mutualListed).toContain('loop/inside.md');
-    expect(mutualListed).toContain('a/');
-    expect(mutualListed).toContain('b/');
+    // r4 P7：a/ 与 b/ 只含互指链接（链接永不列）→ 无合格后代，静默不列。
+    expect(mutualListed).not.toContain('a/');
+    expect(mutualListed).not.toContain('b/');
   });
 
   it.skipIf(!LINK_SUPPORTED)('断链（dangling link）不打断遍历，计为跳过', async () => {

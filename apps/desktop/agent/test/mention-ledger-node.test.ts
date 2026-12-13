@@ -1,6 +1,12 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { SceneGraph, SceneNode } from '@orison/shared-contracts';
+import type { SceneGraph, SceneNode } from '@closure/shared-contracts';
 import type { RunSnapshot } from '../src/contracts/run';
+import { canonicalJsonString } from '../src/gateway/canonical';
+import {
+  runWithNativeChapterOperation,
+  type NativeChapterOperation,
+} from '../src/nodes/native-chapter-operation';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.7 S8（design §2.2/§2.3）：mention-ledger-node 节点测试。
@@ -14,6 +20,16 @@ import type { RunSnapshot } from '../src/contracts/run';
 // ─────────────────────────────────────────────────────────────────────────────
 
 function makeRun(artifacts: Record<string, unknown>): RunSnapshot {
+  const draftText =
+    typeof (artifacts['draft.initial'] as { text?: unknown } | undefined)?.text === 'string'
+      ? (artifacts['draft.initial'] as { text: string }).text
+      : '';
+  const accepted = { candidate: { content: draftText } };
+  const mergedArtifacts: Record<string, unknown> = {
+    chapter_accept: accepted,
+    native_manual_pre_extraction_landing: { candidate: accepted },
+    ...artifacts,
+  };
   return {
     runId: 'run_mention',
     status: 'running',
@@ -21,7 +37,7 @@ function makeRun(artifacts: Record<string, unknown>): RunSnapshot {
     projectPath: '/test-project',
     completedNodes: [],
     pendingNodes: [],
-    artifacts,
+    artifacts: mergedArtifacts,
     review: null,
     archive: null,
     delivery: null,
@@ -65,10 +81,7 @@ const VALID_DECLARATION = {
 };
 
 /** 造 fake record_episode_mentions registry（捕获入参 + 可控行为）。 */
-function mockRecordTool(options?: {
-  metadata?: Record<string, unknown>;
-  throwErr?: Error;
-}) {
+function mockRecordTool(options?: { metadata?: Record<string, unknown>; throwErr?: Error }) {
   const calls: Array<{ params: Record<string, unknown>; projectPath: string }> = [];
   vi.doMock('../src/tool/registry', () => ({
     registry: {
@@ -84,17 +97,21 @@ function mockRecordTool(options?: {
             return {
               title: 'record_episode_mentions',
               output: '',
-              metadata:
-                options?.metadata ?? {
-                  ok: true,
-                  episodeId: 'ep-1',
-                  rowCount: 2,
-                  signals: [
-                    { kind: 'alias_suggestion', episodeId: 'ep-1', name: '三师叔', entryId: 'card-li' },
-                  ],
-                  synopsis: 'applied',
-                  degradedReasons: [],
-                },
+              metadata: options?.metadata ?? {
+                ok: true,
+                episodeId: 'ep-1',
+                rowCount: 2,
+                signals: [
+                  {
+                    kind: 'alias_suggestion',
+                    episodeId: 'ep-1',
+                    name: '三师叔',
+                    entryId: 'card-li',
+                  },
+                ],
+                synopsis: 'applied',
+                degradedReasons: [],
+              },
             };
           },
         };
@@ -106,7 +123,46 @@ function mockRecordTool(options?: {
 
 async function freshNode() {
   const { createMentionLedgerNode } = await import('../src/nodes/mention-ledger-node');
-  return createMentionLedgerNode();
+  const { runWithNativeChapterOperation: runWithFreshOp } = await import(
+    '../src/nodes/native-chapter-operation'
+  );
+  const raw = createMentionLedgerNode();
+  const unitOp = {
+    projectPath: '/test-project',
+    derivativeToolContext: () => ({
+      sessionId: 'unit-mention-session',
+      projectPath: '/test-project',
+      abort: new AbortController().signal,
+    }),
+    runTool: <T>(_req: { toolId: string; params: unknown }, exec: (occ: unknown) => Promise<T>) =>
+      exec({
+        operation: {
+          projectPath: '/test-project',
+          sessionId: 'unit-mention-session',
+          originalRequestId: 'unit-req',
+        },
+        occurrenceKey: `unit:${_req.toolId}`,
+        toolId: _req.toolId,
+        paramsHash: createHash('sha256')
+          .update(canonicalJsonString(_req.params), 'utf8')
+          .digest('hex'),
+        manifestRevision: 'v1',
+        conversationId: 'unit-mention-session',
+        requestId: 'unit-req',
+        assertCurrent: async () => {},
+      }),
+    runResearchArchivePreparedRead: <T>(
+      _toolId: string,
+      _params: unknown,
+      exec: () => Promise<T>,
+    ) => exec(),
+    recordUnqualifiedResearchArchiveInput: () => {},
+    prepareResearchArchiveAmmo: <T>(_input: unknown, prepare: () => Promise<T>) => prepare(),
+  } as unknown as NativeChapterOperation;
+  return {
+    ...raw,
+    run: (input: Parameters<typeof raw.run>[0]) => runWithFreshOp(unitOp, () => raw.run(input)),
+  };
 }
 
 describe('mention-ledger-node (Story 8.7 design §2.2)', () => {
@@ -123,7 +179,12 @@ describe('mention-ledger-node (Story 8.7 design §2.2)', () => {
       requirement: '',
     });
     expect(result.stateKey).toBe('mention_signals');
-    const artifact = result.artifact as { episodeId: null; ok: boolean; reason: string; signals: unknown[] };
+    const artifact = result.artifact as {
+      episodeId: null;
+      ok: boolean;
+      reason: string;
+      signals: unknown[];
+    };
     expect(artifact.episodeId).toBeNull();
     expect(artifact.ok).toBe(false);
     expect(artifact.reason).toBe('no_episodeId');
@@ -235,7 +296,10 @@ describe('mention-ledger-node (Story 8.7 design §2.2)', () => {
         chapter_brief_input: { episodeId: 'ep-1' },
         'draft.initial': { text: 'x' },
         scene_graph: makeGraph(),
-        cast_declaration: { declaration: { synopsis: '   ', present: 'not-an-array' }, source: 'declared' },
+        cast_declaration: {
+          declaration: { synopsis: '   ', present: 'not-an-array' },
+          source: 'declared',
+        },
       }),
       requirement: '',
     });
@@ -296,7 +360,11 @@ describe('mention-ledger-node (Story 8.7 design §2.2)', () => {
       }),
       requirement: '',
     });
-    const artifact = result.artifact as { ok: boolean; synopsis: string; degradedReasons: string[] };
+    const artifact = result.artifact as {
+      ok: boolean;
+      synopsis: string;
+      degradedReasons: string[];
+    };
     expect(artifact.ok).toBe(true);
     expect(artifact.synopsis).toBe('no_declaration');
     expect(artifact.degradedReasons).toEqual(['summary_row_missing']);
@@ -359,12 +427,30 @@ describe('mention 写工具 toolPolicy 收录（BMad CR-002）', () => {
       parameters: {},
       execute: async () => ({ title: id, output: '' }),
     });
-    const tools = [toolOf('record_episode_mentions'), toolOf('degrade_episode_mentions'), toolOf('query_mentions')];
-    const readonlyVisible = filterToolsForPolicy({ tools, sessionMode: 'readonly' }).map((t) => t.id);
+    const tools = [
+      toolOf('record_episode_mentions'),
+      toolOf('degrade_episode_mentions'),
+      toolOf('query_mentions'),
+    ];
+    const readonlyVisible = filterToolsForPolicy({ tools, sessionMode: 'readonly' }).map(
+      (t) => t.id,
+    );
     expect(readonlyVisible).toEqual(['query_mentions']); // 两写工具被滤，读工具照常
     const suggestVisible = filterToolsForPolicy({ tools, sessionMode: 'suggest' }).map((t) => t.id);
     expect(suggestVisible).toEqual(['query_mentions']); // write 类 suggest 亦拦（无 patch 人审面）
     const autoVisible = filterToolsForPolicy({ tools, sessionMode: 'auto' }).map((t) => t.id);
-    expect(autoVisible.sort()).toEqual(['degrade_episode_mentions', 'query_mentions', 'record_episode_mentions']);
+    expect(autoVisible.sort()).toEqual([
+      'degrade_episode_mentions',
+      'query_mentions',
+      'record_episode_mentions',
+    ]); // execution / auto 对等放行 write 工具
+    const executionVisible = filterToolsForPolicy({ tools, sessionMode: 'execution' }).map(
+      (t) => t.id,
+    );
+    expect(executionVisible.sort()).toEqual([
+      'degrade_episode_mentions',
+      'query_mentions',
+      'record_episode_mentions',
+    ]);
   });
 });

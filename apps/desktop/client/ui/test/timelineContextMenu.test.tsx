@@ -26,12 +26,18 @@ const ITEMS: ContextMenuItem[] = [
 
 describe('clampContextMenuPosition (pure)', () => {
   it('leaves mid-screen points untouched', () => {
-    expect(clampContextMenuPosition(300, 300, 280, 70, 1920, 1080)).toEqual({ left: 300, top: 300 });
+    expect(clampContextMenuPosition(300, 300, 280, 70, 1920, 1080)).toEqual({
+      left: 300,
+      top: 300,
+    });
   });
 
   it('right/bottom edge pulls the menu inside the viewport (reserved size)', () => {
     // x=1900 贴右缘 → left = 1920-280；y=1050 贴底缘 → top = 1080-70。
-    expect(clampContextMenuPosition(1900, 1050, 280, 70, 1920, 1080)).toEqual({ left: 1640, top: 1010 });
+    expect(clampContextMenuPosition(1900, 1050, 280, 70, 1920, 1080)).toEqual({
+      left: 1640,
+      top: 1010,
+    });
   });
 
   it('negative points floor at 0 (top/left edge also unreachable)', () => {
@@ -56,20 +62,20 @@ describe('TimelineContextMenu render (jsdom viewport 1024×768)', () => {
 
   it('mid-screen render keeps the click point', () => {
     const { container } = render(
-      <TimelineContextMenu x={100} y={100} items={ITEMS} onClose={() => {}} ariaLabel="menu" />
+      <TimelineContextMenu x={100} y={100} items={ITEMS} onClose={() => {}} ariaLabel="menu" />,
     );
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]') as HTMLElement;
-    expect(menu.style.left).toBe('100px');
-    expect(menu.style.top).toBe('100px');
+    expect(menu.dataset.anchorLeft).toBe('100');
+    expect(menu.dataset.anchorTop).toBe('100');
   });
 
   it('edge-point render clamps left/top inside the viewport', () => {
     const { container } = render(
-      <TimelineContextMenu x={2000} y={2000} items={ITEMS} onClose={() => {}} ariaLabel="menu" />
+      <TimelineContextMenu x={2000} y={2000} items={ITEMS} onClose={() => {}} ariaLabel="menu" />,
     );
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]') as HTMLElement;
-    expect(parseFloat(menu.style.left)).toBe(1024 - CONTEXT_MENU_WIDTH_ESTIMATE);
-    expect(parseFloat(menu.style.top)).toBe(768 - estimateContextMenuHeight(ITEMS));
+    expect(Number(menu.dataset.anchorLeft)).toBe(1024 - CONTEXT_MENU_WIDTH_ESTIMATE);
+    expect(Number(menu.dataset.anchorTop)).toBe(768 - estimateContextMenuHeight(ITEMS));
   });
 });
 
@@ -90,7 +96,13 @@ describe('TimelineContextMenu reachability (R10 matrix: 置灰项 + 键盘导航
 
   it('disabled item renders greyed-out (button[disabled]) — 置灰而非消失（R8 契约）', () => {
     const { container } = render(
-      <TimelineContextMenu x={100} y={100} items={ITEMS_WITH_DISABLED} onClose={() => {}} ariaLabel="menu" />
+      <TimelineContextMenu
+        x={100}
+        y={100}
+        items={ITEMS_WITH_DISABLED}
+        onClose={() => {}}
+        ariaLabel="menu"
+      />,
     );
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]')!;
     const b = menu.querySelector('[data-menu-key="b"]') as HTMLButtonElement;
@@ -106,7 +118,7 @@ describe('TimelineContextMenu reachability (R10 matrix: 置灰项 + 键盘导航
       { kind: 'action', key: 'blocked', label: 'X', disabled: true, onPick },
     ];
     const { container } = render(
-      <TimelineContextMenu x={100} y={100} items={items} onClose={() => {}} ariaLabel="menu" />
+      <TimelineContextMenu x={100} y={100} items={items} onClose={() => {}} ariaLabel="menu" />,
     );
     fireEvent.click(container.querySelector('[data-menu-key="blocked"]')!);
     expect(onPick).not.toHaveBeenCalled();
@@ -114,7 +126,13 @@ describe('TimelineContextMenu reachability (R10 matrix: 置灰项 + 键盘导航
 
   it('keyboard nav skips disabled items (ArrowDown moves through the enabled-only ring)', () => {
     const { container } = render(
-      <TimelineContextMenu x={100} y={100} items={ITEMS_WITH_DISABLED} onClose={() => {}} ariaLabel="menu" />
+      <TimelineContextMenu
+        x={100}
+        y={100}
+        items={ITEMS_WITH_DISABLED}
+        onClose={() => {}}
+        ariaLabel="menu"
+      />,
     );
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]') as HTMLElement;
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
@@ -132,7 +150,7 @@ describe('TimelineContextMenu reachability (R10 matrix: 置灰项 + 键盘导航
       { kind: 'action', key: 'blocked', label: 'B', disabled: true, onPick: () => {} },
     ];
     const { container } = render(
-      <TimelineContextMenu x={100} y={100} items={items} onClose={onClose} ariaLabel="menu" />
+      <TimelineContextMenu x={100} y={100} items={items} onClose={onClose} ariaLabel="menu" />,
     );
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]') as HTMLElement;
     fireEvent.keyDown(menu, { key: 'Enter' });
@@ -140,13 +158,14 @@ describe('TimelineContextMenu reachability (R10 matrix: 置灰项 + 键盘导航
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('backdrop contextmenu closes the menu（二连右键松手不弹浏览器默认菜单）', () => {
+  it('outside contextmenu closes the menu（二连右键松手不弹浏览器默认菜单）', () => {
     const onClose = vi.fn();
-    const { container } = render(
-      <TimelineContextMenu x={100} y={100} items={ITEMS} onClose={onClose} ariaLabel="menu" />
+    render(
+      <TimelineContextMenu x={100} y={100} items={ITEMS} onClose={onClose} ariaLabel="menu" />,
     );
-    const backdrop = container.querySelector('[data-testid="timeline-ctx-backdrop"]') as HTMLElement;
-    fireEvent.contextMenu(backdrop);
+    const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(evt);
+    expect(evt.defaultPrevented).toBe(true);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

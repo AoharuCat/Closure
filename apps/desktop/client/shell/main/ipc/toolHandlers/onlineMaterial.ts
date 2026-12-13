@@ -6,7 +6,7 @@
  *  1. `fetchOnlinePageAsMarkdown`——research session 拉原始 HTML（netFetchPage：SSRF 逐跳
  *     守卫 + 2MB body cap，零新网络面）→ **MoeSkin template 预解包**（W0 spike 根因：
  *     TURNDOWN_REMOVED_TAGS 含 'template' 连子树移除，萌娘正文 0% 存活；解包后 337K 正文
- *     完整可转）→ 复用 `htmlToMarkdown` 静态抽取 → 40 万字符级截断（如实附尾注）。
+ *     完整可转）→ 共享正文服务净化 → 40 万字符级截断（如实附尾注）；备用读取记录随材料保存。
  *     ⚠ 勿走 web_fetch 工具入口——其 16-32K 输出 cap 是 LLM 预算；⚠ 勿改全局
  *     TURNDOWN_REMOVED_TAGS——web_fetch 工具语义不动。
  *  2. `searchOnlineSourcesCore`——web_search（runWebSearchCore）与 wiki_search
@@ -21,11 +21,11 @@
  * - 同1.1 社区源摄取执行面（canon 共识整合归同1.1，design §4）。
  */
 import { createHash } from 'node:crypto';
-import { sanitizeDiskName } from '@orison/shared-contracts/fs/naming';
-import { ONLINE_IMPORT_MAX_TEXT_CHARS } from '@orison/shared-contracts';
-import type { MaterialOnlineCategory, OnlineSourceHit } from '@orison/shared-contracts';
+import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
+import { ONLINE_IMPORT_MAX_TEXT_CHARS } from '@closure/shared-contracts';
+import type { MaterialOnlineCategory, OnlineSourceHit } from '@closure/shared-contracts';
 import { readSearchConfig } from '../../research/searchConfig';
-import { loadWikiSites } from '../../research/wikiSites';
+import { resolveConfiguredWikiSites } from '../../research/wikiSites';
 import { ResearchNetworkError } from '../../research/netFetch';
 import { assertPublicHttpUrl } from '../../research/netGuard';
 import {
@@ -33,12 +33,36 @@ import {
   capFetchedText,
   classifyContentType,
   htmlToMarkdown,
+  looksLikeSpaShell,
   netFetchPage,
   researchFetchAllowlist,
   type FetchedPage,
   type PageFetcher,
 } from './fetchHandlers';
+import {
+  captureRenderedPage,
+  isHeadlessOrBackgroundRenderMode,
+} from '../../research/renderCapture';
 import { runWebSearchCore } from './searchHandlers';
+import { unpackMoeSkinTemplate } from '../../research/searchBoostPagePreprocess';
+import { xSourceIdentity as xIdentity } from '../../research/searchBoostXPipeline';
+import { runXSearch, type XSearchDeps } from '../../research/searchBoostXRunner';
+import type { XPost } from '../../research/searchBoostXPipeline';
+import { redditPermalinkIdentity } from '../../research/searchBoostRedditModel';
+import {
+  runRedditRead,
+  renderRedditReadMarkdown,
+  redditPageReadBlockForUrl,
+  refreshRedditReadEvidence,
+  type RedditReadDeps,
+} from '../../research/searchBoostRedditRunner';
+import {
+  defaultSearchBoostPageCache,
+  readSearchBoostPage,
+  SearchBoostPageError,
+  type SearchBoostPageServiceDeps,
+  type SearchBoostPageReadResult,
+} from '../../research/searchBoostPageService';
 import {
   DEFAULT_SEARCH_LIMIT,
   netFetchJson,
@@ -50,9 +74,6 @@ import {
 
 /** 在线材料车道目录（materials/ 根内相对段——pathGuard 界内，watcher/backfill 天然覆盖）。 */
 export const ONLINE_SOURCE_DIR = 'online';
-
-/** MoeSkin 皮肤正文模板 id（W0 spike 实证：萌娘页全文唯一 open/close 对，包裹全部正文）。 */
-export const MOE_SKIN_TEMPLATE_BODYCONTENT_ID = 'MOE_SKIN_TEMPLATE_BODYCONTENT';
 
 /**
  * 在线抽取正文字符帽（40 万）——契约单源 shared-contracts `ONLINE_IMPORT_MAX_TEXT_CHARS`
@@ -84,7 +105,9 @@ export interface OnlineCategoryDefaults {
  * criticism；作者访谈→interview/original（作者一手来源）；其他→other/unspecified。
  * 非法类别 = 编程错误（IPC 边界已按 MATERIAL_ONLINE_CATEGORIES 收窄）→ throw（模式 B）。
  */
-export function categoryToProvenanceDefaults(category: MaterialOnlineCategory): OnlineCategoryDefaults {
+export function categoryToProvenanceDefaults(
+  category: MaterialOnlineCategory,
+): OnlineCategoryDefaults {
   switch (category) {
     case 'community-wiki':
       return { medium: 'wiki', tier: 'community' };
@@ -101,172 +124,11 @@ export function categoryToProvenanceDefaults(category: MaterialOnlineCategory): 
   }
 }
 
-// ── MoeSkin template 预解包（W0 spike 根因修复）──
-
-const TEMPLATE_OPEN = '<template';
-const TEMPLATE_CLOSE = '</template';
-
-/** 标签名边界（CR-6①）：token 后随字母/数字/-/_ → 是更长的标签名（如 `<templates`），不算本标签。 */
-const TAG_NAME_TAIL_RE = /[A-Za-z0-9_-]/;
-
-interface CommentRange {
-  start: number;
-  end: number;
-}
-
-/** HTML 注释区间表（`<!-- … -->` 非重叠递增；未闭合注释吞到文末）。 */
-function commentRangesOf(html: string): CommentRange[] {
-  const ranges: CommentRange[] = [];
-  const re = /<!--[\s\S]*?(?:-->|$)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html)) !== null) {
-    ranges.push({ start: m.index, end: m.index + m[0].length });
-  }
-  return ranges;
-}
-
-/** ASCII-only 小写副本（长度恒等——JS `toLowerCase` 对个别 Unicode 大写有长度变化，会错位索引）。 */
-function asciiLower(html: string): string {
-  return html.replace(/[A-Z]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 32));
-}
-
-/**
- * 找下一个模板标签 token（CR-6 三护合一）：大小写不敏感（lower 副本扫描、原文按下标切片）；
- * 注释区间内的 `<template`/`</template` 字面量跳过不计（CR-6③——深度错算根）；标签名边界
- * 校验（`<templates` 不算 `<template`，CR-6①）。找不到返回 -1。
- * 已知残余：属性值内的字面量（如 `data-x="</template>"`）不做属性级解析，仍计入——真实页
- * 面属性携带模板标签字面量罕见，残余风险接受（与畸形页原文直过的防御面同级）。
- */
-function findTemplateToken(
-  html: string,
-  lowerHtml: string,
-  token: string,
-  from: number,
-  comments: CommentRange[],
-): number {
-  let cursor = from;
-  while (cursor <= html.length) {
-    const idx = lowerHtml.indexOf(token, cursor);
-    if (idx === -1) return -1;
-    const range = comments.find((r) => idx >= r.start && idx < r.end);
-    if (range !== undefined) {
-      cursor = range.end; // 注释内字面量——整段跳过（防注释连发逐字符重扫）
-      continue;
-    }
-    const tail = lowerHtml.charAt(idx + token.length);
-    if (tail !== '' && TAG_NAME_TAIL_RE.test(tail)) {
-      cursor = idx + token.length; // 标签名近形（<templates）——越过继续找
-      continue;
-    }
-    return idx;
-  }
-  return -1;
-}
-
-/**
- * 展开 html 中位于 openStart 的单个 `<template…>…</template>`（包裹层剥除、innerHTML 原位
- * 还原）。深度配平扫描找配对 close（子级 template 计入深度——naive indexOf 会被提前截断；
- * 扫描走 findTemplateToken 三护）；未配平/畸形 → null（调用方原文直过）。
- */
-function expandTemplateAt(
-  html: string,
-  lowerHtml: string,
-  comments: CommentRange[],
-  openStart: number,
-): string | null {
-  const openEnd = html.indexOf('>', openStart);
-  if (openEnd === -1) return null;
-  let depth = 1;
-  let cursor = openEnd + 1;
-  let closeStart = -1;
-  while (cursor <= html.length) {
-    const nextOpen = findTemplateToken(html, lowerHtml, TEMPLATE_OPEN, cursor, comments);
-    const nextClose = findTemplateToken(html, lowerHtml, TEMPLATE_CLOSE, cursor, comments);
-    if (nextClose === -1) return null; // 未配平
-    if (nextOpen !== -1 && nextOpen < nextClose) {
-      depth += 1;
-      cursor = nextOpen + TEMPLATE_OPEN.length;
-      continue;
-    }
-    depth -= 1;
-    if (depth === 0) {
-      closeStart = nextClose;
-      break;
-    }
-    cursor = nextClose + TEMPLATE_CLOSE.length;
-  }
-  if (closeStart === -1) return null;
-  const closeEnd = html.indexOf('>', closeStart);
-  if (closeEnd === -1) return null;
-  return html.slice(0, openStart) + html.slice(openEnd + 1, closeStart) + html.slice(closeEnd + 1);
-}
-
-/**
- * 前置展开 MoeSkin 正文模板：`<template id="MOE_SKIN_TEMPLATE_BODYCONTENT">…</template>`
- * 包裹层剥除、innerHTML 原位还原为文档直挂节点。turndown 的 TURNDOWN_REMOVED_TAGS 含
- * 'template'——不展开则正文子树整段被移除（W0 spike：萌娘官方站抽取恒 266 字符 = 标题 +
- * beacon，正文 0% 存活；#mw-content-text 位于 template 内部）。包裹层**内部**嵌套的
- * template 一并展开（子模板内容同为页面正文——不展开则仍被 turndown 连子树移除）；
- * 包裹层之外的 template 不动（可能是页面自用的隐藏存储，内容非正文）。
- *
- * 防御面：无 template / 未配平 / id 属于非 template 元素 → 原文直过（零改写，不让畸形页炸
- * 抽取）；展开环带迭代上限（防御病态深嵌套）。
- */
-export function unpackMoeSkinTemplate(html: string): string {
-  const marker = `id="${MOE_SKIN_TEMPLATE_BODYCONTENT_ID}"`;
-  const markerIdx = html.indexOf(marker);
-  if (markerIdx === -1) return html;
-  const lowerHtml = asciiLower(html);
-  const comments = commentRangesOf(html);
-  // id 前最近的 template open（三护扫描——lastIndexOf 换 findTemplateToken：大小写/边界/注释）。
-  let openStart = -1;
-  let scan = 0;
-  while (scan <= markerIdx) {
-    const found = findTemplateToken(html, lowerHtml, TEMPLATE_OPEN, scan, comments);
-    if (found === -1 || found > markerIdx) break;
-    openStart = found;
-    scan = found + TEMPLATE_OPEN.length;
-  }
-  if (openStart === -1) return html;
-  // id 必须仍在本 open 标签内（open 与 id 之间不得先出现 '>'——否则 id 属于后随的其他元素）。
-  const openTagGt = html.indexOf('>', openStart);
-  if (openTagGt !== -1 && openTagGt < markerIdx) return html;
-  const openEnd = html.indexOf('>', markerIdx);
-  if (openEnd === -1) return html;
-  // 深度配平扫描：找与本 open 配对的 close（子级 template 计入深度）。
-  let depth = 1;
-  let cursor = openEnd + 1;
-  let closeStart = -1;
-  while (cursor <= html.length) {
-    const nextOpen = findTemplateToken(html, lowerHtml, TEMPLATE_OPEN, cursor, comments);
-    const nextClose = findTemplateToken(html, lowerHtml, TEMPLATE_CLOSE, cursor, comments);
-    if (nextClose === -1) return html; // 未配平——原文直过
-    if (nextOpen !== -1 && nextOpen < nextClose) {
-      depth += 1;
-      cursor = nextOpen + TEMPLATE_OPEN.length;
-      continue;
-    }
-    depth -= 1;
-    if (depth === 0) {
-      closeStart = nextClose;
-      break;
-    }
-    cursor = nextClose + TEMPLATE_CLOSE.length;
-  }
-  if (closeStart === -1) return html;
-  const closeEnd = html.indexOf('>', closeStart);
-  if (closeEnd === -1) return html;
-  // 包裹层内的嵌套 template 逐个展开（带迭代上限；展开不了的原样保留——诚实降级不炸抽取）。
-  let inner = html.slice(openEnd + 1, closeStart);
-  for (let guard = 0; guard < 32; guard += 1) {
-    const nested = findTemplateToken(inner, asciiLower(inner), TEMPLATE_OPEN, 0, commentRangesOf(inner));
-    if (nested === -1) break;
-    const expanded = expandTemplateAt(inner, asciiLower(inner), commentRangesOf(inner), nested);
-    if (expanded === null) break;
-    inner = expanded;
-  }
-  return html.slice(0, openStart) + inner + html.slice(closeEnd + 1);
-}
+/** MoeSkin 皮肤预解包：实现已上提至 research/searchBoostPagePreprocess（共享读取服务同源消费）；此处保留重导出以维持既有测试/消费面。 */
+export {
+  unpackMoeSkinTemplate,
+  MOE_SKIN_TEMPLATE_BODYCONTENT_ID,
+} from '../../research/searchBoostPagePreprocess';
 
 // ── 标题 / 元数据提取（尽力，取不到 null——UI 后补既有）──
 
@@ -357,10 +219,15 @@ function metaContent(html: string, key: string): string | null {
  * 页面元数据尽力提取（design §1.1：author/originDate 取不到 null）：author ← meta
  * author/article:author；originDate ← article:published_time/pubdate/date（原样保留修剪值）。
  */
-export function extractPageMeta(html: string): { author: string | null; originDate: string | null } {
+export function extractPageMeta(html: string): {
+  author: string | null;
+  originDate: string | null;
+} {
   const author = metaContent(html, 'author') ?? metaContent(html, 'article:author');
   const originDate =
-    metaContent(html, 'article:published_time') ?? metaContent(html, 'pubdate') ?? metaContent(html, 'date');
+    metaContent(html, 'article:published_time') ??
+    metaContent(html, 'pubdate') ??
+    metaContent(html, 'date');
   return { author: author ?? null, originDate: originDate ?? null };
 }
 
@@ -398,7 +265,10 @@ export function normalizeUrlForStem(url: string): string {
  * 词条的官方站/镜像等）不派生同 stem——materialId 是路径身份，同 stem 第二条会以 reingest
  * 语义静默覆写第一条；同 URL（含 CR-3 归一写法族）stem 稳定 = 幂等/reingest 判定成立。
  */
-export function onlineStemForUrl(url: string, hashLen: (typeof ONLINE_STEM_HASH_WIDTHS)[number] = 8): string {
+export function onlineStemForUrl(
+  url: string,
+  hashLen: (typeof ONLINE_STEM_HASH_WIDTHS)[number] = 8,
+): string {
   const normalized = normalizeUrlForStem(url);
   const base = sanitizeStemSegment(urlTitleSegment(normalized) ?? '');
   const sha = createHash('sha256').update(normalized, 'utf-8').digest('hex').slice(0, hashLen);
@@ -406,7 +276,10 @@ export function onlineStemForUrl(url: string, hashLen: (typeof ONLINE_STEM_HASH_
 }
 
 /** 在线材料文件名（恒 .md——抽取文本即原件，D4 拍板；宽度默认 8，撞库加宽归登记半）。 */
-export function onlineFileNameFor(url: string, hashLen: (typeof ONLINE_STEM_HASH_WIDTHS)[number] = 8): string {
+export function onlineFileNameFor(
+  url: string,
+  hashLen: (typeof ONLINE_STEM_HASH_WIDTHS)[number] = 8,
+): string {
   return `${onlineStemForUrl(url, hashLen)}.md`;
 }
 
@@ -418,17 +291,21 @@ function sanitizeStemSegment(segment: string): string {
 
 export type OnlinePageExtraction = {
   ok: true;
-  /** 抽取正文（超帽已截断含尾注——capFetchedText 同形态；截断如实由 truncated 标记）。 */
+  /** 抽取正文及存储注记（超帽已截断；截断如实由 truncated 标记）。 */
   content: string;
   truncated: boolean;
   /** 截断前原始字符数（截断 note 用）。 */
   originalChars: number;
+  /** Body characters retained before storage annotations (when a smaller budget applies). */
+  retainedChars?: number;
   /** 页面标题（<title> / URL 末段回落）。 */
   title: string;
   /** 重定向后的最终 URL（provenance.url 用——真实来源面）。 */
   finalUrl: string;
   author: string | null;
   originDate: string | null;
+  /** 读取记录同时写入正文尾部；登记时也作为初次解析说明展示。 */
+  retrievalNotes?: string[];
 };
 
 export type OnlinePageExtractionFailure = {
@@ -438,6 +315,10 @@ export type OnlinePageExtractionFailure = {
 };
 
 export interface OnlineFetchDeps {
+  redditRead?: typeof runRedditRead;
+  redditDeps?: RedditReadDeps;
+  xSearch?: typeof runXSearch;
+  xDeps?: XSearchDeps;
   /** 拉取 seam（默认 netFetchPage——SSRF 逐跳守卫 + 2MB body cap；测试注 stub 零网络）。 */
   fetchPage?: PageFetcher;
   /**
@@ -449,6 +330,12 @@ export interface OnlineFetchDeps {
   loadAllowlist?: () => readonly string[];
   /** 抽取 seam（默认 htmlToMarkdown；测试钉预解包矩阵）。 */
   extract?: (html: string) => string;
+  /** 共享页面服务 deps（cache/cookies/httpGet 注入——仅生产路径使用）。 */
+  serviceDeps?: SearchBoostPageServiceDeps;
+  /** 隐藏沙箱浏览器渲染兜底 seam（静态抽取空内容/SPA 壳时在非无头态自动启用）。 */
+  capturePage?: typeof captureRenderedPage;
+  /** 无头/后台环境探测 seam（默认 isHeadlessOrBackgroundRenderMode；测试可注入）。 */
+  isHeadless?: () => boolean;
 }
 
 function defaultOnlineAllowlist(): readonly string[] {
@@ -459,19 +346,380 @@ function defaultOnlineAllowlist(): readonly string[] {
   }
 }
 
+/** Bound only the displayed record; canonical source URLs retain their identity. */
+function materialUrlText(url: string): string {
+  const line = Array.from(url, (char) =>
+    char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? ' ' : char,
+  ).join('');
+  return line.length > 2048 ? `${line.slice(0, 2048)}…（网址记录已截断）` : line;
+}
+
+/** Keep relay attribution with the source file: watcher reingest rebuilds quality notes. */
+function materialRetrievalRecord(read: SearchBoostPageReadResult): {
+  notes: string[];
+  prefix: string;
+} {
+  if (!read.readerEndpoint) return { notes: [], prefix: '' };
+  const readerName = read.readerEndpoint.startsWith('https://r.jina.ai/')
+    ? 'Jina 备用读取'
+    : '备用读取';
+  // Cached bodies retain their original reader endpoint/time. Do not add a
+  // per-import cache-hit label: identical evidence should remain idempotent.
+  const usedOrigin = read.via === 'origin' || read.via === 'origin-retry';
+  const recordedTime =
+    read.fetchedAt && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(read.fetchedAt)
+      ? read.fetchedAt
+      : '未记录';
+  const notes = [
+    usedOrigin ? `曾尝试${readerName}；正文仍采用原站结果。` : `正文经${readerName}获取。`,
+    ...(read.requestedUrl !== read.finalUrl
+      ? [`请求网址：${materialUrlText(read.requestedUrl)}`]
+      : []),
+    `原站网址：${materialUrlText(read.finalUrl)}`,
+    `备用读取入口：${materialUrlText(read.readerEndpoint)}`,
+    `原始读取时间：${recordedTime}`,
+    ...(read.limitation?.kind === 'reader-unavailable'
+      ? ['备用读取器不可用，已保留原站正文。']
+      : []),
+  ];
+  const escape = (note: string): string =>
+    Array.from(note, (char) => ('\\`*_{}[]()<>!|&'.includes(char) ? `\\${char}` : char)).join('');
+  // Place records BEFORE the untrusted body so an unfinished fence/comment in
+  // the source (including after truncation) cannot hide the attribution.
+  return { notes, prefix: `${notes.map((note) => `> ${escape(note)}`).join('\n')}\n\n---\n\n` };
+}
+
 /**
  * 拉取在线页并抽取正文（materials:import-online 的拉取半；登记半归 materialIpc——车道解析/
  * stem 冲突/落盘/registerMaterial 复用）。失败分类四档回报（bad-url/fetch-failed/
  * empty-content/oversize——stem-conflict/ingest-failed 两档属登记半），模式 A never-throws。
  */
+/**
+ * Service-backed material read: FULL cleaned body (windowChars=Infinity —
+ * material storage NEVER consumes a focus excerpt; no focus is passed), then
+ * the module's own storage-side character cap applies downstream. The
+ * service's jinaFallbackEnabled authority is read from the saved search
+ * config; PDF/image/other kinds map to the same friendly failure taxonomy.
+ */
+async function tryRenderFallbackForOnlineMaterial(
+  targetUrl: string,
+  deps: {
+    guard: OnlineFetchDeps['guard'];
+    allowlist: readonly string[];
+    capturePage?: typeof captureRenderedPage;
+    isHeadless?: () => boolean;
+  },
+): Promise<OnlinePageExtraction | null> {
+  const isHeadless = (deps.isHeadless ?? isHeadlessOrBackgroundRenderMode)();
+  // In headless/test/background environments without an injected seam, skip launching Electron BrowserWindow.
+  if (isHeadless && deps.capturePage === undefined) return null;
+  try {
+    const capture = deps.capturePage ?? captureRenderedPage;
+    const rendered = await capture(
+      targetUrl,
+      {
+        projectDir: '',
+        includeText: true,
+        captureImages: false,
+        allowDiskWrite: false,
+        allowInteractiveCaptcha: false,
+        signal: neverAbort,
+        allowlist: deps.allowlist,
+      },
+      { guard: deps.guard },
+    );
+    if (!rendered.ok) return null;
+    const body = rendered.text.trim();
+    if (body.length < ONLINE_EMPTY_CONTENT_MIN_CHARS) return null;
+    const capped = capFetchedText(body, ONLINE_IMPORT_MAX_TEXT_CHARS);
+    const headingMatch = /^#\s+(.+)$/m.exec(body);
+    const derivedTitle = headingMatch?.[1]?.trim()
+      ? truncateCharsSafe(headingMatch[1]!.trim(), 200)
+      : extractPageTitle('', targetUrl);
+    return {
+      ok: true,
+      content: capped.text,
+      truncated: capped.truncated,
+      originalChars: body.length,
+      ...(capped.truncated
+        ? { retainedChars: Math.min(body.length, ONLINE_IMPORT_MAX_TEXT_CHARS) }
+        : {}),
+      title: derivedTitle,
+      finalUrl: targetUrl,
+      author: null,
+      originDate: null,
+      retrievalNotes: [
+        '静态 HTML 提取正文为空或疑似 SPA 壳，已自动调用内置沙箱浏览器渲染并经 L2 提取正文。',
+      ],
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchOnlinePageViaService(
+  url: string,
+  deps: {
+    guard: OnlineFetchDeps['guard'];
+    loadAllowlist: () => readonly string[];
+    serviceDeps?: SearchBoostPageServiceDeps;
+    capturePage?: typeof captureRenderedPage;
+    isHeadless?: () => boolean;
+  },
+): Promise<OnlinePageExtraction | OnlinePageExtractionFailure> {
+  const allowlist = deps.loadAllowlist();
+  let jinaEnabled = false;
+  try {
+    jinaEnabled = readSearchConfig().jinaFallbackEnabled === true;
+  } catch {
+    jinaEnabled = false;
+  }
+  try {
+    const read = await readSearchBoostPage(
+      url,
+      { windowChars: Infinity, jinaFallbackEnabled: jinaEnabled, allowlist },
+      {
+        ...(deps.serviceDeps ?? {}),
+        guard: deps.guard,
+        allowlist,
+        cache: deps.serviceDeps?.cache ?? defaultSearchBoostPageCache,
+      },
+    );
+    const block = redditPageReadBlockForUrl(url) ?? redditPageReadBlockForUrl(read.finalUrl);
+    if (block) return { ok: false, error: 'empty-content', message: block };
+    if (read.kind === 'pdf' || read.kind === 'image' || read.kind === 'other') {
+      return {
+        ok: false,
+        error: 'fetch-failed',
+        message: `该 URL 返回 ${read.contentType || '未知类型'} 内容，在线导入仅支持 HTML/文本页（PDF/图片请先下载后走本地材料导入）。`,
+      };
+    }
+    const retrieval = materialRetrievalRecord(read);
+    const bodyBudget = ONLINE_IMPORT_MAX_TEXT_CHARS - retrieval.prefix.length;
+    const capped = capFetchedText(read.content, bodyBudget);
+    const isEmptyOrSpaShell =
+      capped.text.trim().length < ONLINE_EMPTY_CONTENT_MIN_CHARS ||
+      (read.kind === 'html' &&
+        looksLikeSpaShell({
+          sourceTotalChars: read.sourceTotalChars,
+          content: read.content,
+          rawBody: read.rawBody,
+        }));
+    if (isEmptyOrSpaShell) {
+      const renderedFallback = await tryRenderFallbackForOnlineMaterial(read.finalUrl || url, {
+        guard: deps.guard,
+        allowlist,
+        capturePage: deps.capturePage,
+        isHeadless: deps.isHeadless,
+      });
+      if (renderedFallback) return renderedFallback;
+      if (capped.text.trim().length < ONLINE_EMPTY_CONTENT_MIN_CHARS) {
+        return {
+          ok: false,
+          error: 'empty-content',
+          message: '抽取后正文近空（页面可能是纯 JS 渲染模板壳，无可提取正文）。',
+        };
+      }
+    }
+    const rawForMeta = read.rawBody ?? read.content;
+    return {
+      ok: true,
+      content: retrieval.prefix + capped.text,
+      truncated: capped.truncated,
+      originalChars: read.content.length,
+      ...(capped.truncated ? { retainedChars: Math.min(read.content.length, bodyBudget) } : {}),
+      title: extractPageTitle(rawForMeta, read.finalUrl),
+      finalUrl: read.finalUrl,
+      ...extractPageMeta(rawForMeta),
+      ...(retrieval.notes.length ? { retrievalNotes: retrieval.notes } : {}),
+    };
+  } catch (err) {
+    if (err instanceof SearchBoostPageError) {
+      if (err.kind === 'empty') {
+        const renderedFallback = await tryRenderFallbackForOnlineMaterial(url, {
+          guard: deps.guard,
+          allowlist,
+          capturePage: deps.capturePage,
+          isHeadless: deps.isHeadless,
+        });
+        if (renderedFallback) return renderedFallback;
+        return { ok: false, error: 'empty-content', message: err.message };
+      }
+      if (err.kind === 'bad-url') return { ok: false, error: 'bad-url', message: err.message };
+      if (err.kind === 'oversize') return { ok: false, error: 'oversize', message: err.message };
+      return { ok: false, error: 'fetch-failed', message: err.message };
+    }
+    return {
+      ok: false,
+      error: 'fetch-failed',
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+/**
+ * X status URL → material body (X child common-consumer seam). Anonymous
+ * coverage is ONE post (oEmbed) unless an authenticated route is explicitly
+ * enabled — the coverage note is stored with the material, engagement metrics
+ * stay unknown when unknown, and the retrieval provenance uses the same
+ * escaped-notes-BEFORE-content contract as the page service.
+ */
+async function fetchXStatusAsMaterial(
+  url: string,
+  statusId: string,
+  deps: OnlineFetchDeps,
+): Promise<OnlinePageExtraction | OnlinePageExtractionFailure> {
+  try {
+    const outcome = await (deps.xSearch ?? runXSearch)(
+      { type: 'thread', post_id: statusId, limit: 1 },
+      deps.xDeps ?? {},
+    );
+    const post = outcome.items.find((i): i is XPost => !('recent_posts' in i) && i.id === statusId);
+    if (!post || post.text.trim().length < ONLINE_EMPTY_CONTENT_MIN_CHARS) {
+      return {
+        ok: false,
+        error: 'empty-content',
+        message: `X 帖子读取未取得正文（路线 ${outcome.via}${outcome.partial.fallback ? `；匿名路线：${outcome.partial.fallback}` : ''}）。`,
+      };
+    }
+    const coverage =
+      outcome.via === 'anonymous'
+        ? '匿名路线仅读取单个帖子（oEmbed），不含回复讨论；互动数据未知。'
+        : '官方路线可能提供模型生成的检索摘要；不等同于原始抓取正文，讨论串覆盖不保证完整。';
+    const escape = (note: string): string =>
+      Array.from(note, (char) => ('\\`*_{}[]()<>!|&'.includes(char) ? `\\${char}` : char)).join('');
+    const notes = [
+      `正文经 X ${outcome.via} 路线获取（凭据：${outcome.credential}${outcome.officialRoute ? `，官方 ${outcome.officialRoute}` : ''}）。`,
+      `原站网址：${materialUrlText(url)}`,
+      `原始读取时间：${outcome.retrievedAt}`,
+      coverage,
+      ...outcome.warnings,
+      ...(outcome.note ? [outcome.note] : []),
+    ];
+    const prefix = `${notes.map((note) => `> ${escape(note)}`).join('\n')}\n\n---\n\n`;
+    const author = (post.author || (post.username ? `@${post.username}` : '')).slice(
+      0,
+      META_VALUE_MAX_CHARS,
+    );
+    const body = [
+      post.text,
+      '',
+      `—— ${author || 'X 用户'}${post.created_at ? `（${post.created_at.slice(0, 10)}）` : ''}`,
+    ].join('\n');
+    const budget = ONLINE_IMPORT_MAX_TEXT_CHARS - prefix.length;
+    let retainedBudget = Math.max(0, budget);
+    let capped = capFetchedText(body, retainedBudget);
+    // capFetchedText appends its own annotation beyond the source window.
+    // Reserve that space inside the material's total storage budget too.
+    if (capped.text.length > budget) {
+      retainedBudget = Math.max(0, retainedBudget - (capped.text.length - budget));
+      capped = capFetchedText(body, retainedBudget);
+    }
+    if (post.text.slice(0, retainedBudget).trim().length < ONLINE_EMPTY_CONTENT_MIN_CHARS) {
+      return { ok: false, error: 'empty-content', message: 'X 帖子正文近空（可能是纯媒体帖）。' };
+    }
+    return {
+      ok: true,
+      content: prefix + capped.text,
+      truncated: capped.truncated,
+      originalChars: body.length,
+      ...(capped.truncated ? { retainedChars: Math.min(body.length, retainedBudget) } : {}),
+      title: truncateCharsSafe(`${author || 'X 帖子'}: ${post.text.slice(0, 60)}`, 200),
+      finalUrl: url,
+      author: author || null,
+      originDate: post.created_at ?? null,
+      ...(notes.length ? { retrievalNotes: notes } : {}),
+    };
+  } catch {
+    return { ok: false, error: 'fetch-failed', message: 'X 帖子读取失败。' };
+  }
+}
+
 export async function fetchOnlinePageAsMarkdown(
   url: string,
   deps: OnlineFetchDeps = {},
 ): Promise<OnlinePageExtraction | OnlinePageExtractionFailure> {
-  const fetchPage = deps.fetchPage ?? netFetchPage;
   const guard = deps.guard ?? assertPublicHttpUrl;
-  const extract = deps.extract ?? htmlToMarkdown;
   const loadAllowlist = deps.loadAllowlist ?? defaultOnlineAllowlist;
+  // 10-11 fetch child: production reads (no injected fetch/extract seams) go
+  // through the SHARED full-body page service — same guarded transport,
+  // full-body cache, bounded retry and (config-permitting) reader backup.
+  // Injected legacy seams keep the historical pipeline for the fixture tests.
+  const useService = deps.fetchPage === undefined && deps.extract === undefined;
+  if (useService) {
+    let archiveEnabled = false;
+    try {
+      archiveEnabled =
+        (deps.redditDeps?.loadConfig ?? readSearchConfig)().redditArchiveEnabled === true;
+    } catch {
+      /* default off */
+    }
+    const ordinaryBlock = redditPageReadBlockForUrl(url);
+    if (ordinaryBlock && !archiveEnabled)
+      return { ok: false, error: 'empty-content', message: ordinaryBlock };
+    if (redditPermalinkIdentity(url) && archiveEnabled) {
+      try {
+        const loaded = await (deps.redditRead ?? runRedditRead)(url, deps.redditDeps);
+        if ('error' in loaded) return { ok: false, error: 'fetch-failed', message: loaded.error };
+        let current;
+        try {
+          current = (deps.redditDeps?.loadConfig ?? readSearchConfig)();
+        } catch {
+          current = {};
+        }
+        const read = refreshRedditReadEvidence(loaded, current);
+        if (!read.post || read.via === 'unavailable')
+          return {
+            ok: false,
+            error: 'fetch-failed',
+            message: read.warnings.join('；') || 'Reddit 归档未取得正文。',
+          };
+        // Metadata/title cannot make a deleted or empty sample appear usable.
+        const bodyChars = [read.post.text, ...read.comments.map((c) => c.text)]
+          .join('')
+          .trim().length;
+        if (bodyChars < ONLINE_EMPTY_CONTENT_MIN_CHARS)
+          return { ok: false, error: 'empty-content', message: 'Reddit 归档正文近空或已删除。' };
+        const full = renderRedditReadMarkdown(read).content;
+        const note = '\n\n[已按材料存储上限截断归档样本]';
+        const truncated = full.length > ONLINE_IMPORT_MAX_TEXT_CHARS;
+        const retained = truncated ? ONLINE_IMPORT_MAX_TEXT_CHARS - note.length : full.length;
+        const notes = [
+          `Arctic Shift 归档样本，非实时且不保证完整讨论；取得时间 ${read.fetchedAt}。`,
+          `返回 ${read.coverage.returnedComments} 条评论，折叠 ${read.coverage.collapsedComments} 个 ID，缺失父节点 ${read.coverage.missingParents}。`,
+          ...read.warnings,
+        ];
+        return {
+          ok: true,
+          content: truncateCharsSafe(full, retained) + (truncated ? note : ''),
+          truncated,
+          originalChars: full.length,
+          ...(truncated ? { retainedChars: truncateCharsSafe(full, retained).length } : {}),
+          title: truncateCharsSafe(read.post.title, 200),
+          finalUrl: read.url,
+          author: read.post.author,
+          originDate: read.post.publishedAt,
+          retrievalNotes: notes,
+        };
+      } catch {
+        return { ok: false, error: 'fetch-failed', message: 'Reddit 归档读取失败。' };
+      }
+    }
+    // 10-11 X child: real X/Twitter status URLs route to the X reader (the
+    // x.com HTML shell is JS-rendered and yields no body) — same retrieval
+    // provenance contract (escaped notes BEFORE content, real URL kept).
+    const xStatusId = xIdentity(url).id;
+    if (xStatusId) return fetchXStatusAsMaterial(url, xStatusId, deps);
+    return fetchOnlinePageViaService(url, {
+      guard,
+      loadAllowlist,
+      serviceDeps: deps.serviceDeps,
+      capturePage: deps.capturePage,
+      isHeadless: deps.isHeadless,
+    });
+  }
+  const fetchPage = deps.fetchPage ?? netFetchPage;
+  const extract = deps.extract ?? htmlToMarkdown;
 
   // 1) URL 形判（拉取前即可判——bad-url 不触网）。
   let parsed: URL;
@@ -481,7 +729,11 @@ export async function fetchOnlinePageAsMarkdown(
     return { ok: false, error: 'bad-url', message: `URL 无法解析：${url}` };
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { ok: false, error: 'bad-url', message: `仅支持 http/https 地址（收到 ${parsed.protocol || '未知协议'}）` };
+    return {
+      ok: false,
+      error: 'bad-url',
+      message: `仅支持 http/https 地址（收到 ${parsed.protocol || '未知协议'}）`,
+    };
   }
 
   // 2) SSRF 入口守卫（fail-closed；私网/环回/file: 拒——spec shell/research-network.md 单源）。
@@ -508,10 +760,18 @@ export async function fetchOnlinePageAsMarkdown(
         message: `页面过大（原始响应超过 ${WEB_FETCH_MAX_BYTES} 字节下载上限），已中止。`,
       };
     }
-    return { ok: false, error: 'fetch-failed', message: `抓取失败：${err instanceof Error ? err.message : String(err)}` };
+    return {
+      ok: false,
+      error: 'fetch-failed',
+      message: `抓取失败：${err instanceof Error ? err.message : String(err)}`,
+    };
   }
   if (!page.ok) {
-    return { ok: false, error: 'fetch-failed', message: `抓取失败：HTTP ${page.status}（${page.finalUrl}）` };
+    return {
+      ok: false,
+      error: 'fetch-failed',
+      message: `抓取失败：HTTP ${page.status}（${page.finalUrl}）`,
+    };
   }
   // 重定向终址复验（netGuard 契约：调用方对 finalUrl 复跑守卫——mirror web_fetch handler）。
   if (page.finalUrl && page.finalUrl !== url) {
@@ -535,7 +795,11 @@ export async function fetchOnlinePageAsMarkdown(
     try {
       markdown = extract(unpacked);
     } catch (err) {
-      return { ok: false, error: 'fetch-failed', message: `正文抽取失败：${err instanceof Error ? err.message : String(err)}` };
+      return {
+        ok: false,
+        error: 'fetch-failed',
+        message: `正文抽取失败：${err instanceof Error ? err.message : String(err)}`,
+      };
     }
   } else if (kind === 'text') {
     markdown = page.body;
@@ -547,9 +811,16 @@ export async function fetchOnlinePageAsMarkdown(
     };
   }
 
-  // 5) 截断（如实）+ 近空守卫（模板壳/JS 渲染页）。
+  // 5) 截断（如实）+ 近空守卫（模板壳/JS 渲染页，非无头态自动浏览器兜底）。
   const capped = capFetchedText(markdown, ONLINE_IMPORT_MAX_TEXT_CHARS);
   if (capped.text.trim().length < ONLINE_EMPTY_CONTENT_MIN_CHARS) {
+    const renderedFallback = await tryRenderFallbackForOnlineMaterial(page.finalUrl || url, {
+      guard,
+      allowlist,
+      capturePage: deps.capturePage,
+      isHeadless: deps.isHeadless,
+    });
+    if (renderedFallback) return renderedFallback;
     return {
       ok: false,
       error: 'empty-content',
@@ -569,15 +840,21 @@ export async function fetchOnlinePageAsMarkdown(
 }
 
 /** 截断 parseNote 单源（quality parseNotes 附加——best-effort 面，文件尾注与 IPC 行是持久面）。 */
-export function onlineTruncationNote(originalChars: number): string {
-  return `在线页正文超上限已截断：原文 ${originalChars} 字符，保留前 ${ONLINE_IMPORT_MAX_TEXT_CHARS} 字符。`;
+export function onlineTruncationNote(
+  originalChars: number,
+  retainedChars = ONLINE_IMPORT_MAX_TEXT_CHARS,
+): string {
+  return `在线页正文超上限已截断：原文 ${originalChars} 字符，保留前 ${retainedChars} 字符。`;
 }
 
 // ── 关键词发现（web + wiki 既有核心并发合并，零 LLM）──
 
 export interface OnlineSearchDeps {
   /** web 车道 seam（默认 runWebSearchCore 包装；测试注 stub）。 */
-  runWeb?: (query: string, signal: AbortSignal) => Promise<Array<{ title: string; url: string; snippet: string }>>;
+  runWeb?: (
+    query: string,
+    signal: AbortSignal,
+  ) => Promise<Array<{ title: string; url: string; snippet: string }>>;
   /** wiki 车道 seam（默认 runWikiSiteSearches 全注册表；测试注 stub）。 */
   runWiki?: (query: string, signal: AbortSignal) => Promise<WikiSearchHit[]>;
   /** wiki 注册表 host 集（web 命中的 community-wiki 预填提示判据；缺省按当前注册表解析）。 */
@@ -593,7 +870,7 @@ async function defaultWebSearch(
 }
 
 async function defaultWikiSearch(query: string, signal: AbortSignal): Promise<WikiSearchHit[]> {
-  const sites = loadWikiSites(readSearchConfig().wikiSitesOverrides);
+  const sites = resolveConfiguredWikiSites(readSearchConfig());
   const perSite = await runWikiSiteSearches({
     sites,
     query,
@@ -615,7 +892,7 @@ function hostOf(url: string): string | null {
 
 function resolveWikiHosts(): ReadonlySet<string> {
   try {
-    const sites = loadWikiSites(readSearchConfig().wikiSitesOverrides);
+    const sites = resolveConfiguredWikiSites(readSearchConfig());
     const hosts = new Set<string>();
     for (const site of sites) {
       const host = hostOf(site.apiBaseUrl);

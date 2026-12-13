@@ -288,7 +288,10 @@ export function buildEpubFixture(options: EpubFixtureOptions): Buffer {
         `<item id="doc${i}" href="${d.href}" media-type="${d.mediaType ?? 'application/xhtml+xml'}"/>`,
     )
     .join('');
-  const spineRefs = [...documents.map((_, i) => `<itemref idref="doc${i}"/>`), ...danglingSpineIdrefs.map((id) => `<itemref idref="${id}"/>`)].join('');
+  const spineRefs = [
+    ...documents.map((_, i) => `<itemref idref="doc${i}"/>`),
+    ...danglingSpineIdrefs.map((id) => `<itemref idref="${id}"/>`),
+  ].join('');
   const opf = `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid">
 <metadata/><manifest>${manifestItems}</manifest><spine>${spineRefs}</spine>

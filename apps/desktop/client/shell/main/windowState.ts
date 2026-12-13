@@ -27,11 +27,13 @@ function stateFile(): string {
  * Pure validator (no electron import at call time — table-testable): numeric
  * fields sane + the saved rectangle intersects at least one work area.
  */
-export function validateWindowState(raw: unknown, workAreas: Array<{ x: number; y: number; width: number; height: number }>): WindowState | null {
+export function validateWindowState(
+  raw: unknown,
+  workAreas: Array<{ x: number; y: number; width: number; height: number }>,
+): WindowState | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
-  const n = (v: unknown): number | null =>
-    typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const width = n(r.width);
   const height = n(r.height);
   const x = n(r.x);
@@ -39,11 +41,7 @@ export function validateWindowState(raw: unknown, workAreas: Array<{ x: number; 
   if (width === null || height === null || width < 200 || height < 200) return null;
   if (x === null || y === null) return null;
   const intersects = workAreas.some(
-    (wa) =>
-      x < wa.x + wa.width &&
-      x + width > wa.x &&
-      y < wa.y + wa.height &&
-      y + height > wa.y,
+    (wa) => x < wa.x + wa.width && x + width > wa.x && y < wa.y + wa.height && y + height > wa.y,
   );
   if (!intersects) return null;
   return { x, y, width, height, isMaximized: r.isMaximized === true };
@@ -52,7 +50,10 @@ export function validateWindowState(raw: unknown, workAreas: Array<{ x: number; 
 export function loadWindowState(): WindowState | null {
   try {
     const raw = JSON.parse(fs.readFileSync(stateFile(), 'utf-8'));
-    return validateWindowState(raw, screen.getAllDisplays().map((d) => d.workArea));
+    return validateWindowState(
+      raw,
+      screen.getAllDisplays().map((d) => d.workArea),
+    );
   } catch {
     return null; // missing/corrupt file → default placement
   }
@@ -67,12 +68,19 @@ export function trackWindowState(win: BrowserWindow): void {
   let timer: NodeJS.Timeout | undefined;
   const save = (): void => {
     if (win.isDestroyed()) return;
+    if (typeof win.isFullScreen === 'function' && win.isFullScreen()) return;
     try {
       const b = win.getNormalBounds();
       fs.mkdirSync(path.dirname(stateFile()), { recursive: true });
       fs.writeFileSync(
         stateFile(),
-        JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, isMaximized: win.isMaximized() }),
+        JSON.stringify({
+          x: b.x,
+          y: b.y,
+          width: b.width,
+          height: b.height,
+          isMaximized: win.isMaximized(),
+        }),
       );
     } catch {
       /* best effort — a failed save must never block window close */

@@ -12,7 +12,9 @@ import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { useAppStore } from '../src/shared/store/appStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 
-function msg(partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] }): AgentMessage {
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
   return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
 }
 
@@ -73,11 +75,10 @@ describe('拦截路由三分支（AgentMessageItem tool 分支，R2 #12）', () 
   it('ok:false（dispatch failed / 空草案降级提示）不拦截——照走 AgentToolCard', () => {
     const { container } = render(
       <AgentMessages
-        messages={toolMessage(
-          'dispatch_story_planner',
-          '规划员派发失败（timeout）。请重试。',
-          { ok: false, reason: 'dispatch-failed' },
-        )}
+        messages={toolMessage('dispatch_story_planner', '规划员派发失败（timeout）。请重试。', {
+          ok: false,
+          reason: 'dispatch-failed',
+        })}
         loading={false}
         error={null}
       />,
@@ -153,14 +154,17 @@ describe('D1 footer 跳转钮（大纲草案卡「到大纲面板查看」）', 
     expect(useAppStore.getState().outlineFocusTarget).toBeNull();
   });
 
-  it.each(['dispatch_episode_planner', 'dispatch_researcher'])('%s 卡无 footer 钮（仅大纲草案）', (toolName) => {
-    const { container } = render(
-      <AgentMessages
-        messages={toolMessage(toolName, '# 草案', { ok: true })}
-        loading={false}
-        error={null}
-      />,
-    );
-    expect(container.querySelector('.agent-dispatch-draft-jump')).toBeNull();
-  });
+  it.each(['dispatch_episode_planner', 'dispatch_researcher'])(
+    '%s 卡无 footer 钮（仅大纲草案）',
+    (toolName) => {
+      const { container } = render(
+        <AgentMessages
+          messages={toolMessage(toolName, '# 草案', { ok: true })}
+          loading={false}
+          error={null}
+        />,
+      );
+      expect(container.querySelector('.agent-dispatch-draft-jump')).toBeNull();
+    },
+  );
 });

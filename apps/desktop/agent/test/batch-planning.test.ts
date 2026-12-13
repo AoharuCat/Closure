@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SceneGraph } from '@orison/shared-contracts';
+import type { SceneGraph } from '@closure/shared-contracts';
 import {
   BATCH_SCENE_CAP,
   groupScenesByChapter,
@@ -27,7 +27,12 @@ function makeGraph(): SceneGraph {
       node('s1', { storyTime: 1, episodeId: 'ep0' }),
       node('s2', { storyTime: 2, episodeId: 'ep0' }),
       // typed 锚点（批量边界）。
-      node('s3', { storyTime: 3, episodeId: 'ep1', role: 'core-anchor', storyTimeLabel: '第3日黄昏' }),
+      node('s3', {
+        storyTime: 3,
+        episodeId: 'ep1',
+        role: 'core-anchor',
+        storyTimeLabel: '第3日黄昏',
+      }),
       node('s4', { storyTime: 4, episodeId: 'ep1' }),
       // 另一条线。
       node('x1', { lineTags: ['side'], storyTime: 1, episodeId: 'ep1' }),
@@ -73,18 +78,33 @@ describe('Story 3.5 — resolveBatchScenePlan', () => {
   it('拓扑序遵守因果边（s1→s2→s3），tie-break storyTime 确定性', () => {
     // 乱序 nodes 数组（s3 在最前）——拓扑序仍按边。
     const graph = makeGraph();
-    graph.nodes = [graph.nodes[2], graph.nodes[0], graph.nodes[1], graph.nodes[3], graph.nodes[4], graph.nodes[5]];
+    graph.nodes = [
+      graph.nodes[2],
+      graph.nodes[0],
+      graph.nodes[1],
+      graph.nodes[3],
+      graph.nodes[4],
+      graph.nodes[5],
+    ];
     const result = resolveBatchScenePlan({ sceneGraph: graph, lineTag: 'main' });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.orderedSceneIds).toEqual(['s1', 's2', 's3']);
   });
 
   it('targetAnchorSceneId 显式锚点 → 截到该场（含）；锚点在选定范围外 → graceful', () => {
-    const result = resolveBatchScenePlan({ sceneGraph: makeGraph(), lineTag: 'main', targetAnchorSceneId: 's4' });
+    const result = resolveBatchScenePlan({
+      sceneGraph: makeGraph(),
+      lineTag: 'main',
+      targetAnchorSceneId: 's4',
+    });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.orderedSceneIds).toEqual(['s1', 's2', 's3', 's4']);
 
-    const bad = resolveBatchScenePlan({ sceneGraph: makeGraph(), lineTag: 'main', targetAnchorSceneId: 'x1' });
+    const bad = resolveBatchScenePlan({
+      sceneGraph: makeGraph(),
+      lineTag: 'main',
+      targetAnchorSceneId: 'x1',
+    });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.reason).toBe('anchor-not-in-selection');
   });
@@ -122,7 +142,11 @@ describe('Story 3.5 — resolveBatchScenePlan', () => {
   it('因果环残留防御：环成员按 tie-break 追加（不崩——环由 validateSceneGraph 另报）', () => {
     const graph = makeGraph();
     graph.edges.push({ id: 'e4', from: 's4', to: 's2', type: 'CAUSAL' }); // s2→s3→s4→s2 环。
-    const result = resolveBatchScenePlan({ sceneGraph: graph, lineTag: 'main', targetAnchorSceneId: 's4' });
+    const result = resolveBatchScenePlan({
+      sceneGraph: graph,
+      lineTag: 'main',
+      targetAnchorSceneId: 's4',
+    });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.orderedSceneIds).toHaveLength(4);
@@ -176,8 +200,14 @@ describe('Story 3.5 — groupScenesByChapter（M:N）', () => {
   });
 
   it('外键 index 非连续（gap [0,2]）：按值解析不按数组位置', () => {
-    const episodes = [{ id: 'ep0', index: 0 }, { id: 'ep2', index: 2 }];
-    const chapters = [{ id: 'ch-0', sort_order: 0 }, { id: 'ch-2', sort_order: 2 }];
+    const episodes = [
+      { id: 'ep0', index: 0 },
+      { id: 'ep2', index: 2 },
+    ];
+    const chapters = [
+      { id: 'ch-0', sort_order: 0 },
+      { id: 'ch-2', sort_order: 2 },
+    ];
     const result = groupScenesByChapter(makeGraph(), ['s1', 's3'], episodes, chapters);
     // s3 挂 ep1（不存在于该 outlines）→ unmapped；s1 → ch-0。
     expect(result.chapterMap).toEqual({ s1: 'ch-0' });

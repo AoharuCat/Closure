@@ -1,47 +1,45 @@
-import type { CraftHit, ResolvedModel } from '@orison/shared-contracts';
-import { generateEmbeddings } from '@orison/model-protocols';
-import { getDb } from './index';
-import { isSqliteVecAvailable } from './sqliteVecLoader';
-import { floatArrayToBuffer } from './closureIndexer';
-import { getCurrentCraftVecDim } from './closureCraftIndexer';
+import { createHash } from 'node:crypto';
+import { qualifyWriterEntries, searchWriterVectors, type VectorSource } from './vectorIntegration';
+import type {
+  RerankEvidence,
+  RerankRequestIdentity,
+  RerankTrace,
+} from '../model/localReranker/types';
+import { findEvidenceMatch } from './retrievalEvidenceAssembly';
+import { RetrievalQuerySession, currentRetrievalQuerySession } from './retrievalQuerySession';
 import {
-  RRF_K,
+  CRAFT_CARD_TO_DOC_TYPE_MAP,
+  CRAFT_DOC_TO_CARD_CATEGORY_MAP,
+  detectConservativeRatingScope,
+  normalizeCraftDocType,
+  type CanonicalCraftDocType,
+  type CraftCardCategory,
+  type CraftHit,
+} from '@closure/shared-contracts';
+
+import { getDb } from './index';
+import {
+  craftCardHasCurrentMediaEvidence,
+  decodeCardCraftId,
+  getCraftCard,
+  reconcileCraftMediaEvidence,
+} from './closureCraftCardRepository';
+import { listBundledSkillReferenceDocs, type BundledSkillReferenceDoc } from './craftKbPaths';
+
+import {
+  buildLexicalQueryPlan,
+  computeRrfScore,
+  escapeSqlLikeTerm,
+  mergePartialRerankedHits,
+  rankLexicalCandidateRows,
   sanitizeFtsTerm,
-  shouldRetryFtsOnly,
   type RetrievalDeps,
 } from './closureRetrieval';
 import { rerankCandidates } from './closureRerank';
-import { resolveEmbeddingModel } from '../ipc/modelGatewayIpc';
+
 import { getLogger } from '../logger';
 
-/**
- * Global craft KB hybrid retrieval (ADR-3 / Story 2.1). Mirrors `searchClosure`
- * for the GLOBAL craft reference library (`closure_craft_*` derived index).
- *
- * Fuses a structured pre-filter + FTS5 bm25 + vec0 KNN via RRF (k=60), then
- * returns parent-doc craft entries. KEY DIFFERENCE from searchClosure: NO
- * `projectId` (the craft KB is cross-project). vec0 has no `project_id` partition
- * key, so the craft_type filter is the only structured pre-filter. Table names are
- * closure_craft_entry / closure_craft_fts / closure_craft_vec; `craft_type` stands
- * in for `entry_type`.
- *
- * Reuses the PURE helpers from closureRetrieval (`sanitizeFtsTerm` /
- * `computeRrfScore` / `shouldRetryFtsOnly` / `RRF_K`) - they have no project
- * coupling. `buildCraftRrfQuery` is the craft variant of `buildRrfQuery` with the
- * project filter dropped.
- *
- * Offline / best-effort degradation (mirror searchClosure): no embedding model /
- * vec unloaded / dim mismatch / endpoint failure -> vec arm skipped, query
- * degrades to FTS5 + structured + RRF. The shared rerank stage (rerankCandidates)
- * runs after RRF; rerank unavailable -> RRF top-k.
- *
- * Story 8.7 dual-vector (design §3.2, craft mirror): craft docs are ALL long
- * docs, so every doc carries #body + #identity vectors. The vec arm runs KNN
- * over ALL closure_craft_vec rows (kind never filtered), dedupes to each doc's
- * best row, and surfaces that row's vector_kind as the hit's `vectorKind` +
- * `summary_text` as `summaryText`. NO status/visibility pre-filter here: the
- * craft table has no such columns (craft docs are all public, no card status).
- */
+/** Global craft KB hybrid retrieval (FTS5 + vec0 + RRF + dual-vector + rerank). */
 
 type CraftRow = {
   craft_id: string;
@@ -49,6 +47,8 @@ type CraftRow = {
   source_kind: string;
   name: string;
   body_text: string;
+  source_proof_json: string | null;
+  content_hash?: string | null;
   /** Story 8.7: doc-level one-liner summary (curated / generated; NULL = none). */
   summary_text: string | null;
   /** Story 8.7: vector_kind of the hit row ('body' | 'identity'; NULL = vec arm did not surface this hit). */
@@ -75,319 +75,757 @@ function rowToCraftHit(r: CraftRow): CraftHit {
   };
 }
 
-type QueryPlan = { hasVec: boolean; hasFts: boolean };
+function buildCraftTypeFilterCandidates(rawCraftType: string): {
+  docTypes: string[];
+  cardCategories: string[];
+} {
+  const trimmed = rawCraftType.trim();
+  const normalizedDocType = normalizeCraftDocType(trimmed);
+  const docTypes = new Set<string>([trimmed, normalizedDocType]);
+  const cardCategories = new Set<string>([trimmed]);
 
-/**
- * F-08 补偿（design §2.4 / E10.2b W4.2）：vec0 虚表无 tags 列（标量列装不下数组 OR），
- * tags 只能融合后过滤——vec KNN 窗口外的标签命中行会丢。tags 在场时 vec0 行预算 ×4
- * 放宽窗口；剩余损失由金标「tag 命中在 vec 窗口外」用例量化（AC10），命中不足 k 时
- * 记诚实日志（searchCraft 返回形态无 note 位——CraftHit[]，W4.2 拍板记日志）。
- */
-const TAG_VEC_WINDOW_MULTIPLIER = 4;
-
-/**
- * Assemble the craft RRF SQL + positional params for the four arm-combinations.
- * Mirrors `buildRrfQuery` with the `project_id` filter dropped (global scope) and
- * table/column names swapped. vec0 metadata `WHERE` supports only `= != > >= < <=`
- * (no IN/LIKE), so `craft_type = ?` is pushed inside vec0 AND applied in the final
- * closure_craft_entry filter (belt-and-suspenders, same as searchClosure).
- *
- * `tags`（E10.2b W4.2 / R10）：**融合后过滤**——final WHERE 上的 `EXISTS (json_each(
- * c.tags) … IN (…))` 精确 OR 匹配（mirror W2 listCraftCards 的 tags 过滤实现；json_each
- * 对 SQL NULL 返回空集不报错——材料 chunk 行 tags 恒 NULL，已实测钉住）。tags 在场时
- * vecK 窗口按 TAG_VEC_WINDOW_MULTIPLIER 放宽（F-08 补偿）。
- */
-function buildCraftRrfQuery(args: {
-  craftType?: string;
-  tags: readonly string[];
-  k: number; // final LIMIT (candidateLimit = max(k, topN) so rerank has a pool)
-  topN: number;
-  qVec: Buffer | null;
-  ftsTerm: string | null;
-  vecArm: boolean;
-}): { sql: string; params: unknown[]; plan: QueryPlan } {
-  const { craftType, tags, k, topN, qVec, ftsTerm, vecArm } = args;
-  const hasVec = qVec !== null && vecArm;
-  const hasFts = ftsTerm !== null;
-  const vecCt = craftType ? ' AND craft_type = ?' : ''; // inside vec0
-  const vecCtParams = craftType ? [craftType] : [];
-  // Final fused-set filter (applies AFTER RRF fusion — tags 是融合后过滤 by design).
-  const whereParts: string[] = [];
-  const whereParams: unknown[] = [];
-  if (craftType) {
-    whereParts.push('c.craft_type = ?');
-    whereParams.push(craftType);
+  if (normalizedDocType in CRAFT_DOC_TO_CARD_CATEGORY_MAP) {
+    for (const cat of CRAFT_DOC_TO_CARD_CATEGORY_MAP[normalizedDocType as CanonicalCraftDocType]) {
+      cardCategories.add(cat);
+    }
   }
-  if (tags.length > 0) {
-    whereParts.push(
-      `EXISTS (SELECT 1 FROM json_each(c.tags) je WHERE je.value IN (${tags
-        .map(() => '?')
-        .join(',')}))`,
-    );
-    whereParams.push(...tags);
+  const lower = trimmed.toLowerCase();
+  if (lower in CRAFT_CARD_TO_DOC_TYPE_MAP) {
+    cardCategories.add(lower);
+    for (const dt of CRAFT_CARD_TO_DOC_TYPE_MAP[lower as CraftCardCategory]) {
+      docTypes.add(dt);
+    }
   }
-  const whereCt = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
-  // Story 8.7 dual-vector (mirror searchClosure): vec0 `k` counts VECTOR ROWS and
-  // every craft doc occupies two (#body + #identity), so the row budget is
-  // doubled to hold the distinct-doc pool at topN after the per-doc dedupe.
-  // E10.2b W4.2: tags 在场再乘 TAG_VEC_WINDOW_MULTIPLIER（F-08 补偿，见常量注记）。
-  const vecK = topN * 2 * (tags.length > 0 ? TAG_VEC_WINDOW_MULTIPLIER : 1);
-  // Dual-vector KNN CTE chain (mirror searchClosure's vecCtes, minus the
-  // project_id partition): KNN over ALL rows -> best row per doc (that row's
-  // vector_kind becomes the hit's kind) -> rn over the deduped set (one doc =
-  // one vec rank, so RRF fusion stays per-doc). `vec_rows` is MATERIALIZED to
-  // isolate the vec0 KNN scan - vec0 rejects a KNN query with more than one
-  // ORDER BY or an ORDER BY on a non-distance column, and flattening would push
-  // the dedupe's GROUP BY / window ORDER BY into the vtab scan. The min()
-  // bare-column rule carries the nearest row's vector_kind (ties -> arbitrary
-  // one of the equally-near rows). See searchClosure for the full rationale.
-  const vecCtes = `
-          vec_rows AS MATERIALIZED (
-            SELECT craft_id, vector_kind, distance
-            FROM closure_craft_vec
-            WHERE embedding MATCH ? AND k = ?${vecCt}
-          ),
-          vec_best AS (
-            SELECT craft_id, vector_kind, min(distance) AS distance
-            FROM vec_rows
-            GROUP BY craft_id
-          ),
-          vec_matches AS (
-            SELECT craft_id, vector_kind, distance,
-                   row_number() OVER (ORDER BY distance) AS rn
-            FROM vec_best
-          )`;
+  return { docTypes: [...docTypes], cardCategories: [...cardCategories] };
+}
 
-  // Case 4: structured-only (no vector + empty/unsanitizable query).
-  if (!hasVec && !hasFts) {
-    return {
-      sql: `SELECT c.craft_id AS craft_id, c.craft_type AS craft_type, c.source_kind AS source_kind,
-                   c.name AS name, c.body_text AS body_text, c.summary_text AS summary_text,
-                   NULL AS vector_kind, 0 AS score, NULL AS fts_rank, NULL AS vec_distance
-            FROM closure_craft_entry c
-            ${whereCt}
-            ORDER BY c.updated_at DESC
-            LIMIT ?`,
-      params: [...whereParams, k],
-      plan: { hasVec: false, hasFts: false },
-    };
+const SKILL_REF_STOP_SEPARATOR_RE = /[\s,，、；;：:|()（）【】[\]「」《》"'\u3000]+/;
+const SKILL_REF_HAS_CONTENT_CHAR_RE = /[\p{L}\p{N}\u3400-\u9fff]/u;
+const SKILL_REF_CJK_RUN_RE = /[\u3400-\u9fff]{2,}/g;
+const SKILL_REF_ASCII_WORD_RE = /[a-z0-9]+(?:[/-][a-z0-9]+)*/gi;
+
+function extractSkillRefQueryTokens(rawQuery: string): {
+  exactPhrases: string[];
+  tokens: string[];
+  cjkChunks: string[];
+} {
+  const lower = rawQuery.trim().toLowerCase();
+  if (!lower || !SKILL_REF_HAS_CONTENT_CHAR_RE.test(lower)) {
+    return { exactPhrases: [], tokens: [], cjkChunks: [] };
+  }
+  const slashNorm = lower.replace(/(\d+)\s*[-–—]\s*(\d+)/g, '$1/$2');
+  const hyphenNorm = lower.replace(/(\d+)\s*\/\s*(\d+)/g, '$1-$2');
+  const exactPhrases = [...new Set([lower, slashNorm, hyphenNorm])];
+
+  const tokenSet = new Set<string>();
+  const rawParts = lower.split(SKILL_REF_STOP_SEPARATOR_RE).filter(Boolean);
+  for (const part of rawParts) {
+    if (SKILL_REF_HAS_CONTENT_CHAR_RE.test(part)) {
+      tokenSet.add(part);
+    }
+    const partSlash = part.replace(/(\d+)[-–—](\d+)/g, '$1/$2');
+    const partHyphen = part.replace(/(\d+)\/(\d+)/g, '$1-$2');
+    if (partSlash !== part) tokenSet.add(partSlash);
+    if (partHyphen !== part) tokenSet.add(partHyphen);
+
+    for (const m of part.matchAll(SKILL_REF_CJK_RUN_RE)) {
+      if (m[0]) tokenSet.add(m[0]);
+    }
+    for (const m of part.matchAll(SKILL_REF_ASCII_WORD_RE)) {
+      if (m[0] && m[0].length >= 2) tokenSet.add(m[0]);
+    }
   }
 
-  // Case 2: FTS-only (vector arm skipped).
-  if (hasFts && !hasVec) {
-    return {
-      sql: `WITH fts_matches AS (
-              SELECT craft_id, row_number() OVER (ORDER BY rank) AS rn, rank
-              FROM closure_craft_fts
-              WHERE closure_craft_fts MATCH ?
-              ORDER BY rank
-              LIMIT ?
-            )
-            SELECT c.craft_id AS craft_id, c.craft_type AS craft_type, c.source_kind AS source_kind,
-                   c.name AS name, c.body_text AS body_text, c.summary_text AS summary_text,
-                   NULL AS vector_kind,
-                   coalesce(1.0 / (${RRF_K} + f.rn), 0) AS score,
-                   f.rank AS fts_rank, NULL AS vec_distance
-            FROM fts_matches f
-            JOIN closure_craft_entry c ON c.craft_id = f.craft_id
-            ${whereCt}
-            ORDER BY score DESC
-            LIMIT ?`,
-      params: [ftsTerm, topN, ...whereParams, k],
-      plan: { hasVec: false, hasFts: true },
-    };
+  const cjkChunkSet = new Set<string>();
+  for (const token of tokenSet) {
+    if (/^[\u3400-\u9fff]{4,}$/.test(token)) {
+      const chars = Array.from(token);
+      for (let i = 0; i + 2 <= chars.length; i += 2) {
+        cjkChunkSet.add(chars.slice(i, i + 2).join(''));
+      }
+      if (chars.length % 2 === 1) {
+        cjkChunkSet.add(chars.slice(chars.length - 2).join(''));
+      }
+    }
   }
 
-  // Case 3: vec-only (query sanitized to empty FTS term).
-  if (hasVec && !hasFts) {
-    return {
-      sql: `WITH${vecCtes}
-            SELECT c.craft_id AS craft_id, c.craft_type AS craft_type, c.source_kind AS source_kind,
-                   c.name AS name, c.body_text AS body_text, c.summary_text AS summary_text,
-                   v.vector_kind AS vector_kind,
-                   coalesce(1.0 / (${RRF_K} + v.rn), 0) AS score,
-                   NULL AS fts_rank, v.distance AS vec_distance
-            FROM vec_matches v
-            JOIN closure_craft_entry c ON c.craft_id = v.craft_id
-            ${whereCt}
-            ORDER BY score DESC
-            LIMIT ?`,
-      params: [qVec, vecK, ...vecCtParams, ...whereParams, k],
-      plan: { hasVec: true, hasFts: false },
-    };
-  }
-
-  // Case 1: both arms - FULL OUTER JOIN fusion.
   return {
-    sql: `WITH${vecCtes},
-          fts_matches AS (
-            SELECT craft_id, row_number() OVER (ORDER BY rank) AS rn, rank
-            FROM closure_craft_fts
-            WHERE closure_craft_fts MATCH ?
-            ORDER BY rank
-            LIMIT ?
-          )
-          SELECT c.craft_id AS craft_id, c.craft_type AS craft_type, c.source_kind AS source_kind,
-                 c.name AS name, c.body_text AS body_text, c.summary_text AS summary_text,
-                 v.vector_kind AS vector_kind,
-                 (coalesce(1.0 / (${RRF_K} + f.rn), 0) + coalesce(1.0 / (${RRF_K} + v.rn), 0)) AS score,
-                 f.rank AS fts_rank, v.distance AS vec_distance
-          FROM fts_matches f
-          FULL OUTER JOIN vec_matches v ON v.craft_id = f.craft_id
-          JOIN closure_craft_entry c ON c.craft_id = coalesce(f.craft_id, v.craft_id)
-          ${whereCt}
-          ORDER BY score DESC
-          LIMIT ?`,
-    params: [qVec, vecK, ...vecCtParams, ftsTerm, topN, ...whereParams, k],
-    plan: { hasVec: true, hasFts: true },
+    exactPhrases,
+    tokens: [...tokenSet],
+    cjkChunks: [...cjkChunkSet],
   };
 }
 
-/**
- * Default embed for the craft query vector (mirror searchClosure.defaultEmbed).
- * 30s timeout guards a hung endpoint.
- */
-async function defaultEmbed(model: ResolvedModel, text: string): Promise<number[]> {
-  // C3.1 计量台账：craft KB 查询臂标签（与 craft 索引臂 craft-index-embed 区分）。
-  const res = await generateEmbeddings(
-    model,
-    { input: [text] },
-    { signal: AbortSignal.timeout(30_000), taskType: 'craft-query-embed' },
-  );
-  return res.embeddings[0] ?? [];
+function scoreSkillRefDoc(
+  doc: BundledSkillReferenceDoc,
+  plan: ReturnType<typeof extractSkillRefQueryTokens>,
+): { score: number; exactTitleOrTagHit: boolean } | null {
+  const titleLower = doc.title.toLowerCase();
+  const tagsLower = doc.tags.map((t) => t.toLowerCase());
+  const tagsJoined = tagsLower.join(' ');
+  const summaryLower = doc.summary.toLowerCase();
+  const bodyLower = doc.body.toLowerCase();
+  const skillIdLower = doc.skillId.toLowerCase();
+  const titleAndTags = `${titleLower}\n${skillIdLower}\n${tagsJoined}`;
+  const fullText = `${titleAndTags}\n${summaryLower}\n${bodyLower}`;
+
+  let score = 0;
+  let exactTitleOrTagHit = false;
+  let hasExactPhraseHit = false;
+
+  for (const phrase of plan.exactPhrases) {
+    if (tagsLower.includes(phrase) || titleLower.includes(phrase) || skillIdLower === phrase) {
+      score += 12;
+      exactTitleOrTagHit = true;
+      hasExactPhraseHit = true;
+    } else if (summaryLower.includes(phrase)) {
+      score += 8;
+      hasExactPhraseHit = true;
+    } else if (bodyLower.includes(phrase)) {
+      score += 5;
+      hasExactPhraseHit = true;
+    }
+  }
+
+  let matchedTokens = 0;
+  let meaningfulTokenHits = 0;
+  for (const tok of plan.tokens) {
+    const inHeader = titleAndTags.includes(tok);
+    const inSummary = !inHeader && summaryLower.includes(tok);
+    const inBody = !inHeader && !inSummary && bodyLower.includes(tok);
+    if (inHeader || inSummary || inBody) {
+      matchedTokens += 1;
+      if (Array.from(tok).length >= 2) meaningfulTokenHits += 1;
+      score += inHeader ? 3.5 : inSummary ? 2.0 : 1.0;
+    }
+  }
+
+  let chunkHits = 0;
+  if (!hasExactPhraseHit && plan.cjkChunks.length >= 2) {
+    for (const chunk of plan.cjkChunks) {
+      if (fullText.includes(chunk)) {
+        chunkHits += 1;
+        score += titleAndTags.includes(chunk) ? 2.0 : 1.0;
+      }
+    }
+  }
+
+  const tokenCoverage = plan.tokens.length > 0 ? matchedTokens / plan.tokens.length : 0;
+  const chunkCoverage = plan.cjkChunks.length > 0 ? chunkHits / plan.cjkChunks.length : 0;
+
+  const qualifies =
+    hasExactPhraseHit ||
+    (plan.tokens.length >= 2 && meaningfulTokenHits >= 1 && tokenCoverage >= 0.5) ||
+    (plan.tokens.length === 1 && meaningfulTokenHits === 1) ||
+    (plan.cjkChunks.length >= 2 && chunkHits >= 2 && chunkCoverage >= 0.6);
+
+  if (!qualifies || score <= 0) return null;
+  return { score, exactTitleOrTagHit };
 }
 
 /**
- * Run a hybrid retrieval against the global craft KB derived index. Mirrors
- * `searchClosure` minus the projectId scope.
- *
- * @param query free-text query (embedded for the vector arm; sanitized + phrase-
- *   quoted for the FTS arm). May be empty when `tags` is present (E10.2b W4.2
- *   纯标签浏览——falls to the structured-only path).
- * @param opts craftType (structured pre-filter), tags (E10.2b W4.2 / R10 自由
- *   标签过滤——融合后 OR 匹配 + vec 窗口 ×4 补偿, F-08), k (final result count,
- *   default 10), topN (per-arm candidate depth fed into RRF, default 20).
- * @param deps DI seam for tests (stubbed embed/resolveModel/rerank -> zero network).
- * @returns ranked CraftHit[] (empty on best-effort failure - never throws).
+ * Read-only supplemental retrieval over the 3 bundled overlay skills' 13 reference docs
+ * (`character-naming`, `narrative-depth-architect`, `scene-storycraft-director`).
+ * Returns `[]` on empty query with no tags so SQLite structured-only fallbacks remain untouched.
  */
+export function searchBundledSkillReferenceDocs(
+  query: string,
+  opts?: {
+    craftType?: string;
+    tags?: readonly string[];
+    eligibleCraftIds?: readonly string[];
+    allowAdult?: boolean;
+    limit?: number;
+  },
+): Array<{ hit: CraftHit; doc: BundledSkillReferenceDoc }> {
+  const allowAdult = opts?.allowAdult === true;
+  const trimmedQuery = query.trim();
+  const normalizedTags = [
+    ...new Set(
+      (opts?.tags ?? []).map((t) => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean),
+    ),
+  ];
+  if (!trimmedQuery && normalizedTags.length === 0) return [];
+
+  const docs = listBundledSkillReferenceDocs();
+  if (docs.length === 0) return [];
+
+  const eligibleSet = opts?.eligibleCraftIds !== undefined ? new Set(opts.eligibleCraftIds) : null;
+  const trimmedCraftType = opts?.craftType?.trim();
+  const craftTypeCandidates =
+    opts?.craftType !== undefined
+      ? trimmedCraftType && trimmedCraftType.length > 0
+        ? buildCraftTypeFilterCandidates(trimmedCraftType)
+        : { docTypes: [''], cardCategories: [''] }
+      : null;
+  const craftTypeSetLower = craftTypeCandidates
+    ? new Set(craftTypeCandidates.docTypes.map((d) => d.toLowerCase()))
+    : null;
+  const rawCraftTypeLower = trimmedCraftType?.toLowerCase() ?? '';
+
+  const filtered = docs.filter((doc) => {
+    if (eligibleSet && !eligibleSet.has(doc.craftId)) return false;
+    if (
+      !allowAdult &&
+      (doc.tags.some((t) => /^(?:r18|nsfw|adult|adult_only|18\+|限制级|成人)$/i.test(t.trim())) ||
+        detectConservativeRatingScope({ title: doc.title, text: `${doc.summary}\n${doc.body}` }) ===
+          'adult_only')
+    ) {
+      return false;
+    }
+    if (craftTypeSetLower) {
+      const matchesType =
+        craftTypeSetLower.has(doc.craftType.toLowerCase()) ||
+        (rawCraftTypeLower.length > 0 && doc.skillId.toLowerCase() === rawCraftTypeLower);
+      if (!matchesType) return false;
+    }
+    if (normalizedTags.length > 0) {
+      const docTagSet = new Set(doc.tags.map((t) => t.toLowerCase()));
+      if (!normalizedTags.some((tag) => docTagSet.has(tag))) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) return [];
+  const limit = Math.max(1, opts?.limit ?? 10);
+
+  if (!trimmedQuery) {
+    return filtered.slice(0, limit).map((doc) => ({
+      doc,
+      hit: {
+        craftId: doc.craftId,
+        craftType: doc.craftType,
+        sourceKind: 'bundled_skill_ref',
+        name: `${doc.title}（${doc.skillId}）`,
+        bodyText: doc.body,
+        summaryText: doc.summary,
+        score: 0,
+      },
+    }));
+  }
+
+  const plan = extractSkillRefQueryTokens(trimmedQuery);
+  if (plan.exactPhrases.length === 0 && plan.tokens.length === 0) return [];
+
+  const ranked = filtered
+    .map((doc) => {
+      const scored = scoreSkillRefDoc(doc, plan);
+      return scored ? { doc, ...scored } : null;
+    })
+    .filter(
+      (
+        item,
+      ): item is { doc: BundledSkillReferenceDoc; score: number; exactTitleOrTagHit: boolean } =>
+        item !== null,
+    )
+    .sort((a, b) => b.score - a.score || a.doc.craftId.localeCompare(b.doc.craftId))
+    .slice(0, limit);
+
+  return ranked.map((entry, idx) => ({
+    doc: entry.doc,
+    hit: {
+      craftId: entry.doc.craftId,
+      craftType: entry.doc.craftType,
+      sourceKind: 'bundled_skill_ref',
+      name: `${entry.doc.title}（${entry.doc.skillId}）`,
+      bodyText: entry.doc.body,
+      summaryText: entry.doc.summary,
+      score: computeRrfScore(idx + 1, null) + (entry.exactTitleOrTagHit ? 0.005 : 0),
+      ftsRank: idx + 1,
+    },
+  }));
+}
+
 export async function searchCraft(
   query: string,
-  opts?: { craftType?: string; tags?: readonly string[]; k?: number; topN?: number },
+  opts?: {
+    craftType?: string;
+    tags?: readonly string[];
+    allowAdult?: boolean;
+    k?: number;
+    topN?: number;
+    signal?: AbortSignal;
+    querySession?: RetrievalQuerySession;
+    eligibleCraftIds?: readonly string[];
+    revalidate?: () => Promise<void>;
+    mediaProjectDir?: string;
+    onArchiveSelection?: (basis: unknown, assertCurrent: () => void) => void;
+    rerankIdentity?: RerankRequestIdentity;
+    rerankEvidence?: ReadonlyMap<string, RerankEvidence>;
+    onRerankTrace?: (trace: RerankTrace) => void;
+  },
   deps?: RetrievalDeps,
 ): Promise<CraftHit[]> {
-  const k = opts?.k ?? 10;
-  const topN = opts?.topN ?? 20;
-  const candidateLimit = Math.max(k, topN);
-  const craftType = opts?.craftType;
-  // Defensive normalization (schema already guards the agent path; searchCraft
-  // is also called directly by tests + the future eval runner): strip a leading
-  // '#' (命中渲染展示 `#tag` 形态——agent 自然照抄该形态) + trim + dedup + drop
-  // empties so the IN (...) placeholder list never carries junk params.
-  const tags = Array.from(
-    new Set(
-      (opts?.tags ?? [])
-        .map((t) => t.trim().replace(/^#/, ''))
-        .filter((t) => t.length > 0),
-    ),
-  );
-  const resolveModel = deps?.resolveModel ?? resolveEmbeddingModel;
-  const embed = deps?.embed ?? defaultEmbed;
+  const k = opts?.k ?? 10,
+    limit = Math.max(k, opts?.topN ?? 20),
+    session = opts?.querySession ?? currentRetrievalQuerySession() ?? new RetrievalQuerySession();
+  const allowAdult = opts?.allowAdult === true;
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
   const db = getDb();
-  const vecDim = getCurrentCraftVecDim(db);
-
-  // 1. Embed the query (best-effort). qVec stays null on no model / vec unloaded /
-  //    blank query / endpoint failure / dim mismatch -> vector arm skipped.
-  let qVec: Buffer | null = null;
-  const vecArm = isSqliteVecAvailable();
-  const model = resolveModel();
-  if (model && vecArm && query.trim()) {
-    try {
-      const vecArr = await embed(model, query);
-      if (vecDim !== null && vecArr.length === vecDim) {
-        qVec = floatArrayToBuffer(vecArr);
-      } else {
-        getLogger().warn(
-          { expected: vecDim, got: vecArr.length, model: model.modelId },
-          'craft retrieval: query embedding dim mismatch - skipping vector arm',
-        );
-      }
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'craft retrieval: query embed failed - skipping vector arm',
+  if (
+    db
+      .prepare('SELECT 1 FROM closure_craft_card WHERE teachings_json LIKE ? LIMIT 1')
+      .get('%"evidenceKind":"media"%')
+  ) {
+    reconcileCraftMediaEvidence(opts?.mediaProjectDir);
+  }
+  const tags = [
+    ...new Set((opts?.tags ?? []).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean)),
+  ];
+  const cardGate = allowAdult
+    ? `card.status='verified'`
+    : `card.status='verified' AND card.rating_scope='general'`;
+  const materialChunkGate = allowAdult
+    ? `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence')`
+    : `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence') AND m.rating_scope='general'`;
+  const filters = [
+    `(c.source_kind!='craft_card' OR EXISTS (SELECT 1 FROM closure_craft_card card WHERE c.craft_id='card:' || card.card_id AND ${cardGate}))`,
+    `(c.source_kind!='material_chunk' OR EXISTS (SELECT 1 FROM closure_material m JOIN json_each(c.source_proof_json,'$.refs') ref
+      ON json_extract(ref.value,'$.domain')='material' AND json_extract(ref.value,'$.sourceId')=m.material_id
+      WHERE ${materialChunkGate}))`,
+  ];
+  const parameters: unknown[] = [];
+  if (!allowAdult) {
+    filters.push("c.rating_scope = 'general'");
+  }
+  if (opts?.craftType !== undefined) {
+    const trimmedCraftType = opts.craftType.trim();
+    if (trimmedCraftType.length > 0) {
+      const { docTypes, cardCategories } = buildCraftTypeFilterCandidates(trimmedCraftType);
+      filters.push(
+        `((c.source_kind='craft_card' AND c.craft_type IN (SELECT value FROM json_each(?))) OR (c.source_kind!='craft_card' AND c.craft_type IN (SELECT value FROM json_each(?))))`,
       );
+      parameters.push(JSON.stringify(cardCategories), JSON.stringify(docTypes));
+    } else {
+      filters.push('c.craft_type=?');
+      parameters.push(opts.craftType);
     }
   }
-
-  // 2. Sanitize the FTS query.
-  const ftsTerm = sanitizeFtsTerm(query);
-
-  // 3. Build + run the conditional RRF query (CR-04 retry FTS-only on vec runtime throw).
-  const runQuery = (qVecOverride: Buffer | null): CraftHit[] => {
-    const { sql, params } = buildCraftRrfQuery({
-      craftType,
-      tags,
-      k: candidateLimit,
-      // CR-craft-kb-006: per-arm CTE LIMIT + vec0 `k=?` take `topN`; bump to
-      // `candidateLimit` so k in [21, 50] is satisfiable in single-arm mode
-      // (previously capped at 20). Mirror searchClosure.
-      topN: candidateLimit,
-      qVec: qVecOverride,
-      ftsTerm,
-      vecArm,
+  if (tags.length) {
+    filters.push(
+      'json_valid(c.tags) AND EXISTS(SELECT 1 FROM json_each(c.tags) tag WHERE tag.value IN (SELECT value FROM json_each(?)))',
+    );
+    parameters.push(JSON.stringify(tags));
+  }
+  if (opts?.eligibleCraftIds !== undefined) {
+    filters.push('c.craft_id IN (SELECT value FROM json_each(?))');
+    parameters.push(JSON.stringify(opts.eligibleCraftIds));
+  }
+  const readRows = () =>
+    (
+      db
+        .prepare(`SELECT c.* FROM closure_craft_entry c WHERE ${filters.join(' AND ')}`)
+        .all(...parameters) as CraftRow[]
+    ).filter((row) => {
+      if (row.source_kind !== 'craft_card') return true;
+      const id = decodeCardCraftId(row.craft_id);
+      const raw = id
+        ? (db.prepare('SELECT teachings_json FROM closure_craft_card WHERE card_id=?').get(id) as
+            | { teachings_json: string }
+            | undefined)
+        : undefined;
+      if (!raw?.teachings_json.includes('"evidenceKind":"media"')) return true;
+      const card = id ? getCraftCard(id) : null;
+      return card !== null && craftCardHasCurrentMediaEvidence(card, opts?.mediaProjectDir);
     });
-    const rows = db.prepare(sql).all(...params) as CraftRow[];
-    return rows.map(rowToCraftHit);
-  };
-
-  // F-08 honest note (W4.2 拍板：CraftHit[] 无 note 位 → 记日志)：tags 过滤后命中不足
-  // k——可能真没有，也可能标签命中落在 vec 窗口外（×4 补偿后的残余损失，金标 AC10 量化）。
-  const logTagShortfall = (hits: readonly CraftHit[]): void => {
-    if (tags.length > 0 && hits.length < k) {
-      getLogger().info(
-        { tags, expected: k, got: hits.length },
-        'craft retrieval: tags filter left fewer than k hits (F-08 vec-window boundary - refine tags or widen query)',
-      );
-    }
-  };
-
+  const rows = readRows(),
+    snapshots = new Map(rows.map((row) => [row.craft_id, JSON.stringify(row)]));
+  const ids = await qualifyWriterEntries(
+    'craft',
+    rows.map((row) => row.craft_id),
+    opts?.signal,
+  );
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  const term = sanitizeFtsTerm(query);
+  const lexicalPlan = buildLexicalQueryPlan([query]);
+  const archiveFilters = filters.slice(2).join(' AND ') || '1=1';
+  const likeClauses = lexicalPlan.shortCjkTerms.map(
+    () => `(c.name LIKE ? ESCAPE '\\' OR c.body_text LIKE ? ESCAPE '\\')`,
+  );
+  const likeArgs = lexicalPlan.shortCjkTerms.flatMap((t) => {
+    const pat = `%${escapeSqlLikeTerm(t)}%`;
+    return [pat, pat];
+  });
+  const archiveSql = lexicalPlan.matchExpr
+    ? likeClauses.length
+      ? `SELECT c.* FROM closure_craft_entry c WHERE (${archiveFilters}) AND (c.rowid IN (SELECT rowid FROM closure_craft_fts WHERE closure_craft_fts MATCH ?) OR ${likeClauses.join(' OR ')}) ORDER BY c.craft_id`
+      : `SELECT c.* FROM closure_craft_fts JOIN closure_craft_entry c ON c.rowid=closure_craft_fts.rowid WHERE closure_craft_fts MATCH ? AND ${archiveFilters} ORDER BY c.craft_id`
+    : `SELECT c.* FROM closure_craft_entry c WHERE ${archiveFilters} ORDER BY c.craft_id`;
+  const archiveArgs = lexicalPlan.matchExpr
+    ? likeClauses.length
+      ? [...parameters, lexicalPlan.matchExpr, ...likeArgs]
+      : [lexicalPlan.matchExpr, ...parameters]
+    : parameters;
+  const archiveRows = opts?.onArchiveSelection
+    ? (db.prepare(archiveSql).all(...archiveArgs) as CraftRow[])
+    : [];
+  const archiveReads = new Map<string, { id: string; proof: string; assertCurrent: () => void }>();
+  if (opts?.onArchiveSelection)
+    await qualifyWriterEntries(
+      'craft',
+      archiveRows.map((row) => row.craft_id),
+      opts.signal,
+      (read) => archiveReads.set(read.id, read),
+    );
+  const ftsPoolLimit = Math.max(limit * 3, 60);
+  const ftsRaw =
+    lexicalPlan.matchExpr && ids.length
+      ? (db
+          .prepare(`SELECT c.craft_id AS id, c.name, c.body_text AS bodyText, bm25(closure_craft_fts) AS bm25
+        FROM closure_craft_fts JOIN closure_craft_entry c ON c.rowid=closure_craft_fts.rowid
+        WHERE closure_craft_fts MATCH ? AND c.craft_id IN (SELECT value FROM json_each(?))
+        ORDER BY bm25(closure_craft_fts), c.craft_id LIMIT ?`)
+          .all(lexicalPlan.matchExpr, JSON.stringify(ids), ftsPoolLimit) as Array<{
+          id: string;
+          name: string;
+          bodyText: string;
+          bm25: number;
+        }>)
+      : [];
+  const likeRaw =
+    likeClauses.length && ids.length
+      ? (db
+          .prepare(`SELECT c.craft_id AS id, c.name, c.body_text AS bodyText
+        FROM closure_craft_entry c
+        WHERE (${likeClauses.join(' OR ')}) AND c.craft_id IN (SELECT value FROM json_each(?))
+        ORDER BY c.craft_id LIMIT ?`)
+          .all(...likeArgs, JSON.stringify(ids), ftsPoolLimit) as Array<{
+          id: string;
+          name: string;
+          bodyText: string;
+        }>)
+      : [];
+  const mergedCraftLexical = new Map<
+    string,
+    { id: string; name: string; bodyText: string; bm25: number }
+  >();
+  for (const row of ftsRaw) mergedCraftLexical.set(row.id, row);
+  for (const row of likeRaw) {
+    if (!mergedCraftLexical.has(row.id)) mergedCraftLexical.set(row.id, { ...row, bm25: 0 });
+  }
+  const lexical = rankLexicalCandidateRows(
+    [...mergedCraftLexical.values()],
+    lexicalPlan,
+    limit,
+  ).map((row) => ({ craft_id: row.id }));
+  let dense: Awaited<ReturnType<typeof searchWriterVectors>> = [];
+  let vectorSelection: { basis: unknown; assertCurrent: () => void } | undefined;
+  let rerankStage: { basis: unknown; assertCurrent: () => void } | undefined;
   try {
-    const hits = runQuery(qVec);
-    // Shared cross-encoder rerank stage (Story 2.1): RRF topN -> rerank -> top-k.
-    // rerank unavailable -> degrade to RRF top-k (slice(0, k)).
-    const ranked = await rerankCandidates(query, hits, k, {
+    dense = await searchWriterVectors(query, 'craft', ids, limit, {
+      signal: opts?.signal,
+      session,
+      onArchiveSelection: opts?.onArchiveSelection
+        ? (basis, assertCurrent) => {
+            vectorSelection = { basis, assertCurrent };
+          }
+        : undefined,
+    });
+  } catch (error) {
+    opts?.signal?.throwIfAborted();
+    getLogger().warn({ err: String(error) }, 'craft Lance search degraded to FTS');
+  }
+  const currentIds = new Set(await qualifyWriterEntries('craft', ids, opts?.signal));
+  const currentRows = new Map(
+    readRows()
+      .filter(
+        (row) =>
+          currentIds.has(row.craft_id) && JSON.stringify(row) === snapshots.get(row.craft_id),
+      )
+      .map((row) => [row.craft_id, row]),
+  );
+  const lexicalRanks = new Map(
+    lexical
+      .filter((row) => currentRows.has(row.craft_id))
+      .map((row, index) => [row.craft_id, index + 1]),
+  );
+  const denseRanks = new Map(
+    dense
+      .filter((hit) => currentRows.has(hit.entryId))
+      .map((hit, index) => [hit.entryId, { ...hit, rank: index + 1 }]),
+  );
+  const candidates = [
+    ...new Set([
+      ...lexicalRanks.keys(),
+      ...denseRanks.keys(),
+      ...(!term && !dense.length ? [...currentRows.keys()] : []),
+    ]),
+  ]
+    .map((id) => {
+      const vector = denseRanks.get(id),
+        rank = lexicalRanks.get(id) ?? null;
+      return rowToCraftHit({
+        ...currentRows.get(id)!,
+        score: computeRrfScore(rank, vector?.rank ?? null),
+        fts_rank: rank,
+        vec_distance: vector?.distance ?? null,
+        vector_kind: vector?.vectorKind ?? null,
+      });
+    })
+    .sort((a, b) => b.score - a.score || a.craftId.localeCompare(b.craftId))
+    .slice(0, limit);
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  const evidence = candidates.map((hit): RerankEvidence | undefined => {
+    const supplied = opts?.rerankEvidence?.get(hit.craftId);
+    if (supplied)
+      return supplied.candidateId === hit.craftId && supplied.body === hit.bodyText
+        ? supplied
+        : undefined;
+    const row = currentRows.get(hit.craftId)!;
+    const match = findEvidenceMatch(hit.bodyText, query);
+    const primarySpan = match
+      ? { start: match.found.index, end: match.found.index + match.found[0].length }
+      : { start: 0, end: hit.bodyText.length };
+    if (
+      row.source_kind === 'craft_card' ||
+      row.source_kind === 'material_chunk' ||
+      row.source_kind === 'document_parse'
+    ) {
+      let sourceRevision: string | undefined;
+      if (row.source_proof_json) {
+        try {
+          const parsed = JSON.parse(row.source_proof_json) as Pick<VectorSource, 'original'>;
+          if (parsed.original?.kind === 'file' && typeof parsed.original.digest === 'string') {
+            sourceRevision = parsed.original.digest;
+          }
+        } catch {
+          // Fall through to deterministic content hash below.
+        }
+      }
+      sourceRevision ??= createHash('sha256')
+        .update(
+          JSON.stringify({
+            sourceKind: row.source_kind,
+            craftId: hit.craftId,
+            bodyText: hit.bodyText,
+            contentHash: row.content_hash ?? null,
+          }),
+        )
+        .digest('hex');
+      return {
+        candidateId: hit.craftId,
+        sourceRevision,
+        textKind: 'text',
+        body: hit.bodyText,
+        metadata: hit.name,
+        sourceStart: 0,
+        primarySpan,
+      };
+    }
+    if (!row.source_proof_json || (row.source_kind !== 'user' && row.source_kind !== 'bundled'))
+      return;
+    // The existing qualified writer receipt identifies parsed Markdown, not inferred OCR quality.
+    const source = JSON.parse(row.source_proof_json) as Pick<VectorSource, 'original'>;
+    if (source.original?.kind !== 'file') return;
+    return {
+      candidateId: hit.craftId,
+      sourceRevision: source.original.digest,
+      textKind: 'text',
+      body: hit.bodyText,
+      metadata: hit.name,
+      sourceStart: 0,
+      primarySpan,
+    };
+  });
+  const identity = opts?.rerankIdentity ?? session.rerankIdentity;
+  const validIndices = evidence.flatMap((item, idx) => (item !== undefined ? [idx] : []));
+  const allQualified = validIndices.length === candidates.length;
+  const hasAnyQualified = validIndices.length > 0;
+  let selected: CraftHit[];
+  if (identity && !hasAnyQualified) {
+    session.diagnostics.rerank.push('evidence-window-unavailable');
+    rerankStage = {
+      basis: { recipe: 'rrf-evidence-unavailable:v1' },
+      assertCurrent: () => opts?.signal?.throwIfAborted(),
+    };
+    selected = candidates.slice(0, k);
+  } else if (!identity || allQualified) {
+    const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
+    selected = await rerankCandidates(query, candidates, k, {
       resolveModel: deps?.resolveRerankModel,
       rerank: deps?.rerank,
-      taskType: 'craft-rerank', // C3.1 计量台账：craft 检索的 rerank 标签（双消费面区分，M2）
+      taskType: 'craft-rerank',
+      signal: opts?.signal,
+      identity,
+      evidence: qualifiedEvidence,
+      onArchiveStage: opts?.onArchiveSelection
+        ? (basis, assertCurrent) => {
+            rerankStage = { basis, assertCurrent };
+          }
+        : undefined,
+      onTrace: (trace) => {
+        session.recordRerankTrace(trace);
+        opts?.onRerankTrace?.(trace);
+      },
+      revalidate: async (signal = opts?.signal) => {
+        signal?.throwIfAborted();
+        await opts?.revalidate?.();
+        signal?.throwIfAborted();
+        const qualified = new Set(
+          await qualifyWriterEntries(
+            'craft',
+            candidates.map((hit) => hit.craftId),
+            signal,
+          ),
+        );
+        signal?.throwIfAborted();
+        const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
+        return candidates.every(
+          (hit) =>
+            qualified.has(hit.craftId) && current.get(hit.craftId) === snapshots.get(hit.craftId),
+        );
+      },
     });
-    logTagShortfall(ranked);
-    return ranked;
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), craftType },
-      'craft retrieval: hybrid query failed',
-    );
-    if (shouldRetryFtsOnly(qVec !== null && vecArm, ftsTerm)) {
-      try {
-        getLogger().warn(
-          { craftType },
-          'craft retrieval: retrying FTS-only (vec arm dropped)',
+  } else {
+    const validCandidates = validIndices.map((idx) => candidates[idx]);
+    const validEvidence = validIndices.map((idx) => evidence[idx]!);
+    const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
+      resolveModel: deps?.resolveRerankModel,
+      rerank: deps?.rerank,
+      taskType: 'craft-rerank',
+      signal: opts?.signal,
+      identity,
+      evidence: validEvidence,
+      onArchiveStage: opts?.onArchiveSelection
+        ? (basis, assertCurrent) => {
+            rerankStage = { basis, assertCurrent };
+          }
+        : undefined,
+      onTrace: (trace) => {
+        session.recordRerankTrace(trace);
+        opts?.onRerankTrace?.(trace);
+      },
+      revalidate: async (signal = opts?.signal) => {
+        signal?.throwIfAborted();
+        await opts?.revalidate?.();
+        signal?.throwIfAborted();
+        const qualified = new Set(
+          await qualifyWriterEntries(
+            'craft',
+            validCandidates.map((hit) => hit.craftId),
+            signal,
+          ),
         );
-        const retryHits = runQuery(null);
-        const ranked = await rerankCandidates(query, retryHits, k, {
-          resolveModel: deps?.resolveRerankModel,
-          rerank: deps?.rerank,
-          taskType: 'craft-rerank',
-        });
-        logTagShortfall(ranked);
-        return ranked;
-      } catch (err2) {
-        getLogger().warn(
-          { err: err2 instanceof Error ? err2.message : String(err2), craftType },
-          'craft retrieval: FTS-only retry also failed - returning empty',
+        signal?.throwIfAborted();
+        const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
+        return validCandidates.every(
+          (hit) =>
+            qualified.has(hit.craftId) && current.get(hit.craftId) === snapshots.get(hit.craftId),
         );
-      }
-    }
-    return [];
+      },
+    });
+    selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.craftId, k);
   }
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  const finalIds = new Set(
+      await qualifyWriterEntries(
+        'craft',
+        selected.map((hit) => hit.craftId),
+        opts?.signal,
+      ),
+    ),
+    finalRows = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
+  const dbResult = selected.filter(
+    (hit) => finalIds.has(hit.craftId) && finalRows.get(hit.craftId) === snapshots.get(hit.craftId),
+  );
+  const skillRefMatches = searchBundledSkillReferenceDocs(query, {
+    craftType: opts?.craftType,
+    tags,
+    eligibleCraftIds: opts?.eligibleCraftIds,
+    allowAdult,
+    limit: k,
+  });
+  let result: CraftHit[];
+  if (skillRefMatches.length === 0) {
+    result = dbResult;
+  } else {
+    const mergedById = new Map<string, CraftHit>();
+    for (const hit of dbResult) mergedById.set(hit.craftId, hit);
+    for (const { hit } of skillRefMatches) {
+      if (!mergedById.has(hit.craftId)) mergedById.set(hit.craftId, hit);
+    }
+    result = [...mergedById.values()]
+      .sort((a, b) => b.score - a.score || a.craftId.localeCompare(b.craftId))
+      .slice(0, k);
+  }
+  await opts?.revalidate?.();
+  opts?.signal?.throwIfAborted();
+  if (opts?.onArchiveSelection) {
+    if (!vectorSelection || !rerankStage) return result;
+    const vector = vectorSelection;
+    if (archiveRows.some((row) => !archiveReads.has(row.craft_id))) return result;
+    // Dense candidate membership is replayed too, including non-delivered ranks.
+    const selectionIds = [
+      ...new Set([
+        ...archiveRows.map((row) => row.craft_id),
+        ...dense.map((hit) => hit.entryId),
+        ...candidates.map((hit) => hit.craftId),
+      ]),
+    ];
+    await qualifyWriterEntries('craft', selectionIds, opts.signal, (read) =>
+      archiveReads.set(read.id, read),
+    );
+    if (selectionIds.some((id) => !archiveReads.has(id) || !snapshots.has(id))) return result;
+    const selectedRows = selectionIds.map(
+      (id) => currentRows.get(id) ?? rows.find((row) => row.craft_id === id),
+    );
+    const skillRefSnapshot = skillRefMatches.map(({ doc }) => ({
+      craftId: doc.craftId,
+      digest: doc.digest,
+    }));
+    const assertCurrent = () => {
+      opts.signal?.throwIfAborted();
+      if (
+        (vector.basis as { requiresEligibleInventory?: boolean }).requiresEligibleInventory &&
+        JSON.stringify(readRows()) !== JSON.stringify(rows)
+      )
+        throw new Error('archive-vector-eligibility-changed');
+      if (
+        JSON.stringify(db.prepare(archiveSql).all(...archiveArgs)) !== JSON.stringify(archiveRows)
+      )
+        throw new Error('archive-craft-selection-changed');
+      vector.assertCurrent();
+      rerankStage!.assertCurrent();
+      for (const read of archiveReads.values()) read.assertCurrent();
+      for (const row of selectedRows)
+        if (
+          !row ||
+          JSON.stringify(
+            db.prepare('SELECT * FROM closure_craft_entry WHERE craft_id=?').get(row.craft_id),
+          ) !== snapshots.get(row.craft_id)
+        )
+          throw new Error('archive-craft-candidate-changed');
+      if (skillRefSnapshot.length > 0) {
+        const currentById = new Map(
+          listBundledSkillReferenceDocs().map((d) => [d.craftId, d.digest]),
+        );
+        for (const snap of skillRefSnapshot) {
+          if (currentById.get(snap.craftId) !== snap.digest)
+            throw new Error('archive-skill-ref-changed');
+        }
+      }
+    };
+    assertCurrent();
+    opts.onArchiveSelection(
+      {
+        recipe: 'craft-hybrid-selection:v1',
+        query,
+        filters: { craftType: opts.craftType, tags, allowAdult, k, limit },
+        vector: vector.basis,
+        rerank: rerankStage.basis,
+        lexical: archiveRows,
+        qualified: [...archiveReads.values()].map(({ id, proof }) => ({ id, proof })),
+        dense,
+        candidates,
+        skillRefs: skillRefSnapshot,
+        selected: result,
+      },
+      assertCurrent,
+    );
+  }
+  return result;
 }

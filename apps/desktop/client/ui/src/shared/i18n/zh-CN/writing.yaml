@@ -1,14 +1,70 @@
+# ── writing ──
 writing:
   chapters:
     title: "章节"
-    empty: "还没有章节——先在大纲里立起结构"
-    hint: "点章节打开稿件 tab；带点的章 = 有链运行/待审"
+    hint: "点章节在右侧编辑稿件；带点的章 = 有链运行/待审"
     # 09-13 子3 W6（design §6.3）：章卡衍生状态——stale 徽标 + 重提取按钮态。
     staleBadge: "衍生待更新"
-    reExtract: "重提取"
-    reExtractBusy: "提取中"
   chains:
     label: "链"
+  # W11a（design §16.2）：主区分段切换 + 页内稿件区。
+  view:
+    label: "写作页视图"
+    manuscript: "稿件"
+    run: "写作运行"
+  manuscript:
+    selectHint: "从左侧选择一章，在这里编辑稿件"
+    loading: "正在打开稿件…"
+    placeholder: "开始写作…"
+  header:
+    find: "查找"
+    findTooltip: "在稿件中查找与替换 ({shortcut})"
+    outline: "目录"
+    outlineTooltip: "章节标题目录"
+    outlineEmpty: "当前章节暂无小节标题"
+    drawerReference: "随章参考"
+    drawerRescue: "审校抢救"
+    drawerReview: "整章审稿"
+    drawerTabsAria: "右侧辅助面板切换"
+    resizeAuxDrawer: "拖拽调整右侧辅助面板宽度"
+    reExtractNeeded: "记忆待同步 · 重新提取"
+    reExtractBusy: "正在同步记忆…"
+    reExtractTooltip: "当前章正文已更新或尚未提取摘要，点击重新同步人物、伏笔与剧情记忆"
+    reExtractSummaryMissing: "补充章节摘要"
+    reExtractSummaryMissingTooltip: "当前章正文已同步，但尚未生成章节摘要，点击补充摘要"
+    batchSyncTooltip: "部分章节衍生资料待更新，点击查看并同步"
+  findReplace:
+    toggleReplace: "展开或收起替换栏"
+    findPlaceholder: "查找…"
+    replacePlaceholder: "替换为…"
+    caseSensitive: "区分大小写"
+    previous: "上一个匹配 (Shift+Enter)"
+    next: "下一个匹配 (Enter)"
+    close: "关闭查找栏 (Esc)"
+    replace: "替换"
+    replaceAll: "全部替换"
+    matchCount: "{current}/{total}"
+    noMatches: "0/0"
+  fileTab:
+    pin: "固定标签页"
+    unpin: "取消固定标签页"
+    splitRight: "向右分屏"
+    splitDown: "向下分屏"
+    splitOutline: "分屏对照大纲"
+    closeOutlineSplit: "关闭大纲分屏"
+    closeSplit: "关闭编辑器分屏"
+  editorStatus:
+    toggleDetails: "切换字数统计详情"
+    wordsWithGoal: "{chars} / {goal} 字"
+    words: "{chars} 字"
+    totalChars: "{totalChars} 字符"
+    lines: "{lines} 行"
+    paragraphs: "{paragraphs} 段落"
+    readingTime: "~{min} 分钟阅读"
+  docOutline:
+    toggleExpand: "展开文档标题目录"
+    toggleCollapse: "收起文档标题目录"
+    navAria: "文档标题目录"
   # W6：多会话条 chip（章号主标签 + 待审 badge；fallback 复用 writing.run.fallbackTitle）。
   chip:
     chapter: "第 {n} 章"
@@ -22,11 +78,16 @@ writing:
       completed: "已完成"
       error: "失败"
       aborted: "已中断"
+      interrupted: "异常中断"
     modelFallback: "↻ 回退自 {from}"
+    modelUnknown: "模型未知"
+    requestedModel: "请求模型："
     # 09-18 CR 批 B（CR-4②/CR-11）：paused 链在 run 相位的「进审阅」手动再入钮 + loop 完成后
     # 摘要条常驻「自审收敛 N 圈」chip（D-e 圈数三处可见之一）。
     enterReview: "进审阅"
     lapsDone: "自审收敛 {n} 圈"
+    syncModeCompact: "精简同步 · 11 步"
+    syncModeFull: "全量五轴 · 23 步"
   # 09-18 CR 批 B（CR-12）：空时间线 idle 行按 run 状态分文案（原实现恒显「生成中」）。
   timeline:
     idleRunning: "正在生成…"
@@ -35,6 +96,18 @@ writing:
   empty:
     title: "暂无运行中的写章链"
     body: "写章仍从对话栏发起——告诉 AI 写哪一章、要什么方向；链跑起来后，这里显示全程时间线（思考/工具/产出/正文流）。"
+    # F5（§7.5 写作页空态上下文——真数据分支）：有章无运行 / 零章有大纲 / 零章无大纲三分。
+    # 按钮不虚称稿件存在、不直接触发模型生成（讨论 = 预填工作台草稿由作者发送）。
+    idleTitle: "章节都在——随时可以继续"
+    idleBody: "稿件照常可编辑；要写新章，回对话栏告诉 AI 方向，链跑起来后这里显示全程时间线。"
+    openRecent: "打开最近稿件"
+    discussNext: "讨论下一章"
+    discussNextDraft: "我们来讨论下一章写什么、怎么写。"
+    plannedTitle: "已规划 {n} 卷，尚未创建章节"
+    plannedBody: "大纲结构已就位——先去大纲里把章节立起来，或和 AI 讨论第一章怎么开。"
+    viewOutline: "查看大纲"
+    discussFirst: "讨论首章"
+    discussFirstDraft: "我们来讨论第一章怎么开。"
   noProject:
     title: "未打开项目"
     body: "打开或新建一个项目后，这里会成为写章链的运行观测面。"
@@ -49,12 +122,6 @@ writing:
       draft: "草稿审"
       stub: "已暂停"
       pending: "正在准备审阅"
-    tlToggle: "▤ 时间线"
-    collapse: "收起审阅"
-    drawerTitle: "时间线 · 回看"
-    # 09-18 CR 批 B（CR-10）：pending 占位（chapter_review metadata 在途——stub 卡瞬闪防）。
-    pending:
-      body: "暂停载荷传输中，审阅卡即将就绪……"
     final:
       title: "终稿审阅"
       docSub: "终稿 · 可直接手改，也可选中文字让 AI 精修"
@@ -106,11 +173,18 @@ writing:
       submitCounts: "（接受 {accept} 条 · 修订 {revise} 条）"
       submitDisabledHint: "全部未勾或全忽略时不可提交——逐条给出处置"
       abort: "放弃本章"
-    stub:
-      title: "写章链已暂停"
-      body: "该链暂停但无审阅载荷（直跑链车道无 checkpoint 事件面）。可继续续跑或放弃；需要完整审阅形态请从对话栏发起写章。"
-      resume: "继续"
-      abort: "放弃"
+    planEscalate:
+      title: "任务卡审阅"
+      hint: "请对照任务卡处理这些发现。保留任务卡会继续写作；选择修改或补充指令会重编任务卡，此操作不批准章节正文。"
+      itemsTitle: "规划审核发现"
+      grounding: "任务卡对照：{grounding}"
+      pick:
+        accept: "保留当前任务卡"
+        revise: "修改任务卡"
+        ignore: "忽略"
+      supplementPlaceholder: "补充任务卡修改指令（可选；填写后会重编任务卡）"
+      continue: "按当前任务卡继续"
+      revise: "重编任务卡"
   # 09-13 子3 W6（design §6.2）：终态产物区三态卡 + 章卡衍生状态动作文案。
   outcome:
     completedTitle: "链完成"
@@ -124,6 +198,8 @@ writing:
     promises: "伏笔登记"
     unitEvents: "条"
     unitItems: "项"
+    compactExtract: "精简提取"
+    compactSettle: "精简结算"
     errorTitle: "链失败"
     errorAt: "失败于 {node}——上游已完成节点的时间线与产出保留，可排查。"
     errorAtUnknown: "失败节点未知（终帧未达）——上游已完成节点的时间线与产出保留，可排查。"
@@ -136,11 +212,1145 @@ writing:
     abortedTitle: "链已中断"
     abortedBody: "链段被中断——若非你在审阅中主动放弃，则是运行被动中断（流被掐 / 回合结束）。"
     abortedKept: "已产出的思考、调查与产出快照仍保留在上方时间线，可回看。"
+    continueFromStep: "继续写章（从第 {step} 步续跑）"
+    continueChapter: "继续写章"
+    abortChapter: "放弃本章"
+    resumableHint: "已完成步骤的产出已落盘保留，可直接从断点继续写章，或放弃本章。"
+    errAuthorityRevoked: "当前对话已停止或执行授权已收回，请回对话栏重新发起写章"
+    errHarnessClosed: "模型连接通道已关闭，请稍后重试或检查模型连接状态"
+    errChapterUnresolved: "未能关联到目标章节文件，请确认章节列表已同步后重试"
   derivation:
     done: "重提取完成：衍生状态已刷新"
     failed: "重提取失败：{reason}"
-    reviewStaged: "重提取完成：{n} 个设定补丁待审阅（对话栏）"
     landed: "重提取完成：{fields} 已自动落盘"
-    # CR-6：staging 守卫两态——异 runId 待审批不覆写 / 无活跃会话承载审阅。
-    pendingConflict: "已有待审批补丁，请先处理审阅卡——本次反哺补丁未暂存"
-    noSession: "重提取完成，但当前无活跃会话承载审阅——反哺补丁未暂存"
+  consultationMode:
+    label: "高难会诊"
+    ariaLabel: "章节高难推演与剧情议会模式"
+    auto: "自动判重"
+    forceOn: "强制开启"
+    off: "关闭"
+    tooltipAuto: "重要或高难章自动写前+写后联合会诊，普通章零额外消耗"
+    tooltipForceOn: "强制本章触发战前与写后深度研究及剧情议会"
+    tooltipOff: "关闭本章自动会诊触发（写手仍可按需主动求助）"
+  atlasLocation:
+    hintsToggleLabel: "地名轻提示"
+    hintsToggleTooltipOn: "已开启正文地名轻提示：悬停或 {mod}+点击地名可查看地点卡片（点此关闭）"
+    hintsToggleTooltipOff: "正文默认零装饰；开启后仅在悬停或 {mod}+点击地名时浮出轻量地点卡片"
+    contextMenuViewCard: "查看地点卡片：「{name}」"
+    cardCloseAria: "关闭地点卡片"
+    cardMappedBadge: "已落图"
+    cardUnmappedBadge: "暂未落图"
+    cardMapPrefix: "所在图册：{map}"
+    cardStatusIntact: "当前状态：完好"
+    cardStatusDamaged: "当前状态：战损 / 变化"
+    cardStatusSecret: "当前状态：秘密未揭晓"
+    cardNeighborsSummary: "直连 {count} 处邻接地点"
+    cardNoDesc: "暂无环境摘要，可在设定卡或世界图册中补充。"
+    cardFocusAtlasBtn: "在世界图册定位"
+  characterLore:
+    cardAriaLabel: "角色考据卡：{name}"
+    closeAria: "关闭角色考据卡"
+    deprecatedLabel: "曾用 / 弃用名"
+    addressMatrixLabel: "高频称谓"
+    addressMoreCount: "另有 {count} 条称谓，打开设定卡查看全部"
+    aliasesLabel: "别名与称号"
+    fallbackEmptyDesc: "暂未填写命名考据或角色摘要，可在设定卡中补充。"
+    authorHiddenIdentityBadge: "作者视界·隐藏身份"
+    matchedHiddenAliasNote: "正文当前命中隐藏马甲「{alias}」，请注意视角防剧透"
+    openCardBtn: "打开设定卡"
+  staleLeave:
+    title: "本章改动尚未同步"
+    message: "《{title}》内容已修改，人物状态、伏笔与摘要等衍生记忆尚未同步到后续写作。是否现在同步？"
+    syncAndLeave: "立即同步并离开"
+    syncing: "正在同步…"
+    leaveLater: "稍后再说（直接离开）"
+    retrySync: "重试同步并离开"
+    syncFailed: "衍生状态同步失败，请重试或选择“稍后再说”。"
+  staleToast:
+    singleMessage: "《{title}》有未同步的改稿内容，建议及时同步以防后续写作遗忘设定。"
+    multiMessage: "检测到 {count} 个章节（含《{title}》等）有未同步改动，建议及时同步记忆与状态。"
+    syncNow: "立即同步"
+    viewChapter: "前往查看"
+  chapterReview:
+    drawerAriaLabel: "整章审稿工作台抽屉"
+    subtitle: "针对当前章节发起多维剧情连贯性、人设一致与文笔质检，并直接衔接工作台审稿结果。"
+    closeBtn: "关闭整章审稿面板"
+    focusLabel: "审稿关注重点（可选）"
+    focusPlaceholder: "例如：检查中段节奏是否拖沓、主角动机铺垫是否充分、对话是否贴合人设…"
+    startBtn: "一键发起整章审稿"
+    prefillBtn: "预填到对话栏"
+    promptTemplate: "请对现有章节《{title}》（ID: {chapterId}）执行一次完整的整章审稿，从剧情连贯性、人物一致性、节奏张力与文笔表达给出具体修订建议。"
+
+# ── writingReferenceDrawer ──
+writingReferenceDrawer:
+  toggleButton: 本章参考
+  toggleTooltip: "切换本章防剧透随章参考抽屉 ({shortcut})"
+  drawerAriaLabel: 本章防剧透随章参考抽屉
+  resizeHandleAria: 拖拽调整随章参考抽屉宽度
+  collapseDrawer: 收起随章参考
+  headerTitle: 随章参考
+  noActiveChapterTitle: 未打开正文章节
+  noActiveChapterHint: 从左侧目录选择任意章节，即可自动对齐写前基线并过滤后续剧透。
+  horizonGroupAria: 时间线防剧透视野切换
+  alignedBannerBaseline: "对齐至第 {ordinal} 章结束 · 已自动过滤第 {chapter} 章及后续剧透"
+  alignedBannerZero: 开篇第 1 章基线 · 仅加载初始设定与前情基态
+  alignedBannerCurrent: "已纳入第 {ordinal} 章当前草稿态势 · 后续章节仍保持隔离"
+  dualTrackSanitizedBadge: 双轨隔离 · 解限番外仅同步脱敏关系事实
+  nativeFullMergeBadge: 全贯通 · 解限章细节直通主线
+  askClosureBtn: 带入工作台追问
+  askClosureDraft: "我正在撰写《{chapterTitle}》（主线序号 #{ordinal}）。请严格只引用截至第 {maxOrdinal} 章结束的已知事实回答我的设定与剧情核对问题，切勿剧透后续章节："
+  pinToBriefBtn: "钉入本章简报"
+  unpinFromBriefBtn: "取消钉选"
+  pinnedToBriefBadge: "已钉入简报"
+  cardCharacters:
+    title: 在场人物状态与马甲知情面
+    empty: 正文与细纲暂未检出登场人物；输入角色名或代号后自动浮现。
+    inTextBadge: 正文提及
+    inOutlineBadge: 细纲规划
+    lockFull: 整卡锁定
+    lockCore: 核心锁定
+    baselineStateLabel: 当前状态
+    baselineFallback: 维持初始卡面设定
+    speechBottomlineLabel: 口吻/底线
+    masqueradeTitle: "马甲代号：{codename}"
+    masqueradeExposed: "截至第 {ordinal} 章已掉马"
+    masqueradeActive: "截至第 {ordinal} 章伪装生效"
+    knownByLabel: 已知情
+    unknownToLabel: 蒙在鼓里
+    noneList: 暂无
+    sanitizedFactTag: 解限番外脱敏事实
+    subtextToggleAria: 展开或收起「{name}」的本场潜台词
+    subtextHeader: 本场潜台词
+    subtextPublicLabel: 明面
+    subtextPrivateLabel: 私下
+    subtextBlindSpotsBadge: "盲区 {count}"
+    subtextMisalignmentBadge: 戏剧错位
+    subtextMisalignmentLabel: 错位暗涌
+    subtextSuperiorityLabel: 局部优势
+    subtextUnset: 暂无补充
+    subtextBlindSpotsDetail: "暂未知情：{items}"
+  cardRelations:
+    title: 在场人物最新关系
+    empty: 当前在场人物之间暂无截至本章的交互关系记录。
+    chapterSource: "第 {ordinal} 章"
+    jumpEvidence: 跳回原句
+    sanitizedNote: 源自解限番外关系里程碑（已剥离感官描写）
+  cardPropsAndPromises:
+    title: 道具地点 · 金手指封禁与待回收伏笔
+    suppressionAlertTitle: "金手指封禁期硬提示：{name}"
+    suppressionReason: "原因：{reason}"
+    suppressionRecovery: "解封条件：{condition}"
+    suppressionRange: "封禁区间：{range}"
+    propsSubheading: 关联地点与关键道具
+    propsEmpty: 暂无在场道具或地点高亮
+    promisesSubheading: 本章关联伏笔与待兑现承诺
+    promisesEmpty: 本章暂无待回收伏笔或硬承诺
+    promisePlanted: 待回收
+    promisePayoff: 本章回收
+  cardGuardrailsAndStyle:
+    title: 核心防写崩铁律与五环节文风
+    expand: 展开
+    collapse: 折叠
+    guardrailsSubheading: "已启用世界观铁律 ({count})"
+    guardrailsEmpty: 暂未启用硬性铁律条目
+    severityHard: 硬阻断
+    severityWarn: 强提醒
+    styleSubheading: 本章生效写作纪律与五环节文风
+    profilePublic: 公开连载档
+    profileDualTrack: 双轨连载档
+    profileNativeR18: 原生 R18 档
+    stageOpening: 开篇立项
+    stageArcTree: 细纲卷树
+    stageChapterTitle: 章名钩子
+    stageProse: 正文叙事
+    stagePolish: 润色精修
+    styleUnset: 默认直出
+    craftCardsSubheading: "本书生效手艺卡 ({count})"
+    craftCardsEmpty: 暂未启用已核验手艺卡，可在「手艺」页核验或钉选技法卡。
+    playbooksSubheading: "匹配流派内置指南 ({count})"
+    wave7TheorySubheading: "Wave 7 写作思维与卖点提示"
+    wave7SellingPointLine: "核心卖点锚点：{point} · 每章优先兑现读者代入爽感与信息差推力。"
+    wave7TheoryDefaultHint: "先悬念/期待钩子，再具体动作落地，保持「压抑蓄势→兑现释放→新钩子」节奏闭环。"
+  spatialRadar:
+    sectionTitle: "本章空间战术雷达"
+    collapsedSummary: "第 {chapter} 章 · {location} · {neighbors} 处邻接"
+    collapsedSummaryNoLoc: "第 {chapter} 章 · 暂未锚定主舞台"
+    emptyGuide: "尚未建立世界图册 · 写完前几章可一键随写随长"
+    emptyGuideAction: "开启世界图册"
+    expandAria: "展开空间战术迷你雷达"
+    collapseAria: "折叠空间战术迷你雷达"
+    statusAlertDamaged: "地形受损"
+    statusAlertSealed: "通路受阻"
+    statusAlertSecret: "隐藏秘境"
+    retreatRoutesTitle: "1 跳通路与撤退方向"
+    retreatRoutesEmpty: "当前地点尚未连接相邻通路"
+    routeOpen: "畅通"
+    routeBlocked: "已封锁"
+    routeSecret: "隐藏暗道"
+    routeConditional: "需条件"
+    nearbyCharactersTitle: "1 跳内敌友雷达"
+    nearbyCharactersEmpty: "附近暂未检出其他驻留人物"
+    roleProtagonist: "主角"
+    roleAlly: "友方"
+    roleRival: "敌对逼近"
+    roleNeutral: "在场人物"
+    hereBadge: "同地"
+    oneHopBadge: "1 跳外"
+    collisionAlertPrefix: "逼近提醒："
+    openInAtlasBtn: "在世界图册查看"
+    svgAriaLabel: "{location} 局部空间拓扑迷你雷达"
+  horizonPriorState: 前文状态（防剧透）
+  horizonIncludeCurrentDraft: 含本章草稿
+  visualAnchors:
+    ariaLabel: 视觉锚点
+    title: 本场视觉锚点
+    studioBtn: 视觉工坊
+    presentCharacters: 在场角色定妆
+    locationConceptArt: 当前地点概念图
+    maskTooltip: "{name}（当前马甲：{codename}）"
+    opusFreeShort: 0 点
+    boardBtn: 制片板
+    dismissBtn: 忽略
+
+chapterRuleCapsule:
+  barAriaLabel: 单章规则胶囊与双轨工具栏
+  trackInterludeSanitized: "🔓 {displayNumber} 解限番外 · 事实脱敏隔离"
+  trackInterludeIsolated: "🔓 {displayNumber} 解限番外 · IF 平行隔离"
+  trackNativeUnlocked: "🔥 {displayNumber} 原生全贯通"
+  titleCandidatesBtn: "备选章名 ({count})"
+  titleCandidatesMenuAria: 主标题与备选钩子标题切换菜单
+  primaryTitleTag: 当前主标题
+  candidateHookTag: "备选钩子 #{index}"
+  swapTitleAction: 设为章名
+  editCandidatesPlaceholder: 输入新增备选钩子标题…
+  addCandidateBtn: 添加
+  noAiCandidatesHint: 暂无 AI 候选标题（可在写章链建议后回填，或直接在下方添加备选）
+  titleSyncedToOutlineToast: "已将章名「{title}」同步回对应集纲"
+  overridesBtn: 本章微调
+  overridesActiveBtn: "本章微调 ({count})"
+  overridesPopoverTitle: 单章临时规则微调（仅作用于本章）
+  overrideInherit: 继承全书默认
+  fieldPov: 叙事视角
+  povFirst: 第一人称限制
+  povThirdLimited: 第三人称限制（禁上帝全知）
+  povMulti: 多视角轮换
+  povOmniscient: 全知俯瞰
+  fieldCamera: 镜头贴近度
+  cameraClose: 贴身特写
+  cameraMedium: 中景克制
+  cameraWide: 远景冷峻
+  fieldSpeed: 事件推进速度
+  speedFast: 快节奏强推进
+  speedBalanced: 张弛均衡
+  speedSlow: 慢火细描
+  fieldExpansion: 扩写/留白倾向
+  expansionRestrained: 克制留白
+  expansionBalanced: 均衡叙事
+  expansionLavish: 浓墨重彩（高福利详写）
+  fieldEnding: 章末收束纪律
+  endingHook: 强断章悬念钩
+  endingLanding: 阶段干脆落地
+  endingAfterglow: 余韵留白收尾
+  fieldDistributionMode: "本章发布轨道"
+  distributionModePublic: "公开正文"
+  distributionModeUnlocked: "解限番外"
+  fieldCanonMemoryPolicy: "正史记忆同步"
+  canonPolicyFullMerge: "全量同步正史"
+  canonPolicyFactsSanitized: "仅同步脱敏事实"
+  canonPolicyIsolatedBranch: "完全隔离分支"
+  resetOverridesBtn: 恢复全书默认
+  insertInterludeBtn: "+ 插建 {nextNumber} 解限番外"
+  forkSelectionBtn: "选区分叉 {nextNumber}"
+  copySafeBtn: 复制正文
+  copyInternalGuardNotice: "已复制解限番外章 {displayNumber} 正文，请勿直接粘贴至公开发布平台后台（公开导出默认已排除本章）。"
+  copySuccessNotice: "已复制《{title}》正文至剪贴板。"
+  interludeCreatedNotice: "已创建 {displayNumber} 解限番外草稿（主线章节序号保持不变）。"
+  dismissNotice: 知道了
+  spatialConflictPill: "空间跨度提示"
+  spatialConflictPillCount: "空间跨度提示 ({count})"
+  spatialConflictPopoverTitle: "行程跨度与空间连贯提醒"
+  spatialConflictKindTravel: "行程跨度提醒"
+  spatialConflictKindSecret: "未揭晓秘境提醒"
+  spatialConflictDismissBtn: "已用文字交代 / 刻意跳切"
+  spatialConflictDismissedToast: "已标记为刻意跳切，本章不再提醒该条空间跨度"
+  spatialConflictViewAtlasBtn: "在世界图册查看"
+  moreChapterTools: 更多章节工具
+
+auditRescue:
+  drawerAriaLabel: 过审急救保福利微创转译对比抽屉
+  headerTitle: 过审急救 · 保福利微创修订
+  headerSubtitle: 仅替换平台机审卡审句群，非风险区字节级锁定 0 改动，严守正文字数与福利张力
+  closeBtn: 关闭急救面板
+  rejectionLabel: 粘贴平台退回说明 / 卡审提示（可选）
+  rejectionPlaceholder: 例如：第 3 段涉及部位直白描写或敏感词命中，请修改后重提…
+  keywordsLabel: 额外指定敏感词（逗号分隔，可选）
+  keywordsPlaceholder: 例如：滚烫, 撕扯, 喘息
+  strictnessLabel: 平台机审尺度
+  strictnessStandard: 常规连载机审
+  strictnessStrict: 严苛机审（晋江/起点高敏）
+  preserveWordCountLabel: "开启 VIP 字数比守恒护栏 [0.85, 1.15]"
+  scanBtn: 定位卡审句群并生成双方案
+  rescanBtn: 重新扫描定位
+  cleanStateTitle: 整章未检出平台机审高危句群
+  cleanStateHint: 当前正文可直接用于公开连载；也可在上方输入具体退回说明或指定词条定位微创替换。
+  lockedContextTitle: 整章锁定预览（灰显区承诺 0 字节改动）
+  lockedZoneBadge: 非风险区锁定 · 0 改动
+  anchorCountBadge: "定位风险句群 {count} 处"
+  anchorItemTitle: "风险句群 #{index}（字符区间 {start}–{end}）"
+  hitKeywordsTag: "命中词：{keywords}"
+  originalSpanLabel: 原句群（待转译）
+  strategyImageryTitle: 方案 A · 意象比喻转译
+  strategyImageryDesc: 将直白生理词汇转译为光影、呼吸、温度与感官通感意象，保留暧昧升温张力
+  strategyDisplacementTitle: 方案 B · 安全部位微动作错位
+  strategyDisplacementDesc: 将高危部位描写平移至指尖、腕骨、衣领、发丝等安全细节动作，保持亲密拉扯感
+  strategyCurtainTitle: 方案 C · 留白切镜蒙太奇
+  strategyViolenceSoftTitle: 方案 D · 冲突烈度柔化
+  selectCandidateBtn: 选用此方案
+  selectedCandidateBadge: 当前选中
+  diffPreviewLabel: "字符级红绿对比 (LCS Diff)"
+  ratioBadgePass: "字数比 {ratio} · 守恒达标 [0.85, 1.15]"
+  ratioBadgeWarn: "字数比 {ratio} · 超出守恒区间"
+  redlineRemainingBadge: "复检余留 {count} 处"
+  outsideByteZeroBadge: 非锚点区 0B 改动
+  outsideByteFailBadge: "非锚点区异常改动 {bytes}B"
+  saveToBonusBtn: "一键转存原未删减片段至 {displayNumber} 解限番外"
+  applyRescueBtn: 自动快照并采纳微创修订
+  snapshotSavedBanner: "已自动备份未删减快照（{snapshotRef}），并完成微创替换。"
+  bonusSavedBanner: "已将原未删减片段转存至《{title}》（{displayNumber} 解限番外草稿）。"
+  guardBlockedBanner: 护栏拦截：字数比越界或非锚点区发生改动，请切换另一候选或关闭字数比硬约束。
+  applySingleAnchorBtn: 仅应用此条
+  applySingleSuccessBanner: "已精准替换风险句群并自动更新后续字符区间，未删减快照已备份（{snapshotRef}）。"
+  uncutSnapshotAvailableBadge: "已检测到未删减快照：{snapshotRef}"
+  jumpToBonusBtn: "打开 {displayNumber} 解限番外"
+  transferSnapshotToBonusBtn: "转入 {displayNumber} 解限番外"
+  snapshotMissingBanner: 未找到未删减快照或可转存句群。
+  anchorNotFoundBanner: 原文区间已变化，已为您重新扫描最新正文。
+  headerSubtitleGeneral: "仅定位平台机审风险句群，非风险区字节级锁定 0 改动，保持原文风格与上下文连贯。"
+  advisoryOnlyBadge: "仅参考提示 · 未改写正文"
+  advisoryOnlyTitle: "仅提供客观修改建议（未接入实时上下文改写）"
+  advisoryOnlyBody: "当前未获取到结合本章人物与剧情的实时 AI 改写，已拦截离线通用模板，避免无关句段覆盖正文。请定位原文手动调整，或交由工作台 AI 按上下文改写。"
+  advisoryTipContext: "保留当前人物、场景与叙事节奏，仅替换命中的敏感触发词。"
+  advisoryTipAction: "可改用动作细节、环境光影或情绪留白过渡，非风险段落无需改动。"
+  locateInEditorBtn: "定位到正文手改"
+  locateInEditorSuccess: "已在正文编辑器中定位到目标句群。"
+  locateInEditorFallback: "已打开查找栏并定位参考位置，请直接在正文中修改该句群。"
+  askAiRewriteBtn: "让 AI 按上下文改写"
+  askAiRewriteDraftPrompt: "请仅针对章节《{title}》中以下风险句群（命中词：{keywords}）按当前人物、设定与剧情上下文做微创改写，保留原有题材风格与叙事节奏，不要改写其他段落：
+
+
+    「{excerpt}」"
+  templateBlockedBanner: "已拦截离线静态模板，防止覆盖正文；请使用定位手改或交由 AI 按上下文改写。"
+  manualInterventionTitle: "需要手动调整或重试"
+  dualTrackIsolatedError: "双轨隔离限制：当前章节处于受隔离轨道，已中止审校急救以避免跨轨泄漏。"
+  scanFailedBanner: "审校扫描未能完成，请检查当前章节权限或稍后重试。"
+  manualInterventionNotice: "当前模型暂不可用或未生成通过字数与红线门禁的候选改写，已保留风险定位与原稿快照，请检查模型配置后重试或手动修改对应段落。"
+  projectBannedWordsLabel: "已同步项目禁写词 ({count})"
+
+# ── writingRulesStudio ──
+writingRulesStudio:
+  navTitle: 文风规则
+  page:
+    title: 文风与规则工作台
+    noProjectTitle: 请先打开或新建一部作品
+    noProjectDesc: 文风与写作规则会随当前作品自动保存，个人常用配置也可存为跨书预设随时复用。
+    wakeAiBtn: 请 AI 帮我定风
+    wakeAiPrompt: 我想为当前作品确立一套契合题材的文风与写作规则，请结合本书定位与我的偏好推荐 2–3 套合适流派，敲定后帮我一并配置好五环节文风、叙事镜头与章节起名规则。
+    wakeAiToast: 已打开右侧 AI 工作台，可直接对话定制文风规则
+    saveNowBtn: 立即保存
+    saveRetryBtn: 重试保存
+    saving: 保存中…
+    savedToast: 文风与规则已保存
+    saveFailedToast: 保存文风规则失败，请点击重试保存
+    modeSwitchFailedToast: "切换整书发布轨道失败：{reason}"
+    resetDefaultBtn: 恢复默认
+    saveCrossBookPackBtn: 另存跨书文风包
+    crossBookPackSuffix: 文风与规则包
+    crossBookPackDesc: 从文风与规则工作台导出的五环节文风、叙事镜头与章名规则包
+    crossBookPackSavedToast: "已保存至跨书预设中心：{name}"
+    crossBookPackFailedToast: "保存跨书预设包失败：{reason}"
+    distributionLabel: 整书发布轨道
+    distribution:
+      public_serialized: 公开平台连载（合规留白）
+      dual_track_hybrid: 双轨版（主线公开 + 解限番外）
+      adult_native_r18: 纯 R18 原生整书（全本直出）
+    styleMd:
+      detected: 已关联本书宏观文风画像 · 与下方写作规则共同生效
+      openBtn: 查看文风画像
+    tavernBoundBadge: "酒馆预设：{preset}"
+    tavernBoundTooltip: "当前项目已启用酒馆兼容预设「{preset}」，点击前往设置页酒馆工作台查看或调整。"
+    tabs:
+      all: 全部
+      fiveStage: 五环节文风
+      camera: 叙事与镜头
+      titles: 章节起名
+      intimacy: 情感张力与深度场景
+      intimacyPublic: 情感张力与合规留白
+      hindsight: 创作记忆
+    sandboxReadonlyBanner: 示范书只读模式：可自由浏览流派模板与写作规则；套组切换、发布轨道修改、规则编辑与预设保存已锁定保护。
+  fiveStage:
+    sectionTitle: 五环节文风模板库
+    sectionDesc: "支持一键套用 {count} 套流派基准套装，也可单环节自由混搭，所有写作要求均可随时调整。"
+    suiteBarTitle: "流派基准套装（共 {count} 套 · 一键套用）"
+    applyFullSuite: 整套套用
+    activeSuiteBadge: 当前整套
+    mixedSuiteBadge: 自由混搭中
+    unestablishedBadge: 尚未确立
+    unestablishedTitle: 尚未确立本书文风
+    unestablishedDesc: 开写第 1 章前，请先从下方选择一套契合题材的流派基准，或让 AI 结合你的大纲与偏好帮你定风。
+    unestablishedWakeAiBtn: 唤醒 AI 帮我定风
+    unestablishedCustomBtn: 直接自定义五环节细节
+    unestablishedCardsHint: 选中上方任意一套流派基准后，即可在此展开五环节细节逐条微调。
+    r18SuiteTag: R18 专属
+    generalSuiteTag: 通用流派
+    recommendedSuiteBadge: 契合本书流派
+    slots:
+      opening: 开局切入
+      arcTree: 卷纲推进
+      chapterTitle: 章节起名
+      proseNarrative: 正文文笔
+      polishRevision: 精修润色
+    slotSwapLabel: 单环节替换流派
+    customizedBadge: 已手改定制
+    directivesLabel: 正向写作要求（3~5 条具体指引）
+    antiPatternsLabel: 避免写法（需要避开的雷区）
+    addDirective: + 新增写作要求
+    addAntiPattern: + 新增避免写法
+    removeLine: 删除此条
+    cardTitleAria: "{slot} 卡片标题"
+    directiveItemAria: "{slot} 正向要求 {index}"
+    antiPatternItemAria: "{slot} 避免写法 {index}"
+    defaultNewDirective: 补充具体执行要求
+    defaultNewAntiPattern: 避免空洞套话描写
+    presetsTitle: 个人跨书预设库
+    presetNamePlaceholder: 输入个人预设名称（如：冷硬悬疑混搭版）
+    savePresetBtn: 另存为跨书预设
+    applyPresetBtn: 套用预设
+    deletePresetBtn: 删除
+    presetSavedToast: "已保存个人跨书预设：{name}"
+    presetAppliedToast: "已载入个人跨书预设：{name}"
+    presetSaveFailedToast: "保存个人跨书预设失败：{reason}"
+    presetDeleteFailedToast: "删除个人跨书预设失败：{reason}"
+    r18PresetBlockedToast: "当前作品为全龄公开轨道，无法套用成人向个人预设"
+    noPresetsYet: 暂无个人跨书预设，可将当前混搭或微调后的五环节规则一键另存，方便跨书复用。
+  camera:
+    sectionTitle: 叙事与镜头纪律
+    budgetLabel: 每章随附规则篇幅
+    budgetTokens: "已占 {used} / {limit}"
+    budgetHealthy: 精简顺畅（写作专注度高）
+    budgetWarning: 规则较多，生成时将自动提炼重点
+    conflictBannerTitle: 规则协调提示（以下设置存在冲突，将自动按主次生效）
+    conflictLevelBadge: 自动协调
+    d1Title: 叙事视角与镜头距离
+    d1ModeLabel: 叙事视角模式
+    d1Modes:
+      third_person_single: 单主角贴身第三人称
+      first_person_limited: 第一人称限知主视角
+      third_person_rotating: 分场轮换贴身第三人称
+      omniscient_observer: 全知俯瞰观察视角
+      second_person_immersive: 第二人称沉浸代入视角
+    d1DistanceLabel: 镜头距离
+    d1Distances:
+      close_somatic: 贴身体感特写（强感官代入）
+      medium_natural: 自然中景跟随（动作与神态均衡）
+      wide_dispatch: 广角调度机位（冷峻客观外化）
+    d1HardLock: 自动精修期间严禁漂移视角人物
+    d2Title: 心理描写与信息差
+    d2IntrospectionLabel: 内心戏呈现密度
+    d2Introspections:
+      strict_behavior_blackbox: 只写外在神态与动作（不直接剖白内心，靠潜台词传递情绪）
+      anchor_introspection_only: 仅限当前视角人物可写内心活动
+      marked_inner_monologue: 显式内心独白模式
+    d2EpistemicLock: 严守信息差边界（不让角色提前知道未目击的信息）
+    d2MilestoneLock: 关系进展守门（未到关键节点不提前越界亲昵）
+    d3Title: 叙事节奏与章末收尾
+    d3SpeedLabel: 事件推进配速
+    d3Speeds:
+      rapid_dense: 快节奏高密度推进
+      steady_advance: 稳健层递推进
+      slow_linger: 慢镜沉浸留驻
+    d3ExpansionLabel: 段落展开丰度
+    d3Expansions:
+      lean_whitespace: 凝练留白（短句干脆）
+      standard_unfold: 标准均衡展开
+      rich_elaboration: 细腻铺展（高密度肌理）
+    d3EndingLabel: 章末收束方式
+    d3Endings:
+      concrete_image_freeze: 具象画面定格收尾（不做空泛总结升华）
+      cliffhanger_cut: 悬念断章切镜
+      natural_cadence: 自然余韵收束
+    d4Title: 对白占比与人物声口
+    d4RatioLabel: 对白篇幅配比
+    d4Ratios:
+      sparse: 叙述主导（少对白重氛围）
+      balanced: 叙事对白对半
+      dialogue_driven: 对白驱动（快交锋强互动）
+      pure_dialogue_stage: 舞台纯对白高占比模式
+    d4DistinctVoice: 遮名辨人声口测试（避免全员说话腔调雷同）
+    d4BanEmDash: 正文叙述限用破折号拉长腔
+    d4RestraintParticles: 克制句末语气词堆砌
+    d5Title: 生活实感与身体微动作
+    d5Mundane: 融入真实生活细节与日常烟火气
+    d5BanStatReciting: 不生硬报数值面板（用体感和场面表现强弱）
+    d5MicroAction: 情绪通过神态与动作细节传达（少用空泛形容词）
+    d5RigidBody: 动作与空间位置前后连贯（防止人物瞬移或姿态穿帮）
+    d6Title: 行文洁净与去 AI 腔
+    d6StructuralRewrite: 优先调整句式结构，不做机械近义词替换
+    d6BanFinanceMetaphor: 避免公文汇报腔与生硬机械比喻
+    d6ModifierAusterity: 精简多余修饰语（砍除冗余副词连缀）
+    d6MetaphorQuotaLabel: 单场比喻上限（0~10 处）
+    d6RegisterLabel: 语体纯净度要求
+    d6Registers:
+      modern_clean: 现代干净白话
+      ancient_vernacular: 古风/年代白话（避免现代网络潮词出戏）
+      light_acg: 轻小说/二次元灵动语感
+      unconstrained: 自由语体不设限
+    d6WindowLabel: 跨章重复词检查范围（章数）
+    d7Title: 基底风格与情境微调
+    d7BasePackLabel: 基底文风
+    d7BasePacks:
+      cold_sketch: 冷峻白描基底
+      web_momentum: 网文强推进基底
+      cinematic_tension: 电影感张力基底
+      light_ensemble: 轻快群像基底
+      classical_vernacular: 古雅白话基底
+    d7Combat: 动作与战斗分镜强化（受力反馈与攻防节奏）
+    d7Suspense: 悬疑与异变感官强化（异常声响与认知错位）
+    d7Mundane: 人间烟火日常强化（器物食物与生活质感）
+    d7IntimacyLabel: 亲密升温描写档位
+    d7IntimacyOptions:
+      platform_safe_edge: 平台安全张力（呼吸与衣料错位）
+      natural_plain: 自然平实亲近
+      sensory_literary: 文学感官浸润
+      raw_direct: 炽热直白特写
+    d8Title: 动笔自检与防雷同
+    d8PairedCheck: 动笔前自动核验视角与禁用词
+    d8CadenceAntiClone: 跨章起承节奏防雷同
+    d8ForbidFullDraftInThink: 构思阶段保持简练，把篇幅留给正式正文
+  titles:
+    sectionTitle: 章节起名规则
+    generalTitle: 通用基础规则（全书默认）
+    minChars: 最短字数
+    maxChars: 最长字数
+    banEmDash: 禁用破折号（——）
+    banColon: 禁用冒号（：/:）
+    banSubtitles: 禁用破折号+冒号复合副标题
+    requireConcrete: 要求具象画面入题（器物/动作/时辰/地点）
+    antiSpoiler: 防剧透（标题不提前揭露章末反转）
+    antiCloneModeLabel: 跨章防重复模式
+    antiCloneModes:
+      diverse_hooks: 多样句式轮换（拒绝连续雷同）
+      fixed_pattern_vary_core: 固定句式·内核轮换（保留仪式感格式，不重复核心意象）
+    presetStyleLabel: 全局起名风格预设
+    blacklistTitle: 禁用套路标题词（拦截高频废话）
+    blacklistPlaceholder: 输入禁用词，如：宿命的交响
+    addPatternBtn: 添加禁用词
+    volumesTitle: 按分卷自定义起名规律与示范样题
+    noVolumesHint: 当前大纲暂无分卷，可在大纲页添加分卷，或直接点击下方按钮创建分卷定制规则。
+    addCustomVolumeBtn: + 新增分卷定制规则
+    volumeEnabled: 启用本卷专属起名规律
+    volumePatternLabel: 本卷句式规律说明
+    volumeExamplesLabel: 示范样题（添加后自动识别标点与字数豁免）
+    volumeExamplePlaceholder: 输入示范样题，如：沉沦——The Revolution
+    addExampleBtn: 添加样题
+    smartExemptionTitle: 样题智能豁免已激活
+    exemptions:
+      banEmDash: 样题含破折号 · 自动豁免禁破折号
+      banColon: 样题含冒号 · 自动豁免禁冒号
+      banEmDashAndColonSubtitles: 样题含副标题结构 · 自动豁免副标题限制
+      lengthRangeWidened: "样题字数超默认区间 · 自动拓宽为 {min}~{max} 字"
+      requireConcreteAnchor: 抽象意象样题 · 自动豁免具象入题要求
+    defaultVolumeTitle: 第{index}卷
+    presetOptionFormat: "{label}（{examples}）"
+    presets:
+      reversalSlap: 都市反差亮牌风
+      ruleTaboo: 怪谈禁忌条文风
+      ancientFate: 古典风雪意境风
+      folkloreEerie: 民俗诡谲器物风
+      suspenseParadox: 冷硬证物悖论风
+      lightNovelQuip: 轻小说灵动吐槽风
+      bittersweetHalfline: 细腻半句留白风
+      r18Undercurrent: 暗涌与私密张力风
+  intimacy:
+    welfareTitle: 情感张力与合规留白（公开连载）
+    welfareDesc: 面向公开连载主线与暧昧升温桥段，通过感官细节、氛围烘托与恰当留白拉满戏剧张力。
+    welfareEnabled: 启用情感张力引导
+    ceilingLabel: 公开连载亲密尺度上限
+    ceilingOptions:
+      S0: 清水无暧昧（无恋爱或亲密暗示）
+      S1: 含蓄心动（轻度情感与点到为止的亲近）
+      S2: 拉满张力（明显暧昧与氛围拉扯，守住平台红线）
+    sandwichRelay: 情感三段递进（氛围铺垫 → 近距张力 → 余韵留白）
+    autoAuditPrecheck: 公开连载敏感词前置提醒
+    methods:
+      safeZoneDisplacement: 安全部位触感放大（手腕、喉结、后颈、指节的细腻碰触）
+      objectiveCorrelativeImagery: 景物氛围烘托（借雨夜、烛火与环境细节映衬心境升温）
+      draperyTensionFraming: 衣料半遮张力构图（衣褶绷紧、搭扣微解与呼吸起伏）
+      composureCrack: 自持崩裂瞬间（克制者的失态、声线沙哑与指尖微颤）
+      curtainFallMorningAfter: 落幕留白与次日余温（恰当切镜与事后细节回响）
+    r18Title: 深度情感与成人场景调控
+    r18Desc: 面向双轨解限番外与成人向整书，自由调整场景触发节奏、直白或含蓄用词、互动基调与动作连贯细节。
+    arousalGateLabel: 触发时机
+    arousalGateResolved: "按当前题材自动采用：{resolved}"
+    arousalGateOptions:
+      auto: 随题材自动匹配
+      strict_narrative: 强剧情临界触发（关键冲突或情感转折时展开）
+      flexible_romance: 自然升温展开（日常张力与亲密互动顺势推进）
+      unrestricted_erotica: 自由直入（无前置剧情门槛，高密度直接切入）
+    dictionTierLabel: 用词风格
+    dictionOptions:
+      direct_candid: 直白炽热（精准感官与身体直写，鲜活直接）
+      literary_implicit: 文学含蓄（暗流意象、呼吸肌理与心理浸润）
+    banCringeLock: 避免油腻套话与生硬解剖描写（保持自然流畅的感官叙事）
+    multiBeatLock: 层次递进不快进（不靠一句话草率略过核心推进）
+    subtoneLabel: 互动基调偏好
+    subtoneOptions:
+      gentle_mutual: 温柔双向交融（呼吸同频、确认感与细腻抚触）
+      power_tension_yielding: 强势掌控与心防拉锯（主导压迫感、心理试探、抗拒与沉沦张力）
+      lush_sensory_gaze: 浓烈感官凝视（光影肌理、温度汗水与慢镜特写）
+      unbridled_passion: 狂热失控碰撞（高强度节奏、急促喘息与本能迸发）
+    earsideAsmr: 强化耳畔声息细节（低喘、失声、耳语与呼吸停顿）
+    kinematicsTitle: 动作与空间连贯核查
+    kinematicsEnabled: 启用动作与空间连贯核查
+    kinematics:
+      heightAndBuildDiff: 身高体型差与视线、受力角度校准
+      weightBearingSupport: 承重支撑核查（立姿、桌沿、床榻受力不悬空穿帮）
+      fourHandsOccupationLock: 双手位置连贯检查（不凭空多出一只手）
+      clothingStateContinuity: 衣物穿脱状态连续记忆（防前后衣扣或穿脱状态矛盾）
+    whiteBoxPromptLabel: 自定义场景偏好（直写你的专属张力、节奏与细节要求）
+    whiteBoxPromptPlaceholder: 自由填写你偏好的场景氛围、互动细节、特定道具或节奏要求，生成深度场景时将按此执行…
+  lint:
+    viewStatic: 静态去八股
+    viewRadar: 跨章复读词雷达
+    familyFoldTip: 折叠或展开该词族
+    candidateCycleTip: 点击无放回洗牌轮换候选词
+    candidateCycleLabel: "候选 ({index}/{total})：{word}"
+    applyCandidateBtn: "换为「{word}」…"
+    radarWindowLabel: "近 {n} 章窗口"
+    radarRescanBtn: 刷新雷达
+    radarScanning: 正在分词扫描叙述层词频…
+    radarEmpty: 当前章节窗口未检出明显单章突刺词或跨章粘滞词。
+    radarNoChapters: 当前作品暂无可扫描的正文章节。
+    spikeTitle: 单章突刺词（本章高频爆发）
+    spikeDesc: 在当前章叙述层密度骤升的高频实词（已自动剥离对白引号与角色专名）
+    stickyTitle: 跨章粘滞词（连续多章惯性复读）
+    stickyDesc: "在近 {n} 章叙述层反复出现的惯性词，建议打散句式或替换为具象动作"
+    perKiloBadge: "{rate}/千字 · {count}次"
+    chapterSpreadBadge: "跨 {spread} 章 · 共 {total} 次"
+    jumpToFirstHit: 定位首处
+  export:
+    dualTrackTitle: 双轨版导出防呆保护
+    scopePublicOnly: 公开发布导出（默认安全档 · 自动排除解限番外章）
+    scopeFullArchive: 完整归档导出（含全部主线与解限番外章）
+    excludedBadge: "已自动排除 {count} 章解限番外内容（{chapters}）"
+    excludedNoneBadge: 当前无解限番外章节，公开发布将导出全部现有章节
+    r18NativeBadge: "纯 R18 原生整书 · 全本 {count} 章畅通直出"
+    allExcludedError: 公开发布导出已排除全部解限番外章，当前无可导出的公开章节；如需导出请切换至「完整归档导出」。
+  wordbank:
+    title: 去套话与去 AI 味词库
+    desc: 在这里调整屏蔽词后，AI 动笔前会自动避开，完稿体检也会同步检查。
+    savePackBtn: 另存跨书词库包
+    packSuffix: 去味词库包
+    packDesc: 跨书复用的自定义去套话词库与屏蔽分类配置
+    packSavedToast: "已保存去味词库包：{name}"
+    clicheCount: "常见套话 {count} 条"
+    crutchCount: "高频赘词 {count} 条"
+    filterCount: "隔层感官词 {count} 条"
+    preWriteCount: "写前避雷词 {count} 条"
+    familiesLabel: 开启屏蔽的油腻套话分类
+    families:
+      pie_chart_expression: 「三分冷七分笑」式表情套话
+      industrial_cologne: 廉价香调与气味套词
+      somatic_cliche: 脸红心跳等躯体套话
+      cheap_voice_eyes: 低沉沙哑与眼神套词
+      predator_territory: 野兽/猎物式油腻比喻
+      pseudo_medical_finance: 生硬医学词与汇报腔比喻
+    customLexiconLabel: 本书自定义屏蔽词（写前避开并同步完稿体检）
+    customLexiconPlaceholder: 输入本书不想出现的口癖或套话（如：嘴角噙着一抹冷笑）
+    addTermBtn: 加入屏蔽词
+  arbitration:
+    l1NativeR18RedlineBypassed: 当前整书为成人向轨道，公开平台敏感词前置提醒已自动降级为不阻断直出。
+    l1PublicTrackOverridesUnrestricted: 当前整书为公开连载轨道，主线章节自动采用情感张力与合规留白引导。
+    l2OmniscientVsAnchorIntrospection: 已选「全知俯瞰观察视角」，无单一贴身视角人物；「仅限当前视角人物可写内心活动」已自动转为客观外化观察优先。
+    l2CoolCameraVsUnrestrictedMind: 「广角调度机位」优先于「显式内心独白模式」：正文将压制长篇内心剖白，改用动作与潜台词呈现。
+    l3PureDialogueVsRichElaboration: 「舞台纯对白高占比模式」与「细腻铺展」同时开启：以高对白占比优先，环境铺展将精简为简短动作提示。
+    l4ZeroMetaphorAusterityVsElaboration: 「零比喻上限 + 精简修饰语」已开启：「细腻铺展」将仅用具体动作与器物细节展开，不堆砌辞藻与比喻。
+    l5VolumeExemption: 分卷「{label}」的示范样题已自动激活专项豁免（{exemptions}），本卷内优先于全局起名标点与字数限制。
+  suites:
+    suite01:
+      name: 都市强节奏·反差兑现
+      tagline: 三段进冲突 · 筹码可视化 · 当场兑现爽感
+    suite02:
+      name: 规则怪谈·民俗异闻冷推演
+      tagline: 日常裂缝 · 守则悖论 · 民俗烟火冷惊悚
+    suite03:
+      name: 硬核玄幻仙侠·问道与因果
+      tagline: 山海气象 · 硬核因果 · 斗法重势与留白
+    suite04:
+      name: 冷硬刑侦·心理悬疑白描
+      tagline: 冷峻机位 · 潜台词锋刃 · 证物链闭环
+    suite05:
+      name: 轻小说二次元·群像吐槽互动
+      tagline: 高辨识声口 · 灵动跳跃感 · 鲜活角色火花
+    suite06:
+      name: 现代甜宠与古言宿命拉扯
+      tagline: 分寸试探 · 潜台词拉扯 · 细节藏糖不油腻
+    suite07:
+      name: 年代市井·种田基建与严肃质感
+      tagline: 器物食味质感 · 实据营生账本 · 平淡见真章
+    suite08:
+      name: 无限流智斗·游戏竞技与战术博弈
+      tagline: 底牌博弈 · 写实战术分镜 · 绝境资源翻盘
+    suite09:
+      name: 硬核科幻·赛博废土与史诗西幻
+      tagline: 厚重异域肌理 · 等价代价法则 · 电影快切群像
+    suite10:
+      name: 历史权谋·朝堂争霸与军事史笔
+      tagline: 钱粮兵马实据 · 奏对机锋 · 时代礼制考究
+    suite11:
+      name: R18 高张力禁忌拉扯·掌控与臣服
+      tagline: 掌控与臣服拉锯 · 心理防线瓦解 · 直白与张力兼备
+    suite12:
+      name: R18 浓艳感官幻想·特殊设定直驱
+      tagline: 全开放感官盛宴 · 幻想设定融合 · 炽热直白零束缚
+  proseScale:
+    sectionTitle: 文笔尺度校准
+    sectionDesc: 用表达光源、1–2 把主标尺与目标投射校准本书文字的厚薄、空间感与叙事速度，自动作用于章节生成与行内润色。
+    openStyleLearningBtn: 打开文风拆解与学习
+    expressionLightLabel: 表达光源
+    light_popular_clarity: 大众清晰
+    light_popular_clarity_desc: 信息一眼到位、句读利落，优先保障阅读顺滑与情绪爽感。
+    light_dramatic_immersion: 戏剧沉浸
+    light_dramatic_immersion_desc: 借动作镜头、感官锚点与潜台词构建在场感，让读者身临其境。
+    light_literary_resonance: 文学余韵
+    light_literary_resonance_desc: 注重意象留白、句式呼吸与深层互文，让一句写完仍在心底回响。
+    light_custom: 自定义光源
+    light_custom_desc: 由你亲自定义本书独特的表达光源与行文取向。
+    customLightNoteLabel: 自定义表达光源说明
+    customLightNotePlaceholder: 例如：冷峻克制的白描底色，仅在情绪爆点释放浓烈通感。
+    primaryRulersLabel: 核心主标尺（最多选 2 把）
+    primaryRulersCount: "已选 {count} / {max}"
+    ruler_thickness: 质感厚度
+    ruler_space_camera: 空间与镜头
+    ruler_speed_pacing: 节奏与流速
+    ruler_performability_distance: 演绎感与距离
+    ruler_paragraph_clarity: 段落清晰度
+    ruler_voice_restraint: 声音克制
+    guardrailRulerLabel: 兜底护栏标尺（可选）
+    guardrailNone: 不设置护栏
+    guardrailHint: 护栏标尺不可与主标尺重复，用于防止过度发力导致单边失衡。
+    targetProjectionLabel: 目标投射象限
+    projectionCadence: 语流节奏
+    cadence_steady_cool: 沉稳冷峻
+    cadence_dynamic_surge: 起伏奔涌
+    projectionDistance: 叙事距离
+    distance_close_subjective: 贴身主观
+    distance_panoramic_detached: 俯瞰抽离
+    projectionThickness: 文本层次
+    thickness_single_direct: 单层直给
+    thickness_layered_subtext: 复调潜台词
+    specimensTitle: 静态标本对照库（零模型消耗 · 即看即用）
+    specimenTab_thickness: 四档厚度
+    specimenTab_space: 空间镜头
+    specimenTab_speed: 叙事流速
+    specimenTab_typographic: 书面条理
+    specimenTab_diagnosis: 五类投稿诊断
+    typographicOrderToggle: 书面条理（脱字占位）
+    typographicOrderGuide: 已隐去具体字义，仅保留标点、换行与句段骨架——可直观观察：① 对话与描写集中度、② 双人对白长短反转、③ 句内小句节奏波与无氧特写句、④ 情绪标点密度。
+    specimenBeforeLabel: 修改前
+    specimenAfterLabel: 校准后
+    specThickness_t1_label: T1 · 清透白描
+    specThickness_t1_sample: 门开了。陈砚把湿透的伞靠在玄关，没抬头，只问了一句：“人呢？”
+    specThickness_t2_label: T2 · 动作在场
+    specThickness_t2_sample: 门锁弹开时带进一阵雨腥。陈砚抖了两下伞，水珠甩在瓷砖上，他盯着玄关那双多出来的皮鞋：“人呢？”
+    specThickness_t3_label: T3 · 感官潜台词
+    specThickness_t3_sample: 雨水顺着伞尖汇成一小洼冷光，映出玄关那双擦得发亮的陌生皮鞋。陈砚手指在门把上停了半秒，声线压得很平：“人呢？”
+    specThickness_t4_label: T4 · 复调意象
+    specThickness_t4_sample: 整条楼道的潮气随门缝涌进来，像迟到了十年的旧账。那双不属于这间屋子的皮鞋整齐得刺眼，陈砚把伞收拢，伞骨合拢的脆响替他问出了那句“人呢”。
+    spec_space_before: 他走进酒馆，酒馆里很吵，很多人都在喝酒聊天，他在角落里看到了目标人物，然后走过去坐了下来。
+    spec_space_after: 推开厚重的橡木门，麦芽酒酸与松烟味迎面撞来。穿过三张碰杯喧哗的矮桌，最里侧壁炉的暗影里，那只戴着铁戒的手正缓缓摩挲杯沿。他侧身绕过端盘的侍者，在对方对面拉开了椅子。
+    spec_speed_before: 她拿起桌上的信，慢慢拆开信封，掏出里面的信纸，仔细地把信纸展开，从第一行开始往下看，看完之后她的脸色一下子就变白了，手也开始发抖。
+    spec_speed_after: 蜡封应声而裂。信纸摊开不到三行，她指尖一紧，纸角揉出了深折痕，血色瞬间从唇边退尽。
+    spec_typographic_before: |
+      他推开门走进茶楼，茶楼里很安静。
+      “你来了。”掌柜说。
+      他走过去坐下，倒了一杯茶。
+      “账本呢？”他问。
+      掌柜低下头，没有回答。
+    spec_typographic_after: |
+      推门进屋，炉火微跳，茶壶压着低低的沸声，半张暗桌全陷在灯影里。
+      “账本呢？”
+      “不在我这。”
+      “你前夜亲手封的蜡印，三道私章、七页欠条，此刻还押在后堂地砖底下——你真要逼我当着这满堂伙计的面撬开它吗？！”
+      掌柜手指猛地一僵，瓷盖落地碎成两半，屋内霎时静得只剩火炭劈啪作响。
+    specDiag_d1_title: 诊断 1 · 结论先行（播报情绪）
+    specDiag_d1_before: 林舟非常愤怒，他觉得自己被彻底背叛了，内心充满了杀意。
+    specDiag_d1_after: 林舟盯着账本最后一页的私印，喉结滚了一下，茶盏在指缝里发出细微的瓷裂声。
+    specDiag_d2_title: 诊断 2 · 修饰堆砌（形容词过载）
+    specDiag_d2_before: 漆黑冰冷而死寂的漫长走廊尽头，闪烁着诡异阴森又令人毛骨悚然的惨白微光。
+    specDiag_d2_after: 走廊尽头的日光灯管每隔三秒闪一下，把水磨石地上的积水照得像一面裂开的镜子。
+    specDiag_d3_title: 诊断 3 · 视角漂移（全知穿帮）
+    specDiag_d3_before: 沈青紧盯着对面的顾沉，却不知道顾沉此时心里正暗自盘算着半小时后如何灭口。
+    specDiag_d3_after: 沈青紧盯着顾沉；对方的右手一直垂在桌下，袖口露出的腕表在半分钟内被拇指按了两次。
+    specDiag_d4_title: 诊断 4 · 流水账动作（零信息增量）
+    specDiag_d4_before: 他站起身，拉开椅子，走到门口，伸手拧开门把手，走了出去，然后把门关上了。
+    specDiag_d4_after: 椅子在地板上拖出刺耳的一声。他头也不回地摔上门，门框震落一层细灰。
+    specDiag_d5_title: 诊断 5 · 对白说教（台词直译主题）
+    specDiag_d5_before: “你必须明白，权力从来不是免费的，得到多少就会失去多少，这是人性的铁律。”
+    specDiag_d5_after: “坐上这张椅子前，先把你弟弟从礼部名单里划掉。位置就这么大，装不下两份体面。”
+  hindsight:
+    sectionTitle: 创作记忆与作者铁律（Hindsight）
+    sectionDesc: 沉淀你在改稿与对话中确立的长期铁律、高频观察与心智宪法；支持一键锁定、升格范围与撤回防复学。
+    addDirectiveBtn: 新增作者铁律
+    reflectNowBtn: 立即提炼宪法
+    reflecting: 提炼中…
+    refreshBtn: 刷新创作记忆
+    bridgeUnavailable: 当前预览环境未连接本地创作记忆引擎，已切换为只读空态。
+    sandboxReadonlyNotice: 当前处于示范书或只读模式，创作记忆仅可浏览，新增、锁定、升格、撤回与提炼已保护锁定。
+    retryBtn: 重试
+    tombstoneNotice: "已撤回「{label}」，并写入 {count} 条防复学墓碑，后续不会再次自动习得。"
+    dismissNotice: 关闭提示
+    directiveContentLabel: 铁律内容
+    directiveContentPlaceholder: 例如：禁止用「不禁」「仿佛」「一丝」起句；战斗段落保持短句贴身视角。
+    positiveReplacementLabel: 正向替代写法（可选）
+    positiveReplacementPlaceholder: 例如：改用具体感官动词与肌肉反应落地情绪。
+    domainLabel: 所属域
+    scopeLabel: 生效范围
+    ratingScopeLabel: 分级隔离
+    ratingGeneral: 全年龄通用
+    ratingAdult: 仅成人轨（禁止升格全局）
+    lockOnCreateLabel: 创建后立即锁定（禁止自动覆盖）
+    contentRequired: 请输入铁律内容后再保存。
+    saveDirectiveBtn: 保存铁律
+    cancelBtn: 取消
+    filterDomainLabel: 按域筛选
+    domainAll: 全部域
+    includeGlobalLabel: 包含跨书全局记忆
+    domain_prose_style: 文风句法
+    domain_narrative_craft: 叙事手艺
+    domain_character_voice: 角色声口
+    domain_world_canon: 世界考据
+    domain_opening_hook: 开篇钩子
+    domain_global_habit: 全局习惯
+    scope_chapter: 本章
+    scope_project: 本书
+    scope_global: 跨书全局
+    lockedLabel: 已锁定
+    lockBtn: 锁定
+    unlockBtn: 解锁
+    promoteTo_project: 升格至本书
+    promoteTo_global: 升格至全局
+    retractBtn: 撤回
+    replacementPrefix: "正向替代：{text}"
+    reinforceCount: "×{count}"
+    subtabDirectives: "作者铁律 ({count})"
+    subtabObservations: "高频观察 ({count})"
+    subtabModels: "心智宪法 ({count})"
+    subtabSelfEvolved: "AI 自主沉淀 ({count})"
+    subtabHistory: "冲突与撤回史 ({count})"
+    loading: 正在读取创作记忆…
+    emptyDirectivesTitle: 暂无作者铁律
+    emptyDirectivesDesc: 点击上方「新增作者铁律」，或在协作对话中明确要求，即可永久置顶约束后续创作。
+    emptyObservationsTitle: 暂无高频观察
+    emptyObservationsDesc: 随着你多次修改正文或给出审稿反馈，系统会自动沉淀重复出现的风格偏好。
+    emptyModelsTitle: 暂无已提炼的心智宪法
+    emptyModelsDesc: 当积累足够记忆单元后，点击「立即提炼宪法」即可合成紧凑的常驻写作宪法。
+    emptySelfEvolvedTitle: 暂无 AI 自主沉淀记录
+    emptySelfEvolvedDesc: AI 在自审改稿中总结出的经验条目会显示在此处，供你审阅或一键撤回。
+    emptyHistoryTitle: 暂无冲突替代或撤回历史
+    emptyHistoryDesc: 当旧规则被新决定替代或被你手动撤回后，历史快照会保留在此处以支持恢复。
+    model_prose_charter: 文风宪法
+    model_narrative_craft_charter: 叙事手艺宪法
+    model_character_voice_charter: 角色声口宪法
+    model_craft_evolution_ledger: AI 自主进化台账
+    modelVersion: "v{version}"
+    modelDirtyBadge: 待重新提炼
+    selfEvolvedSubordinateNotice: 以下条目由 AI 在自审回流中自主总结，优先级严格低于你的作者铁律；若与你的意图不符，可随时一键撤回并禁止复学。
+    subordinateBadge: 低于作者铁律
+    status_active: 生效中
+    status_superseded: 已被替代
+    status_retracted: 已撤回
+    restoreSupersededBtn: 恢复此旧版
+
+# ── chain ──
+# 09-13 子3 W3：写作页时间线的 chain.* 命名空间（节点名表/段名/phase 分层/产出卡文案）。
+# 23 节点名（design §3 归档表）+ 段/层/卡片标签。line kind 是中文预渲染串透传（D-f——
+# 两 locale 同显，升级票 deferred）；severity 等 UI 侧枚举正常 i18n。
+chain:
+  segment:
+    plan: "规划环"
+    loop: "自审环"
+    extract: "提取段"
+    planInfo: "任务卡编译 + 独立审"
+    loopInfo: "环内收敛 · 不经对话栏"
+    extractInfo: "对终稿一次 · 接受后自动跑"
+  lap:
+    label: "第 {n} 圈"
+    historyHint: "历史圈默认折叠 · 点开回看"
+    summary: "{count} 个节点 · {decision}"
+    summaryWithReason: "{count} 个节点 · {decision}（{reason}）"
+  phase:
+    research: "调查思考"
+    writing: "写作思考"
+    declaration: "申报思考"
+    other: "思考"
+    live: "实时"
+    doneReview: "完成可回看"
+  node:
+    brief-compiler-node: "任务卡编译"
+    brief-reviewer-node: "规划审核"
+    revision-optimizer-node: "改稿意图编译"
+    draft-writer-agent: "写手"
+    revision-guard-agent: "保义护栏"
+    lint-node: "去AI味扫描"
+    multi-review-agent: "14维审读"
+    completeness-verify-node: "跨弧完整性"
+    route-agent: "路由判决"
+    world-extractor-physical: "世界提取·物理"
+    world-extractor-cognitive: "世界提取·认知"
+    world-extractor-emotional: "世界提取·情感"
+    world-extractor-relational: "世界提取·关系"
+    world-extractor-factional: "世界提取·阵营"
+    world-merge-node: "世界合并落表"
+    emotion-verify-node: "情绪轨迹校验"
+    promise-emergence-node: "伏笔涌现"
+    arc-emergence-node: "弧节拍"
+    chapter-summary-node: "章摘要"
+    storytime-drift-node: "时间线漂移"
+    mention-ledger-node: "共现账"
+    story-sync-agent: "反哺提取"
+    feedback-ledger-node: "经验账"
+    post-write-extract: "精简写后提取"
+    post-write-settle: "精简写后结算"
+  sev:
+    hard: "硬"
+    soft: "软"
+    block: "硬"
+    warn: "软"
+    info: "提示"
+    missing: "缺失"
+    under-developed: "欠展开"
+  thinking:
+    summary: "思考流 · {n} 字"
+    empty: "思考流"
+  tools:
+    summary: "调查 {n} 次"
+  prose:
+    label: "正文流"
+    generating: "正在生成……"
+    words: "{n} 字"
+  artifact:
+    briefTitle: "本章任务卡"
+    findingsTitle: "审读发现"
+    routeTitle: "路由判决"
+    lineTitle: "产出"
+    count: "{n} 条"
+    truncated: "已截断 · 共 {total} 条"
+    briefSummary: "产出卡"
+    findingsSummary: "findings · {n} 条"
+    itemsSummary: "{label} · {n} 条"
+    routeSummary: "路由判决 · {decision}"
+    empty: "（空）"
+  chip:
+    pass: "通过"
+    findings: "{hard} 硬 {soft} 软"
+    findingsHard: "{hard} 硬"
+    findingsSoft: "{soft} 软"
+
+# ── lint ──
+lint:
+  # ── 工具栏 ──
+  scan: "扫描全稿"
+  scanning: "扫描中…"
+  classify: "语境判断"
+  classifying: "判断中…"
+  classifyDisabledNoModel: "未配置模型——请先在「模型」中启用一个模型（review-judge 档未配置时自动选择）"
+  classifyDisabledNoReport: "请先扫描全稿"
+  degraded: "语境判断降级（未配置模型 / 调用失败）——静态结果独立可用"
+  reportAt: "报告时间：{time}"
+  # ── severity 过滤 ──
+  severityAll: "全部"
+  severityHigh: "高"
+  severityMedium: "中"
+  severityLow: "低"
+  severityEmpty: "该级别无命中"
+  issuesTitle: "命中清单（{n}）"
+  densityTitle: "密度指纹（{n}）"
+  densityRow: "{hits} 次（每千字 {perKilo}）"
+  emptyReport: "尚无扫描结果——点击「扫描全稿」开始。"
+  noProject: "请先打开一个项目。"
+  # ── 扫描覆盖面（批 A 字段消费）──
+  skippedSummary: "跳过 {n} 章（未入扫描）：{reasons}"
+  degradedChapters: "{n} 章扫描降级（引擎异常，结果可能不完整）：{chapters}"
+  classifyPartial: "语境判断部分覆盖（部分规则组无判定）"
+  # ── issue 行 ──
+  locate: "{chapter} 第{line}行"
+  verdictBadge: "真阳性 {ratio}%"
+  groupCount: "×{n}"
+  suggestReplace: "建议改为「{text}」"
+  suggestDelete: "建议删除"
+  truncated: "已截断——共 {n} 条命中，仅显示前 300 条；完整筛选与导出见全稿诊断报告。"
+  openFailed: "打开章节文件失败"
+  # ── 机械修复 ──
+  fixesTitle: "机械修复（fixability:auto）"
+  fixPatchCount: "{n} 条补丁（删除 {del}）"
+  fixDelete: "删除"
+  fixReplace: "替换"
+  noFixes: "本次扫描无可机械修复项。"
+  applyFix: "应用修复"
+  applying: "应用中…"
+  noFixSelection: "请先勾选要修复的章节。"
+  applySuccess: "已修复 {n} 章。"
+  confirmTitle: "确认应用机械修复"
+  confirmBody: "将修改以下章节的正文（确定性替换，不经 LLM）："
+  confirmChapter: "{chapter}：{n} 条"
+  confirmDeletions: "（其中删除类 {n} 条——直接移除命中文字）"
+  confirm: "确认应用"
+  cancel: "取消"
+  # ── 错误码（模式 A） ──
+  errorNoProject: "缺少项目路径。"
+  errorProjectNotFound: "项目文件无法读取（损坏或缺失），请重新打开项目。"
+  errorEngine: "lint 规则库装载失败，请重试或重装应用。"
+  errorInvalidPatches: "修复补丁载荷无效，请重新扫描后再试。"
+  errorOperation: "操作失败：{reason}"
+  flushFailed: "未保存正文落盘失败，已中止应用修复以防覆盖最新输入：{reason}"
+
+# ── authorCalendar ──
+authorCalendar:
+  title: 历法规则
+  description: 保留历史规则；预览新版本，并明确选择既有日期如何迁移。
+  notReady: 请先读取当前作品来源，再编辑历法。
+  create: 从公历规则新建历法
+  existing: 既有历法版本
+  choose: 请选择…
+  name: 历法名称
+  domain: 故事世界／时间域
+  weekLength: 每周天数
+  weekStart: 第零日的星期序号（从 0 开始）
+  months: 月份与节日
+  segmentName: 名称
+  days: 天数
+  segmentKind: 类型
+  month: 月份
+  festival: 节日
+  outsideWeek: 不计入星期循环
+  leapRules: 闰日与周期性月份
+  occurrencePeriod: 此月份每隔几年出现（选填）
+  period: 重复周期（年）
+  residues: 周期内的年份序号，用逗号分隔（从 0 开始）
+  addLeap: 添加闰日规则
+  removeLeap: 移除闰日规则
+  addSegment: 添加月份或节日
+  removeSegment: 移除月份或节日
+  unitsAndEras: 周期、单位与纪元
+  cycleYears: 完整重复周期的年数
+  ticksPerDay: 一天包含的最小单位数
+  unitName: 单位名称
+  unitSize: 该单位包含的最小单位数
+  addUnit: 添加单位
+  removeUnit: 移除单位
+  label: 纪元名称
+  startYear: 起始天文年
+  endYear: 结束天文年
+  firstLabel: 起始年的显示年数
+  direction: 年数方向
+  forward: 正向计年
+  backward: 倒数计年
+  addEra: 添加纪元
+  removeEra: 移除纪元
+  newRevision: 编辑为新的历法版本
+  affected: 此版本正用于 {count} 个日期锚点
+  applyAll: 为全部受影响锚点选择迁移规则
+  perAnchor: 分别调整各个锚点
+  mode:
+    keep-old: 保留旧历法解释
+    preserve-date: 保留书写日期
+    preserve-coordinate: 保留时间坐标
+  year: 年
+  day: 日
+  checkDate: 用当前规则检查日期
+  firstSegment: 检查草稿历法中第一个月份或节日内的日期。
+  validDate: 此日期符合草稿规则。
+  invalidDate: 此日期不符合当前规则。
+  previewRequired: 保存前必须取得完整历法预览。
+  previewSummary: 预览：保留 {calendars} 个历法版本、{anchors} 个锚点及 {plans} 个作者计划；作品尚未改变。
+  preview: 预览
+  apply: 保存已预览的变更
+  saved: 历法变更已保存到当前作品。
+  saveFailed: 历法变更未保存，草稿仍保留。
+  stale: 作品来源已变化。可保留此草稿供参考，或放弃草稿并重新读取后再预览。
+  discard: 放弃当前表单
+  close: 关闭
+
+chapterSwipes:
+  pillLabel: "稿 {current}/{total}"
+  triggerAria: "查看本章全部版本（当前第 {current} 稿，共 {total} 稿）"
+  prevTooltip: "上一稿"
+  nextTooltip: "下一稿"
+  popoverTitle: "本章草稿版本"
+  countLabel: "共 {count} 稿"
+  currentBadge: "当前稿"
+  charCount: "{count} 字"
+  compareBtn: "对比差异"
+  hideCompareBtn: "收起对比"
+  switchBtn: "切换到此稿"
+  diffHeader: "相对当前稿的变化预览"
+  diffIdentical: "与当前稿正文一致"
+  switchedToast: "已切换到第 {current}/{total} 稿"
+  switchFailedToast: "切换草稿版本失败"
+  source:
+    pre_revision: "修改前原稿"
+    revised: "改稿版本"
+    draw_adopt: "抽卡采纳"
+    partial_aborted: "中止保留半稿"
+    manual_snapshot: "手动快照"
+
+conditionalFeedback:
+  sectionTitle: "定向修改意见与即时备忘"
+  sectionDesc: "设置一次性下轮修订备忘，或按角色、场景标签与章节类型条件生效的常驻修改意见。"
+  enabledBadge: "已启用 {count} 条"
+  ephemeralActiveBadge: "待生效即时意见"
+  ephemeralTitle: "一次性即时意见"
+  ephemeralDesc: "在下一次整章审稿或改稿中自动生效一次，消费后即刻清空；不会影响局部选区行内改写。"
+  ephemeralPlaceholder: "例如：下一轮改稿把雨夜对话收紧一半，补出主角手抖的细节……"
+  clearBtn: "清空"
+  rulesTitle: "条件化修改意见库"
+  rulesDesc: "命中条件的意见会自动注入对应创作与修订环节，无需每轮重复提醒。"
+  addRuleBtn: "新增意见"
+  emptyHint: "尚未添加条件化修改意见。点击右上角「新增意见」按角色、标签或章节类型定制固定指令。"
+  formTitleLabel: "意见标题"
+  formTitlePlaceholder: "例如：克制悬疑对白节奏"
+  formInstructionLabel: "修改指令内容"
+  formInstructionPlaceholder: "写出清晰可执行的写法或修改要求……"
+  formScopesLabel: "适用环节"
+  scope:
+    write: "写章"
+    review: "审稿"
+    revise: "改稿"
+    inline_edit: "行内改写"
+  formConditionLabel: "触发条件"
+  conditionAlways: "所有章节始终生效"
+  conditionCharactersLabel: "出场角色 ID（逗号分隔）"
+  conditionCharactersPlaceholder: "例如：char-lin, char-shen"
+  conditionTagsLabel: "场景标签（逗号分隔）"
+  conditionTagsPlaceholder: "例如：雨夜, 对峙, 悬疑"
+  conditionChapterKindsLabel: "章节类型"
+  chapterKind:
+    normal: "主线正章"
+    interlude: "番外 / 间章"
+    prologue: "序章"
+    epilogue: "尾声"
+  formRatingScopeLabel: "分级适用范围"
+  ratingScope:
+    general: "全龄通用"
+    adult_only: "仅成人轨生效"
+  saveRuleBtn: "保存意见"
+  cancelBtn: "取消"
+  validationRequired: "请填写标题、指令内容，并至少选择一项适用环节与有效触发条件。"
+  conditionAlwaysTag: "全局常驻"
+  conditionFilteredTag: "按条件触发"
+  metaCharacters: "角色：{value}"
+  metaTags: "标签：{value}"
+  metaKinds: "章节：{value}"
+  toggleRuleAria: "启用或停用「{title}」"
+  editRuleAria: "编辑「{title}」"
+  deleteRuleAria: "删除「{title}」"

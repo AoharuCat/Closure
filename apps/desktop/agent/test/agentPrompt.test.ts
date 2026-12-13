@@ -3,7 +3,11 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
-import { parseAgentPromptYaml, loadAgentPrompt, setPromptsBaseDir } from '../src/prompt/agentPrompt';
+import {
+  parseAgentPromptYaml,
+  loadAgentPrompt,
+  setPromptsBaseDir,
+} from '../src/prompt/agentPrompt';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 4.0 §4.2 / implement.md 2.3：loadAgentPrompt / parseAgentPromptYaml。

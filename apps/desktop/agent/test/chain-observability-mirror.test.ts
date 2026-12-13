@@ -22,7 +22,7 @@ import {
   ARTIFACT_SUMMARY_SAMPLES as UI_ARTIFACT_SUMMARY_SAMPLES,
   PAUSE_KIND_SAMPLES as UI_PAUSE_KIND_SAMPLES,
   TOOL_EVENT_SAMPLES as UI_TOOL_EVENT_SAMPLES,
-} from '../../client/ui/src/shared/store/chainObservabilityMirror.samples';
+} from '../../client/ui/test/fixtures/chainObservabilityMirror.samples';
 
 describe('CR-6 UI 镜像漂移守卫——双文件 fixture 对拍', () => {
   it('agent 类型锚样本 ≡ ui 镜像锚样本（deep-equal；任一侧漂移即红，强制两文件同步改）', () => {

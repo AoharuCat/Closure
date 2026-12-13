@@ -1,0 +1,460 @@
+# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
+
+cocreation:
+  common:
+    actionFailed: 操作失敗，請稍後再試
+    back: 上一步
+    bridgeUnavailableDesc: 請先開啟本地作品專案後再使用此共創功能。
+    bridgeUnavailableTitle: 共創核心暫時無法使用
+    cancel: 取消
+    chapterNumber: 第 {order} 章
+    close: 關閉
+    collapse: 收合
+    delete: 刪除
+    expand: 展開
+    loadFailed: 載入失敗
+    loading: 載入中…
+    openModelSettings: 前往模型設定
+    refresh: 重新整理
+    save: 儲存
+    saving: 儲存中…
+    track:
+      adult_only: 成人專軌
+      all_ages: 全齡軌
+      dual_track_adult: 雙軌（成人檢視）
+      dual_track_public: 雙軌（公開檢視）
+  entry:
+    drawMode: Draw 多候選抽卡
+    finalContextInspector: 5 槽上下文檢視器
+    foreshadowGantt: 全書懸念甘特圖
+    recallPreview: 0-LLM 召回預覽
+    safeRename: 全書安全重新命名
+    safeRenameTooltip: 跨章節與設定安全重新命名實體，支援衝突守衛與一鍵復原
+    styleLearning: 改稿文風學習
+    volumeRetrospective: 卷末復盤與 POV 稽核
+    writingMenu: 共創工具
+    writingMenuTooltip: 開啟文風學習、0-LLM 召回預覽、懸念甘特圖、卷末復盤與多候選抽卡
+  style:
+    afterTextLabel: 作者定稿
+    afterTextPlaceholder: 貼上或輸入你修改後的定稿片段…
+    approve: 採納
+    authorNoteLabel: 改稿備註（選填）
+    authorNotePlaceholder: 例如：刪掉心理總結句，改用動作承接
+    beforeTextLabel: AI 初稿
+    beforeTextPlaceholder: 貼上或輸入 AI 生成的初稿片段…
+    chapterTitleLabel: 來源章節
+    chapterTitlePlaceholder: 例如：第 12 章 雨夜對峙
+    charRatioBadge: 字數比 {ratio}x
+    deleteConfirmMessage: 刪除後將從本專案文風樣本庫移除，無法復原。
+    deleteConfirmTitle: 確認刪除此文風樣本？
+    emptyDesc: 記錄你修改 AI 初稿的前後對照，系統會自動提煉你的節奏與去 AI 味偏好。
+    emptyTitle: 尚無文風學習樣本
+    filter:
+      all: 全部
+      approved: 已採納
+      pending: 待審核
+      rejected: 已忽略
+    formValidationEmpty: 請同時填寫 AI 初稿與作者定稿內容。
+    hideFewShot: 隱藏注入提示詞
+    kpi:
+      approved: 已採納樣本
+      charRatio: 平均字數比
+      pending: 待審樣本
+      slopReduction: 去 AI 味降幅
+    modelStandbyHint: 目前尚未啟用文字模型；你仍可零費用記錄與審核改稿樣本，設定模型後將自動注入寫作。
+    notePrefix: 作者備註：{note}
+    previewFewShot: 預覽注入提示詞
+    profileTitle: 本書文風畫像
+    recordButton: 記錄樣本
+    recordFormTitle: 手動記錄改稿對照
+    recordHint: 僅擷取差異片段與量化特徵，本機零費用計算。
+    reject: 忽略
+    sampleCount: 共 {count} 筆樣本
+    slopDropBadge: AI 味 -{value}
+    status:
+      approved: 已採納
+      pending: 待審核
+      rejected: 已忽略
+    submitRecord: 儲存為待審樣本
+    subtitle: 從作者真實改稿差異中提煉文風偏好，按需採納並注入後續創作
+    title: 改稿文風學習
+    toast:
+      approve: 已採納此樣本，將參與後續文風注入
+      delete: 已刪除文風樣本
+      noDiff: 初稿與定稿內容一致，未記錄新樣本
+      note: 已更新樣本備註
+      recorded: 已記錄改稿樣本，等待你的審核
+      reject: 已忽略此樣本
+    trait:
+      crispSentences: 偏好短句斷行與俐落節奏
+      expandedDetail: 偏好延展細節與具體動作
+      flowingSentences: 偏好從容舒展的長句敘述
+      moreDialogue: 偏好用對白與交鋒推進劇情
+      reducedAiSlop: 主動清除 AI 套話與抽象總結
+      restrainedNarration: 偏好克制敘述與動作留白
+      tighterProse: 偏好精簡壓縮，刪減冗餘水詞
+    untitledSample: 未命名樣本
+  recall:
+    assembledPromptTitle: 4 層組合上下文預覽
+    backfilledTitle: 空洞回填項（{count}）
+    budgetLabel: 上下文預算上限
+    budgetOption: "{tokens} Tokens"
+    channel:
+      fts5: FTS5 詞法
+      storyGraph: StoryGraph 圖譜
+      vecPrimary: 語意主向量
+      vecResidual: 語意殘差向量
+    channelsTitle: 3 路正交召回分布
+    delimitersBalanced: 定界符平衡
+    delimitersUnbalanced: 定界符待校驗
+    excludedBadge: 地平線／軌道過濾 {count} 筆
+    graphFallback: 已觸發圖譜降級回退
+    hitsTitle: 命中片段（{count}）
+    horizonChapterOption: 第 {order} 章 · {title}
+    horizonLabel: 章節視角地平線（防劇透上限）
+    idleDesc: 輸入人物、道具或情節關鍵字，立即以 0 模型費用檢視召回命中與 4 層預算。
+    idleTitle: 準備就緒，隨時預覽召回
+    llmCallsCount: "{count} 次模型呼叫"
+    noHits: 目前查詢與地平線條件下尚無命中片段。
+    queryLabel: 召回查詢詞
+    queryPlaceholder: 輸入角色名、關鍵道具、伏筆或場景關鍵字…
+    rrfScore: RRF {score}
+    runPreview: 立即 0 費用預覽
+    subtitle: 即時檢視 FTS5／語意向量／StoryGraph 三路召回與防劇透地平線
+    tier:
+      L0: L0 核心骨架
+      L1: L1 設定卡片
+      L2: L2 近期章節
+      L3: L3 戰術召回
+    tiersTitle: 4 層 Token 預算佔用
+    title: 0-LLM 召回預覽
+    totalTokensBadge: 估算 {tokens} Tokens
+    trackBadge: 軌道：{track}
+    truncated: 已截斷
+    zeroCostHint: 純本機檢索引擎即時模擬，不消耗任何模型額度。
+    zeroLlmBadge: 0-LLM 零費用
+  inspector:
+    clearAction: 清空槽位
+    clearConfirmMessage: 將清空目前工作階段記憶體中的上下文快照槽位，不影響對話紀錄。
+    clearConfirmTitle: 確認清空上下文槽位？
+    emptyDesc: 發起對話或工具呼叫後，系統會自動在記憶體中保留最近 {maxSlots} 輪去敏後的最終上下文。
+    emptyTitle: 目前工作階段尚無上下文快照
+    kpi:
+      compaction: 壓縮輪次
+      redactions: 已去敏敏感項
+      tokens: 估算／視窗容量
+      utilization: 上下文佔用率
+    noSessionDesc: 請先開啟專案並進入一個使用中的助手工作階段。
+    noSessionTitle: 尚無可檢視的工作階段
+    payloadTitle: 去敏後最終送往模型的上下文載荷
+    prunedTitle: 本輪裁剪項目（{count}）
+    sanitizedBadge: 憑證已去敏
+    savedTokens: 省 {tokens} Tokens
+    slotLabel: "槽位 #{seq} · {percent}%"
+    slotsAria: 最近上下文快照槽位
+    subtitle: 記憶體中環形保留最近 {maxSlots} 輪完整送給模型的上下文快照與預算明細
+    tierBreakdownTitle: 4 層預算佔比與項目明細
+    tierStat: "{tokens} Tokens（{percent}%）· {items} 項"
+    title: 5 槽 FinalContext 檢視器
+    toast:
+      cleared: 已清空目前工作階段上下文快照槽位
+    turnMeta: 輪次 {turnId} · SHA {sha}
+  foreshadow:
+    addButton: 新增伏筆／資訊差
+    badge:
+      dueSoon: 臨期 {count}
+      infoGap: 資訊差 {count}
+      overdue: 超期 {count}
+    currentCursor: 目前第 {order} 章
+    deadlineNote: 約定回收上限：第 {chapter} 章
+    detailLine: 第 {start} 章 → 第 {end} 章（跨度 {span} 章）
+    emptyDesc: 記錄埋設伏筆、讀者承諾或角色間資訊差，即可在此以純 CSS 時間軸一目了然。
+    emptyTitle: 尚未登記伏筆或資訊差
+    field:
+      deadlineChapter: 預計回收章節（選填）
+      deadlinePlaceholder: 例如：25
+      holderCharacter: 知情角色（資訊差）
+      holderPlaceholder: 誰掌握此秘密／資訊差？
+      kind: 類型
+      plantedChapter: 埋設章節序號
+      status: 目前狀態
+      summary: 簡述（選填）
+      summaryPlaceholder: 記錄埋設細節或預期回收方式…
+      title: 標題
+      titlePlaceholder: 例如：毒茶暗印／失落的銀鑰匙
+    footer:
+      clear: 目前章節尚無緊迫伏筆或超期承諾
+      dueSoonPart: "{count} 條臨期"
+      infoGapPart: "{count} 條資訊差活躍"
+      openTooltip: 點擊展開全書懸念甘特圖與伏筆管理
+      overduePart: "{count} 條超期未收"
+      withTop: "{summary} · 重點：{title}"
+      withTopAndHolder: "{summary} · 重點：{title}（知情：{holder}）"
+    formHint: 儲存至專案 SQLite 連續性帳本，受雙軌與欄位鎖保護。
+    formTitle: 登記伏筆／資訊差
+    ganttSubtitle: 純 CSS 章節跨度泳道，一眼識別超期伏筆與一等角色資訊差
+    ganttTitle: 全書懸念甘特圖
+    holderBadge: 知情：{name}
+    kind:
+      foreshadow: 伏筆
+      info_gap: 資訊差
+      mystery: 懸念謎團
+      promise: 讀者承諾
+    legend:
+      infoGap: 資訊差
+      overdue: 已超期
+      planted: 已埋設
+      resolved: 已回收
+    spanLabel: Ch.{start}–{end}
+    status:
+      abandoned: 已棄置
+      echoed: 已呼應
+      overdue: 已超期
+      planted: 已埋設
+      resolved: 已回收
+    threadColumn: 懸念線索
+    toast:
+      saved: 已儲存伏筆線索
+  retro:
+    buildButton: 產生本卷復盤
+    carryOverCount: 結轉 {count} 條線索
+    field:
+      endChapter: 結束章節
+      startChapter: 起始章節
+      volumeIndex: 卷序號
+      volumeTitle: 卷名（選填）
+      volumeTitlePlaceholder: 例如：第一卷 潛龍在淵
+    growthTitle: 本卷角色狀態躍遷
+    handoffTitle: 下卷開篇回寫包預覽
+    kpi:
+      fulfillment: 承諾兌現率
+      growthCount: 角色躍遷數
+      infoGaps: 未解資訊差
+      unresolved: 未閉環伏筆
+    loadNextOpening: 預覽下卷開篇包
+    nextOpeningTitle: 第 {volume} 卷開篇回寫包
+    pacing:
+      empty: 本卷區間尚無歸檔章節字數統計。
+      summary: 本卷共 {chapterCount} 章，均章 {avgWordCountPerChapter} 字（區間 {minWordCount}–{maxWordCount} 字），待回收線索 {unresolvedThreadCount} 條。
+    pacingTitle: 結構化節奏評價
+    subtitle: 彙整未閉環伏筆、角色狀態躍遷、承諾兌現率與下卷開篇回寫包
+    title: 卷末復盤與連續性稽核
+    toast:
+      built: 已產生並保存本卷復盤報告
+      noOpeningContext: 尚未找到上一卷可結轉的開篇回寫包
+    unresolvedListTitle: 待結轉下卷的未閉環線索
+  pov:
+    chapterTextLabel: 待稽核章節正文
+    chapterTextPlaceholder: 貼上需要檢查視角的正文段落…
+    characterLabel: 角色名
+    characterPlaceholder: 例如：林墨
+    checkedSummary: 已校驗 {checked} 條認知斷言，略過未定位引文 {skipped} 條。
+    knowledgeKeyLabel: 知識點鍵
+    knowledgeKeyPlaceholder: 例如：poison_source
+    leakTitle: 發現 {count} 處 POV 全知劇透違例
+    leakType:
+      mistaken-belief-violation: 違背錯誤認知態
+      unacquired-knowledge: 未獲知資訊提前洩漏
+    passTitle: 未發現 POV 全知劇透
+    quoteLabel: 原文引句（選填）
+    quotePlaceholder: 留空將預設擷取章節片段校驗
+    runButton: 執行 4 動詞 POV 稽核
+    subtitle: 根據角色在目前章節地平線的已知／未知／誤信邊界，攔截全知視角洩密。
+    title: 4 動詞 POV 全知劇透稽核
+  draw:
+    addDirection: 新增方向
+    adoptAction: 採納此版並寫入
+    adoptConfirmMessage: 將採納「{label}」候選稿並寫入目前目標章節，其餘候選將被捨棄。確認繼續？
+    adoptConfirmTitle: 確認採納此候選稿？
+    adoptedLabel: 已採納寫入
+    avgSentence: 均句 {value} 字
+    basePromptLabel: 場景核心指令
+    basePromptPlaceholder: 描述這一段要寫的核心衝突、出場人物與情節點…
+    charsBadge: "{count} 字"
+    defaultChapterPrompt: 為「{title}」產生多方向候選正文，保持前文連貫與人物口吻一致。
+    dialogueRatio: 對白 {percent}%
+    directionLabelAria: 方向 {index} 名稱
+    directionLabelPlaceholder: 方向名稱
+    directionStyleAria: 方向 {index} 風格指令
+    directionStylePlaceholder: 風格／節奏側重說明…
+    directionsTitle: 抽卡方向設定（{count}/10）
+    errorBadge: 產生失敗
+    generating: 平行產生候選中…
+    generatingDesc: 正在依 {count} 個方向平行產生純文字候選稿，請稍候…
+    latencyMs: "{ms} ms"
+    noModelBadge: 未設定文字模型
+    noModelDesc: Draw 多候選抽卡需要至少啟用 1 個文字模型；請先前往模型設定完成配置。
+    noModelTitle: 尚未偵測到可用文字模型
+    preset:
+      atmosphereLabel: 氛圍沉浸
+      atmospherePrompt: 強化感官細節、環境情緒與留白餘韻，避免直白說教。
+      dialogueLabel: 對白交鋒
+      dialoguePrompt: 以高張力對白和潛台詞推進博弈，動作點綴精煉。
+      extraLabel: 方向 {index}
+      extraPrompt: 嘗試另一種敘事視角或節奏展開。
+      tensionLabel: 緊湊高燃
+      tensionPrompt: 加快敘事節奏、縮短句長，聚焦即時衝突與動作壓迫感。
+    removeDirection: 移除此方向
+    resultsTitle: 候選結果對比（{count} 組）
+    runButton: 開始 {count} 路抽卡
+    subtitle: 支援 2–10 路多方向抽卡、開篇競技場盲排與同題三景調度，擇優寫入或融合改寫
+    textOnlyBadge: 純文字抽卡 · 0 生圖
+    title: Draw Mode 多候選對比選卡
+    toast:
+      adopted: 已採納「{label}」並寫入（{chars} 字）
+    winnerBadge: 已勝出
+    targetChapterLabel: 目標寫入章節
+    targetChapterPlaceholder: 請選擇要寫入的章節
+    noTargetChapterHint: 目前專案尚無可用章節檔案，請先建立章節後再採納寫入。
+    arena:
+      modeAria: 抽卡模式切換
+      modeStandard: 標準抽卡
+      modeOpening: 開篇競技場
+      modeScenarioPivot: 同題三景
+      variantCountLabel: 候選數量
+      variantCountOption: "{count} 路候選"
+      openingModeHint: 預設啟用 5 路正交開篇策略與反套路黑名單，自動注入全書大綱、文風與作者偏好，並附盲排與前三章簽約評分。
+      antiClicheLabel: 額外反套路避雷詞（選填，逗號分隔）
+      antiClichePlaceholder: 例如：空氣彷彿凝固、嘴角微微上揚、瞳孔驟縮…
+      directorPresetsTitle: 導演調度約束（選填）
+      selectedCount: 已選 {count}/4
+      preset:
+        lower_volume_undercurrent: 降音量暗流
+        zero_psych_pure_action: 零心理純動作
+        foil_noise_buffer: 配角雜音墊場
+        moving_stage: 移動舞台
+      optionalConstraintsToggle: 情景錨定約束（時空 / 關係 / 道具 / 感官）
+      optionalConstraintsHeader: 同題三景情景錨定
+      optTimeSpace: 時空座標
+      optTimeSpacePlaceholder: 例如：雨夜候車大廳，末班車停駛前十分鐘
+      optRelationshipPressure: 關係張力
+      optRelationshipPressurePlaceholder: 例如：表面客氣的舊搭檔，各自藏著一張底牌
+      optCorePropOrSecret: 核心道具或秘密
+      optCorePropOrSecretPlaceholder: 例如：口袋裡已經停走的銅懷錶
+      optSensoryAnchor: 感官錨點
+      optSensoryAnchorPlaceholder: 例如：鐵鏽雨腥味與日光燈管低頻嗡鳴
+      cancelRun: 取消本輪產生
+      cancelledToast: 已取消目前候選取樣
+      autoCreateCh1Hint: 目前專案尚無章節；開篇競技場採納後將自動建立第一章並綁定大綱。
+      adoptCreateCh1Action: 採納並建立第一章
+      rankingBlindPairwise: 雙向盲評排序
+      rankingRubricRank: 簽約與文風排序
+      groundedBadge: 已載入全書設定與文風
+      sortByRank: 依盲排置頂
+      sideBySideCompare: 並排對比
+      pickForCompareOrHybrid: 選擇「{label}」用於對比或融合
+      rankBadge: "盲排 #{rank}"
+      signingScoreBadge: 簽約 {score} 分
+      hybridAction: 融合合成（{count}）
+      hybridTitle: 多案雜交融合
+      hybridSelectedBadge: 已勾選 {count} 案（需 ≥ 2）
+      hybridInstructionsLabel: 融合取捨指令（選填）
+      hybridInstructionsPlaceholder: 例如：採用方案一的懸念開場，接方案三的冷峻對白節奏…
+      hybridHint: 勾選至少 2 個候選稿，將擇優融合為單版並原子寫入。
+      hybridSubmit: 融合並寫入目標章
+      hybridSuccessToast: 已完成多案融合並寫入（{chars} 字）
+      critiqueAction: 批評並重抽
+      critiqueTitle: 批評回饋 → 記入偏好並重抽
+      critiqueLabel: 本輪不滿意之處 / 迭代要求
+      critiquePlaceholder: 例如：開頭鋪陳太慢、心理描寫偏多，改為用動作與異常細節直接入戲…
+      positiveReplacementLabel: 期望替代寫法（選填）
+      positiveReplacementPlaceholder: 例如：開篇前 150 字直接落實具體衝突動作與感官細節
+      critiqueHint: 送出後將把本次意見記入創作偏好記憶，並立即依新要求重抽一輪。
+      critiqueSubmit: 記入偏好並立即重抽
+      critiqueRegenToast: 已記住你的回饋，並完成新一輪候選取樣
+      critiqueSavedNotice: 已記住創作偏好：{summary}
+  rename:
+    blockersTitle: 存在阻斷項，無法執行重新命名
+    committedSummary: 已將「{oldName}」交易式取代為「{newName}」，共更新 {files} 個檔案。
+    committedTitle: 全書安全重新命名已完成
+    currentNameBadge: 目前名稱：{name}
+    diag:
+      emptyName: 新名稱不可為空。
+      lockedCard: 實體卡「{oldName}」已鎖定，目前角色無權直接改名。
+      lockedGraphNode: 關係圖節點（{nodeId}）已鎖定，請先解鎖後再改名。
+      manualReviewItems: 另有 {count} 處同級設定卡正文中提及舊名，建議隨後人工複核。
+      newNameCollision: 新名稱「{newName}」與現有 {count} 張實體卡重名，請更換。
+      oldNameCollision: 舊名稱「{oldName}」在 {count} 張實體卡中重複，自動取代可能誤傷。
+      sameName: 新名稱與目前名稱「{name}」相同，無需修改。
+      sandboxReadonly: 示範書沙盒為唯讀模式，禁止執行全書重新命名。
+      siblingCardMention: 其他設定卡描述中提及舊名稱
+      snapshotsKeepHistory: 歷史版本快照與稽核日誌將保留改名前的紀錄，不做追溯竄改。
+    entitySelectLabel: 選擇目標實體
+    executeAction: 確認交易執行
+    fileChangesTitle: 受影響檔案預覽（{count} 個）
+    hitsCount: "{count} 處取代"
+    kpi:
+      chapterHits: 章節正文命中
+      files: 涉及檔案數
+      manualReview: 待人工複核
+    newNameLabel: 新名稱
+    newNamePlaceholder: 輸入規範新名稱…
+    noEntitiesDesc: 請先在設定頁建立至少一張角色／地點／物品等實體卡。
+    noEntitiesTitle: 目前專案尚無可重新命名實體
+    patchIdLabel: 主行程復原憑證：{patchId}
+    previewAction: 預覽影響範圍
+    scanning: 正在掃描全書章節與設定索引…
+    step:
+      committed: 完成與復原
+      configure: 選擇與命名
+      preview: 影響預覽與衝突守衛
+    step1Hint: 預覽階段純唯讀掃描，不會更動任何檔案；正式執行具 CAS 基線校驗與一鍵復原。
+    stepperAria: 安全重新命名步驟
+    subtitle: 跨章節正文、設定文件與結構化圖譜交易式取代，具備詞邊界保護與一鍵回滾
+    title: 全書安全實體重新命名
+    toast:
+      executed: 已安全更新 {files} 個檔案（共 {replacements} 處取代）
+      undoComplete: 已完整復原此次重新命名，恢復 {restored} 個檔案
+      undoPartial: 已恢復 {restored} 個檔案，安全略過 {skipped} 個已手動編輯檔案
+    undoAction: 復原此次重新命名
+    undoCardTitle: 一鍵復原此次重新命名
+    undoResultSummary: 復原完成：恢復 {restored} 個檔案，安全略過 {skipped} 個檔案。
+    warningsTitle: 風險提醒
+  turnUndo:
+    button: 復原本輪寫入（{count}）
+    confirmAction: 確認逆序復原
+    confirmMessage: 將按逆序安全復原本輪助手寫入的 {count} 項檔案變更；若你在本輪後手動編輯過某檔案，系統會自動略過以防覆蓋。
+    confirmTitle: 確認整輪逆序復原？
+    skipNoticeDesc: 以下檔案在本輪結束後存在你的手動更動或磁碟狀態已變，系統已自動略過未覆蓋，以保護你的後續修改：
+    skipNoticeTitle: 已保護 {skipped} 個檔案未覆蓋（已安全恢復 {restored} 個）
+    skipReason:
+      target-missing-on-disk: 磁碟檔案已不存在
+      user-modified-after-turn: 輪後已被手動編輯
+    toast:
+      allRestored: 已按逆序完整恢復本輪 {count} 處檔案寫入
+      failed: 復原時有 {count} 個檔案恢復失敗，請檢查檔案權限
+      partialWithSkips: 已恢復 {restored} 個檔案，安全略過 {skipped} 個輪後已更動檔案
+    tooltip: 按逆序安全復原本輪 {count} 項檔案寫入
+  errors:
+    permissionDenied: 目前工作階段權限不允許執行此寫入操作，請切換至允許寫入模式或在作者工作區重試。
+    showcaseWriteDenied: 示範沙盒（00000）為唯讀保護模式，已攔截此次寫入。
+    showcaseBillingDenied: 示範沙盒（00000）禁止觸發付費模型或計費呼叫。
+    ratingTrackBlocked: 目前內容受分級軌安全規則攔截，無法執行此操作。
+    drawTargetRequired: 請先選擇有效的目標章節檔案後再採納寫入。
+    bridgeUnavailable: 目前無法連線本機創作核心服務，請確認專案已正確開啟。
+  enums:
+    entityKind:
+      character: 角色
+      location: 地點
+      prop: 道具
+      organization: 勢力／組織
+      lore: 世界觀
+      rule: 規則
+      codex: 詞條
+      unknown: 實體
+    targetKind:
+      projectYaml: 專案中繼資料
+      chapterMd: 章節正文
+      settingMd: 設定文件
+      chapter: 章節
+      memory: 故事記憶
+      other: 專案檔案
+    pruneReason:
+      budget: 超出 Token 預算
+      horizon: 超出防劇透章節地平線
+      ratingTrack: 分級軌邊界過濾
+      duplicate: 重複項目去重
+      covered: 已被正文上下文覆蓋
+      stale: 過期上下文淘汰
+      compacted: 已壓縮歸併
+      other: 策略裁剪

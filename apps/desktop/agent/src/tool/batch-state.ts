@@ -1,26 +1,12 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
-import {
-  batchRunStateSchema,
-  type BatchKind,
-  type BatchRunState,
-} from '@orison/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { batchRunStateSchema, type BatchKind, type BatchRunState } from '@closure/shared-contracts';
 import { logger } from '../logger';
 import { sessionExistsOnDisk } from '../agent/session';
-
-// ── Story 3.5（design §6 / §5.1）：批量状态磁盘持久 + 消息盖章 registry（纯代码，ADR-3）──
-//
-// `{projectPath}/.orison/batches.json` —— 单文件 JSON 数组（活跃 + 近期，cap 10 LRU 清）。
-// 读写经 shared-contracts fs/atomicWrite（既有）；BOM-strip / malformed → graceful null + warn
-// （mirror workflow.ts loadStructureIssuesForLeader 防御）。**per-element safeParse filter**（坏条目
-// 单独丢不全丢——mirror revision-guard filterValidFindings / CR-4.1-07 哲学）。
-//
-// 🔑 进度真相源 = project state（已落盘章节）+ doneSceneIds 交叉校验；batches.json 是导航态非真相源
-// （崩了可经 batch_status 对账重导）。
-//
-// 范式判据（ADR-3）：状态读写 / LRU / 盖章 = 纯代码记账；「批量怎么跑 / 问什么」归 leader LLM（prompt 协议段）。
+import { isShowcaseSandboxPath } from '../runtime/drawVariants';
 
 const BOM_CHAR_CODE = 0xfeff;
 
@@ -28,7 +14,7 @@ const BOM_CHAR_CODE = 0xfeff;
 export const BATCH_RECORD_CAP = 10;
 
 function batchesFilePath(projectPath: string): string {
-  return path.join(projectPath, '.orison', 'batches.json');
+  return path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'batches.json');
 }
 
 /**
@@ -56,9 +42,6 @@ export function loadBatchRuns(projectPath: string): BatchRunState[] | null {
   try {
     raw = readFileSync(filePath, 'utf-8');
   } catch (err) {
-    // CR-008：IO 错（EBUSY/EPERM 等瞬时不可读）→ null（caller 工具层拒绝写以防重建丢全部记录）+ warn。
-    // **之前实现**返 null，但工具层 `upsertBatchRun`/`saveBatchRuns` 用 `?? []` 静默重建——正是此 bug。
-    // 修法把「重建」决策权从纯函数下沉到工具层（batch-tools start_batch 守卫），避免纯函数层无差别「丢弃」。
     logger.warn(
       { err: err instanceof Error ? err.message : String(err), projectPath },
       'batch-state: batches.json unreadable (transient IO error or missing read perms) → null; caller should refuse overwrite',
@@ -77,11 +60,12 @@ export function loadBatchRuns(projectPath: string): BatchRunState[] | null {
     return null;
   }
   if (!Array.isArray(parsed)) {
-    logger.warn({ projectPath }, 'batch-state: batches.json not an array → null (delete file to reset)');
+    logger.warn(
+      { projectPath },
+      'batch-state: batches.json not an array → null (delete file to reset)',
+    );
     return null;
   }
-  // per-element filter（drop bad keep good）。CR-008：per-element parse **在「文件可读但内容畸形」**
-  // 的合法重建语境下执行——此处重建是合理的（坏条目单独丢不全丢）。区别于「读错」瞬态。
   const runs: BatchRunState[] = [];
   let dropped = 0;
   for (const entry of parsed) {
@@ -104,12 +88,98 @@ export function loadBatchRuns(projectPath: string): BatchRunState[] | null {
 /**
  * 写批量记录数组（atomicWrite + cap 10 LRU：按 createdAt 降序保最新 BATCH_RECORD_CAP 条）。
  * mkdir .orison（项目可能尚未有该目录——批量先于 session 持久化创建目录的防御）。
+ * Wave 10（S1-P0-6）：`00000` / showcase-sandbox 强制 Fail-Closed 禁写盘。
  */
 export function saveBatchRuns(projectPath: string, runs: BatchRunState[]): void {
+  if (isShowcaseSandboxPath(projectPath)) {
+    throw new Error(
+      'batch-state: showcase sandbox (00000) is strictly read-only — refusing to persist batches.json',
+    );
+  }
   const sorted = [...runs].sort((a, b) => b.createdAt - a.createdAt).slice(0, BATCH_RECORD_CAP);
-  const dir = path.join(projectPath, '.orison');
+  const dir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   atomicWriteFileSync(batchesFilePath(projectPath), JSON.stringify(sorted, null, 2), 'utf-8');
+}
+
+export interface PendingStorySyncDraftNotice {
+  episodeId: string;
+  chapterId?: string;
+  runId: string;
+  patchCount: number;
+  reason: string;
+  recordedAt: number;
+}
+
+function pendingStorySyncDraftsFilePath(projectPath: string): string {
+  return path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'pending-story-sync-drafts.json');
+}
+
+export function loadPendingStorySyncDraftNotices(
+  projectPath: string,
+): PendingStorySyncDraftNotice[] {
+  const filePath = pendingStorySyncDraftsFilePath(projectPath);
+  if (!existsSync(filePath)) return [];
+  try {
+    const raw = readFileSync(filePath, 'utf-8');
+    const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
+    const parsed = JSON.parse(bomStripped);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingStorySyncDraftNotice =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as PendingStorySyncDraftNotice).episodeId === 'string' &&
+        typeof (item as PendingStorySyncDraftNotice).runId === 'string' &&
+        typeof (item as PendingStorySyncDraftNotice).patchCount === 'number' &&
+        (item as PendingStorySyncDraftNotice).patchCount > 0,
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function recordPendingStorySyncDraftNotice(
+  projectPath: string,
+  notice: PendingStorySyncDraftNotice,
+): void {
+  if (isShowcaseSandboxPath(projectPath)) return;
+  const existing = loadPendingStorySyncDraftNotices(projectPath).filter(
+    (item) =>
+      !(
+        item.episodeId === notice.episodeId &&
+        (!notice.chapterId || item.chapterId === notice.chapterId)
+      ),
+  );
+  existing.push(notice);
+  const bounded = existing.sort((a, b) => b.recordedAt - a.recordedAt).slice(0, BATCH_RECORD_CAP);
+  const dir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  atomicWriteFileSync(
+    pendingStorySyncDraftsFilePath(projectPath),
+    JSON.stringify(bounded, null, 2),
+    'utf-8',
+  );
+}
+
+export function clearPendingStorySyncDraftNotice(
+  projectPath: string,
+  episodeId: string,
+  chapterId?: string,
+): void {
+  if (isShowcaseSandboxPath(projectPath)) return;
+  const filePath = pendingStorySyncDraftsFilePath(projectPath);
+  if (!existsSync(filePath)) return;
+  const existing = loadPendingStorySyncDraftNotices(projectPath);
+  const next = existing.filter(
+    (item) => !(item.episodeId === episodeId || (chapterId && item.chapterId === chapterId)),
+  );
+  if (next.length === existing.length) return;
+  atomicWriteFileSync(
+    pendingStorySyncDraftsFilePath(projectPath),
+    JSON.stringify(next, null, 2),
+    'utf-8',
+  );
 }
 
 /** upsert 单条批量记录（按 batchId 替换或追加）+ LRU cap 落盘。
@@ -119,9 +189,9 @@ export function saveBatchRuns(projectPath: string, runs: BatchRunState[]): void 
 export function upsertBatchRun(projectPath: string, batch: BatchRunState): void {
   const existing = loadBatchRuns(projectPath);
   if (existing === null) {
-    // CR-008：瞬态不可读 / 损坏文件——不静默重建（会丢失全部记录 / 覆盖坏文件的可恢复条目）。
-    // 抛药让工具层（start_batch 等）捕获并告知用户；不覆盖 batches.json。
-    throw new Error('batch-state: batches.json unreadable (transient IO error or corrupted) → refusing upsert to avoid data loss (delete file to reset or retry)');
+    throw new Error(
+      'batch-state: batches.json unreadable (transient IO error or corrupted) → refusing upsert to avoid data loss (delete file to reset or retry)',
+    );
   }
   const idx = existing.findIndex((r) => r.batchId === batch.batchId);
   if (idx >= 0) {
@@ -152,8 +222,6 @@ export function findActiveBatchRun(
       (r.sessionId === undefined ||
         sessionId === undefined ||
         r.sessionId === sessionId ||
-        // CR-007：孤儿批量（属主会话内存/磁盘均不存在）对本会话可见——可对账接管续跑/收口；
-        // 盖章/prompt 协议随接管会话生效（setActiveBatchStamp 以接管会话 id 记属主）。
         !sessionExistsOnDisk(projectPath, r.sessionId)),
   );
   if (candidates.length > 1) {
@@ -166,14 +234,51 @@ export function findActiveBatchRun(
   return candidates.reduce((newest, r) => (r.createdAt > newest.createdAt ? r : newest));
 }
 
-// ── 消息盖章 registry（design §5.1：batchId 由运行时纯代码打，非 LLM 自觉）──
-//
-// in-memory Map<projectPath, stamp>。三种同步源：
-// 1. syncActiveBatchStamp（每 turn 开始 buildMainRunConfig / streamMessage 入口调）：读磁盘
-//    （崩溃恢复——进程重启后 map 空，磁盘 batches.json 是 durable 源）→ set / clear。
-// 2. start_batch / batch_status（resume）：工具执行时直接 set（mid-turn 生效——批量在同 turn 启动，
-//    后续消息立即盖章）。
-// 3. end_batch：done → 切 kind='report'（同 turn 收尾全景消息盖 report）；aborted → clear。
+/** Pure read-only lookup for the newest non-terminal (running/paused) batch in a project, regardless of owner session. */
+export function findActiveBatchRunForProject(projectPath: string): BatchRunState | undefined {
+  const runs = loadBatchRuns(projectPath);
+  if (!runs) return undefined;
+  const candidates = runs.filter((r) => r.status === 'running' || r.status === 'paused');
+  if (candidates.length === 0) return undefined;
+  return candidates.reduce((newest, r) => (r.createdAt > newest.createdAt ? r : newest));
+}
+
+export type RebindActiveBatchResult =
+  | { ok: true; batch: BatchRunState; previousSessionId?: string }
+  | { ok: false; reason: 'sandbox-readonly' | 'unreadable' | 'no-active-batch' };
+
+/** Atomically rebinds the active project batch's owner sessionId to `newSessionId` and updates active stamp. */
+export function rebindActiveBatchSession(
+  projectPath: string,
+  newSessionId: string,
+): RebindActiveBatchResult {
+  if (isShowcaseSandboxPath(projectPath)) {
+    return { ok: false, reason: 'sandbox-readonly' };
+  }
+  const existing = loadBatchRuns(projectPath);
+  if (existing === null) {
+    return { ok: false, reason: 'unreadable' };
+  }
+  const candidates = existing.filter((r) => r.status === 'running' || r.status === 'paused');
+  if (candidates.length === 0) {
+    return { ok: false, reason: 'no-active-batch' };
+  }
+  const target = candidates.reduce((newest, r) => (r.createdAt > newest.createdAt ? r : newest));
+  const previousSessionId = target.sessionId;
+  const updated: BatchRunState = {
+    ...target,
+    sessionId: newSessionId,
+    updatedAt: Date.now(),
+  };
+  const nextRuns = existing.map((r) => (r.batchId === target.batchId ? updated : r));
+  saveBatchRuns(projectPath, nextRuns);
+  setActiveBatchStamp(projectPath, updated.batchId, newSessionId);
+  return {
+    ok: true,
+    batch: updated,
+    ...(previousSessionId !== undefined ? { previousSessionId } : {}),
+  };
+}
 
 interface ActiveBatchStamp {
   batchId: string;
@@ -191,11 +296,12 @@ export function syncActiveBatchStamp(
 ): BatchRunState | undefined {
   const active = findActiveBatchRun(projectPath, sessionId);
   if (active) {
-    activeStamps.set(projectPath, { batchId: active.batchId, kind: 'progress', ...(active.sessionId ? { sessionId: active.sessionId } : {}) });
+    activeStamps.set(projectPath, {
+      batchId: active.batchId,
+      kind: 'progress',
+      ...(active.sessionId ? { sessionId: active.sessionId } : {}),
+    });
   } else {
-    // CR-006：else 分支不能无脑清——他 session 的活跃批量不影响本 session 的 sync 结果（find 按 session
-    // 过滤返 undefined），但删 stamp 会误清他 session 属主。故仅当本会话是 stamp 属主（或 stamp 无属主 /
-    // 本会话缺）才清；他 session 属主保留（他自己的 turn 会读自己的 stamp）。
     const stamp = activeStamps.get(projectPath);
     if (
       !stamp ||
@@ -219,7 +325,11 @@ export function setActiveBatchStamp(
 }
 
 /** end_batch({outcome:'done'}) 后切换 stamp 到 report 模式（同 turn 收尾消息盖 report，design §5.1）。 */
-export function markBatchStampReport(projectPath: string, batchId: string, sessionId?: string): void {
+export function markBatchStampReport(
+  projectPath: string,
+  batchId: string,
+  sessionId?: string,
+): void {
   activeStamps.set(projectPath, { batchId, kind: 'report', ...(sessionId ? { sessionId } : {}) });
 }
 

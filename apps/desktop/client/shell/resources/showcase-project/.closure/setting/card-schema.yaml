@@ -1,0 +1,79 @@
+schemaVersion: 1
+appliedPresetIds:
+  - pack-05-eldritch-sequence-rule-horror
+  - pack-06-mastermind-fourth-calamity
+customCategories:
+  - id: night_watch_agent
+    label: 守夜巡礼角色
+    icon: shield
+    baseType: character
+    defaultTier: core
+    description: 参与圣翠特学园夜间结界观测、时隙截断或知情白名单协作的核心人物。
+  - id: mist_anomaly_site
+    label: 时隙结界地标
+    icon: map
+    baseType: location
+    defaultTier: micro
+    description: 与地下回音水道、停摆时隙或观测音叉直接关联的学园空间节点。
+customFields:
+  - key: night_mist_sync_rate
+    label: 夜雾同步率
+    groupLabel: 圣翠特结界档案
+    description: 角色或器物与圣翠特学园夜雾时隙回路的共鸣契合度（0-100%）。
+    appliesTo:
+      - character
+      - golden_finger
+    control: gauge
+    min: 0
+    max: 100
+    unit: "%"
+    promptTier: scene_brief
+    lockPolicy: core_identity
+    secretScope: public
+  - key: barrier_clearance
+    label: 结界权限等级
+    groupLabel: 圣翠特结界档案
+    description: 在圣翠特风纪观测课与夜间巡礼体系中的知情与通行权限。
+    appliesTo:
+      - character
+      - organization
+    control: select
+    options:
+      - 普通寄宿生（零感知）
+      - 风纪观测课外围协力
+      - 风纪观测课首席（三层音叉密钥）
+      - 夜间巡礼席位（未登记守夜人）
+      - 初代时隙执念源
+    promptTier: core
+    lockPolicy: core_identity
+    secretScope: public
+  - key: resonance_anchor_card
+    label: 关联结界信物/地标
+    groupLabel: 圣翠特结界档案
+    description: 触发该角色共鸣或马甲危机的核心器物或地点卡引用。
+    appliesTo:
+      - character
+      - location
+    control: card_ref
+    targetCardTypes:
+      - prop
+      - golden_finger
+      - location
+    multiRef: true
+    promptTier: scene_brief
+    lockPolicy: unlocked
+    secretScope: public
+  - key: author_masquerade_pressure
+    label: 掉马临界压（作者仅见）
+    groupLabel: 双生马甲监控
+    description: 仅供作者视角追踪的马甲暴露压力值，绝不泄漏进白昼角色视野。
+    appliesTo:
+      - character
+    control: gauge
+    min: 0
+    max: 100
+    unit: "%"
+    promptTier: tool_only
+    lockPolicy: unlocked
+    secretScope: author_only
+updatedAt: "2026-11-21T00:00:00.000Z"

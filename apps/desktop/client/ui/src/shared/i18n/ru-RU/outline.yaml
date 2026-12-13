@@ -1,0 +1,2154 @@
+# ── outlinePage ──
+outlinePage:
+  title: "План"
+  commandsLabel: "Состояние поля плана"
+  undo: "Отменить правку плана"
+  redo: "Повторить правку плана"
+  undoHint: "Отменяет только изменения плана и поэпизодного плана — остальные страницы не затрагиваются"
+  lockedBanner: "План заблокирован: содержимое только для чтения, правки ИИ пропускаются."
+  unlock: "Разблокировать"
+  untitled: "Без названия"
+  rowActionsAria: "Действия для «{title}»"
+  remove: "Удалить"
+  phasesHint: "Этапы — это каркас томов плана. Нажмите на карточку для правки целей, эпизодов и сцен справа; перетащите или откройте «⋯» для сортировки."
+  phaseCount: "Этапов: {count}"
+  turningPointsTitle: "Поворотные точки"
+  turningPointsHint: "Главные и вторичные узлы связываются по порядку со сценами-якорями того же типа на странице «Структура» (первый — с самым ранним по времени истории); ветки IF не связываются."
+  turningPointsEmpty: "Поворотных точек пока нет."
+  addTurningPoint: "Добавить поворот"
+  constraintsTitle: "Ограничения"
+  constraintsHint: "Жёсткие правила для вас и ИИ, напр.: «Личность героя скрыта до третьего тома»."
+  constraintsEmpty: "Ограничений пока нет."
+  addConstraint: "Добавить ограничение"
+  draftsTitle: "Черновики"
+  goalEmpty: "Цель этапа ещё не задана"
+  estimatedChapters: "~{count} гл."
+  episodesSummary: "{count} эп."
+  noEpisodes: "Нет поэпизодных планов"
+  statusCount: "{label} {count}"
+  removeTurningPointConfirmTitle: "Удалить поворотную точку"
+  removeTurningPointConfirm: "Удалить поворотную точку «{title}»? Можно отменить из шапки страницы."
+  removeConstraintConfirmTitle: "Удалить ограничение"
+  removeConstraintConfirm: "Удалить ограничение «{title}»? Можно отменить из шапки страницы."
+  pane:
+    label: "Детали этапа"
+    close: "Закрыть детали"
+    resize: "Изменить ширину панели"
+    more: "Другие действия"
+    tabsLabel: "Вкладки деталей этапа"
+    identity: "Этап {n} · ~{chapters} гл. · {scenes} сцен"
+    identityNoEstimate: "Этап {n} · {scenes} сцен"
+    tabs:
+      summary: "Сводка"
+      episodes: "Эпизоды"
+      links: "Связи"
+    episodesHint: "Эпизоды перечисляются по главам; правки сохраняются сразу. Через «⋯» можно открыть главу в структуре, обсудить в рабочей зоне или удалить."
+    episodeTitlePlaceholder: "Название этой главы"
+    linesTitle: "Сюжетные линии и сцены"
+    linesHint: "Сюжетные линии, привязанные в «Структуре» к этому этапу, и их сцены; нажмите на сцену, чтобы найти её в структуре."
+    noLines: "К этому этапу ещё не привязана ни одна линия. Назначьте этап линии в «Структуре», и её сцены появятся здесь."
+    goStructure: "Открыть структуру"
+    lineSceneCount: "{count} сц."
+    noScenesOnLine: "На этой линии пока нет сцен"
+    turningPointsTitle: "Связанные поворотные точки"
+    turningPointsHint: "Повороты, чья связанная сцена-якорь находится на одной из линий этого этапа."
+    noTurningPoints: "Связанных с этим этапом поворотов пока нет"
+  episodeBridge:
+    openChapter: "Открыть главу"
+    createAndWrite: "Создать и писать"
+    aiDraftChapter: "Черновик с ИИ"
+    aiDraftPromptHeader: "Напишите черновик текста для гл. {index} «{title}» (episodeId: {episodeId}, chapterId: {chapterId}) по этому поэпизодному плану:"
+    noProjectError: "Сначала откройте проект, прежде чем создавать или открывать главу."
+    createFailedError: "Не удалось создать файл главы. Проверьте права доступа папки проекта."
+    aiDraftShort: "ИИ-черновик"
+  readinessValve:
+    modalTitle: "Клапан готовности перед письмом"
+    episodeBadge: "Гл. {index} · {title}"
+    zeroOrphanPromise: "Пока готовность не пройдена, пустые .md-файлы не создаются — папка рукописи остаётся чистой."
+    domain_book_foundation: "Фундамент книги"
+    domain_plot_hierarchy: "Якоря сюжета"
+    domain_entity_character_atlas: "Герои и Атлас"
+    domain_world_and_system_engine: "Мир и таблицы"
+    domain_pending_author_decisions: "Ждут решения"
+    autoSectionTitle: "Автозаполнение лидером ({count})"
+    autoSectionHint: "Производную синхронизацию, разбивку сцен или заглушки второстепенных ролей ниже можно поручить главному редактору в один клик."
+    autoRemediateBtn: "Автозаполнить и перепроверить"
+    autoDispatchedToast: "Команда автозаполнения и перепроверки отправлена лидеру"
+    authorSectionTitle: "Требует решения автора ({count})"
+    authorSectionHint: "Ключевые замыслы, цели сюжета или опорные правила мира требуют вашего решения — перейдите прямо к нужной вкладке."
+    suggestedToolsLabel: "Инструменты: {tools}"
+    jumpOverview: "Открыть Обзор"
+    jumpOutline: "Открыть План"
+    jumpSetting: "Открыть Кодекс"
+    jumpStructure: "Открыть Структуру"
+    jumpWorldMap: "Открыть Карту мира"
+    jumpWorldState: "Открыть Мир / Таблицы"
+    jumpWriting: "Открыть Письмо"
+    jumpWritingRules: "Открыть Правила письма"
+    jumpWorkbench: "Открыть Рабочую зону"
+    recheckAndContinueBtn: "Перепроверить и продолжить"
+    recheckingBtn: "Проверка…"
+    recheckPassedToast: "Все проверки готовности пройдены — открытие главы…"
+    recheckStillBlockedToast: "Осталось незакрытых требований: {count}"
+    closeBtn: "Закрыть пока"
+    defaultChapterTitle: Глава {index}
+    autoRemediateSuggestedTools: " (Рекомендуемые инструменты: {tools})"
+    autoRemediateHeader: "Запрос автодополнения Клапана готовности для гл. {index} «{title}» (episodeId: {episodeId}):"
+    autoRemediateLead: "Автоматически выполните следующие {count} предварительных пункта(ов), доступных главному редактору, и повторно проверьте готовность к написанию:"
+    resultSummaryPassed: Все проверки готовности для главы {chapter} пройдены; можно приступать к тексту.
+    resultSummaryBlocked: "Проверка готовности заблокирована: не готово {total} ({auto} можно исправить авто, {author} требует подтверждения)."
+    listSeparator: ", "
+    clauseSeparator: "; "
+    chapterNumLabel: Глава {num}
+    checkSummary:
+      project_document_readable: Файл конфигурации проекта (project.yaml) отсутствует или нечитаем, поэтому проверка готовности перед написанием не может быть выполнена.
+      input_valid: Не удалось проверить параметры готовности перед написанием. Проверьте текущий проект и целевую главу и повторите попытку.
+      project_safe_path: Путь к проекту не прошёл проверку безопасной области. Откройте проект повторно из разрешённого каталога и повторите попытку.
+      foundation_creative_brief_core: В творческом брифе не хватает ключевой предпосылки, жанра или тона — подтвердите их перед началом.
+      foundation_protagonist_card: Отсутствует карточка протагониста (персонаж уровня S); создайте её перед написанием.
+      foundation_writing_rules_initialized: Правила письма проекта ещё не инициализированы; главный редактор может создать базовые правила по жанру.
+      foundation_writing_style_established: Перед главой 1 ещё не выбран стиль письма; сначала выберите жанровый набор стиля в разделе «Стиль и правила» или попросите ИИ помочь с настройкой.
+      plot_outline_core: В общем плане отсутствуют центральный конфликт или главная цель (обязательно даже в скелетном режиме).
+      plot_volume_phase_goal: Вне скелетного режима фазы томов не заполнены или отсутствует цель текущей фазы.
+      plot_current_episode_substantive: Эпизод отсутствует или не содержит содержательных сюжетных узлов (события, резюме или цели).
+      plot_episode_scenes: Для этой главы нет узлов сцен в графе; спланируйте сцены или включите скелетный режим.
+      plot_chapter_brief_goal: Не задана цель брифа главы; главный редактор может автоматически дополнить её перед письмом.
+      plot_outline_mirror_fresh: Зеркало плана устарело; синхронизируйте планы эпизодов и томов и повторите проверку.
+      entity_scene_dangling_refs: Сцены этой главы ссылаются на несуществующие карточки; очистите ссылки или создайте карточки.
+      entity_scene_dangling_refs_with_list: В сценах этой главы найдено {count} битых ссылок на карточки ({refs}).
+      entity_sa_character_completeness: У ключевых персонажей или героев уровня S/A этой главы не заполнены обязательные якоря глубины.
+      entity_sa_missing_chars: "Ключевые персонажи без карточек: {chars}"
+      entity_sa_incomplete_chars: "Неполные якоря уровня S/A: {items}"
+      entity_sa_incomplete_entry: "{name} (не хватает {count})"
+      entity_atlas_uninitialized: Атлас мира включён, но базовый домен и карта ещё не инициализированы.
+      entity_atlas_unbound_locations: "Локации этой главы ещё не привязаны к Атласу мира: {locations}."
+      entity_atlas_spatial_anchors: Не все локации этой главы привязаны к пространственным якорям Атласа.
+      world_system_panel_ready: Для жанра системной панели нужна инициализированная пользовательская таблица (со стартовыми строками) или карточка правил.
+      world_golden_finger_ready: Заявлен жанр с чит-способностью, но соответствующая карточка ещё не создана.
+      world_previous_chapter_landed: Предыдущая глава не имеет сохранённого текста и не отмечена как пропущенная.
+      world_previous_chapter_landed_num: Глава {prev} не имеет текста и не отмечена как пропущенная; не рекомендуется перескакивать к главе {current}.
+      world_prior_chapters_derived_fresh: У предыдущих глав отсутствуют или устарели сводки либо извлечение состояния мира.
+      world_prior_chapters_derived_fresh_with_list: У предыдущих глав устарели сводки/состояние мира ({items}); требуется автоматическое доизвлечение.
+      decisions_open_story_decisions: Есть открытые сюжетные решения, влияющие на эту главу; подтвердите их перед письмом.
+      decisions_open_story_decisions_count: Эту главу блокируют {count} открытых сюжетных решений.
+      decisions_pending_workbench_drafts: В мастерской есть неподтверждённые черновики для этого эпизода; примените или отклоните их.
+      decisions_pending_workbench_drafts_count: Для этого эпизода ожидают решения {count} черновика(ов) в мастерской.
+    authorHint:
+      project_document_readable: Убедитесь, что каталог проекта действителен и файл project.yaml доступен для чтения.
+      foundation_creative_brief_core: Сначала подтвердите ключевую предпосылку, жанр и тон/крючок книги.
+      foundation_protagonist_card: Сначала создайте или повысьте карточку протагониста до уровня S.
+      foundation_writing_style_established: Откройте «Стиль и правила», чтобы выбрать жанровый набор стиля — или нажмите «Настроить стиль с ИИ», — затем вернитесь и нажмите «Перепроверить».
+      plot_outline_core: Даже в скелетном режиме сначала подтвердите центральный конфликт и главную цель плана.
+      plot_volume_phase_goal: Заполните цель фазы тома или переключитесь в скелетный режим.
+      plot_current_episode_substantive: Добавьте содержательные сюжетные узлы и ключевое событие для эпизода {chapter} «{title}».
+      plot_episode_scenes: Сначала зафиксируйте узлы эпизода, затем разбейте главу на сцены.
+      entity_sa_character_completeness: Заполните якоря для протагониста, POV-персонажа или героев уровня S/A этой главы.
+      world_system_panel_ready: Сначала подтвердите правила системы, схему пользовательской таблицы и начальные значения.
+      world_golden_finger_ready: Сначала создайте карточку чит-способности с её ограничениями и ценой.
+      world_previous_chapter_landed: Подтвердите, напишете ли вы предыдущую главу сначала или явно пропустите её.
+      world_previous_chapter_landed_num: Перед главой {current} глава {prev} не имеет текста и не отмечена как пропущенная; подтвердите написание или пропуск.
+      decisions_open_story_decisions: Последовательно утвердите открытые сюжетные решения для этой главы.
+      decisions_pending_workbench_drafts: Примените или отклоните ожидающие черновики в мастерской для этого эпизода.
+  storyUnits:
+    sectionTitle: "Сюжетные юниты (мини-арки на 3–10 эп.)"
+    sectionHint: "Планируйте мини-арки по 3–10 эпизодов между томами и главами (Завязка → Разгон и средство → 9-типная кульминация → 4-кратная отдача и крючок)."
+    unitCountBadge: "Юнитов: {count}"
+    skeletonCollapsedToggle: "Развернуть сюжетные юниты (опц. в каркасе · {count})"
+    skeletonCollapseBtn: "Свернуть юниты"
+    emptyHint: "Юнитов пока нет. Объединение каждых 3–10 эпизодов в мини-арку держит длинный сериал собранным и динамичным."
+    addUnitBtn: "Добавить юнит (3–10 эп.)"
+    defaultUnitTitle: "Юнит {index}"
+    unitTitlePlaceholder: "Название юнита (напр.: Турнир внешней секты, Афера на чёрном рынке)"
+    estimatedEpisodesLabel: "Ожид. эп."
+    episodesUnitShort: "эп."
+    customCurrentValueOption: "{value} (текущ.)"
+    functionalCastLabel: "Функциональный состав"
+    functionalCastEmpty: "Функциональных ролей пока нет"
+    functionalCastAddPlaceholder: "Имя героя или роль (Enter для добавления)"
+    functionalCastAddBtn: "Добавить"
+    functionalCastRemoveAria: "Убрать участника «{name}»"
+    plotModeLabel: "Режим сюжета"
+    plotModeUnset: "Режим сюжета не задан"
+    lineRoleLabel: "Роль сюжетной линии"
+    lineRoleUnset: "Роль линии не задана"
+    sixStepsToggleOpen: "Скрыть цикл из 6 шагов"
+    sixStepsToggleClosed: "Изменить 6-шаговый цикл"
+    step_incident: "1. Завязка · Искра инцидента"
+    step_desire: "2. Завязка · Желание и ставки"
+    step_obstacle: "3. Разгон · Нарастание преград"
+    step_solution: "4. Разгон · Добытое средство"
+    step_climax_twist: "5. Пик · Взрывной перелом"
+    step_harvest_hook: "6. Итог · 4-кратная отдача и новый крючок"
+    removeUnitAria: "Удалить юнит «{title}»"
+    moveUpAria: "Поднять юнит выше"
+    moveDownAria: "Опустить юнит ниже"
+    filterAllUnits: "Все эпизоды ({count})"
+    filterUnassigned: "Вне юнитов ({count})"
+    epUnitLabel: "Сюжетный юнит"
+    epUnitNone: "Не назначен"
+    epUnitPhaseLabel: "Фаза юнита"
+    epUnitPhaseNone: "Не задано"
+    unitPhase_setup: "Завязка · Желание"
+    unitPhase_escalate: "Разгон · Давление и средство"
+    unitPhase_climax: "Пик · Кульминация"
+    unitPhase_harvest: "Итог · Расчёт"
+    unitPhaseShort_setup: "Старт"
+    unitPhaseShort_escalate: "Разгон"
+    unitPhaseShort_climax: "Пик"
+    unitPhaseShort_harvest: "Итог"
+    craftDrawerToggleOpen: "Скрыть переломы, отдачу и ожидания"
+    craftDrawerToggleClosed: "Переломы · 4-кратная отдача · 11 якорей ожиданий"
+    twistLabel: "Механизм перелома (3 сем. · 9 типов)"
+    twistNone: "Обычное движение (без спецперелома)"
+    payoffSettlementLabel: "4-кратная расплата отдачи"
+    payoffSettlementHint: "Отмечайте, какие измерения отдачи срабатывают в пиках и финалах юнита, чтобы крупные сцены не сдувались."
+    expectationAnchorsLabel: "Якоря ожиданий читателя (4 сем. · 11 крючков)"
+    expectationAnchorsHint: "Отмечайте активные крючки ожидания в отдельном поле ссылок, не засоряя свободные заметки о ружьях."
+    linkedPromisesLabel: "Связанные обещания (журнал)"
+    linkedPromisesHint: "Привязывайте активные обещания из журнала к отдельным ссылкам якорей эпизода для сквозного контроля темпа."
+    promiseCadenceShort: "кажд. {count} гл."
+    payoffBadgeSummary: "Отдача {count}/4"
+    anchorBadgeSummary: "Крючков {count}"
+    phasePlotModeLabel: "Основной режим сюжета этапа"
+    anchor_forced_pressure: "Вынужденное давление выживания"
+    anchor_ranking_greed: "Рейтинг / жажда прогресса"
+    anchor_character_bond: "Эмоциональная связь"
+    anchor_public_awe: "Триумф на глазах у всех"
+    anchor_last_hope: "Последняя надежда"
+    anchor_means_quest: "Поиск ключевого средства"
+    anchor_cheat_debut: "Дебют артефакта / чит-дара"
+    anchor_mystery_threat: "Угрожающая тайна"
+    anchor_mastermind_plan: "Тайный ход кукловода"
+    anchor_forewarned_crisis: "Заранее известный кризис"
+    anchor_collision_irony: "Ирония столкновения POV"
+  v3:
+    modeSandbox: "Песочница юнитов"
+    modeGrid: "Все тома"
+    modeSwitchAria: "Переключить режим плана"
+    phaseStripAria: "Переключатель томов"
+    phasePillLabel: "Том {n}"
+    phaseSettingsBtn: "Настройки тома"
+    newPhaseShort: "Новый том"
+    mapReliefToggle: "Карта и передышка"
+    mapReliefEmptySummary: "Опционально: потолок сил карты, 3 предвестника смены локации и побочное ремесло"
+    mapReliefAtlasBtn: "Атлас"
+    mapReliefAtlasAria: "Сфокусировать сцену этого тома в Атласе мира"
+    protagonistTierLabel: "Ранг / статус героя"
+    protagonistTierPlaceholder: "Напр.: ученик 3-й ступени Ци, бронзовый новичок-охотник…"
+    mapPowerCeilingLabel: "Потолок сил карты"
+    mapPowerCeilingPlaceholder: "Напр.: потолок города — начальный уровень Основания…"
+    mapTransitionTriggerLabel: "Триггер смены карты"
+    mapTransitionTriggerPlaceholder: "Событие или прорыв, вынуждающий героя уйти на карту более высокого ранга…"
+    precursorsTitle: "3 предвестника смены карты"
+    precursorNextMapHint: "1. Намёк на следующую карту"
+    precursorNextMapHintPlaceholder: "Раннее появление послов, рейтингов или слухов высшей карты…"
+    precursorExhausted: "2. Текущая карта исчерпана"
+    precursorExhaustedPlaceholder: "Местные соперники переросли, а локальные ресурсы иссякли…"
+    precursorReady: "3. Протагонист готов"
+    precursorReadyPlaceholder: "Козыри созрели или появился срочный мотив уйти…"
+    precursorsFilledBadge: "Предвестники {count}/3"
+    toolFactionsLabel: "Служебные фракции"
+    toolFactionsPlaceholder: "Введите фракцию и нажмите Enter…"
+    toolFactionsSelectPlaceholder: "Добавить из карт фракций"
+    sideProfessionReliefLabel: "Передышка побочным ремеслом"
+    sideProfessionReliefPlaceholder: "Напр.: алхимия на заработок, оценка на чёрном рынке, мирная передышка…"
+    mapLocationsLabel: "Якоря карты тома"
+    mapLocationsSelectPlaceholder: "Привязать из карт локаций"
+    openingCastTitle: "Совет по именам в 1–3 главах: {named}/{max}"
+    openingCastSummary: "Лимит до {max} именованных героев в первых 3 главах снижает нагрузку на читателя (лишних: {excess}; не блокирует). Можно обезличить до должностей или фона: {candidates}"
+    openingCastFallbackHint: "Отложите имена второстепенных героев до 4-й главы и дальше"
+    dismissHint: "Понятно"
+    sandboxStats: "юнитов: {units} · глав: {episodes}"
+    addUnitShort: "Новый юнит"
+    addEpisodeShort: "Новая глава"
+    addEpisodeInUnit: "Добавить главу в юнит"
+    unitEpCount: "{count} гл."
+    unitEpPlanned: "{count}/{planned} гл."
+    unitSignalSupply: "Питает ➔ {targets}"
+    unitSignalPaired: "Преграда ↔ Решение связаны"
+    unitSignalMissingSolution: "У преграды нет решения"
+    unitSignalRenewal: "Крючок продления"
+    unitSignalFreeform: "Осознанный отход"
+    unitSixStepsBtn: "6 шагов"
+    unitStructureBtn: "Дорожка"
+    unitAtlasRouteBtn: "Маршрут"
+    unitCollapseAria: "Свернуть или развернуть юнит «{title}»"
+    unitEmptyEpisodes: "В этом юните пока нет глав. Нажмите ниже, чтобы начать."
+    beatCoverageAria: "Охват 4 битов юнита: Старт, Разгон, Пик, Итог"
+    unassignedGroupTitle: "Главы вне юнитов"
+    packIntoUnitBtn: "Собрать в юнит"
+    packDialogTitle: "Собрать нераспределённые главы в новый юнит"
+    packDialogNameLabel: "Название нового сюжетного юнита"
+    packDialogNamePlaceholder: "Напр.: Прорыв испытания внешней секты, Афера на чёрном рынке…"
+    packDialogSelectHint: "Выберите главы для включения в этот юнит (выбрано: {count}):"
+    packDialogConfirm: "Создать и объединить"
+    packDialogCancel: "Отмена"
+    assignToUnitMenu: "Назначить в юнит"
+    unassignFromUnit: "Убрать из юнита"
+    epBeatCycleAria: "Нажмите для переключения 4-тактовой фазы главы (сейчас: {beat})"
+    epBeatUnsetShort: "—"
+    epTitlePlaceholder: "Название главы (Enter добавит следующую)…"
+    epHookPlaceholder: "Крючок или фокус главы в одну строку…"
+    epWriteBtn: "Писать"
+    epStructureBtn: "Структура"
+    epTacticalBtn: "Тактика"
+    epMoveUp: "Выше на главу"
+    epMoveDown: "Ниже на главу"
+    epReadiness_ready: "Готово: заполнены заголовок, ключевой бит и клиффхэнгер"
+    epReadiness_partial: "В процессе: заполнен заголовок и крючок или бит"
+    epReadiness_draft: "Только название: нужны ключевой бит и крючок"
+    unitPaneLabel: "6-шаговый инспектор юнита"
+    unitPaneMeta: "U{index} · Том {phaseIndex} · {count} гл."
+    unitBasicSection: "Позиционирование юнита"
+    unitSixStepsSection: "6-шаговый причинный цикл"
+    unitDualLockTitle: "Замок против ступора: Преграда ⟷ Решение"
+    conflictCategoryLabel: "Тип конфликта (8 видов)"
+    conflictCategoryUnset: "Тип конфликта не задан"
+    obstacleCategoryLabel: "Тип преграды (8 видов)"
+    obstacleCategoryUnset: "Тип преграды не задан"
+    solutionSourceLabel: "Источник решения (12 способностей + 4 инфо)"
+    solutionSourceUnset: "Источник решения не задан"
+    solutionGroupCapability: "Решения способностями (12)"
+    solutionGroupInfo: "Информационные решения (4)"
+    climaxSelectivityReminder: "Проработайте 1–2 измерения отдачи под эту кульминацию — не нужно включать все 4 каждый раз."
+    supplySection: "Причинная подпитка и продление интриги"
+    suppliesForLabel: "Готовит предпосылку для"
+    suppliesForEmpty: "Других сюжетных юнитов для связи пока нет"
+    renewalTypeLabel: "Механизм продления"
+    renewalTypeUnset: "Не задан"
+    renewal_escalate_goal: "Повышение цели"
+    renewal_new_threat: "Приближается новая угроза"
+    renewal_unlock_higher_map: "Открытие высшей карты"
+    renewal_unsolved_cost: "Незакрытая цена / последствия"
+    renewal_mystery_deepen: "Углубление тайны"
+    nextDesireSeedLabel: "Зерно следующего желания"
+    nextDesireSeedPlaceholder: "Новое зерно желания, посеянное до пост-кульминационного спада…"
+    continuousLineRefLabel: "Сквозная сюжетная линия"
+    continuousLineRefUnset: "Не привязана"
+    castSection: "8 функциональных ролей"
+    castRoleSelectAria: "Выберите функциональную роль героя"
+    castCharSelectPlaceholder: "Выбрать из карт персонажей"
+    castPurposePlaceholder: "Роль в этом юните (необяз.)"
+    castMissingBystander: "Подсказка: не назначена фоновая роль / очевидцы — реакция толпы в кульминации может ощущаться беднее."
+    castMissingMasquerader: "Подсказка: в юните есть перелом или интрига, но нет роли Маскировщика — добавьте для ложного следа."
+    freeformSection: "Творческая свобода вне формул"
+    freeformToggleLabel: "Осознанный отход (отключает напоминания о монотонности)"
+    freeformReasonLabel: "Замысел отхода от шаблона"
+    freeformReasonPlaceholder: "Напр.: осознанная спокойная передышка на 2 главы или две кульминации подряд…"
+    epPaneLabel: "Тактическая карта главы"
+    epPaneMeta: "E{index} · {status}"
+    epCoreSection: "Ядро главы и ключевая изюминка"
+    epStatusLabel: "Статус"
+    sellingPointBeatLabel: "Ключевой бит притяжения (раскрывает суть книги)"
+    climaxStakesSection: "Ставки кульминации и обратная сборка"
+    climaxBuildModeLabel: "Способ сборки кульминации (3 режима)"
+    climaxBuildModeUnset: "Способ сборки не задан"
+    protagonistAtStakeLabel: "Ставка протагониста"
+    protagonistAtStakePlaceholder: "Неприемлемая цена при поражении протагониста…"
+    targetRewardLabel: "Целевая награда"
+    targetRewardPlaceholder: "Главный выигрыш, статус или цель, обретаемая при победе…"
+    compressionEpisodesLabel: "Предыдущие главы сжатия"
+    compressionEpisodesEmpty: "В этом томе ещё нет более ранних глав"
+    conflictChainSection: "4-звенная цепь конфликта и 9 переломов"
+    incitingCauseLabel: "1. Первопричина"
+    triggerFuseLabel: "2. Спусковой крючок"
+    obstacleEscalationLabel: "3. Эскалация преград"
+    solutionMeansLabel: "4. Средство выхода"
+    infoGapSection: "6 режимов инфо-разрыва"
+    infoGapHint: "Выберите главную асимметрию знаний Читатель / Герой / Враг; синхронизируется с info_release_map."
+    infoGapNotesPlaceholder: "Заметка по инфо-разрыву (что скрыто, когда раскроется)…"
+    infoGap:
+      protagonist_advantage: "Ирония преимущества"
+      legend_protagonist_advantage: "Ч✓ Г✓ В✗"
+      reveal_first: "Предупреждение"
+      legend_reveal_first: "Ч✓ Г✗ В✓"
+      sustain_unknown: "Неизвестная тайна"
+      legend_sustain_unknown: "Ч✗ Г✗ В✓"
+      method_foreseen: "Скрытый способ"
+      legend_method_foreseen: "Ч✗ Г✓ В✗"
+      omniscient_coincidence: "Ирония совпадения"
+      legend_omniscient_coincidence: "Ч✓ Г✗ В✗"
+      subjective_mislead: "Ложный след"
+      legend_subjective_mislead: "Ч✗ Г✓ В✓"
+    payoffSection: "4-кратная отдача (выберите 1–2)"
+    payoffSelectivityHint: "Сосредоточьтесь на 1–2 измерениях под эту сцену — не включайте все 4 в каждой кульминации."
+    payoffOverTwoHint: "Выбрано {count}/4: если это не финал тома, 1–2 акцента сохранят свежесть отдачи."
+    payoffDetailPlaceholder: "Конкретная деталь для «{dim}»…"
+    anchorsAndForeshadowSection: "Якоря ожиданий и свободные заметки о ружьях"
+    freeForeshadowLabel: "Свободные заметки о ружьях (отдельно от enum якорей)"
+    freeForeshadowPlaceholder: "Введите деталь ружья в свободной форме и нажмите Enter…"
+    freeForeshadowEmpty: "Свободных заметок о ружьях пока нет"
+    freeForeshadowRemoveAria: "Удалить заметку о ружье «{text}»"
+  screenwriting:
+    boxScript:
+      phaseTitle: Бокс-сценарий и бюджет тома
+      unitTitle: Бокс-сценарий и бюджет юнита
+      expand: Развернуть
+      collapse: Свернуть
+      filledBadge: "Заполнено: {count}"
+      chapterRef: "Оценка для тома: {chapters} гл."
+      volumePhilosophyMixLabel: Нарративный акцент и баланс фазы
+      volumePhilosophyMixPlaceholder: "Напр.: в начале — нагнетание эмоций, в середине — исследование мира, в финале — решающая кульминация…"
+      dipBeforeRiseLabel: Сжатие перед подъёмом
+      dipBeforeRisePlaceholder: Как неудача или давление опускают ставки перед кульминацией, усиливая отдачу…
+      heavyFocusScenesLabel: Квота ключевых драматических сцен (макс. 4)
+      heavyFocusScenesEmpty: Ключевые сцены ещё не назначены
+      heavyFocusScenesAddPlaceholder: Выберите ключевую сцену этого тома…
+      heavyFocusScenesManualPlaceholder: Или введите ID/метку сцены и добавьте…
+      heavyFocusScenesAddBtn: Добавить
+      heavyFocusScenesRemoveAria: Убрать ключевую сцену «{name}»
+      heavyFocusScenesLimit: "{count}/{max}"
+      functionalSummaryNotesLabel: Проходные связки и заметки по сжатию
+      functionalSummaryNotesPlaceholder: Какие переходы можно сжать в несколько строк, чтобы оставить объём ключевым сценам…
+      characterCausalBridgesLabel: Причинный мост персонажей при смене карты
+      characterCausalBridgesPlaceholder: Как союзники, соперники или незакрытые долги с прошлой карты переходят на новую сцену…
+      castCapacityMaxLabel: Лимит ключевых героев в сцене
+      castCapacityMaxPlaceholder: 1–30
+      castCapacityMaxUnit: перс.
+      lensLabel: Локальная оптика философии (не взаимоисключающая)
+      lensInherited: Наследует базу книги
+      lensOverrideBtn: Переключить здесь
+      lensCollapseBtn: Свернуть
+      lensClearBtn: Вернуть наследование
+      lensCountHint: "Активно: {count}/{max}"
+      lensShiftReasonLabel: Причина переключения участка (опционально)
+      lensShiftReasonPlaceholder: "Поясните, зачем том или узел локально меняет оптику (напр.: переход от сюжетного драйва к пути человечности для глубины конфликта)…"
+    episodeBudget:
+      sectionTitle: Драматический бюджет и связь со сценами
+      sectionHint: Определите, раскрывается ли эта глава полномасштабной драмой или сжатой связкой, и привяжите конкретные сцены из Структуры.
+      budgetLevelLabel: Уровень проработки
+      budgetUnset: Не задано
+      level_heavy_dramatize: Ключевая драма
+      level_standard: Стандартный ход
+      level_functional_summary: Связный переход
+      desc_heavy_dramatize: Замедлить камеру, чтобы полно раскрыть диалог-поединок, подтекст, жесты и эмоциональный поворот.
+      desc_standard: Сбалансированное серийное движение через конфликт, столкновение и крючок в конце главы.
+      desc_functional_summary: Лаконично сжать переходы, дорогу и сводку фактов, не перетягивая вес у ключевых сцен.
+      sceneRefsLabel: Привязанные сцены
+      sceneRefsEmpty: Сцены явно не привязаны
+      sceneRefsAddPlaceholder: Привязать сцену из Структуры…
+      sceneRefsGroupMatched: Сцены этой главы
+      sceneRefsGroupOther: Другие сцены
+      sceneRefsRemoveAria: Отвязать сцену «{title}»
+      sceneRefsLinkSuggested: Привязать «{title}»
+      sceneRefsJumpAria: Найти «{title}» в Структуре
+      pivotSummaryLabel: Связка напряжения главы
+      pivotHookPrefix: "Крючок: "
+      pivotTurnPrefix: "Поворот: "
+      lensLabel: Локальная оптика главы
+      lensInherited: Наследует книгу / верхний уровень
+      lensOverrideBtn: Переключить здесь
+      lensCollapseBtn: Свернуть
+      lensClearBtn: Вернуть наследование
+      lensCountHint: "Активно: {count}/{max}"
+      lensShiftReasonLabel: Причина переключения главы (опционально)
+      lensShiftReasonPlaceholder: "Поясните, зачем эта глава локально меняет оптику (напр.: фокус на ударной сцене-мишени или пике эмоций)…"
+    ch13Strip:
+      title: Режим старта и шкала объёма крупной формы
+      expand: Развернуть
+      collapse: Свернуть
+      autoCollapsedHint: "Написано гл.: {count} · свёрнуто автоматически"
+      openingModeLabel: Режим старта
+      mode_newbie_contract: Сильный старт (3 гл.)
+      modeDesc_newbie_contract: В главах 1–3 сразу задаются главный конфликт, крючок и резкий контраст для удержания читателя.
+      mode_commercial_general: Коммерческий баланс
+      modeDesc_commercial_general: Сочетает опору на мир со стабильной эскалацией конфликта и ритмом концовок.
+      mode_literary_freeform: Свободный разгон
+      modeDesc_literary_freeform: Допускает неспешную атмосферу, внутренний мир героев и живой ритм без жёстких крючков.
+      capacityLabel: Ёмкость вех сюжета
+      capacityRatio: "{current} / ~{expected} вех"
+      capacityRefHint: "Ориентир: ~50 вех на 3 млн знаков (~60 тыс. знаков на веху)"
+      capacityTargetWords: Оценка объёма ~{wan}0 тыс. зн.
+      capacityStatus_balanced: Сбалансировано
+      capacityStatus_sparse: Слишком разреженно
+      capacityStatus_dense: Слишком плотно
+      capacityStatus_unbounded: Свободный ориентир
+      bridgeLabel: Мосты смены карты
+      bridgeNone: Смен карты пока нет
+      bridgeAllLinked: Готово ({linked}/{total})
+      bridgeMissing: "Не заполнено: {missing}/{total}"
+      bridgeJumpBtn: Заполнить «{phase}»
+  spatial:
+    phaseCardLocationsSingle: "{name}"
+    phaseCardLocationsMulti: "{first} (мест: {count})"
+    phasePaneTitle: "Сцена тома и предвестники смены карты"
+    phasePaneExpand: "Развернуть"
+    phasePaneCollapse: "Свернуть"
+    phasePaneLocationsLabel: "Ключевые локации тома"
+    phasePaneLocationsEmpty: "Локации не привязаны"
+    phasePaneAddLocationPlaceholder: "Добавить сцену из карт локаций…"
+    phasePaneOpenAtlasBtn: "Открыть том в Атласе"
+    unitRoutePrefix: "Маршрут"
+    unitRouteUnset: "Остановки маршрута не заданы"
+    unitRouteViewAtlasBtn: "Маршрут юнита"
+    unitRouteEditToggle: "Изм. маршрут"
+    unitRouteEditClose: "Готово"
+    unitRouteOriginLabel: "Откуда"
+    unitRouteDestLabel: "Куда"
+    unitRouteUnsetOption: "Не задано"
+    epLocationTagEmpty: "Отметить место"
+    epLocationPopoverTitle: "Локация главы"
+    epLocationSelectLabel: "Выбрать карту локации"
+    epLocationCustomPlaceholder: "Или введите новое место (на карту позже)…"
+    epLocationCustomAddBtn: "Добавить"
+    epLocationPendingMapBadge: "На карту"
+    epLocationClearBtn: "Очистить"
+    epLocationOpenAtlasBtn: "Открыть в Атласе"
+    epSpatialTransitionLabel: "Пространственный переход"
+    epTransition_continuous: "Плавный переход"
+    epTransition_montage_skip: "Монтаж дороги (пропуск)"
+    epTransition_hard_cut: "Жёсткая склейка"
+    epTransition_flashback: "Флешбэк"
+    epTransition_freeform_override: "Осознанный срез / скачок"
+  undercurrent:
+    stripLabel: "Ожидаемое течение"
+    collisionSummary: "{title} · {detail}"
+    rippleEta: "Ожидается около гл. {chapter}"
+    moreCount: "+{count} ещё"
+    openClockBtn: "Часы течений"
+    overrideTrigger: "🕊️ Отложить / скрыть течение"
+    overrideMenuAria: "Управление напоминанием о течении"
+    overrideDefer: "Отложить это течение (по моему плану)"
+    overrideIgnore: "Игнорировать это течение здесь"
+    overrideDeferredToast: "«{title}» отложено — темп задаёт ваш план."
+    overrideIgnoredToast: "«{title}» скрыто для этого юнита."
+    overrideFailedToast: "Не удалось обновить это течение сейчас."
+  sandboxReadonlyBanner: "Демо-режим только для чтения: просматривайте песочницу сюжета, сетку томов и инспектор свободно; редактирование и сохранение плана заблокированы."
+  visualDirector:
+    kindVolumeCover: Идея обложки тома
+    kindMonoSketch: Монохромная вклейка
+    kindColorEventCg: Цветной сюжетный CG
+    opusFreeBadge: Бесплатный стандартный размер
+    openBoardBtn: Доска производства
+    dismissBtn: Скрыть
+  deepInquiryGapBtn: Проверить логику и намёки
+  deepInquiryGapHint: Отправить «{title}» в Closure для глубокой проверки логики и незакрытых ружей
+  deepInquiryKindPhase: этап тома
+  deepInquiryKindUnit: сюжетная арка
+  deepInquiryKindEpisode: план главы
+  deepInquiryPrompt: Разбери {kind} «{title}» в плане и шаг за шагом выяви логические провалы, разрывы причинности и незакрытые намёки.
+  deepInquiryPromptWithSummary: "Разбери {kind} «{title}» (кратко: {summary}) в плане и шаг за шагом выяви логические провалы, разрывы причинности и незакрытые намёки."
+
+# ── outlineMirrorPrecheck ──
+outlineMirrorPrecheck:
+  mirror:
+    title: "Зеркало 4 ячеек: завязка и финал"
+    hint: "Сопоставьте опорные стойки начала и финал рядом друг с другом, чтобы длинная арка не сбилась от 1-й главы до финальной сцены."
+    polishPair: "ИИ-шлифовка зеркала"
+    polishPairHint: "Попросить ИИ рабочей зоны проверить и отшлифовать все 4 пары «Начало ↔ Финал» с учётом конфликта и финала"
+    polishCell: "Шлифовать с ИИ"
+    lockedHint: "План заблокирован: зеркальные якоря только для чтения до снятия замка"
+    openingColTitle: "4 опоры начала"
+    openingColSub: "Золотой старт"
+    endingColTitle: "4 опоры финала"
+    endingColSub: "Финальная отдача"
+    polishPairPrompt: "С опорой на центральный конфликт «{centralConflict}» и вектор финала «{endingDirection}» проверьте и отшлифуйте 4 зеркальные пары «Начало ↔ Финал» в параллельном сопоставлении и предложите outline_update:
+
+      1. Срез мира: {premiseSnapshot} ↔ Финальная картина: {finaleSnapshot}
+
+      2. Исходный узел: {incitingConflict} ↔ Развязка: {resolutionMethod}
+
+      3. Герой в начале: {protagonistStart} ↔ Герой в конце: {protagonistEnd}
+
+      4. Крючок старта: {openingHook} ↔ Послевкусие: {emotionalAftertaste}"
+    pairs:
+      snapshot:
+        pairBadge: "Мир ↔ Финал"
+        openingLabel: "Срез мира в начале"
+        openingPlaceholder: "Начальная расстановка сил, срез повседневности и давление мира…"
+        endingLabel: "Финальная картина"
+        endingPlaceholder: "Устоявшийся миропорядок, итоги для фракций и закрывающая сцена…"
+      conflict:
+        pairBadge: "Узел ↔ Развязка"
+        openingLabel: "Исходный конфликт"
+        openingPlaceholder: "Толчок к действию и первый мёртвый узел, втягивающий героя в игру…"
+        endingLabel: "Способ развязки"
+        endingPlaceholder: "Главный рычаг, цена или козырь, окончательно развязывающий центральный узел…"
+      protagonist:
+        pairBadge: "Старт ↔ Рост"
+        openingLabel: "Начальное состояние героя"
+        openingPlaceholder: "Исходный ранг сил, одержимость, слепое пятно или уязвимость…"
+        endingLabel: "Финальное преображение"
+        endingPlaceholder: "Внутренний сдвиг, итоговая роль и завершённая арка развития…"
+      hookAftertaste:
+        pairBadge: "Крючок ↔ Послевкусие"
+        openingLabel: "Крючок первых 3 глав"
+        openingPlaceholder: "Острый контраст, интрига или главное обещание, цепляющее в главах 1–3…"
+        endingLabel: "Эмоциональное послевкусие"
+        endingPlaceholder: "Отзвук, остающийся после финальной сцены (катарсис, тепло, суровость)…"
+  titleRule:
+    cardTitle: "Правило названий глав тома"
+    cardHint: "Привяжите правила именования глав к этому тому (phase). Переключайтесь между правилом книги, жанровыми крючками или своими примерами с автоисключением знаков и длины."
+    boundPhaseLabel: "Целевой том"
+    phaseSelectAria: "Выберите том для настройки правил названий глав"
+    expandToggle: "Настроить"
+    collapseToggle: "Свернуть"
+    openWritingRulesStudio: "Стиль и правила"
+    sourceBadge:
+      volume_override: "Правило тома"
+      book_default: "По умолчанию книги"
+      general_baseline: "Базовый стандарт"
+    modeLabel: "Режим именования"
+    modes:
+      follow_default: "Как во всей книге"
+      preset_hook: "Жанровый шаблон крючка"
+      custom_pattern: "Свой формат и примеры"
+    presetLabel: "Жанровый шаблон"
+    r18Badge: "R18"
+    presets:
+      reversal_slap:
+        label: "Контраст и ставки"
+        directive: "Фиксируйте главные ставки, смену статуса или резкий числовой контраст с чёткой интригой."
+        samples: "Неустойка 30 млн · Подпись с краю · Битый козырь"
+      rule_taboo:
+        label: "Холодный протокол и номер"
+        directive: "Используйте номера комнат, отметки времени или обрывки инструкций для тревожного архивного тона."
+        samples: "Ночной регламент 404 · Остановка в 00:13 · Не сверяйте отражения"
+      ancient_fate:
+        label: "Классический образ со скрытым остриём"
+        directive: "Опирайтесь на сезонные предметы, расклад партии или классические полуфразы с тихой остротой."
+        samples: "Заёмный клинок весны · Партия за остывшим чаем · Печать в ночном снегу"
+      folklore_eerie:
+        label: "Народный быт и жуткий контраст"
+        directive: "Сочетайте привычные ремесла, приметы или пословицы с тонким сверхъестественным диссонансом."
+        samples: "Бумажный конь у воды · Не откликайся на ночной дороге · Багровая книга долгов"
+      suspense_paradox:
+        label: "Улика и срез времени"
+        directive: "Стройте название на деталях улик, окнах алиби или парадоксах без спойлеров."
+        samples: "Второй грязный след · Пропавший звонок · Сухой дождевик"
+      light_novel_quip:
+        label: "Ироничный контраст"
+        directive: "Чередуйте невозмутимую иронию или парадоксальные фразы с короткими предметными заголовками."
+        samples: "Авансовый отчёт героя отклонён · Со своим котлом в подземелье нельзя · Туз запасного"
+      bittersweet_halfline:
+        label: "Тихое послетепло"
+        directive: "Ловите сезонный ветер, простую еду или старые памятные вещи со сдержанным теплом."
+        samples: "Вечерний ветер · Тёплая каша на плите · Второй зонт"
+      r18_undercurrent:
+        label: "Личные детали и накал"
+        directive: "Используйте галстуки, замки, температуру или полутень для сдержанной напряжённой образности."
+        samples: "Запертые жалюзи · Третья пуговица · Порог переохлаждения"
+    customPromptLabel: "Формат своими словами"
+    customPromptPlaceholder: "Напр.: Пара «существительное состояния — английский тезис через тире»"
+    sampleTitlesLabel: "Примеры заголовков (до 5, через запятую или с новой строки)"
+    sampleTitlesPlaceholder: "Напр.: Падение — The Revolution, Пепел — The Awakening"
+    fillDemoSample: "Вставить «Падение — The Revolution»"
+    antiCloneLabel: "Антиповтор между главами"
+    antiClone:
+      diverse_hooks:
+        label: "Разные конструкции"
+        code: "diverse_hooks"
+        desc: "Менять синтаксис в последних {window} главах"
+      fixed_pattern_vary_core:
+        label: "Единый каркас · смена ядра"
+        code: "fixed_pattern_vary_core"
+        desc: "Сохранять фирменную форму тома, меняя ключевые образы"
+    effectivePreviewLabel: "Действующее правило"
+    lengthRangeBadge: "{min}–{max} симв."
+    exemptionsLabel: "Автоисключения:"
+    exemptions:
+      banEmDash: "Длинное тире (——) разрешено"
+      banColon: "Двоеточие в подзаголовке разрешено"
+      banEmDashAndColonSubtitles: "Пунктуация подзаголовков разблокирована"
+      requireConcreteAnchor: "Абстрактные / иноязычные образы разрешены"
+      lengthRangeWidened: "Лимит длины авторасширен"
+    noExemptions: "Действуют стандартные проверки пунктуации и предметных якорей"
+    saveSaved: "Синхронизировано"
+    saveSaving: "Сохранение…"
+    lockedHint: "План заблокирован: правило заголовков тома только для чтения"
+    askAiInputPlaceholder: "Короткая заметка для ИИ рабочей зоны по настройке или подбору заголовков этого тома…"
+    askAiButton: "В рабочую зону ИИ"
+    askAiPromptWithNote: "Для тома «{phaseTitle}» (phaseId: {phaseId}) текущее правило заголовков: [{modeLabel} / антиповтор: {antiClone}]{detailPart}. Заметка автора: {note}. Уточните правило тома или предложите заголовки глав."
+    askAiPromptDefault: "Проверьте и отшлифуйте заголовки эпизодов тома «{phaseTitle}» (phaseId: {phaseId}) по правилу [{modeLabel} / антиповтор: {antiClone}]{detailPart} и предложите подходящие варианты."
+    promptPresetPart: " (шаблон: {preset})"
+    promptCustomPart: " (формат: {prompt}; примеры: {samples})"
+  precheck:
+    barTitle: "Пакетная проверка плана до письма"
+    barHint: "Единый проход по подряд идущим эпизодам: ритм, причинность, ружья, законы мира, концовки и заголовки — только точечные патчи."
+    rangeSelectAria: "Выберите диапазон эпизодов для пакетной проверки"
+    ranges:
+      first_5: "Первые 5"
+      first_10: "Первые 10"
+      first_15: "Первые 15"
+      current_phase_all: "Все в томе ({count})"
+    selectedSliceCount: "Выбрано эп.: {count}"
+    runButton: "Пакетная проверка"
+    runningButton: "Проверка…"
+    askWorkbenchButton: "Разобрать в рабочей зоне"
+    clearReport: "Очистить"
+    dispatchedBanner: "Отправлено {count} эп. тома «{phase}» в рабочую зону на однопроходную проверку."
+    errorBanner: "Пакетная проверка не завершилась: {message}"
+    verdicts:
+      pass: "Пройдено"
+      needs_attention: "Требует правок"
+      high_risk: "Высокий риск"
+    reviewedCount: "Проверено эп.: {count}"
+    updatedAtBadge: "Сохранено {time}"
+    dimensionsLabel: "Здоровье (6 осей)"
+    dimensionStatus:
+      pass: "ОК"
+      warn: "Предупр."
+      block: "Блок"
+    dimensions:
+      pacing_and_payoff_cadence: "Ритм и отдача"
+      causal_hook_continuity: "Причинная связь"
+      foreshadow_plant_payoff_balance: "Баланс ружей"
+      power_and_world_law_consistency: "Сила и законы мира"
+      cliffhanger_hook_diversity: "Разнообразие крючков"
+      chapter_title_policy_precheck: "Правила заголовков"
+      anti_deus_ex_machina: "Без «бога из машины»"
+      reversal_three_conditions: "Условия поворота"
+      masquerade_premature_unmask: "Защита маскировки"
+      map_transition_continuity: "Связь смены локаций"
+      artificial_misunderstanding_guard: "Без искусств. недомолвок/OOC"
+    severities:
+      block: "Блок"
+      warn: "Предупр."
+      info: "Инфо"
+    rowBadgeTitle: "Проверка {severity}: нажмите для показа замечаний"
+    filterEpisodeLabel: "Фильтр E{index} (нажмите для сброса)"
+    noFindings: "Выбранные поэпизодные планы связны и готовы к черновику."
+    groundingPrefix: "Основание: "
+    patchFieldLabels:
+      title: "Заголовок"
+      purpose: "Цель"
+      summary: "Сводка"
+      core_event: "Ключевое событие"
+      hook: "Клиффхэнгер"
+    applyPatch: "Применить точечный патч"
+    patchApplied: "Применено (отменяемо)"
+    patchLockedHint: "Эпизоды заблокированы; разблокируйте для применения патчей"
+    workbenchPrompt: "Запустите review_episode_batch для тома «{phaseTitle}» (phaseId: {phaseId}), диапазон [{rangeLabel}] ({count} эп.: {episodeList}) для однопроходной предпроверки ритма, причинности, ружей, законов мира, разнообразия крючков и правил заголовков с возвратом только точечных локальных патчей."
+
+# ── overviewSetup ──
+overviewSetup:
+  newProjectContentModeLabel: "Возрастной режим"
+  newProjectContentModeHint: "Вы можете изменить это в любое время на странице «Обзор» (смена режима требует подтверждения и полностью сохраняет все существующие главы)."
+  newProjectModeAllAges: "Для всех возрастов (обычный сериал)"
+  newProjectModeAllAgesDesc: "Включает подсказки по стоп-словам публичных платформ и правила сдержанного напряжения; скрывает теги и гайды только для R18."
+  newProjectModeR18: "R18 (для взрослых)"
+  newProjectModeR18Desc: "Инициализирует нативные правила письма R18 (S4 / V2), отключает блокировки стоп-слов платформ и открывает теги, гайды и темп близких сцен R18."
+  switchToR18Title: "Переключить проект на R18 (для взрослых)?"
+  switchToAllAgesTitle: "Переключить проект обратно в режим для всех возрастов?"
+  switchLeadToR18: "Вы переключаете профиль распространения и масштаба книги с «{fromLabel}» на «{toLabel}». Подтвердите технические изменения:"
+  switchLeadToAllAges: "Вы переключаете профиль распространения и масштаба книги с «{fromLabel}» на «{toLabel}». Подтвердите технические изменения:"
+  switchImpactToR18_1: "Отключает предупреждения о стоп-словах платформ и блокировки экспорта; задаёт нативный профиль R18 (S4 / V2) для книги по умолчанию."
+  switchImpactToR18_2: "Открывает теги жанров R18, специализированные справочники и правила ритма глубокой близости."
+  switchImpactToR18_3: "Все текущие планы, карты и написанные главы (глав: {count}) сохраняются на 100% без какого-либо автопереписывания."
+  switchImpactToAllAges_1: "Включает подсказки стоп-слов платформ и предэкспортные проверки; новые главы основной линии следуют правилам сдержанности площадок."
+  switchImpactToAllAges_2: "Скрывает жанровые теги и гайды R18 на уровне всей книги (двухдорожечный режим по-прежнему разрешает отдельные разблокированные бонусные главы)."
+  switchImpactToAllAges_3: "Все написанные главы (глав: {count}) и настройки остаются на диске на 100% нетронутыми — без тихого удаления, чистки или правки."
+  switchChapterSafePromise: "Гарантия сохранности: меняются только конфиги правил проекта и область поиска; все {count} глав и прежние настройки остаются побайтово неизменными."
+  switchCancel: "Оставить текущий режим"
+  switchConfirmToR18: "Переключить на R18"
+  switchConfirmToAllAges: "Переключить на все возрасты"
+  switchSuccessToast: "Переключено на «{label}»"
+  deckTitle: "Позиционирование проекта и план томов"
+  deckSubtitle: "Настройте масштаб книги, перспективу повествования и оценку глав по томам в одном месте — с живой синхронизацией с Планом и Цепочкой глав."
+  deckExpand: "Развернуть пульт"
+  deckCollapse: "Свернуть пульт"
+  deckSummaryChapters: "Томов: {phases} · ~{chapters} глав"
+  deckSummaryNoPhases: "Тома ещё не спланированы"
+  scaleSectionTitle: "Распространение и возрастной режим"
+  scaleBadgeAllAges: "Для всех возрастов"
+  scaleBadgeDualTrack: "Двойной трек · Бонусы 18+"
+  scaleBadgeR18: "Нативный R18"
+  profile_public_serialized: "Все возрасты · Публичный веб-сериал"
+  profile_public_serialized_desc: "Оптимизировано под открытые площадки публикаций с предпроверкой стоп-слов и выразительной недосказанностью."
+  profile_dual_track_hybrid: "Двойной трек · Основа + открытые бонусы"
+  profile_dual_track_hybrid_desc: "Основная линия остаётся готовой к публичным площадкам, поддерживая отдельные бонусные главы 18+ с автоизоляцией экспорта."
+  profile_adult_native_r18: "Нативный R18 · Без купюр"
+  profile_adult_native_r18_desc: "Непрерывность канона S4 по всей книге, отключение блокировок ключевых слов площадок, открыты гайды R18 и сенсорный темп."
+  perspectiveSectionTitle: "Перспектива повествования и фокус героя"
+  personLabel: "Грамматическое лицо"
+  person_first_person: "1-е лицо (Я)"
+  person_third_person: "3-е лицо (Он/Она)"
+  person_second_person: "2-е лицо (Ты)"
+  povModeLabel: "Режим POV"
+  pov_single_limited: "Один ограниченный"
+  pov_dual_pov: "Двойной POV"
+  pov_multi_pov: "Полифония (Multi-POV)"
+  pov_omniscient: "Всеведущий"
+  pov_first_person: "1-е лицо ограниченное"
+  pov_third_person_limited: "3-е лицо один ограниченный"
+  pov_third_person_multi: "3-е лицо Multi-POV"
+  protagonistFocusLabel: "Фокус протагониста"
+  focus_male_lead: "Мужской протагонист"
+  focus_female_lead: "Женский протагонист"
+  focus_dual_lead: "Двойной протагонист"
+  focus_ensemble: "Ансамбль героев"
+  viewpointNotesLabel: "Заметки по POV"
+  viewpointNotesPlaceholder: "Необязательно: имя опорного героя, запрет на внутренний монолог антагониста…"
+  volumeBarTitle: "Оценочное число глав по томам"
+  volumeBarNoCapHint: "Синхронизировано напрямую с этапами плана. Оценка служит лишь ориентиром темпа — без жёсткого лимита глав."
+  volumeBarLockedHint: "Общий план заблокирован. Разблокируйте его, чтобы добавлять/удалять тома или менять число глав."
+  volumeTotalBadge: "Томов: {count} · Всего ~{chapters} глав"
+  volumePresetEven: "Поровну"
+  volumePresetAscending: "По нарастающей"
+  volumePresetThreeAct: "3 акта"
+  volumeAddButton: "Добавить том"
+  volumeDefaultTitle: "Том {index}"
+  volumeChapterUnit: "гл."
+  volumeTitleAria: "Название тома {index}"
+  volumeChaptersAria: "Ожидаемое число глав для {title}"
+  volumeDeleteAria: "Удалить том {title}"
+  volumeEmptyHint: "Томов пока нет. Нажмите «Добавить том» или «3 акта», чтобы задать структуру томов."
+  volumeDeleteConfirmTitle: "Удалить непустой том"
+  volumeDeleteConfirmMessage: "Том «{title}» уже содержит детали этапа или связанные эпизоды. Удаление записи этапа не трогает файлы глав. Продолжить?"
+  volumeDeleteConfirmBtn: "Удалить том"
+  volumeOpenOutlineLink: "Редактировать в Плане"
+  taxonomyAdultUnlockedBadge: "Теги жанра R18 открыты"
+  guardrailsTitle: "Ограничители целостности истории"
+  guardrailsSubtitle: "Зафиксируйте логику персонажей, обоснованные повороты и законы мира, чтобы черновики и проверки оставались последовательными."
+  guardrailsApplyPresetBtn: "Применить пресет жанра"
+  guardrailsPresetAppliedToast: "Применены рекомендуемые правила целостности ({packLabel})"
+  guardrailsPresetJustApplied: "Применено: «{packLabel}»"
+  guardrailsEnabledCount: "{enabled}/{total} активно"
+  guardrailsExpandBtn: "Настроить"
+  guardrailsCollapseBtn: "Свернуть"
+  guardrailsAskAiBtn: "Настроить с ИИ"
+  guardrailsAskAiBusyHint: "В проекте выполняется задача чата или главы; повторите после её завершения"
+  guardrailsAskAiPrompt: "С учётом жанра и направления этой книги проведите меня через короткую настройку правил целостности из 5 вопросов: эталоны силы и ставок, реалистичное поведение злодеев и остальных героев, предпосылки для крупных поворотов и нерушимые законы мира. Задавайте по одному вопросу с 2–3 конкретными вариантами, а затем сохраните решения в правила проекта."
+  guardrailsShowAllSpecialized: "Показать другие модули жанра (+{count})"
+  guardrailsAutoFilterSpecialized: "Показать только модули по жанру"
+  guardrailsCoreGroupLabel: "Базовые правила истории"
+  guardrailsSpecializedGroupLabel: "Жанровые правила"
+  guardrailCardExpandAria: "Развернуть детали ограничителя: {title}"
+  guardrailCardCollapseAria: "Свернуть детали ограничителя: {title}"
+  guardShort_rationalAntagonistAndAntiSycophancy: "Умные персонажи"
+  guardShort_reversalThreeConditions: "Обоснованные повороты"
+  guardShort_antiDeusExMachinaAndSanderson: "Надёжные спасения"
+  guardShort_powerAndMapGuard: "Сила и карты"
+  guardShort_romanceAndPersonaGuard: "Верность характеру"
+  guardShort_canonAndRuleGuard: "Канон и правила"
+  presetPack_universal_core: "Базовый универсальный пакет"
+  presetPack_male_progression: "Пакет прогрессии и шкалы сил"
+  presetPack_male_upgrade_mystery: "Пакет прогрессии и тайны"
+  presetPack_female_romance: "Пакет романтики и отношений"
+  presetPack_r18_persona_tension: "Пакет острых отношений"
+  presetPack_fanfic_canon: "Пакет фанфика и цепной реакции"
+  presetPack_rule_horror: "Пакет базовых правил хоррора"
+  presetPack_hybrid_multi_guard: "Гибридный межжанровый пакет"
+  guardA_title: "Умные злодеи · Самостоятельные персонажи · Реалистичные реакции"
+  guardA_summary: "Антагонисты действуют разумно в рамках того, что знают, второстепенные герои заняты своими целями, а прохожие ведут себя естественно без лести герою."
+  guardA_antiSycophancy: "Реалистичные реакции прохожих и старших (опираются на интересы и знакомство)"
+  guardA_boundedRationality: "Разумные антагонисты (действуют логично по известным данным без глупых промахов)"
+  guardA_independentAgendas: "Самостоятельные второстепенные герои (преследуют собственные цели за кадром)"
+  guardA_hierarchyPlaceholder: "Ограничение ранга и ресурсов (напр.: внешние старосты не могут включать главный барьер секты)"
+  guardA_hierarchyLabel: "Предел ранга и ресурсов"
+  guardB_title: "Заслуженные повороты и реальные последствия"
+  guardB_summary: "Предательство, искупление и перебежничество требуют понятного сдвига мотивации, ранних подсказок и соразмерных последствий."
+  guardB_requireShift: "Требовать явного сдвига интересов или убеждений"
+  guardB_requireCost: "Требовать соразмерных реальных последствий"
+  guardB_minForeshadowLabel: "Минимум ранних подсказок"
+  guardB_minForeshadowUnit: "{count}×"
+  guardB_bottomLineLabel: "Своё ограничение на повороты"
+  guardB_bottomLinePlaceholder: "Напр.: глубокая кровная вражда никогда не снимается одной речью без последствий…"
+  guardC_title: "Обоснованные спасения и заслуженные прорывы"
+  guardC_summary: "Никаких неожиданных спасителей без намёков и правок правил на лету; новые угрозы и козыри вырастают из известных сил, подсказок или установленных законов."
+  guardC_forbidUnplanted: "Без неподготовленных спасителей, внезапной родословной и правки правил на ходу"
+  guardC_threeEntrances: "Новые угрозы и козыри должны вырастать из ранних подсказок, существующих сил или установленных законов"
+  guardC_preferDepth: "Раскрывать творческое применение текущих навыков вместо нагромождения новых систем"
+  guardD_title: "Прогрессия и ранги: эталоны сил и связность карт"
+  guardD_summary: "Закрепляйте уровни силы конкретными подвигами и бытовыми ориентирами, сохраняйте реальную цену боя не в своём весе и переносите старые линии в новые локации."
+  guardD_ceilingLabel: "Потолок сил книги"
+  guardD_ceilingPlaceholder: "Напр.: пиковые гроссмейстеры разрубают реки, но не могут повернуть смерть вспять…"
+  guardD_socialConstantLabel: "Обыденный ориентир силы"
+  guardD_socialConstantPlaceholder: "Напр.: пограничные сотники империи всегда находятся на пике Закалки тела…"
+  guardD_crossTierLabel: "Бой через ранг и правила цены"
+  guardD_crossTierPlaceholder: "Напр.: разница в целый крупный ранг в лоб непреодолима; победа над старшим стоит тяжёлых ран…"
+  guardD_mapTransitionLabel: "Правило связности новой локации или арки"
+  guardD_mapTransitionPlaceholder: "Напр.: переносить не менее 2 незакрытых линий или связей высших фракций при переходе…"
+  guardD_tierAnchorsLabel: "Таблица эталонов по рангам"
+  guardD_tierNamePlaceholder: "Ранг / ступень (напр.: Основание)"
+  guardD_tierBenchmarkPlaceholder: "Конкретный подвиг или предел (напр.: крошит валун 50 кг, полёт < 300 м)"
+  guardD_tierScarcityPlaceholder: "Редкость (необяз., напр.: макс. 3 на округ)"
+  guardD_addTierBtn: "Добавить ранг"
+  guardD_removeTierAria: "Удалить ранг {name}"
+  guardE_title: "Романтика и отношения: верность характеру и отказ от надуманных ссор"
+  guardE_summary: "Сохраняйте базовый характер и накал каждого героя в романтике и избегайте искусственных недопониманий из-за надуманного молчания."
+  guardE_antiLoveBrain: "Сохранять верность характеру персонажа в романтических и близких сценах"
+  guardE_forbidMisunderstanding: "Избегать надуманных молчаливых ссор (конфликты должны расти из реальных ставок или прошлого)"
+  guardE_intimacyAnchorLabel: "Ориентир характера в отношениях"
+  guardE_intimacyAnchorPlaceholder: "Напр.: отстранённый стратег остаётся резким и сдержанным даже под давлением; избегать шаблонных фраз…"
+  guardF_title: "Фанфик и хоррор правил: причина-следствие и нерушимые законы"
+  guardF_summary: "Изменение канона вызывает естественную цепную реакцию без оглупления персонажей; хоррор правил сохраняет последовательность базовых законов."
+  guardF_butterflyLabel: "Правило цепной реакции канона"
+  guardF_butterflyPlaceholder: "Напр.: изменение важной судьбы естественно меняет дальнейшие события, а не повторяет реплики канона дословно…"
+  guardF_macroEventsLabel: "Ключевые вехи эпохи или истории"
+  guardF_macroEventPlaceholder: "Введите ключевую веху эпохи и нажмите Enter…"
+  guardF_addMacroEventBtn: "Добавить событие"
+  guardF_coreRulesLabel: "Нерушимые базовые правила"
+  guardF_coreRulePlaceholder: "Введите нерушимое базовое правило…"
+  guardF_addCoreRuleBtn: "Добавить правило"
+  guardF_removeItemAria: "Удалить пункт {item}"
+  personaGroupTitle: "Персона главного Агента"
+  personaGroupDesc: "Настройте образ, обращение и живость реплик лидера рабочей зоны. Строгая чат-изоляция: манера речи никогда не попадает в планы, карты или текст глав."
+  personaSearchKeywords: "Persona Персона Чат-персона Лидер-агент Closure Главный инженер Rhodes Island Catgirl Неко Люли Хуаньмэн Liuli Huanmeng Обращение Мастер Доктор Шеф Редактор Мягкий напарник Своя персона"
+  personaJumpPillLabel: "Персона чата: {name} · Настроить"
+  personaShortDisabled: "Выкл."
+  personaPreset_closure_engineer_short: "Closure"
+  personaPreset_neko_liuli_short: "Люли Хуаньмэн"
+  personaPreset_professional_editor_short: "Главред"
+  personaPreset_gentle_partner_short: "Мягкий партнёр"
+  personaPreset_custom_short: "Своя"
+  personaResetDefaultBtn: "Сбросить на Closure"
+  personaResetSuccessToast: "Персона главного агента сброшена на Closure по умолчанию"
+  personaEnableTitle: "Включить чат-персону главного агента"
+  personaEnableDesc: "Когда выключено, лидер рабочей зоны использует нейтральный деловой тон; изменения вступают со следующего хода."
+  personaScopeLabel: "Область настройки"
+  personaScopeGlobal: "Как глобально по умолчанию"
+  personaScopeProjectOverride: "Переопределить для текущего проекта"
+  personaIsolationBadge: "Изоляция артефактов активна: 0 примеси в планах, картах и тексте"
+  personaPresetCardLabel: "Официальные напарники"
+  personaPresetCardDesc: "Четыре готовых напарника рабочей зоны или клонируйте и создайте своих в библиотеке ниже."
+  personaDefaultBadge: "По умолч."
+  personaBuiltinNekoBadge: "Кошкодевочка"
+  personaPreset_closure_engineer_name: "Closure · Главный инженер"
+  personaPreset_closure_engineer_desc: "Острый и преданный соратник без нотаций, с меткой диагностикой структуры и сюжетных узлов."
+  personaPreset_neko_liuli_name: "Неко-напарник · Люли Хуаньмэн"
+  personaPreset_neko_liuli_desc: "Живая цундэрэ-некобогиня: выпрашивает клубничную сушёную рыбку в обмен на яркую 5-сенсорную постановку сцен без жанровых табу."
+  personaPreset_professional_editor_name: "Опытный главред"
+  personaPreset_professional_editor_desc: "Чёткий коммерческий редактор веб-сериалов без аниме-манер — фокус на крючках и удержании читателя."
+  personaPreset_gentle_partner_name: "Бережный соавтор"
+  personaPreset_gentle_partner_desc: "Тёплый и внимательный партнёр для брейншторма, чуткий к оттенкам эмоций и поддержке."
+  personaPreset_custom_name: "Своя персона"
+  personaPreset_custom_desc: "Создавайте и храните несколько собственных голосов напарников или клонируйте шаблоны Closure / Люли."
+  personaCustomLibraryTitle: "Библиотека своих персон"
+  personaCustomLibraryDesc: "Сохраняйте и переключайте несколько собственных персон — начните с чистого листа или клонируйте официальный шаблон."
+  personaCustomCreateBlankBtn: "+ Пустая персона"
+  personaCopyClosureBtn: "Копия Closure"
+  personaCopyLiuliBtn: "Копия Люли"
+  personaCopyClosureToast: "Создана своя персона на основе шаблона Closure"
+  personaCopyLiuliToast: "Создана своя персона на основе шаблона Люли Хуаньмэн"
+  personaCustomCreatedToast: "Создана своя персона «{name}»"
+  personaCustomDuplicatedToast: "Создана копия персоны «{name}»"
+  personaCustomDeletedToast: "Удалена своя персона «{name}»"
+  personaCustomLimitToast: "Можно сохранить до 30 своих персон; сначала удалите неиспользуемые"
+  personaCustomEmptyHint: "Своих персон пока нет. Нажмите «+ Пустая персона» выше или клонируйте Closure / Люли под себя."
+  personaCustomEmptyPromptPreview: "Промпта пока нет — опишите характер и голос в редакторе ниже…"
+  personaCustomActiveBadge: "Активна"
+  personaCustomDefaultItemName: "Своя персона {index}"
+  personaClosureCloneBaseName: "Closure (своя)"
+  personaClosureCloneSubtitle: "Доработано из шаблона Closure"
+  personaLiuliCloneBaseName: "Люли Хуаньмэн (своя)"
+  personaLiuliCloneSubtitle: "Доработано из шаблона неко Люли"
+  personaCustomCopySuffix: "Копия"
+  personaCustomDuplicateBtn: "Дублировать"
+  personaCustomDeleteBtn: "Удалить"
+  personaCustomDuplicateAria: "Дублировать персону «{name}»"
+  personaCustomDeleteAria: "Удалить персону «{name}»"
+  personaCustomDeleteConfirmTitle: "Удалить персону «{name}»?"
+  personaCustomDeleteConfirmDesc: "Карта персоны и её промпт будут удалены безвозвратно. Если она сейчас активна, Closure переключится на следующую свою персону или стандартную Closure."
+  personaCustomDeleteConfirmBtn: "Удалить персону"
+  personaCustomDeleteCancelBtn: "Отмена"
+  personaAuthorTitleHeader: "Как лидер обращается к вам"
+  personaAuthorTitleDesc: "Обращение главного агента к вам в чате (выберите вариант или введите до 24 символов)."
+  personaAuthorTitlePlaceholder: "Своё обращение (напр.: Капитан, Шеф)"
+  personaQuirkHeader: "Плотность манер и шуток"
+  personaQuirkDesc: "Регулирует, насколько заметны характерные словечки и шутливые реплики в чате без влияния на глубину критики."
+  personaQuirkDisabledHint: "Выбранный пресет использует чистый деловой голос. Переключитесь на Closure, Люли Хуаньмэн или Свою персону для настройки."
+  personaQuirk_subtle: "Сдержанно"
+  personaQuirk_moderate: "Умеренно"
+  personaQuirk_lively: "Ярко"
+  personaCustomHeader: "Редактор выбранной персоны"
+  personaCustomDesc: "Передаётся строго в канал чата лидера; параметры инструментов работы с артефактами на 100% изолированы."
+  personaCustomNameLabel: "Название"
+  personaCustomNamePlaceholder: "Напр.: Язвительный замреда, Штурман звездолёта…"
+  personaCustomSubtitleLabel: "Краткий слоган"
+  personaCustomSubtitlePlaceholder: "Необязательно: краткое описание на карточке персоны (до 80 симв.)"
+  personaCustomPromptLabel: "Промпт личности и голоса персоны"
+  personaCustomPromptPlaceholder: "Опишите черты характера, манеру речи и привычки брейншторма (до 2000 симв.)…"
+  personaCustomPromptCount: "{count} / {max}"
+  safeDelete_overviewRollbackBtn: "Откат последней главы"
+  safeDelete_overviewTrashBtn: "Корзина проекта"
+  safeDelete_ctxSafeDeleteChapter: "Безопасно удалить главу (анализ)…"
+  safeDelete_ctxRollbackLatestChapter: "Чистый откат последней главы…"
+  safeDelete_ctxOpenTrashDrawer: "Снимки корзины (восстановление в 1 клик)…"
+  safeDelete_phaseSafeDeleteMenu: "Безопасно удалить этап (анализ)…"
+  safeDelete_modalTitleSafeDelete: "Безопасное удаление и радиус последствий"
+  safeDelete_modalTitleRollback: "Чистый откат последней главы"
+  safeDelete_loadingImpact: "Сканирование межмодульных ссылок и производных строк SQLite…"
+  safeDelete_safetyGuaranteeBadge: "Двойная страховка: авто-якорь Git + снимок в .closure/trash"
+  safeDelete_safetyGuaranteeDesc: "Перед изменениями Closure ставит контрольную точку Git и сохраняет затронутые файлы рукописи, ссылки YAML и строки SQLite в .closure/trash для восстановления в 1 клик."
+  safeDelete_targetKind_chapter: "Глава"
+  safeDelete_targetKind_setting_card: "Карта кодекса"
+  safeDelete_targetKind_volume: "Этап тома"
+  safeDelete_targetKind_episode: "Эпизод плана"
+  safeDelete_targetKind_scene: "Узел сцены"
+  safeDelete_targetKind_storyline: "Сюжетная линия"
+  safeDelete_targetKind_atlas_entity: "Объект атласа"
+  safeDelete_targetKind_promise: "Обещание"
+  safeDelete_targetKind_arc: "Сюжетная арка"
+  safeDelete_targetKind_growth_curve: "Кривая роста"
+  safeDelete_targetKind_info_release: "Раскрытие инфо"
+  safeDelete_targetKind_story_decision: "Сюжетное решение"
+  safeDelete_targetKind_workbench_draft: "Черновик зоны"
+  safeDelete_targetKind_deep_inquiry_run: "Запуск поиска"
+  safeDelete_targetKind_visual_asset: "Визуальный ассет"
+  safeDelete_targetKind_material: "Материал"
+  safeDelete_targetKind_project: "Весь проект"
+  safeDelete_proposalReasonLabel: "Заметка предложения лидера:"
+  safeDelete_softActionTitle: "Рекомендуемая недеструктивная альтернатива"
+  safeDelete_blockedWarningTitle: "Обнаружена блокировка или защитный замок"
+  safeDelete_unlockConfirmCheckbox: "Временно разблокировать эту карту/поле и продолжить безопасное удаление"
+  safeDelete_hardConflictCheckbox: "Я понимаю наличие жёстких сюжетных конфликтов и подтверждаю принудительную очистку"
+  safeDelete_rollbackHardConflictCheckbox: "Я понимаю наличие жёстких сюжетных конфликтов этой главы и подтверждаю откат"
+  safeDelete_disabledHintRollbackUnavailable: "Последняя глава для отката не найдена — проверьте уведомление выше."
+  safeDelete_disabledHintUnlockRequired: "Сначала отметьте подтверждение временной разблокировки выше."
+  safeDelete_disabledHintConflictRequired: "Обнаружены жёсткие сюжетные конфликты — отметьте подтверждение выше."
+  safeDelete_disabledHintRollbackConflictRequired: "В этой главе есть жёсткие конфликты — отметьте подтверждение выше для отката."
+  safeDelete_disabledHintUnlockAndConflict: "Отметьте оба подтверждения (разблокировка и конфликт) выше, чтобы продолжить."
+  safeDelete_blastRadiusTitle: "Межмодульный радиус последствий"
+  safeDelete_blastGroupScenes: "Сцены и сюжетные линии"
+  safeDelete_blastGroupOutlines: "Планы и эпизоды"
+  safeDelete_blastGroupPromises: "Обещания и отдача"
+  safeDelete_blastGroupAtlas: "Привязки Атласа мира"
+  safeDelete_blastGroupGraph: "Рёбра графа персонажей"
+  safeDelete_blastGroupDerived: "Производные SQLite и файлы"
+  safeDelete_blastAutoCleanBadge: "Автоочистка: {count}"
+  safeDelete_blastReassignBadge: "Переназначаемых: {count}"
+  safeDelete_blastHardConflictBadge: "Жёстких конфликтов: {count}"
+  safeDelete_blastEmptyClean: "Висячих межмодульных ссылок не найдено — можно удалять чисто."
+  safeDelete_intermediatePolicyTitle: "Политика нумерации промежуточных глав"
+  safeDelete_policyRenumberShiftTitle: "Сдвинуть и перенумеровать следующие главы"
+  safeDelete_policyRenumberShiftDesc: "Полностью удаляет эту главу и сдвигает номера последующих глав на 1 вниз для сплошной нумерации."
+  safeDelete_policyPreserveGapTitle: "Сохранить слот нумерации (заморозить старые номера)"
+  safeDelete_policyPreserveGapDesc: "Очищает слот этой главы без сдвига номеров последующих глав и без поломки привязок эпизодов."
+  safeDelete_rollbackPolicyTitle: "Политика отката последней главы"
+  safeDelete_rollbackKeepEpisodeTitle: "Откатить текст и оставить эпизод готовым (реком.)"
+  safeDelete_rollbackKeepEpisodeDesc: "Удаляет .md последней главы и все производные записи SQLite, оставляя план эпизода и сцен готовыми к новому черновику."
+  safeDelete_rollbackWithEpisodeTitle: "Удалить последнюю главу и связанный эпизод плана"
+  safeDelete_rollbackWithEpisodeDesc: "Удаляет вместе .md последней главы, все производные данные SQLite и запись эпизода."
+  safeDelete_rollbackPreviewTitle: "Точный предпросмотр очистки и снимка"
+  safeDelete_rollbackTargetChapter: "Целевая последняя глава: {chapterId}"
+  safeDelete_rollbackLinkedEpisodes: "Связанные эпизоды: {episodes}"
+  safeDelete_rollbackNoLinkedEpisodes: "Нет привязанного эпизода плана"
+  safeDelete_rollbackCleanMdAndSummary: ".md текста главы, чанки и записи #summary: {count}"
+  safeDelete_rollbackCleanWorldState: "5-осевые патчи мира / срезы / поколения: патчей {patches} · срезов {slices} · поколений {gens}"
+  safeDelete_rollbackCleanCustomAndMentions: "Откат дельт таблиц: {deltas} · Упоминаний: {mentions} · Откликов: {feedback}"
+  safeDelete_rollbackCleanYamlRefs: "Обновлений ссылок project.yaml: удалено {removed} · обновлено {updated}"
+  safeDelete_cancelBtn: "Отмена"
+  safeDelete_openTrashSimpleBtn: "Открыть корзину"
+  safeDelete_confirmSafeDeleteBtn: "Подтвердить удаление"
+  safeDelete_confirmSafeDeleteBusy: "Очистка…"
+  safeDelete_confirmRollbackBtn: "Подтвердить откат"
+  safeDelete_confirmRollbackBusy: "Откат…"
+  safeDelete_safeDeleteSuccessToast: "Безопасное удаление выполнено (Снимок: {opId} — можно восстановить из корзины)"
+  safeDelete_rollbackSuccessToast: "Последняя глава «{chapterId}» чисто откачена (Снимок: {opId})"
+  safeDelete_operationFailedToast: "Не удалось завершить операцию: {error}"
+  safeDelete_unknownIpcError: "Настольный запрос неожиданно прервался. Попробуйте снова."
+  safeDelete_trashDrawerTitle: "Корзина проекта"
+  safeDelete_trashDrawerSubtitle: "Closure автоматически сохраняет полный снимок восстановления перед каждым безопасным удалением или откатом главы, чтобы вернуть рукописи и заметки в 1 клик."
+  safeDelete_trashRefreshBtn: "Обновить"
+  safeDelete_trashCloseBtn: "Закрыть"
+  safeDelete_trashLoading: "Загрузка снимков корзины…"
+  safeDelete_trashEmptyTitle: "Снимков в корзине пока нет"
+  safeDelete_trashEmptyDesc: "Защитные снимки, созданные перед безопасным удалением или откатом главы, появятся здесь."
+  safeDelete_trashKindSafeDelete: "Безопасное удаление"
+  safeDelete_trashKindRollback: "Откат главы"
+  safeDelete_trashRestoredBadge: "Восстановлено"
+  safeDelete_trashFilesSummary: "Сохранено файлов: {files}"
+  safeDelete_trashFilesWithRowsSummary: "Файлов: {files} · Связанных записей: {rows}"
+  safeDelete_trashTechDetailsToggle: "Технические детали"
+  safeDelete_trashTechIdLabel: "ID цели: {id}"
+  safeDelete_trashTechOpIdLabel: "ID снимка: {opId}"
+  safeDelete_trashTechSqliteLabel: "Резервная копия SQLite: таблиц {tables} (строк {rows})"
+  safeDelete_trashGitOidBadge: "Пре-якорь {oid}"
+  safeDelete_trashRestoreBtn: "Восстановить"
+  safeDelete_trashRestoringBtn: "Восстановление…"
+  safeDelete_trashRestoreSuccessToast: "Восстановлен снимок {opId} (файлов: {files}, строк SQLite: {rows})"
+  safeDelete_trashRestoreFailedToast: "Ошибка восстановления из корзины: {error}"
+  safeDelete_trashNonLatestBadge: "Не последний снимок"
+  safeDelete_trashNonLatestInlineHint: "После этого снимка были новые изменения; восстановление полностью перезапишет затронутые файлы (перед этим создастся локальная контрольная точка Git)."
+  safeDelete_trashNonLatestConfirmTitle: "Восстановить не последний исторический снимок?"
+  safeDelete_trashNonLatestConfirmLead: "Вы собираетесь восстановить более ранний снимок корзины «{title}». После архивации проект изменился, и затронутые файлы будут полностью перезаписаны."
+  safeDelete_trashNonLatestNewerCount: "После этого снимка записано более новых операций корзины: {count}."
+  safeDelete_trashNonLatestModifiedAfter: "С момента архивации изменено затронутых файлов: {count}; эти правки будут перезаписаны."
+  safeDelete_trashNonLatestWholeFilesTitle: "Следующие файлы будут полностью перезаписаны из архивного снимка:"
+  safeDelete_trashNonLatestGitSafetyNote: "Страховка: перед восстановлением Closure автоматически создаст локальную контрольную точку Git, чтобы вы могли в любой момент вернуться к текущему состоянию."
+  safeDelete_trashNonLatestConfirmBtn: "Понимаю риск, восстановить"
+  safeDelete_trashRestoreSuccessWithAnchorToast: "Снимок {opId} восстановлен (файлов: {files}, строк БД: {rows}; Git-якорь до восстановления: {oid})"
+  safeDelete_trashRestoreAnchorWarnNote: "Внимание: не удалось полностью создать автоматическую контрольную точку Git перед восстановлением ({reason}). Проверьте историю версий."
+  safeDelete_trashRestoreGitAnchorBadge: "Git-якорь до восстановления: {oid}"
+  compassTitle: "Коммерческий компас и якорь крючка"
+  compassInfoTooltip: "Зафиксируйте главный крючок книги, читательскую мечту и основные двигатели сюжета заранее, чтобы длинный сериал не сбивался с фокуса."
+  compassSellingPointLabel: "Главная изюминка в 1 строку"
+  compassSellingPointTooltip: "Ключевое обещание крючка, отдачи которого читатели ждут снова и снова на протяжении сериала."
+  compassSellingPointPlaceholder: "Напр.: Скрывается в мире культивации с ежедневной панелью разведданных, дёргая за ниточки из тени…"
+  compassStructurePatternLabel: "Структурный скелет истории"
+  compassStructurePatternTooltip: "Задаёт переплетение и схождение линий для планирования и карты структуры."
+  compassPatternGroupBlank: "Свободный старт"
+  compassPatternGroupWebnovel: "5 семейств многолинейных веб-скелетов"
+  compassPatternGroupClassic: "Классические нарративные скелеты"
+  pattern_blank: "Чистый лист (органический рост)"
+  pattern_blank_desc: "Без жёсткого шаблона структуры; линии складываются естественно по мере работы над планом."
+  pattern_webnovel_prerequisite_ladder: "Лестница предпосылок"
+  pattern_webnovel_prerequisite_ladder_desc: "Один сквозной стержень питается ступенчатыми арками предпосылок плюс отсчётом отложенного кризиса."
+  pattern_webnovel_dual_interleave: "Перекрёстный разгон двух линий"
+  pattern_webnovel_dual_interleave_desc: "Чередование давления основной линии со скрытой прокачкой и побочным ремеслом перед слитным взрывом."
+  pattern_webnovel_mystery_foreshadow_web: "Паутина тайны и ружей"
+  pattern_webnovel_mystery_foreshadow_web_desc: "Центральный стержень тайны переплетён со скрытыми нитями ружей, сходящимися в момент истины."
+  pattern_webnovel_ensemble_faction_weave: "Ансамбль фракций и служебных линий"
+  pattern_webnovel_ensemble_faction_weave_desc: "Стержень подъёма фракции подпитывается несколькими служебными линиями фракций и бытом ансамбля."
+  pattern_anchor_single: "Единый якорный стержень"
+  pattern_anchor_single_desc: "Одна сфокусированная линия, последовательно ведущая к единому главному якорю."
+  pattern_lotus_converging: "Сходящийся лотос"
+  pattern_lotus_converging_desc: "Несколько боковых веток лепестками сходятся к одному общему глобальному якорю."
+  pattern_main_sub_dual: "Основная и побочная пара"
+  pattern_main_sub_dual_desc: "Основной и вторичный треки сходятся и взаимно усиливают друг друга на ключевых узлах."
+  pattern_progressive_jigsaw: "Пошаговый пазл-лестница"
+  pattern_progressive_jigsaw_desc: "Поэтапные откровения постепенно складывают общую цель или тайну книги."
+  pattern_parallel_weak: "Параллельная антология"
+  pattern_parallel_weak_desc: "Параллельные сюжетные блоки, свободно связанные общим миром или темой."
+  pattern_triple_interactive: "Тройное сплетение"
+  pattern_triple_interactive_desc: "Главная линия, отдельные эпизоды и скрытая сходящаяся линия, переворачивающая правду."
+  compassKeywordsLabel: "Ключевые маяки изюминки"
+  compassKeywordsTooltip: "Лёгкие слова-маяки для отслеживания битов притяжения — только для справки, никогда не блокируют текст."
+  compassKeywordsPlaceholder: "Добавьте маяк (напр.: дневная сводка, серый кардинал) и нажмите Enter…"
+  compassKeywordsAddBtn: "Добавить маяк"
+  compassKeywordsAddAria: "Добавить ключевой маяк изюминки"
+  compassKeywordsRemoveAria: "Удалить маяк «{keyword}»"
+  compassDesireLabel: "Исполнение желания читателя"
+  compassDesireTooltip: "Ключевая эмоциональная тяга, которую читатели проживают через протагониста; введите сами или соберите из идей."
+  compassDesirePlaceholder: "Свободный ввод, напр.: полный контроль информации + триумф теневого игрока…"
+  compassDesirePresetsBtn: "Идеи желаний"
+  compassDesirePresetsTitle: "9 частых читательских желаний"
+  compassDesirePresetsHint: "Нажмите, чтобы вставить или добавить — вы полностью контролируете текст."
+  compassPlotModesLabel: "Основные режимы сюжета"
+  compassPlotModesTooltip: "Повседневные двигатели, несущие ~70% глав; выбор 1–3 режимов держит середину книги в фокусе."
+  compassPlotModesCount: "Выбрано {count} (реком. 1–3)"
+  compassPlotModesSoftWarning: "Выбрано больше 3 режимов: распыление может размыть середину книги; лучше сократить до 1–3 (ничто не блокируется)."
+  compassPlotModeCustomTooltip: "Сохранённый пользовательский режим сюжета; нажмите, чтобы снять выбор."
+  rulerTitle: "Шкала ритма книги"
+  rulerInfoTooltip: "Использует эластичные диапазоны (P25–P75 внутри min–max) вместо жёсткого среднего, чтобы главы и арки дышали естественно."
+  rulerSourceDeconBadge: "По разбору: {title}"
+  rulerSourcePresetBadge: "Пресет жанра · {label}"
+  rulerSourceCustomBadge: "Своя шкала распределения"
+  rulerSourceDefaultBadge: "Жанровый ориентир по умолч."
+  rulerImportDeconBtn: "Импорт из Разбора"
+  rulerApplyPresetBtn: "Выбрать жанровый пресет"
+  rulerPresetPopoverTitle: "Встроенные жанровые пресеты ритма (18)"
+  rulerPresetPopoverHint: "Каждый пресет задаёт эластичные интервалы P25–P75 и min–max, которые можно тонко подстроить."
+  rulerPresetRecommendedGroup: "Лучшее совпадение с жанром"
+  rulerPresetMatchedBadge: "Подходит жанру"
+  rulerPresetCoreDomainsGroup: "6 базовых областей жанра"
+  rulerPresetSubgenresGroup: "12 популярных поджанров"
+  rulerPresetAppliedToast: "Применён пресет ритма «{label}»"
+  rulerPresetMiniSummary: "Соотн. {ratio} · Юнит {unit} гл. · Пауза ≤{starve} гл."
+  strictnessLabel: "Строгость ритма"
+  strictnessTooltip: "Меняет только чувствительность подсказок — никогда не блокирует план и не ограничивает ваше письмо."
+  strictness_commercial_tight: "Коммерчески плотный"
+  strictness_commercial_tight_desc: "Чутко следит за узким коридором P25–P75, частотой крючков и пробелами главной изюминки."
+  strictness_balanced_organic: "Сбалансированный сериал"
+  strictness_balanced_organic_desc: "По умолчанию: приветствует разную длину арок и 1–2 главы передышки, подсказывая лишь при выходе за границы."
+  strictness_literary_freeform: "Свободный литературный"
+  strictness_literary_freeform_desc: "Отключает коммерческие предупреждения о голодании и откате после пика, оставляя лишь тихую телеметрию."
+  strictnessReassurance: "Регулирует только подсказки — никогда не сковывает творчество."
+  rulerMetricRatioTitle: "Соотношение сжатия и отдачи"
+  rulerMetricRatioTooltip: "Эластичный баланс между нагнетанием и сбросом напряжения — малые арки окупаются быстро, крупные зреют дольше."
+  rulerMetricUnitTitle: "Длина сюжетного юнита"
+  rulerMetricUnitTooltip: "Типичное число глав от завязки до развязки одного юнита; чередуйте короткие арки с крупными событиями."
+  rulerMetricHookTitle: "Плотность крючков на 10 глав"
+  rulerMetricHookTooltip: "Обычное число крючков на 10 глав; оставляет место на 1–2 главы передышки после крупных прорывов."
+  rulerMetricStarveTitle: "Пауза без изюминки"
+  rulerMetricStarveTooltip: "Максимум глав подряд без бита главной изюминки до мягкого напоминания."
+  rulerCoreBandLabel: "Ядро P25–P75"
+  rulerElasticRangeUnit: "Мин–Макс {min}–{max} {unit}"
+  rulerUnitChapters: "гл."
+  rulerUnitHooksPer10: "/ 10 гл."
+  rulerUnitRatio: "x"
+  rulerStarveDisplay: "≤ {count} гл."
+  rulerStarveHintTight: "«Коммерчески плотный» предупредит раньше"
+  rulerStarveHintBalanced: "Допускает спокойную подготовку; мягко напомнит при превышении"
+  rulerStarveHintFreeform: "Записывается тихо в свободном режиме (без предупреждений)"
+  rulerStarveVarianceDefault: "Не даёт надолго уйти от главного крючка, оставляя пространство для дыхания."
+  rulerForeshadowSummary: "Ориентир ружей: {p25}–{p75} / 10 тыс. симв. (диапазон {min}–{max})"
+  rulerFormulaPrefix: "Типичный ритм: "
+  rulerTweakBtn: "Подстроить"
+  rulerTweakAria: "Подстроить диапазон «{metric}»"
+  rulerTweakPanelTitle: "Настройка диапазона «{metric}»"
+  rulerTweakMinLabel: "Мин."
+  rulerTweakP25Label: "P25"
+  rulerTweakP75Label: "P75"
+  rulerTweakMaxLabel: "Макс."
+  rulerTweakNoteLabel: "Пояснение вариаций"
+  rulerTweakNotePlaceholder: "Необязательно: объясните намеренные скачки темпа или главы передышки…"
+  rulerTweakStarveLabel: "Макс. глав подряд без бита крючка"
+  rulerTweakApplyBtn: "Применить"
+  rulerTweakCancelBtn: "Закрыть"
+  rulerTweakSavedToast: "Шкала ритма книги обновлена"
+  deconImportTitle: "Импорт шкалы ритма из Разбора книг"
+  deconImportSubtitle: "Извлеките эластичные полосы ритма P25–P75 и min–max из измеренного разбора и сравните с пресетом жанра."
+  deconImportCloseAria: "Закрыть импорт шкалы ритма"
+  deconImportLoadingSources: "Загрузка доступных источников разбора из проекта и общей библиотеки…"
+  deconImportBridgeUnavailable: "Настольный мост разбора недоступен в этой среде."
+  deconImportLoadFailed: "Не удалось загрузить источники разбора: {message}"
+  deconImportRetryBtn: "Повторить"
+  deconImportEmptyTitle: "Нет источников разбора"
+  deconImportEmptyDesc: "Сначала выполните обзорный или детальный разбор в «Разборе книг» либо сразу примените один из 18 встроенных жанровых пресетов."
+  deconImportGoDeconBtn: "Открыть Разбор книг"
+  deconImportSourcesHeading: "Выберите источник разбора"
+  deconImportScopeProject: "Проект"
+  deconImportScopeGlobal: "Общая база"
+  deconImportTier_coarse: "Обзорный"
+  deconImportTier_fine: "Детальный"
+  deconImportTier_deep: "Глубокий"
+  deconImportSourceMeta: "{chapters} гл. · {arcs} ар. · хайлайтов: {highlights}"
+  deconImportStatusReady: "Готово"
+  deconImportStatusMissingMetrics: "Нет метрик"
+  deconImportStatusStale: "Нужен перезапуск"
+  deconImportLoadingPreview: "Расчёт замеренных интервалов ритма и сравнение с пресетом…"
+  deconImportSelectHint: "Выберите источник разбора слева, чтобы просмотреть замеренные полосы ритма."
+  deconImportMetricsTitle: "Сводка замеренных метрик"
+  deconImportMetricsChapters: "Проанализировано глав: {count} ({words} симв.)"
+  deconImportMetricsArcsHighlights: "Арок: {arcs} · Хайлайтов: {highlights} · Крючков: {hooks}"
+  deconImportMetricsDensity: "Ружья: {density}/10 тыс. · Ср. интервал хайлайта: {interval} гл. · Размах крючок–ядро: {span} гл."
+  deconImportCompareTitle: "Замеренная шкала vs Рекомендуемый жанровый пресет"
+  deconImportCompareColMetric: "Измерение"
+  deconImportCompareColMeasured: "Замер разбора"
+  deconImportCompareColPreset: "Пресет: {label}"
+  deconImportMatchReasonGenre: "Совпадение по тегам жанра · сходство {score}%"
+  deconImportMatchReasonMetrics: "Совпадение по метрикам ритма · сходство {score}%"
+  deconImportMissingMetricsTitle: "Метрики ритма P3 ещё не вычислены"
+  deconImportMissingMetricsBody: "Завершите шаг метрик P3 в «Разборе книг» для извлечения замеров или пока примените резервный жанровый пресет ниже."
+  deconImportFallbackPresetTitle: "Резервный пресет жанра: {label}"
+  deconImportApplyFallbackBtn: "Применить резервный пресет"
+  deconImportUsePresetInsteadBtn: "Взять рекомендуемый пресет"
+  deconImportApplyBtn: "Применить замеренную шкалу"
+  deconImportCancelBtn: "Отмена"
+  deconImportAppliedToast: "Применена шкала ритма из «{title}»"
+  deconImportFallbackAppliedToast: "Применён резервный пресет жанра «{label}»"
+  deconImportExportFailed: "Не удалось экспортировать шкалу ритма: {message}"
+  volumeIndexBadge: "Том {index}"
+  volumeLocationsLabel: "Карта сцены"
+  volumeLocationsPlaceholder: "Привязать карты локаций…"
+  volumeLocationsEmptyPlaceholder: "Нет карт локаций"
+  volumeLocationsSelectedCount: "Локаций: {count}"
+  volumeLocationsDropdownAria: "Привязать карты локаций Атласа к «{title}»"
+  volumeLocationRemoveAria: "Отвязать локацию {name}"
+  volumeJumpAtlasBtn: "Карта Атласа"
+  volumeJumpAtlasAria: "Открыть карту этапа Атласа для «{title}»"
+  volumeTierIdentityPlaceholder: "Ранг/роль героя в этом томе (напр.: Внешний ученик)"
+  volumeTierIdentityAria: "Ранг-идентичность героя для «{title}»"
+  openWorldMapAction: "Атлас мира"
+  locationsMappedSub: "На карте: {mapped}/{total}"
+  precursorsBarToggle: "Предвестники смены карты · межрегион. переходов: {count}"
+  precursorsBarEmptyCount: "Предвестники смены карты · переходов пока нет"
+  precursorsBarExpandAria: "Развернуть сравнение предвестников смены арены томов"
+  precursorsBarCollapseAria: "Свернуть сравнение предвестников смены арены томов"
+  precursorsBarSubtitle: "Сверьте переход арены, ранг героя с потолком новой локации и триггер смены карты между соседними томами, чтобы избежать разрыва масштаба."
+  precursorsColStage: "Смена арены (Пред. → След.)"
+  precursorsColTier: "Ранг героя × Потолок арены"
+  precursorsColTrigger: "Триггер и предвестники смены"
+  precursorsStageUnset: "Локация не привязана"
+  precursorsNewStageBadge: "Новая арена"
+  precursorsSameStageHint: "Продолжает прошлую арену"
+  precursorsViewAtlasBtn: "Открыть в Атласе мира"
+  precursorsTierUnset: "Ранг героя не указан"
+  precursorsCeilingLabel: "Диапазон силы арены: {range}"
+  precursorsCeilingLimit: "Потолок: {limit}"
+  precursorsCeilingFallback: "Потолок тома: {ceiling}"
+  precursorsCeilingUnset: "Укажите диапазон рангов в карточке локации"
+  precursorsTriggerPlaceholder: "Опишите событие-триггер перехода (напр.: победа на турнире принесла жетон высшей секты)…"
+  precursorsTriggerAria: "Триггер смены арены для «{title}»"
+  precursorsMissingTriggerHint: "Добавьте триггер перехода для плавной смены арены"
+  precursorsChecklistSummary: "Предвестники: {filled}/3"
+  cascadeTitle: "Каскадные рекомендации по жанру"
+  cascadeSubtitle: "Подбирает стиль, ограничители, линейку сюжета, схемы, таблицы, WorldSim, Атлас и визуальные якоря по тегам жанра. Изменённые вручную настройки по умолчанию сняты и защищены."
+  cascadePickGenreHint: "Выберите 1–2 жанровых тега выше, чтобы открыть подборки стиля, темпа, ограничителей и системных таблиц."
+  cascadeSyncSelectedBtn: "Синхр. выбранные ({count})"
+  cascadeSyncingBtn: "Синхронизация…"
+  cascadeSyncDoneToast: "Неразрушающе синхронизировано модулей жанрового пресета: {count}"
+  cascadeExpand: "Подробнее"
+  cascadeCollapse: "Свернуть"
+  cascadeProtectedBadge: "Вручную · Защита"
+  cascadeSyncedBadge: "Согласовано"
+  cascadePendingBadge: "Рекомендуется"
+  cascadeNoneRecommended: "Для жанра нет обязательных таблиц"
+  cascadeItemStyleSuite: "Пресет стиля и названий глав (5 этапов)"
+  cascadeItemGuardrails: "Ограничители от поломки мира"
+  cascadeItemPlotRuler: "Шкала ритма (25 жанров)"
+  cascadeItemCardSchema: "Пакет схем карточек сеттинга"
+  cascadeItemCustomTables: "Шаблоны пользовательских таблиц"
+  cascadeItemWorldSim: "Стартовый пакет WorldSim V2"
+  cascadeItemAtlas: "Пресет владений и рельефа Атласа"
+  cascadeItemVisualKit: "Визуальный якорь Wave 9B BookStyleKit"
+  cascadeCardPackMeta: "{categories} кат. · {fields} полей"
+  cascadePreviewFieldsBtn: "Обзор полей"
+  cascadeHideFieldsBtn: "Скрыть обзор"
+  cascadePreviewCategoriesLabel: "Подкатегории:"
+  cascadePreviewFieldsLabel: "Свои поля:"
+  newProjectR18AgeConfirm: "Подтверждаю включение взрослой ветки 18+ / R18 для этого проекта (отключает публичные фильтры и открывает теги и настройки R18)."
+  rulerOuterBand: " ({outer})"
+  visualRecipeLabels:
+    genreXianxiaCultivation: "Набор Сянься: тушь и облака"
+    genreUrbanSupernaturalLn: Набор городского мистического ранобэ
+    genreUrbanNoirClueboard: Набор нуарной доски улик
+    genreWesternFantasyEpic: Набор эпического западного фэнтези
+    genreAncientMystery: Набор придворной интриги тонкой кистью
+    genreScifiCyberWasteland: Набор НФ киберпустоши
+    genreModernRomanceSoft: Набор мягкой современной романтики
+  coverVisual:
+    triggerAdjustBtn: Студия обложек
+    triggerOpenBtn: Студия обложек
+    milestoneB: Финальная обложка
+    milestoneA: Концепт-обложка
+    messageMilestoneB: Написано 3+ глав — создайте финальную обложку (832×1216) и проверьте безопасную зону миниатюры.
+    messageMilestoneA: Посылка книги готова — создайте концепт-обложку и зафиксируйте визуальный стиль книги.
+    specOpusFree: Вертикальная 832×1216 · Бесплатный стандартный размер
+    specPortrait: Вертикальная 832×1216
+    bannerAriaLabel: Рекомендация режиссёра по обложке
+    lockedStyleBtn: "Стиль: {name}"
+    lockStyleBtn: Зафиксировать стиль книги
+    openCoverStudioBtn: Открыть студию обложек
+    dismissBtn: Скрыть
+
+# ── structure ──
+structure:
+  save:
+    invalidEpisodes: "Не удалось сохранить список глав — данные некорректны. Исправьте перед сохранением."
+    readFailed: "Не удалось прочитать текущую версию. Повторите чтение перед редактированием."
+    writeUnknown: "Результат сохранения не подтверждён. Ваши правки сохранены, но повторное сохранение заблокировано. Если приложение не отвечает, скопируйте правки перед перезапуском."
+    retained: "Правки сцен сохранены, но запись не подтверждена. Прочитайте текущую версию перед выбором, что оставить."
+    unbind: "У этой сцены есть авторский план времени. Отвяжите план перед удалением сцены. Предложенная правка сохранена."
+    readCurrent: "Прочитать текущую версию"
+    discard: "Отбросить черновик и взять текущую"
+    current: "Текущая сохранённая версия: {count} сцен. Черновик сохранён."
+    currentTitle: "Текущее название сцены: {title}"
+    unqualified: "У этого старого предложения нет подтверждённой исходной версии, оно не применено. Прочитайте текущую версию, отбросьте предложение и внесите правку заново."
+    chapterPartial: "Список глав сохранён. Порядок сцен ещё требует внимания; вставка глав не будет повторена."
+  emptyTitle: "Структуры повествования пока нет"
+  emptyDesc: "Сохранённой структуры сцен для раскладки ещё нет. Когда она появится, используйте таймлайн для добавления и расстановки сцен. Сюжетное время и порядок глав хранятся отдельно."
+  emptyCta: "Открыть панель Agent"
+  emptyOutlineTitle: "План есть — сцены ещё не расставлены"
+  emptyOutlineDesc: "План и главы готовы. Вернитесь к структуре для планирования или передайте главы в мастерскую, чтобы ИИ набросал первую расстановку сцен."
+  emptyOpenOutline: "Открыть план"
+  noLines: "В графе сцен есть сцены, но не заданы сюжетные линии"
+  skeleton:
+    causal: "Причинный каркас"
+  zone:
+    workbenchSummary: "{chapters} гл. · {scenes} сцен"
+  overlay:
+    validation: "Проверка"
+    spatialValidation: "Пространство"
+    spatialValidationHint: "Проверяет скачки перемещений персонажа между сценами и нераскрытые тайные локации с исключением в 1 клик"
+    displacement: "Смещение"
+    visibility: "Видимость"
+    emotion: "Эмоции"
+    pacing: "Ритм"
+    foreshadow: "Ружья"
+    foreshadowHint: "Перейти к списку ружей для обзора закладки и выстрела"
+    emotionMissing: "В этом проекте пока нет разметки эмоций"
+    pacingMissing: "В этом проекте пока нет разметки ритма"
+    undercurrent: "Подводные течения"
+    undercurrentHint: "Накладывает прогнозируемые закулисные столкновения и отложенную рябь без изменения размера карточек"
+  volumeBand:
+    label: "Том"
+    unassigned: "Без тома"
+  minimap:
+    label: "Миникарта всей книги"
+    seekHint: "Нажмите или перетащите для перехода"
+    title: "Миникарта"
+  zoom:
+    group: "Панель структуры"
+    in: "Крупнее"
+    out: "Мельче"
+    reset: "Сбросить масштаб (100%)"
+    fit: "По ширине"
+    fitTitle: "Масштабировать до видимости всех столбцов"
+  toolbar:
+    locate: "К выбранной"
+    locateHint: "Прокрутить к выбранной сцене"
+    locateDisabled: "Сцена не выбрана (нажмите карточку/фишку)"
+    displayOptions: "Вид"
+    scopeLabel: "Охват томов"
+    scopeAll: "Все"
+    lineFilterLabel: "Фокус линии"
+    minimap: "Миникарта"
+    minimapHint: "Показать или скрыть миникарту всей книги"
+    create: "+ Создать"
+    createHint: "Создать сцену, сюжетную линию или ружьё"
+    createScene: "Новая сцена"
+    createLine: "Новая сюжетная линия"
+    createPromise: "Новое локальное ружьё"
+    legend: "Легенда"
+    legendHint: "Что означают значки на странице структуры"
+    groupingLabel: "Группировка линий"
+    groupingPrefix: "Группы:"
+    groupTopology: "Топология"
+    groupFiveFamilies: "Пять семейств"
+    scopeSummary: "Фокус «{title}» гл. {from}–{to} · {chapters} гл. · {scenes} сцен · вне: {restChapters} гл. / {restScenes} сцен (фокус навигации, ничего не скрыто)"
+  legend:
+    label: "Легенда структуры"
+    lineHue: "Цвет = сюжетная линия"
+    selectedRing: "Кольцо = выбрано"
+    aiNew: "✦ = добавлено ИИ (короткий импульс)"
+    validation: "Угловой значок = число замечаний"
+    emotionBar: "Нижняя полоса = резервуар эмоций (янтарный взлёт · серый ровно · индиго сжатие)"
+    displacement: "Пунктирная рамка = смещение времени (уровень линии)"
+    reorderOrdinal: "Синий номер = скачок порядка чтения (мастерская глав)"
+    visibilityDim: "Прозрачность = скрыто (переключатель видимости линии)"
+    pacingHeat: "Верхняя полоска = накал ритма (выкл. по умолч.)"
+    spanWideCaption: "Широкая карточка"
+    spanWide: "= сцена охватывает несколько глав (единицы письма по дуге). Тяните край карточки вбок; кнопок +/- больше нет."
+    stackOrderCaption: "Стопка фишек"
+    stackOrder: "= несколько сцен в одной главе, упорядочены по порядку чтения."
+    emptySlotCaption: "Пустой слот"
+    emptySlot: "= глава создана, но сцен пока нет; наведите, чтобы создать."
+    paletteNote: "Палитра из 12 цветов циклируется · свыше 12 первична позиция дорожки"
+    linkAnchorCaption: "Вертикальная дуга"
+    linkAnchor: "= сквозной якорь ОДНОЙ сцены (карточка причин ↔ фишка мастерской). Скрыт по умолч. — виден при наведении или выборе (смещённые сцены дают синюю дугу). Для незапланированных сцен не рисуется."
+    linkCausalCaption: "Внутризонная связь"
+    linkCausal: "= ребро между сценами — сплошная = ПРИЧИНА · пунктир = ИНТРИГА (завязка → развязка). Для незапланированных сцен не рисуется."
+    linkCrossLineCaption: "Межлинейная связь"
+    linkCrossLine: "= ссылка между линиями — событие одной сюжетной линии направляет другую."
+  lane:
+    scenes: "Сцен: {n}"
+    pendingCount: "Не запланировано: {n}"
+  workbench:
+    title: "Мастерская планирования глав"
+    emptyHint: "Пустой слот главы = создана без сцен — перетащите фишку или нажмите «+» в шапке"
+    chapterColumn: "Глава {n}"
+    pendingColumn: "Не запланированы"
+    pendingHint: "Сцены без привязки к главе — привяжите главу (presentationSpans / серию / главу показа), чтобы перенести в столбцы"
+    pendingEmptyHint: "Нет незапланированных сцен — перетащите сцену сюда, чтобы снять её с главы"
+    handleRightAtEnd: "Правый край уже на последней созданной главе"
+    handleLeftSingle: "Левый край одноглавой карточки не тянется (принцип стабильности 1-й главы)"
+    handleLeftAtFirst: "Левый край уже на первой главе"
+  role:
+    normal: "● Обычная"
+    coreAnchor: "★ Ключевой якорь"
+    secondaryAnchor: "◇ Вторичный якорь"
+    forkPoint: "◆ Точка ветвления"
+  line:
+    add: "Добавить линию"
+    defaultName: "Новая линия"
+    unassigned: "Без сюжетной линии"
+    menuHint: "ПКМ по дорожке: переименовать / топология / смещение / видимость / удалить"
+  lineTopology:
+    converging: "Сходящаяся"
+    parallel-worldview: "Параллельный мир (сеть)"
+    offline: "Офлайн"
+    if-branch: "IF-ветка"
+    side: "Побочная"
+  lineDisplacement:
+    none: "Без смещения"
+    prologue: "Пролог"
+    epilogue: "Эпилог"
+    flashback: "Флешбэк"
+    distant: "Дальний план"
+  ctx:
+    addSceneBlocked: "Здесь нельзя создать сцену (глава не создана)"
+    menuLabel: "Меню таймлайна"
+    rename: "Переименовать"
+    setRole: "Отметить как {role}"
+    copyId: "Копировать id"
+    deleteScene: "Удалить сцену"
+    deleteSceneHint: "разорвёт причинных связей: {n}"
+    addSceneAt: "Создать сцену в главе {col}"
+    insertChapterTitle: "Новая глава"
+    insertChapterLeft: "Вставить главу перед гл. {n}"
+    insertChapterBlocked: "Здесь нельзя вставить главу"
+    openChapterWrite: "Открыть главу в Редакторе"
+    createChapterWrite: "Создать главу и писать"
+    aiDraftChapter: "Черновик главы ИИ"
+    renameLine: "Переименовать"
+    editLineFamily: "Настроить пять семейств и подпитку…"
+    setTopology: "Топология: {role}"
+    setDisplacement: "Смещение времени: {d}"
+    setVisibilityOpen: "Видима (открыта)"
+    setVisibilityHidden: "Скрыта до…"
+    visibilityTargetLabel: "Скрыта до (целевой id):"
+    visibilityTargetPlaceholder: "id сцены / событие"
+    deleteLine: "Удалить линию"
+    deleteLineHint: "{m} сцен(ы) потеряют привязку (сцены сохранятся)"
+    deleteSceneTitle: "Удалить сцену"
+    deleteLineTitle: "Удалить сюжетную линию"
+    deleteSceneConfirm: "Разорвёт причинных связей ({n}) и удалит сцену. Продолжить?"
+    deleteSceneConfirmPlain: "Удалить эту сцену?"
+    deleteLineConfirm: "{m} сцен(ы) потеряют привязку к этой линии (сцены сохранятся). Удалить линию?"
+    deleteLineConfirmPlain: "Удалить эту сюжетную линию?"
+    deleteConfirm: "Удалить"
+    deleteCancel: "Отмена"
+  time:
+    order: "Порядок структуры"
+    chapterOrder: "По главам"
+    storyOrder: "По сюжетному времени"
+    qualifiedRead: "Прочитайте сохранённую структуру сцен перед правкой планов времени."
+    authorOnly: "Планы автора задают задуманное сюжетное время. Они не меняют текст, извлечённые факты или позицию чтения."
+    binding: "План времени сцены"
+    bind: "Применить привязку"
+    unbound: "Без плана (отвязать)"
+    unnamedPlan: "Безымянный план времени"
+    shared: "Этот план делят {count} сцен(ы). Его правка обновит задуманное время у всех сразу."
+    kind: "Форма плана"
+    point: "Момент времени"
+    interval: "Интервал времени"
+    relative: "Относительно ориентира"
+    exact: "Точно"
+    approximate: "Примерный диапазон"
+    unknown: "Неизвестно"
+    original: "Исходное выражение времени"
+    endpointOriginal: "Исходное выражение края"
+    precision: "Точность выражения"
+    expressionUnit: "Единица выражения"
+    calendar: "Календарь и домен времени"
+    calendarHumanGregorian: "Григорианский календарь"
+    domainHumanFallback: "Домен сюжетного времени"
+    diagnosticHint: "Детали внутренних версий календаря и домена времени"
+    calendarVersion: "{name} · календарь {revision} · {domain} ({domainRevision})"
+    domainOnly: "Домен времени {domain} ({revision}) · без календаря"
+    keepEndpointCalendars: "Сохранить сохранённый календарь и домен каждого края"
+    createCalendarTemplate: "Создать григорианский календарь для плана"
+    tickCoordinate: "Координата времени (тики)"
+    reference: "Опорное время"
+    chooseReference: "Выберите опору"
+    referenceLabel: "Опора {index}: {text}"
+    referenceDetails: "Детали опоры: {certainty}; точность {precision}; границы {bounds}; {context}"
+    referenceExact: "{date}"
+    referenceApproximate: "от {lower} до {upper}"
+    referenceUnknown: "неизвестно ({reason})"
+    unbounded: "без границ"
+    referenceMissing: "Выберите существующую опору перед сохранением относительного плана."
+    relativeNeedsCalendar: "Относительные смещения требуют сохранённую версию календаря выбранной опоры."
+    relativeUnitUnsupported: "Единица «{unit}» недоступна в версии календаря выбранной опоры."
+    unsupported: "неподдерживаемое сохранённое значение"
+    relativeExistingPreserved: "Сохранённый относительный план оставлен для контекста, даже если его опора или единица вне списка редактора: {reason}"
+    relativeOriginalRetained: "Внутреннее относительное выражение сохраняет свою неопределённость: {text} ({precision}, {unit})."
+    offset: "Смещение (отриц. = раньше)"
+    unit: "Единица"
+    at: "В момент"
+    start: "Начало"
+    end: "Конец"
+    certainty: "Определённость времени"
+    resolution: "Шаг координат"
+    reason: "Что именно неизвестно?"
+    rangeHint: "Границы описывают неопределённость, а не длительность. Неизвестный край оставьте пустым."
+    lower: "Самая ранняя граница"
+    upper: "Самая поздняя граница"
+    year: "Год"
+    segment: "Месяц или праздник"
+    day: "День"
+    timeOfDay: "Время от начала дня"
+    addCalendar: "Добавить календарь"
+    newDomain: "У нового календаря свой домен времени. Он не выравнивается с другими автоматически. Прежние правила и версии не меняются."
+    calendarName: "Название календаря"
+    calendarType: "Правила календаря"
+    gregorian: "Григорианский (пролептический)"
+    fixedCalendar: "Фиксированные месяцы каждый год"
+    segmentNames: "Названия месяцев через запятую"
+    segmentDays: "Дней в каждом месяце"
+    nameRequired: "Введите название календаря."
+    hasDuration: "Также указать длительность"
+    duration: "Длительность"
+    save: "Сохранить план автора"
+    useSaved: "Взять сохранённый план"
+    saving: "Сохранение плана времени…"
+    saved: "План времени сохранён."
+    savedEarlier: "Прежняя правка сохранена. Новый ввод ещё не сохранён."
+    unsaved: "План автора не сохранён"
+    notSaved: "Сохранение не подтверждено. Черновик сохранён. Прочитайте текущую версию и сверьтесь перед повтором."
+    reconcile: "Сначала разберите сохранённую правку сцены по статусу выше, затем сохраняйте план."
+    sourceChanged: "Сохранённая версия изменилась. Ваш ввод сохранён. Нажмите «Взять сохранённый план», чтобы отбросить ввод и начать с текущей версии."
+    invalid: "План времени требует правки: {reason}"
+    filterLine: "Сюжетная линия"
+    allLines: "Все сюжетные линии"
+    filterAsset: "Связанный персонаж, место или ассет"
+    allAssets: "Все связи"
+    filterPromise: "Сцены по плану ружья"
+    allPromises: "Все ружья"
+    promiseMissing: "Ружья больше нет в сохранённых планах"
+    promiseFiltered: "Выбранное ружьё отсутствует в сохранённых планах ружей, поэтому сцены не показаны. Выберите «Все ружья» для сброса."
+    selectionFiltered: "Выбранная сцена вне текущих фильтров. Детали остаются открытыми."
+    undo: "Отменить последнюю правку времени"
+    legend: "◆ точный момент · сплошная полоса: точный интервал · пунктир: неопределённость, не длительность. Домены и версии календарей на отдельных осях."
+    noMatches: "Нет сцен по этим фильтрам"
+    unlocated: "Время не задано"
+    unlocatedHint: "Нет сопоставимой ограниченной даты. Укажите сведения в плане автора."
+    noPlan: "Нет плана времени автора"
+    scale: "Масштаб времени"
+    fit: "Вписать планы"
+    previous: "Предыдущее окно"
+    next: "Следующее окно"
+    axis: "Ось сюжетного времени"
+    selectPlan: "Выбрать план времени для «{title}»"
+    dragHint: "Тяните для перемещения точного плана автора. Для ввода дат с клавиатуры откройте детали плана."
+    readOnlyGeometry: "Это выражение нельзя менять геометрически. Правьте план времени в деталях."
+    resizeStart: "Изменить плановое начало"
+    resizeEnd: "Изменить плановый конец"
+    resizeHint: "Тяните для изменения границ или задайте крайние даты в деталях плана."
+    precisions:
+      tick: "Тик"
+      subday: "Время дня"
+      day: "День"
+      month: "Месяц"
+      year: "Год"
+      approximate: "Примерно"
+      unknown: "Неизвестно"
+      ordinal: "Только порядок"
+    units:
+      tick: "Тик"
+      second: "Секунда"
+      minute: "Минута"
+      hour: "Час"
+      day: "День"
+      week: "Неделя"
+      month: "Месяц"
+      year: "Год"
+    newPlan: "Новый план для сцены"
+    storedResolution: "Сохранённый шаг: {count} тик."
+    eventSummary: "{expression} · {certainty} · {dates}"
+  fiveFamily:
+    continuous: "Основная / Непрерывная"
+    continuousDesc: "Ключевая сквозная линия главного стремления и эскалации ставок"
+    prerequisite: "Предпосылка"
+    prerequisiteDesc: "Подготовительная ветка, дающая разведданные, силу, предметы или условия для целевой дуги"
+    delayed: "Отложенная"
+    delayedDesc: "Межблочная подвешенная нить, обратный отсчёт или многоступенчатая лестница целей"
+    foreshadowing: "Ружьё"
+    foreshadowingDesc: "Зацепка, лазейка в правиле или тихая деталь, заложенная до сюжетного поворота"
+    pacing_side: "Ритм / Побочная"
+    pacing_sideDesc: "Линия романтики, ремесла, быта или роста для передышки и смены темпа"
+    unclassified: "Без класса"
+    unclassifiedDesc: "Прежние сюжетные линии без отнесения к пяти семействам"
+    groupSummary: "{lines} лин. · {scenes} сцен"
+  bands:
+    storyUnits: "Сюжетные блоки"
+    reservoir: "Эмоциональный резервуар"
+    foreshadowRadar: "Радар ружей"
+    foreshadowRadarHint: "Показать или скрыть полосу радара жизненного цикла ружей по главам"
+    supplyEdges: "Связи подпитки предпосылок"
+  focus:
+    singleChapter: "Фокус: глава {n}{label}"
+    chapterRange: "Фокус: главы {from}–{to}{label}"
+    chapterRangeShort: "Гл. {from}–{to}"
+    returnOutline: "↩ Назад к плану"
+    clearFocus: "✕ Сбросить фокус"
+  storyUnitsBand:
+    empty: "В плане пока не выделены малые сюжетные блоки"
+    openInOutline: "План"
+  reservoir:
+    granularityNone: "Без разметки"
+    granularity:
+      chapter: "Глава"
+      episode: "Серия"
+      scene: "Сцена"
+      act: "Том"
+    ratioBand: "Доля сжатия {min}–{max}"
+    ratioHint: "Активный коридор соотношения сжатия и отдачи жанра"
+    jumpOutline: "Открыть в плане"
+    markIntentionalVariance: "Осознанно · Исключение"
+    defaultVarianceReason: "Намеренное отклонение ритма"
+    variancePlaceholder: "Необязательная заметка о причине отклонения"
+    confirmVariance: "Подтвердить"
+    balancedHint: "Сжатие и отдача выглядят сбалансированно"
+    reboundLegend: "+1 Отдача"
+    axisLegend: "0 Ось"
+    compressLegend: "-1 Сжатие"
+    arousalLegend: "● Накал"
+  radar:
+    overdueSummary: "🫏 Просрочено: {n}"
+    lifelineLegend: "🌱 Закладка — 🌿 Подпитка — 💥 Выстрел/Твист"
+    expandAll: "Показать ещё {n}"
+    collapse: "Свернуть"
+    openFullList: "Открыть полный список"
+    empty: "Ружья ещё не зарегистрированы"
+    overdueTag: "🫏 Просрочка +{n} гл."
+    feedBeatAtChapter: "Подпитка в гл. {n}"
+    feedBeatNote: "Поддержать «{title}» бит-напоминанием в главе {n}"
+    feedFocusLabel: "{title} · Напоминание о зацепке"
+    cadenceBadge: "Каждые {n} гл."
+    cadenceUnset: "Интервал"
+    cadenceLabel: "Интервал напоминаний (глав)"
+    cadenceSave: "Сохранить"
+    kind:
+      plant: "🌱 Закладка"
+      feed: "🌿 Подпитка"
+      payoff: "💥 Выстрел / Твист"
+  createSceneDialog:
+    title: "Новая сцена"
+    sceneTitleLabel: "Название сцены"
+    sceneTitlePlaceholder: "Например: Обещание на крыше после уроков"
+    episodeLabel: "Эпизод / Глава"
+    episodeOption: "Эпизод {n} · {title}"
+    episodePending: "Без привязки (в ожидании)"
+    lineLabel: "Сюжетная линия"
+    autoMainLine: "Автоматически создать основную линию"
+    newLineOption: "Создать новую сюжетную линию"
+    defaultMainLineName: "Основная линия"
+    summaryLabel: "Краткое описание (необязательно)"
+    summaryPlaceholder: "Кратко опишите конфликт, раскрытие фактов или изменение персонажа"
+    confirm: "Создать сцену"
+  lineFamilyDialog:
+    title: "Семейство линии и подпитка · {name}"
+    intro: "Роли пяти семейств независимы от тегов MICE. Линии-предпосылки с целями подпитки рисуют янтарные направленные рёбра."
+    familyLabel: "Группа из 5 семейств"
+    familyUnset: "Без класса"
+    subtypeLabel: "Функция (22 подтипа)"
+    subtypeUnset: "Не выбрано"
+    weavingLabel: "Способ плетения"
+    weavingUnset: "По умолчанию"
+    weaving:
+      interleaved: "Чередование"
+      progressive: "По нарастающей"
+      fused: "Слияние"
+    cadenceLabel: "Целевой шаг (глав)"
+    cadencePlaceholder: "напр. 6"
+    supplyTitle: "🔑 Цели подпитки предпосылки"
+    supplyHint: "Выберите основные линии, сюжетные блоки или ключевые сцены, которым эта ветка даёт разведданные, силу, предметы или условия."
+    targetLines: "Питает сюжетные линии"
+    targetUnits: "Питает сюжетные блоки"
+    targetScenes: "Питает ключевые сцены"
+    freeformOverride: "🕊️ Осознанная пауза (без тревог о шаге)"
+    save: "Сохранить"
+  spatial:
+    locationTooltip: "{name} · {map}"
+    locationBadgeAria: "Локация: {name}"
+    badgeButtonAria: "Изучить пространственных замечаний: {count}"
+    popoverTitle: "Пространственная проверка"
+    travelConflictTitle: "Напоминание о дистанции пути"
+    secretLeakTitle: "Нераскрытая тайная локация"
+    overrideTrigger: "🕊️ Осознанная склейка / исключение"
+    overrideMenuTitle: "Причина намеренного скачка"
+    overrideHint: "Литературный ритм всегда важнее дистанции карты. Выбор причины переведёт предупреждение в спокойную заметку."
+    overrideReasonPlaceholder: "Своё пояснение (необяз.)"
+    overrideConfirm: "Применить исключение"
+    overrideApplied: "🕊️ Отмечено как осознанный ход"
+    overrideAppliedWithReason: "🕊️ Осознанный ход · {reason}"
+    overrideRevoke: "Снять исключение"
+    reasons:
+      omit_travel: "Пропуск дороги"
+      parallel_montage: "Параллельный монтаж"
+      flashback: "Флешбэк / вставка"
+      arcane_teleport: "Телепортация / магия"
+      literary_whitespace: "Художественная пауза"
+  undercurrent:
+    badgeAria: "Показать прогнозируемых столкновений течений: {count}"
+    popoverTitle: "Прогноз подводных течений и отложенной ряби"
+    popoverHint: "Сигналы подводных течений носят подсказочный характер — вы можете отложить или скрыть любой в любой момент."
+    etaChapter: "Около гл. {chapter}"
+    openClockBtn: "Открыть часы течений"
+    overrideTrigger: "🕊️ Отложить / скрыть течение"
+    overrideMenuAria: "Управление напоминанием о столкновении течений"
+    overrideDefer: "Отложить это течение (придержать здесь)"
+    overrideIgnore: "Игнорировать это течение (не сталкивать)"
+    overrideDeferredToast: "Течение «{title}» отложено — управление темпом за вами."
+    overrideIgnoredToast: "Течение «{title}» скрыто для этой сцены."
+    overrideFailedToast: "Не удалось обновить статус этого течения."
+    detailSectionTitle: "Прогноз столкновений течений"
+  patternSeeds:
+    triggerBtn: "Каркасы сюжета"
+    title: "10 рекомендуемых сюжетных каркасов (по жанру)"
+    subtitle: "Включает 4 каркаса пяти семейств вебромана и 6 классических многолинейных топологий. Изучите линии и правила роста, задайте шаблон книги или отправьте ИИ-планировщику."
+    recommendedBadge: "Подходит жанру"
+    webnovelTag: "Веброман V3"
+    classicTag: "Классика"
+    activeBadge: "Активен"
+    linesLabel: "Линии сюжета:"
+    whenToUseLabel: "Когда применять:"
+    growthRuleLabel: "Правило роста:"
+    previewBtn: "Обзор"
+    hidePreviewBtn: "Скрыть обзор"
+    fillOutlineRefBtn: "В ИИ-планировщик"
+    applyBtn: "Задать каркас книги"
+    appliedToast: "Каркас структуры книги задан: «{label}»"
+    sentToAiToast: "Образец каркаса «{label}» добавлен в ИИ-мастерскую"
+    outlinePromptTemplate: "Помоги выстроить план истории по сюжетному каркасу «{label}» ({pattern}). Предлагаемые линии: {lines}. Правило роста: {growthRule}."
+  spatialOverride:
+    wordOverride: намеренный скачок
+    wordMontage: пропущенный путь
+    wordHardCut: резкая склейка
+  promise:
+    locating: Открытие источника
+    locateFailed: Не удалось открыть источник
+    structureViews: Представления структуры
+    structureView: Структура и время
+    openProject: Сначала откройте проект
+    authorOverview: Авторский обзор
+    authorOverviewPartial: Авторский обзор показывает лишь часть подтверждённых текстовых оснований и не доказывает общий прогресс книги или осведомлённость героев.
+    authorOverviewUnknown: Фактический прогресс не проверен. Планы и архивные записи не считаются текстовым подтверждением.
+    saving: Сохранение
+    commitFailed: Не удалось применить. Изменения сохранены; проверьте источник и повторите попытку.
+    commitUnknown: Результат записи неизвестен. Изменения сохранены, повторная отправка заблокирована во избежание дублей.
+    commitHelp: Записываются только применённые локальные предпросмотры. Неприменённый ввод остаётся в редакторе.
+    separator: " · "
+    range: –
+    referencePresent: Запись плана сохранена
+    reconcileSource: Сверить и продолжить локальную правку
+    conflictHelp: Изменились и источник, и локальная версия. Выберите версию для локального предпросмотра (запись в проект не выполняется).
+    previousSource: Источник до правки
+    latestSource: Последний источник
+    localValue: Сохранённое локальное значение
+    keepLocal: Оставить локальную версию
+    useLatest: Взять последний источник
+    recordConflict: Запись изменена или удалена
+    removedValue: Запись удалена
+    retainedInput: Неприменённый ввод
+    retainedPreview: Локальный предпросмотр
+    omitted: Есть скрытые подходящие записи
+    captureGap: Контекст чтения не проверен
+    registryGap: Источник реестра не проверен
+    structureGap: Источник структуры не проверен
+    selectionGap: Выборка не проверена
+    actualGap: Покрытие текста неполное
+    occurrenceGap: Часть упоминаний исключена
+    semanticGap: Эффект развязки не проверен
+    wholeLineGap: Полное исполнение линии не проверено
+    publicationAbsentGap: Нет извлечений по опубликованным главам
+    publicationOutdatedGap: База опубликованных глав устарела
+    title: Предзнаменования
+    promise: Предзнаменование
+    progress: Ход по тексту
+    plans: Дальнейшие планы
+    latest: Последнее основание
+    search: Поиск предзнаменований
+    filter: Статус автора
+    all: Все
+    scope: Охват текста
+    loading: Чтение предзнаменований
+    error: Ошибка чтения
+    corrupt: Записи предзнаменований повреждены
+    absent: Реестр предзнаменований отсутствует
+    unavailable: Текущий источник недоступен
+    empty: В этом чтении нет предзнаменований
+    noMatch: Совпадений не найдено
+    retry: Прочитать снова
+    overview: Обзор
+    evidence: Текстовые основания
+    plan: Планы
+    detail: Детали предзнаменования
+    close: Закрыть детали
+    resize: Изменить ширину панели
+    more: Ещё действия
+    unknown: Не проверено
+    unplanted: Не заложено
+    planted: Заложено
+    echoed: Развивается
+    paid_off: Разрешено
+    active: Активно
+    paused: Отложено
+    manual-closed: Закрыто автором
+    abandoned: Заброшено
+    legacy-closure-unverified: Старое закрытие не проверено
+    automatic-fulfilled: Подтверждено текстом
+    complete: Полное покрытие
+    incomplete: Неполное покрытие
+    lower-bound: Минимум зафиксированных появлений
+    fulfills: Ожидаемый эффект выполнен
+    partial: Частичное исполнение
+    conflicted: Противоречивые свидетельства
+    undetermined: Исход не определён
+    no-fulfillment: Ожидаемый эффект не достигнут
+    expectation: Ожидание читателя
+    payoff: Ожидаемая развязка
+    localInstruction: Указание для этого шага
+    noEvidence: Подходящих свидетельств нет; число неизвестно
+    noPlans: Нет планов
+    history: Не проверено или вне текущей проекции
+    legacy: Устаревшие биты без классификации
+    source: Источник
+    locate: Открыть фрагмент
+    locateUnavailable: Переход к тексту недоступен
+    unresolved: Нужна повторная привязка
+    chapter-only: Сцена будет выбрана позже
+    bound: Сцена привязана
+    chapter: Глава
+    scene: Сцена
+    kind: Тип шага
+    note: Локальная пометка
+    chooseChapter: Выберите главу
+    laterScene: Решить позже
+    plant: Закладка
+    advance: Развитие
+    setback: Помеха / ложный след
+    payoffKind: Развязка
+    addPlan: Добавить локальный план
+    edit: Изменить локальный план
+    remove: Убрать предпросмотр плана
+    apply: Применить предпросмотр
+    cancelEdit: Закрыть редактор
+    local: Локальный предпросмотр, не сохранён
+    dirty: Ввод сохранён
+    undo: Отменить предпросмотр
+    commit: Сохранить в проект
+    commitUnavailable: Запись в проект не подключена; правки остаются в локальном предпросмотре.
+    invalid: Выберите корректную главу и тип шага
+    sceneCleared: Сцена не относится к выбранной главе; привязка снята, пометка сохранена.
+    missingChapter: Исходная глава недоступна
+    missingScene: Исходная сцена недоступна
+    changedSource: Источник изменился. Локальные предпросмотры сохранены и требуют сверки.
+    invalidSubject: Название должно содержать от 1 до 200 символов; ввод сохранён.
+    name: Название
+    description: Заметки
+    editSubject: Редактировать предзнаменование
+    addSubject: Новое локальное предзнаменование
+    create: Создать предпросмотр
+    pause: Предпросмотр паузы
+    resume: Предпросмотр возобновления
+    closeControl: Предпросмотр закрытия автором
+    abandon: Предпросмотр отказа
+    reopen: Предпросмотр повторного открытия
+    unrun: Не извлекалось
+    missing: Нет записей извлечения
+    failed: Последнее извлечение не удалось
+    cancelled: Последнее извлечение отменено
+    attemptPartial: Последнее извлечение неполное
+    attemptComplete: Последнее извлечение завершено
+    reference: Ссылка на исторический план
+    planMarker: План
+    actualMarker: Текст
+    previewMarker: Лок. план
+    noRead: Ожидание чтения проекта
+    cat_setup_payoff: Закладка и развязка
+    cat_prophecy: Пророчество
+    cat_motif: Лейтмотив
+    cat_mirror: Зеркало и параллель
+    cat_countdown_crisis: Обратный отсчёт кризиса
+    cat_power_showcase: Демонстрация силы
+    cat_ranking_milestone: Веха рейтинга
+    cat_revenge_debt: Клятва и расплата
+    cat_mystery: Тайна
+    cat_character_arc: Арка персонажа
+    cat_foreshadow: Предзнаменование
+    cat_twist: Поворот сюжета
+    cat_relationship: Обещание отношений
+    cat_world_rule: Закон мира
+    cat_secret: Скрытая тайна
+    progressUnverifiedHint: Ещё не извлечено из глав (синхронизируйте главы для проверки развязки)
+    sourceProjectOutline: План проекта
+    revisionFormat: Ред. {rev}
+  visualBadge:
+    adoptedTitle: Принятая иллюстрация сцены (просмотр в правой панели)
+    directorTitle: Визуальное предложение событийного CG
+    adoptedShort: Ил
+    directorShort: CG
+  craftBadge:
+    weight_heavy_dramatize: Ключ.
+    weight_standard: Станд.
+    weight_functional_summary: Сжато
+
+# ── sceneDetail ──
+sceneDetail:
+  title: "Детали сцены"
+  close: "Закрыть"
+  locate: "Найти на таймлайне"
+  more: "Ещё"
+  copyId: "Копировать ID сцены"
+  deleteScene: "Удалить сцену"
+  resizeHandle: "Изменить ширину панели деталей сцены"
+  titleField: "Название сцены"
+  identity: "{chapter} · {lines}"
+  identityChapter: "Гл. {n}"
+  identityChapterRange: "Гл. {from}–{to}"
+  identityPending: "Не запланирована"
+  identityNoLines: "Нет сюжетной линии"
+  lineSeparator: ", "
+  tabs:
+    time: "План времени"
+    label: "Вкладки деталей сцены"
+    summary: "Сводка"
+    relations: "Связи"
+    reference: "Ориентир"
+    craft: Драматургия
+  section:
+    semantic: "Сводка"
+    lines: "Сюжетные линии"
+    enums: "Исход и темп"
+    state: "Роль и время"
+    edges: "Причинные связи"
+    issues: "Ошибки проверки"
+    act: "Акт (фаза)"
+    beat: "Биты главы"
+    retention: "Координаты и принадлежность"
+  hint:
+    semantic: "Сводка отражает смысл сцены. Напишите её сами или поручите черновик ИИ и доработайте. Ваш текст здесь — окончательный факт; ИИ вызывается лишь по нажатию «Дополнить сводку ИИ» (недоступно во время запуска)."
+    lines: "К каким сюжетным линиям относится сцена. Многолинейные сцены видны в строке каждой линии. Правки сохраняются сразу и поддерживают отмену."
+    enums: "Выпадающий список предлагает типовые значения; выберите «Своё…» для произвольного ввода. Правки сохраняются сразу и поддерживают отмену."
+    state: "Роль и сюжетное время — жёсткие координаты сцены. Правки сохраняются сразу и поддерживают отмену."
+    edges: "Входящие связи — причины этой сцены; исходящие — следствия, которые она запускает. Удаление связи не удаляет сцену. Правки сохраняются сразу и поддерживают отмену."
+    issues: "Проверки структуры только для чтения. Управляются переключателем «Проверка» в параметрах отображения на панели."
+    act: "Определяется по ссылкам акта тех линий, в которые входит эта сцена. Только для справки."
+    beat: "Кривая эмоций и план темпа главы (из планирования структуры). Здесь только для чтения."
+    retention: "Точная запись координат и принадлежности. Переносите сцены между главами перетаскиванием в мастерской или за края карточки, не здесь."
+  summaryField: "Сводка сцены"
+  summaryPlaceholder: "Сводка сцены (напишите сами или попросите ИИ дополнить)"
+  aiSummary: "Дополнить сводку ИИ"
+  aiBusy: "Agent запущен — повторите позже"
+  aiSummaryMessage: "Дополните сводку сцены «{scene}» и сохраните её на диск через инструмент scene_graph_update."
+  noLines: "Нет (сначала добавьте линию в списке дорожек)"
+  addLineTag: "+ Линия"
+  removeLineTag: "Удалить привязку к линии"
+  outcomeType: "Тип исхода"
+  pacingRole: "Роль темпа"
+  customValue: "Своё…"
+  unset: "(не задано)"
+  vocabPrior: "Словарь носит рекомендательный характер — допустимы свои значения"
+  role: "Роль"
+  storyTime: "Хронологический порядок"
+  edgeIncoming: "Входящие"
+  edgeOutgoing: "Исходящие"
+  noEdges: "Нет"
+  edgeTo: "Связать с"
+  edgeToPlaceholder: "Выберите сцену…"
+  edgeType: "Тип связи"
+  addEdge: "Связать"
+  removeEdge: "Удалить связь"
+  edgeTypeCausal: "Причина"
+  edgeTypeSuspense: "Интрига"
+  issuesOff: "Проверка выключена"
+  issuesOffHint: "Включите проверку, чтобы видеть структурные замечания по этой сцене."
+  enableValidation: "Включить проверку"
+  noIssues: "У этой сцены нет замечаний"
+  emotionalBeats: "Эмоциональные биты"
+  pacingBeats: "Биты темпа"
+  noBeats: "Биты не записаны"
+  presentationOrder: "Порядок показа"
+  poDragHint: "(порядок внутри главы меняется перетаскиванием в мастерской)"
+  storyTimeLabel: "Метка сюжетного времени"
+  episode: "Глава"
+  actRef: "Ссылка на акт"
+  episodeValue: "Гл. {n} · {title}"
+  episodeValueNoTitle: "Глава {n} (без названия)"
+  deleteDescEdges: "Будет разорвано причинных связей: {n}. Граф сцен можно восстановить через стек отмены полей. Удалить?"
+  deleteDescPlain: "Сцену можно восстановить через стек отмены полей. Удалить эту сцену?"
+  deleteConfirm: "Удалить"
+  deleteCancel: "Отмена"
+  writeBridgeLabel: "К написанию главы"
+  openChapterBtn: "Открыть главу"
+  createChapterBtn: "Создать и писать"
+  aiDraftBtn: "Черновик главы ИИ"
+  twistFairness:
+    title: "🎭 Триада честности твиста"
+    disguiserLabel: "① Связанный персонаж под прикрытием"
+    noDisguiserBound: "Персонаж под прикрытием ещё не привязан"
+    bindDisguiser: "+ Привязать {name}"
+    priorCountLabel: "② Счётчик ранних ружей"
+    priorCountText: "Заложено {count} / нужно ≥ {required}"
+    plantButton: "+ Заложить раннюю зацепку в 1 клик"
+    dialogTitle: "Заложить ружьё твиста в более ранней главе"
+    dialogDesc: "У твиста «{label}» сейчас {count} ранних зацепок (рекомендуется ≥ {required}). Выберите более раннее окно:"
+    windowListLabel: "Рекомендуемые ранние окна"
+    noPriorWindow: "Этот твист уже в самой первой главе; более раннего окна нет."
+    plantTitleLabel: "Заголовок ружья"
+    plantSummaryLabel: "Деталь зацепки (как органично вплести раньше)"
+    defaultPlantTitle: "Зацепка твиста: {label}"
+    defaultPlantSummary: "Заложите ранее тонкую, честную деталь, ведущую к «{label}», чтобы раскрытие ощущалось заслуженным."
+    defaultPlantSummaryDisguiser: "Заложите тонкую оговорку вокруг персонажа под прикрытием «{name}», подготавливая раскрытие в «{label}»."
+    confirmPlant: "Подтвердить закладку"
+    confirmAndJump: "Заложить и к структуре"
+    windowReason:
+      same_disguiser: "Тот же персонаж под прикрытием · Лучшее окно"
+      same_line: "Та же сюжетная линия · Плавно"
+      same_unit_setup: "Завязка того же блока · Ранняя подготовка"
+      earlier_chapter: "Свободный слот более ранней главы"
+  location:
+    label: "Локация"
+    unset: "Локация не указана"
+    selectAria: "Выбрать локацию сцены"
+    openInAtlas: "Показать сцену на карте"
+    openInAtlasHint: "Открыть Атлас мира на сюжетном времени этой сцены"
+    returnLabel: "Структура"
+    spatialAlertsCount: "Пространственных заметок: {count}"
+  visualDirector:
+    sectionTitle: Визуал сцены и сюжетный CG
+    badgeAdopted: Принято
+    badgeSuggestion: Рекомендация
+    badgeUnassigned: Не задано
+    openStudioBtn: Открыть студию
+    kindMonoSketch: Монохромная вклейка
+    kindColorEventCg: Цветной сюжетный CG
+    kindSceneBackdrop: Фон сцены
+    opusFreeBadge: Бесплатный стандартный размер
+    openBoardBtn: Доска производства
+    dismissBtn: Скрыть
+    emptyText: Привяжите иллюстрацию сцены или фон в Визуальной студии (без автосписания).
+    emptyStudioBtn: Визуальная студия
+  deepInquiryGap: Проверить логику и намёки сцены
+  deepInquiryGapHint: Отправить сцену «{title}» в Closure для проверки логических провалов и намёков
+  deepInquiryPrompt: Разбери сцену «{title}» и слой за слоем проверь её причинные связки, логические провалы и незакрытые намёки.
+  deepInquiryPromptWithSummary: "Разбери сцену «{title}» (кратко: {summary}) и слой за слоем проверь её причинные связки, логические провалы и незакрытые намёки."
+  craft:
+    coreTitle: Драматический движок сцены
+    coreHint: Задайте вес сцены, цель и препятствие, смену полярности на входе и выходе и драматическую иронию. Изменения сохраняются автоматически с поддержкой отмены.
+    authoredBy:
+      manual_ui: Задано автором
+      author_discussion: Совместное решение
+      director_auto: Черновик Директора
+    promoteAuthorBtn: Подтвердить как выбор автора
+    weightLabel: Вес сцены
+    weight:
+      heavy_dramatize: Полная драматизация
+      standard: Стандартный ритм
+      functional_summary: Функциональная сводка
+    lensLabel: Локальная оптика сцены
+    lensInherited: Наследует книгу / верхний уровень
+    lensOverrideBtn: Переключить здесь
+    lensCollapseBtn: Свернуть
+    lensClearBtn: Вернуть наследование
+    lensCountHint: "Активно: {count}/{max}"
+    goalLabel: Цель сцены
+    goalPlaceholder: Что фокусный персонаж конкретно хочет получить, выяснить или отстоять в этой сцене…
+    obstacleLabel: Главное препятствие
+    obstaclePlaceholder: Кто или какое жёсткое условие напрямую преграждает путь к цели…
+    tacticShiftLabel: Смена тактики
+    tacticShiftPlaceholder: Как герой меняет приём, идёт на уступку или контратакует, наткнувшись на отпор…
+    polarityTitle: Сдвиг полярности
+    polarityEntry: На входе
+    polarityEntryPlaceholder: "Исходная позиция или эмоциональный заряд (напр.: уверен / доверчив / тупик)"
+    polarityTurnPoint: Точка разворота
+    polarityTurnPointPlaceholder: Действие, улика или неожиданность, переворачивающая сцену…
+    polarityExit: На выходе
+    polarityExitPlaceholder: "Новый заряд на выходе (напр.: загнан в угол / разрыв / скрытый козырь)"
+    polarityIncompleteHint: Заполните вход, точку разворота и выход вместе, чтобы сохранить полный сдвиг полярности.
+    infoGapTitle: Крючок информационного разрыва
+    readerKnowsLabel: Читатель знает
+    readerKnowsPlaceholder: Важный факт, известный читателю, но скрытый от персонажей в сцене…
+    characterBlindsLabel: Слепая зона героя
+    characterBlindsPlaceholder: Что ключевой персонаж понимает неверно или упускает из виду…
+    dramaticIronyLabel: Драматическая ирония
+    dramaticIronyPlaceholder: Напряжение, возникающее при столкновении реплик со скрытой правдой…
+    scenario3x3Title: Пространство и ситуационный замысел
+    functionNeedLabel: Функциональная задача места
+    functionNeedPlaceholder: Почему сцена должна происходить именно здесь (замкнутое место / на виду у всех / выход отрезан)…
+    blockingConstraintLabel: Физические ограничения мизансцены
+    blockingConstraintPlaceholder: Как рельеф, свет, погода или дистанция стесняют движения героев…
+    spatialSymbolismLabel: Пространственный символизм
+    spatialSymbolismPlaceholder: Как обстановка зримо откликается на внутреннее состояние героя…
+    causalEchoLabel: Причинное эхо
+    causalEchoPlaceholder: Деталь или пространственный мотив, связывающий раннюю закладку с будущей развязкой…
+    stagingTitle: Мизансцена и подтекст
+    stageTonePermitLabel: Тональность сцены
+    stageTonePermitPlaceholder: Натянутая сдержанность / шумное прикрытие / вежливая враждебность…
+    blockingPropsLabel: Мизансцена и ключевой реквизит
+    blockingPropsPlaceholder: Перемещения и предметы, задающие зрительный ритм и фокус внимания…
+    subtextLabel: Подтекст
+    subtextPlaceholder: Что герои на самом деле прощупывают или скрывают за произнесёнными вслух словами…
+    imageRevealLabel: Зрительное раскрытие
+    imageRevealPlaceholder: Истина, показанная через точный жест или предмет без авторских пояснений…
+    perfMotiveTitle: Сценический игровой мотив (опционально)
+    perfMotiveHint: Добавляет живую игровую опору в связки и поединки реплик вместо вежливых вопросов-ответов; подчинён сюжетному мотиву сцены.
+    perfSourceLabel: Источник отыгрыша
+    perfSourceUnset: (не задано)
+    perfSource_deus_ex_micro: Микро-сюрприз механики (сжатие → разрядка)
+    perfSource_character_source: Характерный импульс героя (выходка / нрав)
+    perfSource_plot_contrast: Контраст поворота (смещение ситуации)
+    perfSource_env_rule_trial: Проверка правил среды (поэтапный прорыв группы)
+    perfBeatHookLabel: Игровой зацеп
+    perfBeatHookPlaceholder: "Конкретный жест, сбой или проба, сдвигающие атмосферу (напр.: второстепенный герой нарочно опрокидывает пиалу, отвлекая взгляды)…"
+    perfRespectsStoryMotiveLabel: Подчинён сюжетному мотиву сцены (не ломает причинность и рамки характера)
+    perfIncompleteHint: Выберите источник отыгрыша и заполните игровой зацеп вместе, чтобы сохранить мотив полностью.
+    cadenceTitle: Ритмическая волна и стоп-кадр
+    rhythmWaveLabel: Волна ритма
+    rhythmWavePlaceholder: Медленное сгущение к резкому слому / внезапный налёт / ложный выпад и удар…
+    foilNoiseBufferLabel: Фоновый шумовой контраст
+    foilNoiseBufferPlaceholder: Посторонние реплики или звуки среды, оттеняющие главную тишину…
+    doubleDutyBeatLabel: Двухзадачный такт
+    doubleDutyBeatPlaceholder: Одно действие, одновременно двигающее сюжет и отношения или намёк…
+    climaxFreezeFrameLabel: Финальный стоп-кадр
+    climaxFreezeFramePlaceholder: Последний образ, застывающий в памяти читателя в конце сцены…
+    translationCuesTitle: Перевод из сценария в прозу
+    translationCuesEmpty: Подсказок пока нет (добавьте ориентиры на сенсорику или внутреннюю дистанцию)
+    translationCuesPlaceholder: "Напр.: Передать через телесные ощущения и взгляд вместо сухих ремарок…"
+    addCueBtn: Добавить
+    removeCueAria: Удалить подсказку «{cue}»

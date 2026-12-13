@@ -24,11 +24,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import type {
-  DeconCreateInput,
-  DeconJob,
-  DeconJobDetail,
-} from '@orison/shared-contracts';
+import type { DeconCreateInput, DeconJob, DeconJobDetail } from '@closure/shared-contracts';
 import {
   createDeconSlice,
   DECON_EVENT_DEBOUNCE_MS,
@@ -93,7 +89,10 @@ const startSpy = vi.fn(async () => ({
   noop: false,
 }));
 const pauseSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'paused' }) }));
-const cancelSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'cancelled' }) }));
+const cancelSpy = vi.fn(async () => ({
+  ok: true as const,
+  job: jobFixture({ status: 'cancelled' }),
+}));
 const deleteSpy = vi.fn(async () => ({ ok: true as const }));
 const approveReviewSpy = vi.fn(async () => ({
   ok: true as const,
@@ -106,29 +105,36 @@ const approveReviewSpy = vi.fn(async () => ({
   },
 }));
 // E10.3b W7 小补③：stale 确认重跑（shell 侧 confirm+start 一体——单次 invoke）。
-const confirmRerunSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'running' }) }));
+const confirmRerunSpy = vi.fn(async () => ({
+  ok: true as const,
+  job: jobFixture({ status: 'running' }),
+}));
 const productsSpy = vi.fn(async () => ({ fresh: true, products: [] }));
 const reportsSpy = vi.fn(async () => ({ fresh: true, list: [], report: null }));
 const exportStyleSpy = vi.fn(async () => ({ ok: true as const, writtenSections: ['voice'] }));
 let progressCallback: ((event: unknown) => void) | null = null;
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    deconList: listJobsSpy,
-    deconGet: getJobSpy,
-    deconCreate: createSpy,
-    deconStart: startSpy,
-    deconPause: pauseSpy,
-    deconCancel: cancelSpy,
-    deconDelete: deleteSpy,
-    deconApproveReview: approveReviewSpy,
-    deconConfirmRerun: confirmRerunSpy,
-    deconProducts: productsSpy,
-    deconReports: reportsSpy,
-    deconExportStyle: exportStyleSpy,
-    onDeconProgress: (callback: (event: unknown) => void) => {
-      progressCallback = callback;
-      return () => { progressCallback = null; };
+  (window as any).closureDesktop = {
+    decon: {
+      deconList: listJobsSpy,
+      deconGet: getJobSpy,
+      deconCreate: createSpy,
+      deconStart: startSpy,
+      deconPause: pauseSpy,
+      deconCancel: cancelSpy,
+      deconDelete: deleteSpy,
+      deconApproveReview: approveReviewSpy,
+      deconConfirmRerun: confirmRerunSpy,
+      deconProducts: productsSpy,
+      deconReports: reportsSpy,
+      deconExportStyle: exportStyleSpy,
+      onDeconProgress: (callback: (event: unknown) => void) => {
+        progressCallback = callback;
+        return () => {
+          progressCallback = null;
+        };
+      },
     },
   };
 }
@@ -167,6 +173,7 @@ beforeEach(() => {
     deconReportContent: null,
     deconReportContentKey: null,
     deconReportContentLoading: false,
+    deconReportCache: {},
     deconEventsSubscribed: false,
     deconPageVisible: false,
   } as any);
@@ -184,7 +191,12 @@ describe('装载', () => {
 
   it('竞态作废：在途装载中再发 force，迟 resolve 丢弃', async () => {
     let resolveFirst: (v: DeconJob[]) => void = () => {};
-    listJobsSpy.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }));
+    listJobsSpy.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolveFirst = r;
+        }),
+    );
     const first = useTestStore.getState().loadDeconJobs(true);
     const second = useTestStore.getState().loadDeconJobs(true);
     await second;
@@ -209,7 +221,13 @@ describe('装载', () => {
 describe('decon:progress 事件三件套', () => {
   it('可见性门控：activePage 非 decon 零响应', async () => {
     useTestStore.setState({ activePage: 'craft' } as any);
-    emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p1b', unit: '3', elapsedMs: 5000 });
+    emitProgress({
+      jobId: 'decon-aaaaaaaaaaaa',
+      status: 'running',
+      pass: 'p1b',
+      unit: '3',
+      elapsedMs: 5000,
+    });
     expect(useTestStore.getState().deconProgress).toEqual({});
     emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'done', pass: null });
     await sleepPastDebounce();
@@ -217,8 +235,17 @@ describe('decon:progress 事件三件套', () => {
   });
 
   it('运行态事件 → 进度图 patch（零重拉）', async () => {
-    emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p3a', unit: '12', elapsedMs: 62000 });
-    expect(useTestStore.getState().deconProgress['decon-aaaaaaaaaaaa']).toMatchObject({ pass: 'p3a', unit: '12' });
+    emitProgress({
+      jobId: 'decon-aaaaaaaaaaaa',
+      status: 'running',
+      pass: 'p3a',
+      unit: '12',
+      elapsedMs: 62000,
+    });
+    expect(useTestStore.getState().deconProgress['decon-aaaaaaaaaaaa']).toMatchObject({
+      pass: 'p3a',
+      unit: '12',
+    });
     await sleepPastDebounce();
     expect(listJobsSpy).not.toHaveBeenCalled();
     expect(getJobSpy).not.toHaveBeenCalled();
@@ -242,14 +269,27 @@ describe('decon:progress 事件三件套', () => {
   });
 
   it('终态事件带 note → 进度图留存（CR-10 横幅软提示消费面）；续跑 running 覆盖；无 note 照删', async () => {
-    emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'paused', pass: null, note: '待人工确认：词典与实体（P1c 产物）' });
+    emitProgress({
+      jobId: 'decon-aaaaaaaaaaaa',
+      status: 'paused',
+      pass: null,
+      note: '待人工确认：词典与实体（P1c 产物）',
+    });
     expect(useTestStore.getState().deconProgress['decon-aaaaaaaaaaaa']).toMatchObject({
       status: 'paused',
       note: '待人工确认：词典与实体（P1c 产物）',
     });
     // 续跑 running 事件自然覆盖（note 面随之消失）。
-    emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p2', unit: 'world', elapsedMs: 1000 });
-    expect(useTestStore.getState().deconProgress['decon-aaaaaaaaaaaa']).toMatchObject({ pass: 'p2' });
+    emitProgress({
+      jobId: 'decon-aaaaaaaaaaaa',
+      status: 'running',
+      pass: 'p2',
+      unit: 'world',
+      elapsedMs: 1000,
+    });
+    expect(useTestStore.getState().deconProgress['decon-aaaaaaaaaaaa']).toMatchObject({
+      pass: 'p2',
+    });
     expect(useTestStore.getState().deconProgress['decon-aaaaaaaaaaaa']?.note).toBeUndefined();
     // 无 note 终态照删（既有不变量——状态/错误面回落 job 行）。
     emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'done', pass: null });
@@ -288,7 +328,7 @@ describe('decon:progress 事件三件套', () => {
     // 重复订阅 no-op。
     useTestStore.getState().subscribeDeconEvents();
     // 桥缺面（旧 preload）。
-    (window as any).orisonDesktop = {};
+    (window as any).closureDesktop = {};
     useTestStore.setState({ deconEventsSubscribed: false } as any);
     useTestStore.getState().subscribeDeconEvents();
     expect(useTestStore.getState().deconEventsSubscribed).toBe(false);
@@ -315,11 +355,18 @@ describe('变更面 thunk', () => {
       deconJobsLoaded: true,
       deconSelectedJobId: 'decon-aaaaaaaaaaaa',
       deconProgress: {
-        'decon-aaaaaaaaaaaa': { jobId: 'decon-aaaaaaaaaaaa', status: 'paused', pass: null, note: '待人工确认' },
+        'decon-aaaaaaaaaaaa': {
+          jobId: 'decon-aaaaaaaaaaaa',
+          status: 'paused',
+          pass: null,
+          note: '待人工确认',
+        },
       },
     } as any);
     getJobSpy.mockClear();
-    const result = await useTestStore.getState().approveDeconReview('decon-aaaaaaaaaaaa', 'dictionary');
+    const result = await useTestStore
+      .getState()
+      .approveDeconReview('decon-aaaaaaaaaaaa', 'dictionary');
     expect(approveReviewSpy).toHaveBeenCalledWith({
       jobId: 'decon-aaaaaaaaaaaa',
       checkpoint: 'dictionary',
@@ -392,7 +439,13 @@ describe('product/report 读面', () => {
     productsSpy.mockResolvedValueOnce({
       fresh: true,
       products: [
-        { jobId: 'decon-aaaaaaaaaaaa', pass: 'p4:qingxu', unit: 'ch:1', payload: {}, updatedAt: '2026-09-05T00:00:00.000Z' },
+        {
+          jobId: 'decon-aaaaaaaaaaaa',
+          pass: 'p4:qingxu',
+          unit: 'ch:1',
+          payload: {},
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
       ],
     });
     const rows = await useTestStore.getState().fetchDeconProducts('decon-aaaaaaaaaaaa');
@@ -417,7 +470,13 @@ describe('product/report 读面', () => {
       deconJobsLoaded: true,
       deconProducts: {
         'decon-aaaaaaaaaaaa:p4': [
-          { jobId: 'decon-aaaaaaaaaaaa', pass: 'p4:qingxu', unit: 'ch:1', payload: {}, updatedAt: '2026-09-05T00:00:00.000Z' },
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            pass: 'p4:qingxu',
+            unit: 'ch:1',
+            payload: {},
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
         ],
         'decon-aaaaaaaaaaaa:*': [],
       },
@@ -438,17 +497,304 @@ describe('product/report 读面', () => {
     };
     reportsSpy.mockResolvedValueOnce({ fresh: true, list: [], report });
     await useTestStore.getState().fetchDeconReport('decon-aaaaaaaaaaaa', 'chapter_review', 'ch:3');
-    expect(reportsSpy).toHaveBeenCalledWith({ jobId: 'decon-aaaaaaaaaaaa', kind: 'chapter_review', unit: 'ch:3' });
+    expect(reportsSpy).toHaveBeenCalledWith({
+      jobId: 'decon-aaaaaaaaaaaa',
+      kind: 'chapter_review',
+      unit: 'ch:3',
+    });
     expect(useTestStore.getState().deconReportContent).toEqual(report);
     expect(useTestStore.getState().deconReportContentKey).toBe('chapter_review:ch:3');
 
     // 迟回包竞态：键已切走（clearDeconReportContent）→ 回包不落。
     let resolveLate: (v: unknown) => void = () => {};
-    reportsSpy.mockImplementationOnce(() => new Promise((r) => { resolveLate = r; }));
-    const pending = useTestStore.getState().fetchDeconReport('decon-aaaaaaaaaaaa', 'chapter_review', 'ch:4');
+    reportsSpy.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolveLate = r;
+        }),
+    );
+    const pending = useTestStore
+      .getState()
+      .fetchDeconReport('decon-aaaaaaaaaaaa', 'chapter_review', 'ch:4');
     useTestStore.getState().clearDeconReportContent();
     resolveLate({ fresh: true, list: [], report: { ...report, unit: 'ch:4' } });
     await pending;
     expect(useTestStore.getState().deconReportContent).toBeNull();
+  });
+});
+
+describe('F8 材料 → 拆书 预填意图（transient——design narrow exception；机器级 job 态零触及）', () => {
+  const intent = { materialId: 'mat-aaaaaaaaaaaa', scope: 'project' as const, projectId: '00001' };
+
+  it('requestDeconMaterialPrefill：原子开向导 + 携意图（页内切换归调用方）', () => {
+    useTestStore.getState().requestDeconMaterialPrefill(intent);
+    expect(useTestStore.getState().deconWizardOpen).toBe(true);
+    expect(useTestStore.getState().deconMaterialIntent).toEqual(intent);
+  });
+
+  it('setDeconWizardOpen 任何开合清未消费意图（普通「新建拆解」无意图起步；关窗作废未消费）', () => {
+    useTestStore.getState().requestDeconMaterialPrefill(intent);
+    useTestStore.getState().setDeconWizardOpen(true);
+    expect(useTestStore.getState().deconMaterialIntent).toBeNull();
+    expect(useTestStore.getState().deconWizardOpen).toBe(true);
+
+    useTestStore.getState().requestDeconMaterialPrefill(intent);
+    useTestStore.getState().setDeconWizardOpen(false);
+    expect(useTestStore.getState().deconWizardOpen).toBe(false);
+    expect(useTestStore.getState().deconMaterialIntent).toBeNull();
+  });
+
+  it('consumeDeconMaterialIntent：取走即清（一次性消费）；无意图返回 null', () => {
+    expect(useTestStore.getState().consumeDeconMaterialIntent()).toBeNull();
+    useTestStore.getState().requestDeconMaterialPrefill(intent);
+    expect(useTestStore.getState().consumeDeconMaterialIntent()).toEqual(intent);
+    expect(useTestStore.getState().deconMaterialIntent).toBeNull();
+    expect(useTestStore.getState().consumeDeconMaterialIntent()).toBeNull();
+  });
+
+  it('clearDeconMaterialIntent：清意图不动开合态（向导内项目切换 belt）', () => {
+    useTestStore.getState().requestDeconMaterialPrefill(intent);
+    useTestStore.getState().clearDeconMaterialIntent();
+    expect(useTestStore.getState().deconMaterialIntent).toBeNull();
+    expect(useTestStore.getState().deconWizardOpen).toBe(true);
+  });
+});
+
+describe('会话切卡与报告缓存（Issue 3 四耦合消失 bug 回归）', () => {
+  const jobA = 'decon-aaaaaaaaaaaa';
+  const jobB = 'decon-bbbbbbbbbbbb';
+
+  it('Bug A：Card A → Card B 切换必清旧详情并拉取 Card B 详情与 meta（消除假缓存命中）', async () => {
+    getJobSpy.mockImplementation(async ({ jobId }: { jobId: string }) =>
+      detailFixture({ job: jobFixture({ jobId, status: 'done' }) }),
+    );
+    reportsSpy.mockImplementation(async ({ jobId }: { jobId: string }) => ({
+      fresh: true,
+      list: [
+        {
+          kind: 'book_reading' as const,
+          unit: 'all',
+          dimension: null,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
+      ],
+      report: jobId ? null : null,
+    }));
+
+    useTestStore.getState().selectDeconJob(jobA);
+    await vi.waitFor(() => {
+      expect(useTestStore.getState().deconDetail?.job.jobId).toBe(jobA);
+    });
+
+    // 切到 Card B：不再被 deconSelectedJobId === jobB && deconDetail !== null 假命中短路。
+    useTestStore.getState().selectDeconJob(jobB);
+    expect(useTestStore.getState().deconSelectedJobId).toBe(jobB);
+    expect(useTestStore.getState().deconDetail).toBeNull();
+
+    await vi.waitFor(() => {
+      expect(useTestStore.getState().deconDetail?.job.jobId).toBe(jobB);
+    });
+    expect(getJobSpy).toHaveBeenCalledWith({ jobId: jobB });
+    expect(reportsSpy).toHaveBeenCalledWith({ jobId: jobB });
+  });
+
+  it('Bug A 幂等守卫：重复点击已选中 Card A 零清场、零额外 IPC（不抹掉已开报告）', async () => {
+    const reportA = {
+      jobId: jobA,
+      kind: 'book_reading' as const,
+      unit: 'all',
+      contentMd: '# 卡片 A 读法',
+      anchors: [],
+      dimension: null,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    };
+    getJobSpy.mockResolvedValueOnce(
+      detailFixture({ job: jobFixture({ jobId: jobA, status: 'done' }) }),
+    );
+    reportsSpy
+      .mockResolvedValueOnce({
+        fresh: true,
+        list: [
+          {
+            kind: 'book_reading' as const,
+            unit: 'all',
+            dimension: null,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
+        ],
+        report: null,
+      })
+      .mockResolvedValueOnce({ fresh: true, list: [], report: reportA });
+
+    useTestStore.getState().selectDeconJob(jobA);
+    await vi.waitFor(() => {
+      expect(useTestStore.getState().deconDetail?.job.jobId).toBe(jobA);
+    });
+    await useTestStore.getState().fetchDeconReport(jobA, 'book_reading', 'all');
+    expect(useTestStore.getState().deconReportContent).toEqual(reportA);
+
+    getJobSpy.mockClear();
+    reportsSpy.mockClear();
+
+    // 再次点击当前已选中的 Card A → 完全幂等，不清空报告内容。
+    useTestStore.getState().selectDeconJob(jobA);
+    expect(useTestStore.getState().deconReportContent).toEqual(reportA);
+    expect(useTestStore.getState().deconReportContentKey).toBe('book_reading:all');
+    expect(getJobSpy).not.toHaveBeenCalled();
+    expect(reportsSpy).not.toHaveBeenCalled();
+  });
+
+  it('Bug B/C：按 jobId:kind:unit 隔离缓存——Card A ↔ Card B 往返零重复拉取，force=true 强刷，终态事件失效缓存', async () => {
+    const reportA = {
+      jobId: jobA,
+      kind: 'book_reading' as const,
+      unit: 'all',
+      contentMd: '# A 全书读法',
+      anchors: [],
+      dimension: null,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    };
+    const reportB = {
+      jobId: jobB,
+      kind: 'book_reading' as const,
+      unit: 'all',
+      contentMd: '# B 全书读法',
+      anchors: [],
+      dimension: null,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    };
+    const reportAFreshed = { ...reportA, contentMd: '# A 全书读法（强刷更新）' };
+
+    reportsSpy.mockImplementation(async (args: { jobId: string; kind?: string; unit?: string }) => {
+      if (args.kind === 'book_reading' && args.unit === 'all') {
+        return { fresh: true, list: [], report: args.jobId === jobA ? reportA : reportB };
+      }
+      return { fresh: true, list: [], report: null };
+    });
+
+    useTestStore.setState({ deconSelectedJobId: jobA } as any);
+    await useTestStore.getState().fetchDeconReport(jobA, 'book_reading', 'all', false);
+    expect(useTestStore.getState().deconReportContent?.contentMd).toBe('# A 全书读法');
+    expect(useTestStore.getState().deconReportContentKey).toBe('book_reading:all');
+
+    useTestStore.setState({ deconSelectedJobId: jobB } as any);
+    await useTestStore.getState().fetchDeconReport(jobB, 'book_reading', 'all', false);
+    expect(useTestStore.getState().deconReportContent?.contentMd).toBe('# B 全书读法');
+
+    reportsSpy.mockClear();
+
+    // 切回 Card A 非 force 读取 → 同步命中 deconReportCache，零 IPC。
+    useTestStore.setState({
+      deconSelectedJobId: jobA,
+      deconReportContent: null,
+      deconReportContentKey: null,
+    } as any);
+    await useTestStore.getState().fetchDeconReport(jobA, 'book_reading', 'all', false);
+    expect(useTestStore.getState().deconReportContent?.contentMd).toBe('# A 全书读法');
+    expect(useTestStore.getState().deconReportContentKey).toBe('book_reading:all');
+    expect(reportsSpy).not.toHaveBeenCalled();
+
+    // force = true 强刷 → 重新走 IPC 并刷新缓存。
+    reportsSpy.mockResolvedValueOnce({ fresh: true, list: [], report: reportAFreshed });
+    await useTestStore.getState().fetchDeconReport(jobA, 'book_reading', 'all', true);
+    expect(reportsSpy).toHaveBeenCalledTimes(1);
+    expect(useTestStore.getState().deconReportContent?.contentMd).toBe('# A 全书读法（强刷更新）');
+    expect(useTestStore.getState().deconReportCache[`${jobA}:book_reading:all`]?.contentMd).toBe(
+      '# A 全书读法（强刷更新）',
+    );
+
+    // 终态 decon:progress 事件触发刷新窗后清空 deconReportCache。
+    useTestStore.setState({ deconSelectedJobId: null, deconJobsLoaded: true } as any);
+    emitProgress({ jobId: jobA, status: 'done', pass: null });
+    await sleepPastDebounce();
+    expect(useTestStore.getState().deconReportCache).toEqual({});
+  });
+
+  it('Bug D：跨卡片异步竞态隔离——Card A 慢 detail / metas / report 迟到绝不覆盖已切到的 Card B', async () => {
+    let resolveDetailA: (v: DeconJobDetail | null) => void = () => {};
+    let resolveMetasA: (v: unknown) => void = () => {};
+    let resolveReportA: (v: unknown) => void = () => {};
+
+    const metaA = {
+      kind: 'book_reading' as const,
+      unit: 'all',
+      dimension: null,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    };
+    const metaB = {
+      kind: 'chapter_review' as const,
+      unit: 'ch:1',
+      dimension: null,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    };
+    const reportA = {
+      jobId: jobA,
+      kind: 'book_reading' as const,
+      unit: 'all',
+      contentMd: '# 迟到的 A 报告',
+      anchors: [],
+      dimension: null,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    };
+    const reportB = {
+      jobId: jobB,
+      kind: 'chapter_review' as const,
+      unit: 'ch:1',
+      contentMd: '# 当前 B 报告',
+      anchors: [],
+      dimension: null,
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    };
+
+    getJobSpy.mockImplementation((args: { jobId: string }) => {
+      if (args.jobId === jobA) {
+        return new Promise((r) => {
+          resolveDetailA = r;
+        });
+      }
+      return Promise.resolve(detailFixture({ job: jobFixture({ jobId: jobB, status: 'done' }) }));
+    });
+    reportsSpy.mockImplementation((args: { jobId: string; kind?: string; unit?: string }) => {
+      if (args.jobId === jobA && args.kind === undefined) {
+        return new Promise((r) => {
+          resolveMetasA = r;
+        });
+      }
+      if (args.jobId === jobA && args.kind === 'book_reading') {
+        return new Promise((r) => {
+          resolveReportA = r;
+        });
+      }
+      if (args.jobId === jobB && args.kind === undefined) {
+        return Promise.resolve({ fresh: true, list: [metaB], report: null });
+      }
+      return Promise.resolve({ fresh: true, list: [], report: reportB });
+    });
+
+    useTestStore.getState().selectDeconJob(jobA);
+    const pendingReportA = useTestStore.getState().fetchDeconReport(jobA, 'book_reading', 'all');
+
+    // 用户不等 A 返回即切到 Card B 并打开 B 的章评。
+    useTestStore.getState().selectDeconJob(jobB);
+    await vi.waitFor(() => {
+      expect(useTestStore.getState().deconDetail?.job.jobId).toBe(jobB);
+      expect(useTestStore.getState().deconReportMetas).toEqual([metaB]);
+    });
+    await useTestStore.getState().fetchDeconReport(jobB, 'chapter_review', 'ch:1');
+    expect(useTestStore.getState().deconReportContent).toEqual(reportB);
+
+    // 此时 Card A 的三个慢请求才陆续 resolve：绝不能污染当前 Card B 的视图态，但有效报告仍入 A 的独立缓存。
+    resolveDetailA(detailFixture({ job: jobFixture({ jobId: jobA, status: 'done' }) }));
+    resolveMetasA({ fresh: true, list: [metaA], report: null });
+    resolveReportA({ fresh: true, list: [], report: reportA });
+    await pendingReportA;
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(useTestStore.getState().deconSelectedJobId).toBe(jobB);
+    expect(useTestStore.getState().deconDetail?.job.jobId).toBe(jobB);
+    expect(useTestStore.getState().deconReportMetas).toEqual([metaB]);
+    expect(useTestStore.getState().deconReportContent).toEqual(reportB);
+    expect(useTestStore.getState().deconReportContentKey).toBe('chapter_review:ch:1');
+    expect(useTestStore.getState().deconReportCache[`${jobA}:book_reading:all`]).toEqual(reportA);
   });
 });

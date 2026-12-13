@@ -6,7 +6,7 @@ import {
   type DeconCraftDimensionId,
   type DeconP1Inheritance,
   type DeconTier,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { DECON_P4_GRANULARITY } from './p4Questionnaires';
 
 // ── E10.3a（task 09-05）W2：拆解管线预算/成本预估（parent design §4-5——纯代码，零 IO）──
@@ -198,7 +198,9 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
 
   const craftDims = input.dimensions.filter((d) => d !== 'style');
   if (input.dimensions.includes('style')) {
-    byPass['p4:style'] = Math.round(arcs * DECON_P4_STYLE_PER_ARC_TOKENS + DECON_P4_STYLE_FIXED_TOKENS);
+    byPass['p4:style'] = Math.round(
+      arcs * DECON_P4_STYLE_PER_ARC_TOKENS + DECON_P4_STYLE_FIXED_TOKENS,
+    );
   }
   if (craftDims.length > 0) {
     for (const dim of craftDims) {
@@ -207,7 +209,8 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
       const faces = DECON_P4_GRANULARITY[dim as DeconCraftDimensionId] ?? [];
       let dimTokens = 0;
       if (faces.includes('chapter')) {
-        const chapterUnits = dim === 'huoke' ? Math.min(DECON_HUOKE_CHAPTER_WINDOW, chapters) : chapters;
+        const chapterUnits =
+          dim === 'huoke' ? Math.min(DECON_HUOKE_CHAPTER_WINDOW, chapters) : chapters;
         dimTokens += chapterUnits * (DECON_P4_PER_CHAPTER_TOKENS + chapterTextTokens);
       }
       if (faces.includes('arc')) {
@@ -216,7 +219,9 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
       byPass[`p4:${dim}`] = Math.round(dimTokens);
     }
     byPass['p5:chapter_review'] = Math.round(chapters * DECON_P5_CHAPTER_REVIEW_TOKENS);
-    byPass.p6 = Math.round(craftDims.length * arcs * DECON_P6_CANDIDATES_PER_ARC_DIM * DECON_P6_PER_CRAFT_TOKENS);
+    byPass.p6 = Math.round(
+      craftDims.length * arcs * DECON_P6_CANDIDATES_PER_ARC_DIM * DECON_P6_PER_CRAFT_TOKENS,
+    );
     if (input.tier === 'deep') {
       const scenes = Math.max(1, Math.round(chapters * DECON_P5_SCENES_PER_CHAPTER));
       byPass['p5:scene_annotation'] = Math.round(scenes * DECON_P5_SCENE_ANNOTATION_TOKENS);
@@ -251,7 +256,10 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
  * - deep → 全 12 手艺维必含 + style 可选。
  * 返回错误消息或 null（合法）。
  */
-export function validateDeconDimensions(tier: DeconTier, dimensions: readonly string[]): string | null {
+export function validateDeconDimensions(
+  tier: DeconTier,
+  dimensions: readonly string[],
+): string | null {
   const known = new Set<string>(DECON_DIMENSIONS.map((d) => d.id));
   const seen = new Set<string>();
   for (const dim of dimensions) {
@@ -261,20 +269,27 @@ export function validateDeconDimensions(tier: DeconTier, dimensions: readonly st
   }
   const craftCount = dimensions.filter((d) => d !== 'style').length;
   if (tier === 'coarse') {
-    return craftCount === 0 ? null : '粗拆不含手艺层维度（只能勾选风格维——细拆/深度才选手艺维度子集）';
+    return craftCount === 0
+      ? null
+      : '粗拆不含手艺层维度（只能勾选风格维——细拆/深度才选手艺维度子集）';
   }
   if (tier === 'fine') {
-    if (craftCount < 1 || craftCount > 3) return '细拆须选 1-3 个手艺维度（风格维可选、不计入数量）';
+    if (craftCount < 1 || craftCount > 3)
+      return '细拆须选 1-3 个手艺维度（风格维可选、不计入数量）';
     return null;
   }
   const missing = DECON_CRAFT_DIMENSION_IDS.filter((d) => !seen.has(d));
-  return missing.length === 0 ? null : `深度档须包含全部 12 个手艺维度（缺：${missing.join('、')}）`;
+  return missing.length === 0
+    ? null
+    : `深度档须包含全部 12 个手艺维度（缺：${missing.join('、')}）`;
 }
 
 // ── 预算判定 + cost 累计（管线运行面——capped 诚实挂起家族纪律）──
 
 /** cost 按 pass 茎聚合（'p4:huoke' → 'p4'——perPass 预算键为茎）。 */
-export function deconCostStemTotals(cost: DeconCost): Record<string, { tokens: number; calls: number }> {
+export function deconCostStemTotals(
+  cost: DeconCost,
+): Record<string, { tokens: number; calls: number }> {
   const totals: Record<string, { tokens: number; calls: number }> = {};
   for (const [pass, entry] of Object.entries(cost.byPass)) {
     const stem = pass.split(':')[0];
@@ -290,7 +305,12 @@ export function deconCostStemTotals(cost: DeconCost): Record<string, { tokens: n
  * 预算判定（**LLM 调用前**——超限 → state=capped + job=capped，不烧 token，parent design
  * §4/capped 语义）。判总限 + per-pass 茎限两道；任一超即 true。
  */
-export function wouldExceedDeconBudget(budget: DeconBudget, cost: DeconCost, pass: string, nextCallTokens: number): boolean {
+export function wouldExceedDeconBudget(
+  budget: DeconBudget,
+  cost: DeconCost,
+  pass: string,
+  nextCallTokens: number,
+): boolean {
   if (budget.totalTokens !== null && cost.totalTokens + nextCallTokens > budget.totalTokens) {
     return true;
   }
@@ -308,7 +328,13 @@ export function wouldExceedDeconBudget(budget: DeconBudget, cost: DeconCost, pas
  * tokens/calls 恒非负整数。`estimated`（CR-13）：本笔是否字符近似折算（provider 无 usage）
  * ——sticky OR（一笔近似即整表 estimated=true，诚实标注预估对照面）。
  */
-export function accumulateDeconCost(cost: DeconCost, pass: string, tokens: number, calls = 1, estimated = true): DeconCost {
+export function accumulateDeconCost(
+  cost: DeconCost,
+  pass: string,
+  tokens: number,
+  calls = 1,
+  estimated = true,
+): DeconCost {
   const prev = cost.byPass[pass] ?? { tokens: 0, calls: 0 };
   return {
     totalTokens: cost.totalTokens + Math.max(0, Math.round(tokens)),

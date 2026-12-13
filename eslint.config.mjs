@@ -1,11 +1,10 @@
-// ESLint flat config — enforces module-boundary rules from
+// ESLint flat config — enforces module-boundary and security rules from
 // docs/architecture/module-boundaries.md as CI-checkable gates.
 //
 // Strategy: security red-lines are `error` (zero current hits, pure
 // regression guard). Structural-boundary rules start as `warn` so the
-// existing backlog (~60 direct window.orisonDesktop sites, one layer
-// inversion) does not block CI today; they get promoted to `error`
-// per-area as Phase D clears them. See docs/internal/lint-baseline.md.
+// existing backlog does not block CI today; they get promoted to `error`
+// per-area as cleanup lands.
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import globals from 'globals';
@@ -13,34 +12,54 @@ import i18next from 'eslint-plugin-i18next';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 const NO_BRIDGE_IN_FEATURES = {
-  selector:
-    "MemberExpression[object.name='window'][property.name='orisonDesktop']",
+  selector: "MemberExpression[object.name='window'][property.name='closureDesktop']",
   message:
-    '禁止在 features/store 直接访问 window.orisonDesktop，请通过 shared/api/*.ts 收口（boundary rule）。',
+    '禁止在 features/store 直接访问 window.closureDesktop，请通过 shared/api/*.ts 收口（boundary rule）。',
 };
 
 const NO_RAW_HTTP = {
   selector:
     "CallExpression[callee.name='fetch'] > Literal.arguments:first-child[value=/^https?:\\/\\//]",
-  message:
-    '禁止 renderer 直连 HTTP，请走 preload IPC + shared/api（boundary rule）。',
+  message: '禁止 renderer 直连 HTTP，请走 preload IPC + shared/api（boundary rule）。',
 };
 
 export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/out/**',
+      '**/coverage/**',
       '**/node_modules/**',
       '**/*.d.ts',
       '**/.turbo/**',
-      // 非产品码目录：Claude 技能模板 / Trellis 备份 / 参考资料（目录名即声明不入库）
+      '**/.wrangler/**',
+      // 非产品码目录：技能模板 / Trellis 知识库与测试环境 / 打包产物 / 本地临时数据 / 参考资料
       '.claude/**',
       '**/.claude/**',
+      '.agents/**',
+      '.agy-staff/**',
+      '.codegraph/**',
+      '.codex/**',
+      '.orison/**',
+      '.playwright-cli/**',
+      '.playwright-mcp/**',
+      '.scratch/**',
+      '.t/**',
+      '.trellis/**',
+      '_bmad/**',
+      '_bmad-output/**',
+      'release/**',
+      'tmp-profiles/**',
+      'videos/**',
+      'Documents/**',
+      'NVIDIA Corporation/**',
       '**/.backup-*/**',
       'docs/参考资料（不要git）/**',
-      'packages/shared-utils/**',
-      'packages/ui-kit/**',
       'scripts/**',
+      // vendored upstream 源码副本（patch ledger 管理，不逐行整改）：
+      // llmlint（agent lint 规则上游）/ search-boost（SearchBoost 0.2.4 pin）。
+      'apps/desktop/agent/src/lint/vendor/**',
+      'apps/desktop/client/shell/main/research/vendor/**',
       '**/*.config.{js,mjs,cjs,ts}',
       '**/vite.config.*',
       '**/electron.vite.config.*',
@@ -75,6 +94,15 @@ export default tseslint.config(
       'no-control-regex': 'warn',
       'no-useless-escape': 'warn',
       'no-empty': 'warn',
+      // 2026-10-20 依赖现代化（eslint 10 + typescript-eslint 8.72）：本轮 preset 升级把
+      // no-useless-assignment / no-unassigned-vars（ESLint 10 recommended 新晋）与
+      // preserve-caught-error（typescript-eslint 8.3x recommended 新晋）带进 error 位，
+      // 在既有存量代码上新增 ~90 处红。按本文件既有策略（general code-quality rules
+      // demote to warn、后续 code-quality pass 再收紧）降为 warn——安全/边界红线不动。
+      // 存量站点见 lint 输出；后续收紧批次须逐点修（cause 链/dead store），不静默。
+      'no-useless-assignment': 'warn',
+      'no-unassigned-vars': 'warn',
+      'preserve-caught-error': 'warn',
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
@@ -91,17 +119,7 @@ export default tseslint.config(
             { name: 'axios', message: 'agent 不得直连 provider（DI only）。' },
             { name: 'node-fetch', message: 'agent 不得直连 provider（DI only）。' },
           ],
-          patterns: [
-            { group: ['@ai-sdk/*'], message: 'agent 不得直连 provider（DI only）。' },
-            {
-              // src/nodes/ = Story 4.0+ 真节点链（chapter-chain / brief-compiler-node / chapter-nodes /
-              // llm-node / story-sync-agent / extract-json）。4.0 已清 OrisonSpace nodes/base.ts 死 stub，
-              // nodes/ 不再是死代码——跨路径 import 解禁（如 runtime/workflow.ts → nodes/chapter-chain）。
-              // engine = OrisonSpace 历史目录（agentContracts/registry/contextBuilder/workflowSync），跨路径 import 仍须审。
-              group: ['**/engine/*'],
-              message: 'engine 是 OrisonSpace 历史目录，跨路径 import 须审（src/nodes/ 真节点链 4.0 已解禁）。',
-            },
-          ],
+          patterns: [{ group: ['@ai-sdk/*'], message: 'agent 不得直连 provider（DI only）。' }],
         },
       ],
       'no-restricted-globals': [
@@ -138,28 +156,104 @@ export default tseslint.config(
           words: {
             exclude: [
               // Material Symbols icon names used across the app
-              'account_tree', 'add', 'add_circle', 'add_photo_alternate',
-              'arrow_back', 'arrow_forward', 'assistant', 'attach_file',
-              'auto_awesome', 'auto_fix_high', 'backspace', 'broken_image',
-              'cancel', 'check', 'check_circle', 'chevron_left', 'chevron_right',
-              'close', 'cloud_done', 'code', 'commit', 'content_copy', 'content_paste',
-              'dark_mode', 'delete', 'delete_sweep', 'description', 'done',
-              'download', 'drag_indicator', 'edit', 'edit_document', 'edit_note',
-              'error', 'expand_less', 'expand_more', 'extension',
-              'folder', 'folder_open', 'fork_right', 'format_quote',
-              'help', 'history', 'home', 'hourglass_top', 'hub',
-              'image', 'info', 'ink_pen', 'insert_drive_file',
-              'keyboard_arrow_down', 'keyboard_arrow_up',
-              'light_mode', 'link', 'list', 'location_on',
-              'map', 'markdown', 'menu', 'mic', 'more_horiz', 'more_vert',
-              'movie', 'movie_edit', 'navigate_before', 'navigate_next',
-              'open_in_new', 'palette', 'perm_media', 'photo_camera', 'photo_library',
-              'play_arrow', 'play_circle', 'progress_activity', 'psychology', 'push_pin',
-              'refresh', 'restart_alt',
-              'save', 'schedule', 'search', 'send', 'settings', 'skip_next', 'skip_previous',
-              'smart_toy', 'sort_by_alpha', 'spin', 'stop', 'sync',
-              'text_fields', 'tune',
-              'undo', 'upload', 'videocam', 'view_sidebar', 'visibility', 'visibility_off',
+              'account_tree',
+              'add',
+              'add_circle',
+              'add_photo_alternate',
+              'arrow_back',
+              'arrow_forward',
+              'assistant',
+              'attach_file',
+              'auto_awesome',
+              'auto_fix_high',
+              'backspace',
+              'broken_image',
+              'cancel',
+              'check',
+              'check_circle',
+              'chevron_left',
+              'chevron_right',
+              'close',
+              'cloud_done',
+              'code',
+              'commit',
+              'content_copy',
+              'content_paste',
+              'dark_mode',
+              'delete',
+              'delete_sweep',
+              'description',
+              'done',
+              'download',
+              'drag_indicator',
+              'edit',
+              'edit_document',
+              'edit_note',
+              'error',
+              'expand_less',
+              'expand_more',
+              'extension',
+              'folder',
+              'folder_open',
+              'fork_right',
+              'format_quote',
+              'help',
+              'history',
+              'home',
+              'hourglass_top',
+              'hub',
+              'image',
+              'info',
+              'ink_pen',
+              'insert_drive_file',
+              'keyboard_arrow_down',
+              'keyboard_arrow_up',
+              'light_mode',
+              'link',
+              'list',
+              'location_on',
+              'map',
+              'markdown',
+              'menu',
+              'mic',
+              'more_horiz',
+              'more_vert',
+              'movie',
+              'movie_edit',
+              'navigate_before',
+              'navigate_next',
+              'open_in_new',
+              'palette',
+              'perm_media',
+              'photo_camera',
+              'photo_library',
+              'play_arrow',
+              'play_circle',
+              'progress_activity',
+              'psychology',
+              'push_pin',
+              'refresh',
+              'restart_alt',
+              'save',
+              'schedule',
+              'search',
+              'send',
+              'settings',
+              'skip_next',
+              'skip_previous',
+              'smart_toy',
+              'sort_by_alpha',
+              'spin',
+              'stop',
+              'sync',
+              'text_fields',
+              'tune',
+              'undo',
+              'upload',
+              'videocam',
+              'view_sidebar',
+              'visibility',
+              'visibility_off',
               'warning',
             ],
           },

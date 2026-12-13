@@ -6,15 +6,21 @@
  * safeParse 拒非法档位值（本次 vs 盘上两态）、autoApply 双档 + locked 降级。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../main/db/index', () => ({
+  closeDb: () => undefined,
+  getDb: () => {
+    throw new Error('pure projection test has no DB');
+  },
+}));
 
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
+import { loadProject, onFieldEdited } from '../main/sync';
 import { creativePreferencesUpdateHandler } from '../main/ipc/toolHandlers/creativePreferencesHandlers';
 
 const ctx = (params: Record<string, unknown>) => ({
@@ -33,7 +39,9 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
   });
 
   it('absent creative_preferences（未问 = 标准档）→ 单轴更新起步，envelope 只含该轴', async () => {
-    const res = await creativePreferencesUpdateHandler(ctx({ updates: { outline_depth: 'skeleton' } }));
+    const res = await creativePreferencesUpdateHandler(
+      ctx({ updates: { outline_depth: 'skeleton' } }),
+    );
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.field).toBe('creative_preferences');
@@ -43,7 +51,9 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
 
   it('四轮 partial merge——每轮只问一域，既有轴累积保留（undefined 不覆盖）', async () => {
     // Round 1：问大纲细度（absent 起步）。
-    const r1 = await creativePreferencesUpdateHandler(ctx({ updates: { outline_depth: 'skeleton' } }));
+    const r1 = await creativePreferencesUpdateHandler(
+      ctx({ updates: { outline_depth: 'skeleton' } }),
+    );
     expect(r1.metadata?.data).toEqual({ outline_depth: 'skeleton' });
 
     // Round 2：问弧线时序——盘上已有 outline_depth（mock 模拟 Round 1 落盘后的状态）。
@@ -51,7 +61,9 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
       ...ABSENT_DOC,
       creative_preferences: { outline_depth: 'skeleton' },
     } as any);
-    const r2 = await creativePreferencesUpdateHandler(ctx({ updates: { arc_timing: 'as_you_go' } }));
+    const r2 = await creativePreferencesUpdateHandler(
+      ctx({ updates: { arc_timing: 'as_you_go' } }),
+    );
     expect(r2.metadata?.data).toEqual({ outline_depth: 'skeleton', arc_timing: 'as_you_go' });
 
     // Round 3：问世界深度。
@@ -69,11 +81,17 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
     // Round 4：问人物深度 + 备注——五字段全量，既有四值不动。
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
-      creative_preferences: { outline_depth: 'skeleton', arc_timing: 'as_you_go', world_depth: 'shell' },
+      creative_preferences: {
+        outline_depth: 'skeleton',
+        arc_timing: 'as_you_go',
+        world_depth: 'shell',
+      },
     } as any);
-    const r4 = await creativePreferencesUpdateHandler(ctx({
-      updates: { character_depth: 'framework', note: '世界设定型作者，先建世界后排大纲' },
-    }));
+    const r4 = await creativePreferencesUpdateHandler(
+      ctx({
+        updates: { character_depth: 'framework', note: '世界设定型作者，先建世界后排大纲' },
+      }),
+    );
     expect(r4.metadata?.data).toEqual({
       outline_depth: 'skeleton',
       arc_timing: 'as_you_go',
@@ -108,7 +126,9 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
       ...ABSENT_DOC,
       creative_preferences: { outline_depth: 'skeleton', note: '节奏慢一点' },
     } as any);
-    const res = await creativePreferencesUpdateHandler(ctx({ updates: { note: '   ', arc_timing: 'as_you_go' } }));
+    const res = await creativePreferencesUpdateHandler(
+      ctx({ updates: { note: '   ', arc_timing: 'as_you_go' } }),
+    );
     expect(res.metadata?.data).toEqual({
       outline_depth: 'skeleton',
       arc_timing: 'as_you_go',
@@ -117,14 +137,18 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
   });
 
   it('非法档位值 → safeParse 拒 + 指认 this update（四轴取值须为档位枚举）', async () => {
-    const res = await creativePreferencesUpdateHandler(ctx({ updates: { outline_depth: 'super-deep' } }));
+    const res = await creativePreferencesUpdateHandler(
+      ctx({ updates: { outline_depth: 'super-deep' } }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('本次更新');
   });
 
   it('CR-018：note 超长（>4000）→ safeParse 拒 + 指认 this update（schema 层拦 LLM 失控超长）', async () => {
-    const res = await creativePreferencesUpdateHandler(ctx({ updates: { note: 'x'.repeat(4001) } }));
+    const res = await creativePreferencesUpdateHandler(
+      ctx({ updates: { note: 'x'.repeat(4001) } }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('本次更新');
@@ -135,7 +159,9 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
       ...ABSENT_DOC,
       creative_preferences: { arc_timing: 'whenever' },
     } as any);
-    const res = await creativePreferencesUpdateHandler(ctx({ updates: { outline_depth: 'volume' } }));
+    const res = await creativePreferencesUpdateHandler(
+      ctx({ updates: { outline_depth: 'volume' } }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('请先修复项目设定文件');
@@ -167,6 +193,41 @@ describe('creativePreferencesUpdateHandler 四轴 partial merge（suggest 档）
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('无法读取');
   });
+
+  it('post_write_depth 第五轴允许 full | adaptive 局部合并，严拒 compact / review_only', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_preferences: { outline_depth: 'volume', world_depth: 'shell' },
+    } as any);
+    const fullRes = await creativePreferencesUpdateHandler(
+      ctx({ updates: { post_write_depth: 'full' } }),
+    );
+    expect(fullRes.metadata?.type).toBe('field_patch');
+    expect(fullRes.metadata?.data).toEqual({
+      outline_depth: 'volume',
+      world_depth: 'shell',
+      post_write_depth: 'full',
+    });
+
+    const adaptiveRes = await creativePreferencesUpdateHandler(
+      ctx({ updates: { post_write_depth: 'adaptive' } }),
+    );
+    expect(adaptiveRes.metadata?.type).toBe('field_patch');
+    expect(adaptiveRes.metadata?.data).toEqual({
+      outline_depth: 'volume',
+      world_depth: 'shell',
+      post_write_depth: 'adaptive',
+    });
+
+    for (const invalid of ['compact', 'review_only']) {
+      const rejected = await creativePreferencesUpdateHandler(
+        ctx({ updates: { post_write_depth: invalid } }),
+      );
+      expect(rejected.metadata).toBeUndefined();
+      expect(rejected.output).toContain('被拒');
+      expect(rejected.output).toContain('post_write_depth');
+    }
+  });
 });
 
 describe('creativePreferencesUpdateHandler autoApply 双档', () => {
@@ -178,46 +239,33 @@ describe('creativePreferencesUpdateHandler autoApply 双档', () => {
     vi.mocked(onFieldEdited).mockReset();
   });
 
-  it('autoApply=true → onFieldEdited(source=agent) 落盘 merged → 返 applied metadata + 轴摘要', async () => {
-    const res = await creativePreferencesUpdateHandler(ctx({
-      autoApply: true,
-      updates: { arc_timing: 'as_you_go' },
-    }));
-
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    const [pDir, field, data, options] = vi.mocked(onFieldEdited).mock.calls[0];
-    expect(pDir).toBe('/proj');
-    expect(field).toBe('creative_preferences');
-    expect(options).toEqual({ source: 'agent', reason: '创作偏好更新（auto 档）' });
-    expect(data).toEqual({ outline_depth: 'skeleton', arc_timing: 'as_you_go' });
-
-    expect(res.metadata?.type).toBeUndefined();
-    expect(res.metadata).toMatchObject({ ok: true, applied: true });
-    expect(res.output).toContain('已直接生效');
-    expect(res.output).toContain('arc_timing');
-  });
-
-  it('locked field 拒 → 降级 field_patch envelope + 说明（提议不丢）', async () => {
-    vi.mocked(onFieldEdited).mockImplementation(() => {
-      throw new Error('Field creative_preferences is locked and cannot be edited');
+  it('creativePreferencesUpdateHandler: model flags and claimed authority never grant a formal write', async () => {
+    const res = await creativePreferencesUpdateHandler({
+      params: {
+        ...{ updates: { note: 'Changed' } },
+        autoApply: true,
+        selfReviewConfirmed: true,
+        source: 'user',
+        workbenchAuthority: { state: 'execution' },
+      },
+      projectDir: '/proj',
+      sessionId: 's1',
+      abort: new AbortController().signal,
     });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await creativePreferencesUpdateHandler(ctx({
-      autoApply: true,
-      updates: { world_depth: 'upfront' },
-    }));
-    warn.mockRestore();
-
-    expect(res.metadata?.type).toBe('field_patch');
-    expect(res.metadata?.field).toBe('creative_preferences');
-    expect(res.metadata?.action).toBe('set');
-    expect(res.metadata?.data).toEqual({ outline_depth: 'skeleton', world_depth: 'upfront' });
-    expect(res.output).toContain('自动生效被拒');
-    expect(res.output).toContain('没有丢失');
+    expect(onFieldEdited).not.toHaveBeenCalled();
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      type: 'workbench-effect-refused',
+    });
+    expect(res.metadata?.type).not.toBe('field_patch');
+    expect(res.effectEvidence).toBeUndefined();
   });
 
   it('显式 autoApply=false → envelope 路径 + 不落盘', async () => {
-    const res = await creativePreferencesUpdateHandler(ctx({ autoApply: false, updates: { note: 'x' } }));
+    const res = await creativePreferencesUpdateHandler(
+      ctx({ autoApply: false, updates: { note: 'x' } }),
+    );
     expect(onFieldEdited).not.toHaveBeenCalled();
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.field).toBe('creative_preferences');

@@ -77,7 +77,7 @@ beforeEach(() => {
   uploadChatImages = vi.fn().mockResolvedValue(undefined);
   localStorage.clear();
   useToastStore.setState({ toasts: [] });
-  (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+  (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
 });
 
 afterEach(() => cleanup());

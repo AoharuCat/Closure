@@ -69,7 +69,9 @@ describe('computePipelineStage：全站空 → 冷启动', () => {
   });
 
   it('metaName 缺省（无可对照名）+ rawRequirement 非空 → 记为已记', () => {
-    const facts = computePipelineStage(coldInput({ metaName: undefined, rawRequirement: '一段灵感' }));
+    const facts = computePipelineStage(
+      coldInput({ metaName: undefined, rawRequirement: '一段灵感' }),
+    );
     expect(facts.hasInspirationRecorded).toBe(true);
   });
 
@@ -105,7 +107,12 @@ describe('computePipelineStage：各站里程碑事实', () => {
   it('asset_cards 混坏元素（null / 非对象 / 无 type）跳过不计数', () => {
     const facts = computePipelineStage(
       coldInput({
-        assetCards: [null, 'garbage', { id: 'x', name: '无类型' }, { id: 'c1', type: 'character', name: '林晚' }],
+        assetCards: [
+          null,
+          'garbage',
+          { id: 'x', name: '无类型' },
+          { id: 'c1', type: 'character', name: '林晚' },
+        ],
       }),
     );
     expect(facts.characterCardCount).toBe(1);
@@ -113,12 +120,22 @@ describe('computePipelineStage：各站里程碑事实', () => {
   });
 
   it('hasWorldSetting：任一自有字段非空（string trim / 数组）→ true；空对象 / 全空白 / 非对象 → false', () => {
-    expect(computePipelineStage(coldInput({ worldSetting: { premise: '大灾变后百年' } })).hasWorldSetting).toBe(true);
-    expect(computePipelineStage(coldInput({ worldSetting: { world_constitution: ['绝不复活'] } })).hasWorldSetting).toBe(true);
+    expect(
+      computePipelineStage(coldInput({ worldSetting: { premise: '大灾变后百年' } }))
+        .hasWorldSetting,
+    ).toBe(true);
+    expect(
+      computePipelineStage(coldInput({ worldSetting: { world_constitution: ['绝不复活'] } }))
+        .hasWorldSetting,
+    ).toBe(true);
     expect(computePipelineStage(coldInput({ worldSetting: {} })).hasWorldSetting).toBe(false);
-    expect(computePipelineStage(coldInput({ worldSetting: { premise: '   ' } })).hasWorldSetting).toBe(false);
+    expect(
+      computePipelineStage(coldInput({ worldSetting: { premise: '   ' } })).hasWorldSetting,
+    ).toBe(false);
     expect(computePipelineStage(coldInput({ worldSetting: 42 })).hasWorldSetting).toBe(false);
-    expect(computePipelineStage(coldInput({ worldSetting: 'a string' })).hasWorldSetting).toBe(false);
+    expect(computePipelineStage(coldInput({ worldSetting: 'a string' })).hasWorldSetting).toBe(
+      false,
+    );
   });
 
   it('outlinePhaseCount / sceneNodeCount：非空对象元素计数（坏元素跳过）', () => {
@@ -174,13 +191,20 @@ describe('computePipelineStage：writeReadyLikely = 有场 && 有设定锚 && �
 
   it('缺任一条件 → false（无场 / 无设定锚 / 无集纲）', () => {
     expect(computePipelineStage(readyBase({ sceneNodes: undefined })).writeReadyLikely).toBe(false);
-    expect(computePipelineStage(readyBase({ settingsPresent: false })).writeReadyLikely).toBe(false);
-    expect(computePipelineStage(readyBase({ episodeOutlines: undefined })).writeReadyLikely).toBe(false);
+    expect(computePipelineStage(readyBase({ settingsPresent: false })).writeReadyLikely).toBe(
+      false,
+    );
+    expect(computePipelineStage(readyBase({ episodeOutlines: undefined })).writeReadyLikely).toBe(
+      false,
+    );
   });
 
   it('多场多集仍 true（计数不设上限——「够不够」归 leader，雷达只报事实）', () => {
     const facts = computePipelineStage(
-      readyBase({ sceneNodes: [{ id: 's1' }, { id: 's2' }], episodeOutlines: [episode('ep1'), episode('ep2')] }),
+      readyBase({
+        sceneNodes: [{ id: 's1' }, { id: 's2' }],
+        episodeOutlines: [episode('ep1'), episode('ep2')],
+      }),
     );
     expect(facts.writeReadyLikely).toBe(true);
   });
@@ -196,15 +220,24 @@ describe('computePipelineStage：preferencesSet', () => {
       { world_depth: 'shell' as const },
       { character_depth: 'full' as const },
     ]) {
-      expect(computePipelineStage(coldInput({ creativePreferences: prefs })).preferencesSet).toBe(true);
+      expect(computePipelineStage(coldInput({ creativePreferences: prefs })).preferencesSet).toBe(
+        true,
+      );
     }
   });
 
   it('note 单独非空白 → true；note 纯空白 → false；空对象 / undefined → false（未问 = 标准档）', () => {
-    expect(computePipelineStage(coldInput({ creativePreferences: { note: '节奏慢一点' } })).preferencesSet).toBe(true);
-    expect(computePipelineStage(coldInput({ creativePreferences: { note: '   ' } })).preferencesSet).toBe(false);
+    expect(
+      computePipelineStage(coldInput({ creativePreferences: { note: '节奏慢一点' } }))
+        .preferencesSet,
+    ).toBe(true);
+    expect(
+      computePipelineStage(coldInput({ creativePreferences: { note: '   ' } })).preferencesSet,
+    ).toBe(false);
     expect(computePipelineStage(coldInput({ creativePreferences: {} })).preferencesSet).toBe(false);
-    expect(computePipelineStage(coldInput({ creativePreferences: undefined })).preferencesSet).toBe(false);
+    expect(computePipelineStage(coldInput({ creativePreferences: undefined })).preferencesSet).toBe(
+      false,
+    );
   });
 });
 
@@ -230,13 +263,18 @@ describe('computePipelineStage：坏形态宽容（不抛，归零/归 false）'
   });
 
   it('growthCurveRaw 坏形态（string / 全坏数组）→ growthCurveCount 0 不抛（findArcCoverageGaps 单源归一）', () => {
-    expect(computePipelineStage(coldInput({ growthCurveRaw: 'a string' })).growthCurveCount).toBe(0);
-    expect(computePipelineStage(coldInput({ growthCurveRaw: ['garbage', null] })).growthCurveCount).toBe(0);
+    expect(computePipelineStage(coldInput({ growthCurveRaw: 'a string' })).growthCurveCount).toBe(
+      0,
+    );
+    expect(
+      computePipelineStage(coldInput({ growthCurveRaw: ['garbage', null] })).growthCurveCount,
+    ).toBe(0);
   });
 
   it('creativePreferences 非对象（caller 违约传 raw）→ preferencesSet false 不抛', () => {
     expect(
-      computePipelineStage(coldInput({ creativePreferences: 'garbage' as unknown as never })).preferencesSet,
+      computePipelineStage(coldInput({ creativePreferences: 'garbage' as unknown as never }))
+        .preferencesSet,
     ).toBe(false);
   });
 
@@ -271,6 +309,8 @@ describe('pipeline-stage schema 契约（输出可被 schema parse）', () => {
   });
 
   it('计数负数拒收（契约下界——facts 恒非负）', () => {
-    expect(pipelineStageFactsSchema.safeParse({ ...coldInput(), characterCardCount: -1 }).success).toBe(false);
+    expect(
+      pipelineStageFactsSchema.safeParse({ ...coldInput(), characterCardCount: -1 }).success,
+    ).toBe(false);
   });
 });

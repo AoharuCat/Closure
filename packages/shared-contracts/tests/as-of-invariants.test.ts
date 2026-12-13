@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   assembleChapterStateSummary,
-  buildCognitionSnapshot,
-  buildPresenceSignal,
-  collectAsOfInvariantViolations,
-  collectChapterWindowViolations,
-  getCognitionAtTime,
   sceneNodeSchema,
   type ChapterSubjectActivityInput,
   type SceneNode,
   type WorldPatch,
 } from '../src';
+import {
+  buildCognitionSnapshot,
+  buildPresenceSignal,
+  collectAsOfInvariantViolations,
+  collectChapterWindowViolations,
+  getCognitionAtTime,
+} from '../src/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.4 C1/C2（design §3.1/§3.2）：as-of 投影审计（shared 半边）+ 同切点
@@ -48,13 +50,16 @@ export const INVARIANT_LIST = [
   },
   {
     id: 'INV-2',
-    statement: 'cognition 某角色 fact 的 evidence scene storyTime ≤ T（认知证据场不在切点的故事未来）',
+    statement:
+      'cognition 某角色 fact 的 evidence scene storyTime ≤ T（认知证据场不在切点的故事未来）',
     verifiedIn: 'shared as-of-invariants（scene_graph × cognitive patch 对拍）',
   },
   {
     id: 'INV-3',
-    statement: 'presence 信号的 presence scene 在世界账该角色 presence 状态内（= reduce 出的 presence_scene）',
-    verifiedIn: 'shared as-of-invariants（buildPresenceSignal × reduceSubject 对拍）+ shell worldStateAsOfAudit',
+    statement:
+      'presence 信号的 presence scene 在世界账该角色 presence 状态内（= reduce 出的 presence_scene）',
+    verifiedIn:
+      'shared as-of-invariants（buildPresenceSignal × reduceSubject 对拍）+ shell worldStateAsOfAudit',
   },
   {
     id: 'INV-4',
@@ -66,7 +71,8 @@ export const INVARIANT_LIST = [
     id: 'INV-5',
     statement:
       '章摘要 touched subjects ⊆ 该章窗内背书（②关系变化须窗内 patch、④新实体 firstSeen 须窗内——常规提取路径登记伴随 patch，故两者 ⊆ 窗内 patch 涉及主体）',
-    verifiedIn: 'shared as-of-invariants（assembleChapterStateSummary 对拍）+ shell worldStateAsOfAudit（materialize 真链）',
+    verifiedIn:
+      'shared as-of-invariants（assembleChapterStateSummary 对拍）+ shell worldStateAsOfAudit（materialize 真链）',
   },
 ] as const;
 
@@ -133,16 +139,14 @@ describe('as-of 审计：cognition 投影（buildCognitionSnapshot × 调用方 
     // 切点 150：只有倒叙补入的 t=100 patch 进——「后注入但 storyTime 更早」必含（fold 正确）。
     const snapshot = buildCognitionSnapshot(asOf(patches, 150));
     const a = snapshot?.characters.find((c) => c.characterSubjectId === A);
-    expect(a?.facts.map((f) => [f.path, f.value])).toEqual([
-      ['/believes/国王', '最初忠诚'],
-    ]);
+    expect(a?.facts.map((f) => [f.path, f.value])).toEqual([['/believes/国王', '最初忠诚']]);
 
     // 全史 fold：同 path 多值按 storyTime 序终值 = 最大 storyTime 的值（非数组末位）。
     const latest = getCognitionAtTime(patches, A, 250);
     expect((latest as { believes?: { 国王?: string } }).believes?.国王).toBe('中期动摇');
-    expect((getCognitionAtTime(patches, A) as { believes?: { 国王?: string } }).believes?.国王).toBe(
-      '最终怀疑',
-    );
+    expect(
+      (getCognitionAtTime(patches, A) as { believes?: { 国王?: string } }).believes?.国王,
+    ).toBe('最终怀疑');
   });
 });
 
@@ -275,7 +279,8 @@ describe('同切点不变量对拍（INV-5：章摘要 touched subjects × 本�
     new Set(chapterPatches.map((p) => p.subjectId));
 
   function subjectInput(
-    partial: Partial<ChapterSubjectActivityInput> & Pick<ChapterSubjectActivityInput, 'subjectId' | 'type' | 'firstSeenStoryTime'>,
+    partial: Partial<ChapterSubjectActivityInput> &
+      Pick<ChapterSubjectActivityInput, 'subjectId' | 'type' | 'firstSeenStoryTime'>,
   ): ChapterSubjectActivityInput {
     return { lastActiveEpisodeIndex: 1, ...partial };
   }
@@ -316,7 +321,10 @@ describe('同切点不变量对拍（INV-5：章摘要 touched subjects × 本�
     expect(summary.newEntities.map((n) => n.subjectId)).toEqual(['bob']);
     expect(
       collectChapterWindowViolations(
-        [...summary.relationshipChanges.map((r) => r.subjectId), ...summary.newEntities.map((n) => n.subjectId)],
+        [
+          ...summary.relationshipChanges.map((r) => r.subjectId),
+          ...summary.newEntities.map((n) => n.subjectId),
+        ],
         windowSubjects,
       ),
     ).toEqual([]);
@@ -345,7 +353,10 @@ describe('同切点不变量对拍（INV-5：章摘要 touched subjects × 本�
     expect(summary.relationshipChanges).toHaveLength(1);
     const windowSubjects = windowPatchSubjects(chapterPatches);
     expect(
-      collectChapterWindowViolations(summary.relationshipChanges.map((r) => r.subjectId), windowSubjects),
+      collectChapterWindowViolations(
+        summary.relationshipChanges.map((r) => r.subjectId),
+        windowSubjects,
+      ),
     ).toEqual([]);
   });
 

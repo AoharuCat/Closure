@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Required by V8 / Electron JIT and WebAssembly execution under Hardened Runtime -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <!-- Required by V8 / QuickJS / ONNX Runtime dynamic code generation -->
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- Required to dlopen bundled native addons (.node) and sqlite-vec / ONNX .dylibs -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <!-- Outbound HTTPS requests to user-configured LLM / image / update APIs -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <!-- Localhost loopback IPC/MCP/local-llama server bindings -->
+  <key>com.apple.security.network.server</key>
+  <true/>
+  <!-- Read/write access to user-selected novel project folders and export destinations -->
+  <key>com.apple.security.files.user-selected.read-write</key>
+  <true/>
+</dict>
+</plist>

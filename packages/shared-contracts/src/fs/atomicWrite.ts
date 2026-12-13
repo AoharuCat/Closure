@@ -1,4 +1,13 @@
-import { closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync, writeSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  openSync,
+  renameSync,
+  rmSync,
+  writeSync,
+} from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -58,25 +67,78 @@ function renameWithRetry(from: string, to: string): void {
   }
 }
 
+export interface AtomicWriteFileSyncOptions {
+  readonly encoding?: BufferEncoding;
+  readonly mode?: number;
+}
+
 export function atomicWriteFileSync(
   filePath: string,
   data: string | NodeJS.ArrayBufferView,
-  encoding?: BufferEncoding,
+  encodingOrOptions?: BufferEncoding | AtomicWriteFileSyncOptions,
 ): void {
+  const encoding =
+    typeof encodingOrOptions === 'string' ? encodingOrOptions : encodingOrOptions?.encoding;
+  const mode =
+    typeof encodingOrOptions === 'object' && encodingOrOptions !== null
+      ? encodingOrOptions.mode
+      : undefined;
   const dir = path.dirname(filePath);
   const tmpPath = path.join(dir, `.${path.basename(filePath)}.tmp-${process.pid}-${randomUUID()}`);
   try {
-    const buffer = typeof data === 'string' ? Buffer.from(data, encoding ?? 'utf-8') : data;
-    const fd = openSync(tmpPath, 'w');
+    const bytes =
+      typeof data === 'string'
+        ? Buffer.from(data, encoding ?? 'utf-8')
+        : Buffer.isBuffer(data)
+          ? data
+          : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    const fd = mode !== undefined ? openSync(tmpPath, 'w', mode) : openSync(tmpPath, 'w');
+    let hasWriteErr = false;
     try {
-      writeSync(fd, buffer as NodeJS.ArrayBufferView);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const written = writeSync(fd, bytes, offset, bytes.length - offset);
+        if (written <= 0) {
+          throw new Error(`Short write while writing temporary file: ${tmpPath}`);
+        }
+        offset += written;
+      }
       fsyncSync(fd);
+    } catch (writeErr) {
+      hasWriteErr = true;
+      throw writeErr;
     } finally {
-      closeSync(fd);
+      if (hasWriteErr) {
+        try {
+          closeSync(fd);
+        } catch {
+          // Preserve the original write/fsync error.
+        }
+      } else {
+        closeSync(fd);
+      }
+    }
+    if (mode !== undefined) {
+      try {
+        chmodSync(tmpPath, mode);
+      } catch {
+        // Best-effort on filesystems without POSIX mode bits.
+      }
     }
     renameWithRetry(tmpPath, filePath);
+    if (mode !== undefined) {
+      try {
+        chmodSync(filePath, mode);
+      } catch {
+        // Best-effort on filesystems without POSIX mode bits.
+      }
+    }
   } catch (error) {
-    if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
+    try {
+      if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
+    } catch {
+      // Best-effort temp cleanup: never mask the original write/fsync/rename error.
+    }
     throw error;
   }
 }

@@ -1,18 +1,4 @@
-import type { LintChapterReport } from '@orison/shared-contracts';
-
-// ── C1.2 R6（design §3.2）：lint_report → L2 prompt 软信号投影（纯函数，ADR-3）──
-//
-// multi-review Reader-Audit composite 消费链段 `lint_report` artifact 时的**聚合封顶投影**：
-// 按规则聚合 + 引文去重/截断/封顶 + 规则数封顶——mirror 上游 llmlint evals
-// collectRepairFindings（repair-prompt.ts DEFAULT_FINDING_LIMITS：maxRules 25 / excerptsPerRule 3 /
-// excerptChars 40）的长度纪律，防长章命中爆炸把 L2 prompt 撑爆。
-//
-// 范式判据（ADR-3）：本投影 = 纯代码机械聚合（分组/计数/排序/截断，零语义）；「命中是否真问题、
-// 怎么改」归 L2 LLM 语义裁判（静态命中 ≠ 定罪）。不产任何真阳/误报结论。
-//
-// expected_downstream_consumers：
-// - chapter-nodes.ts createReaderAuditNode：lintReport templateVar（JSON 序列化本投影）。
-// - 未来 lint:classify IPC（shell，Step 7）：同形聚合输入（单源防漂移）。
+import type { LintChapterReport } from '@closure/shared-contracts';
 
 /** 聚合封顶（mirror 上游 DEFAULT_FINDING_LIMITS）。 */
 export const LINT_L2_FINDING_LIMITS = {
@@ -125,8 +111,6 @@ export function projectLintReportForL2(raw: unknown): LintL2Projection | null {
     .slice(0, LINT_L2_FINDING_LIMITS.maxRules)
     .map(({ ruleId, title, count, excerpts }) => ({ ruleId, title, count, excerpts }));
 
-  // CR-013：density 封顶（跨章合并输入随章数无界增长）——hits 降序取前 maxRules，
-  // 同数按 ruleId 稳定序；截断判定用封顶**前**条数（恰好=maxRules 未丢条目，不算截断）。
   const densityAll = report.densityIssues
     .filter((d) => typeof d.ruleId === 'string' && d.ruleId.length > 0)
     .map((d) => ({
@@ -135,7 +119,9 @@ export function projectLintReportForL2(raw: unknown): LintL2Projection | null {
       perKilo: d.perKilo,
       samples: (Array.isArray(d.samples) ? d.samples : [])
         .filter((s): s is string => typeof s === 'string')
-        .map((s) => truncateChars(s.trim().replace(/\s+/gu, ' '), LINT_L2_FINDING_LIMITS.excerptChars))
+        .map((s) =>
+          truncateChars(s.trim().replace(/\s+/gu, ' '), LINT_L2_FINDING_LIMITS.excerptChars),
+        )
         .slice(0, LINT_L2_FINDING_LIMITS.densitySamples),
     }));
   const densityIssues = [...densityAll]

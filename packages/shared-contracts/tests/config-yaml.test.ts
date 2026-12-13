@@ -10,12 +10,14 @@ describe('parseFlatYaml scalar coercion', () => {
   });
 
   it('keeps numeric-looking identifiers as strings (no precision loss / no normalization)', () => {
-    const cfg = parseFlatYaml([
-      'orgId: 1234567890123456789', // 19-digit ID would lose precision as a number
-      'pin: 007',                    // leading zeros must survive
-      'hex: 0x1f',                   // hex must not become 31
-      'version: 1.0',                // must not normalize to 1
-    ].join('\n'));
+    const cfg = parseFlatYaml(
+      [
+        'orgId: 1234567890123456789', // 19-digit ID would lose precision as a number
+        'pin: 007', // leading zeros must survive
+        'hex: 0x1f', // hex must not become 31
+        'version: 1.0', // must not normalize to 1
+      ].join('\n'),
+    );
     expect(cfg.orgId).toBe('1234567890123456789');
     expect(cfg.pin).toBe('007');
     expect(cfg.hex).toBe('0x1f');
@@ -67,10 +69,14 @@ describe('flatQuoted marker (CR-6 09-12 子3 CR 批)', () => {
 
   it('普通字符串 flatQuoted 同样保真（charset 通过的值也无害）；含引号/反斜杠值转义对称', () => {
     expect(parseFlatYaml(stringifyFlatYaml({ h: flatQuoted('closure') })).h).toBe('closure');
-    expect(parseFlatYaml(stringifyFlatYaml({ h: flatQuoted('say "hi" \\ ok') })).h).toBe('say "hi" \\ ok');
+    expect(parseFlatYaml(stringifyFlatYaml({ h: flatQuoted('say "hi" \\ ok') })).h).toBe(
+      'say "hi" \\ ok',
+    );
   });
 
   it('未标记的字符串保持既有裸形态（其它写盘面字节不变——零回归门）', () => {
-    expect(stringifyFlatYaml({ apiKey: 'sk-007', n: 12345, b: true })).toBe('apiKey: sk-007\nn: 12345\nb: true\n');
+    expect(stringifyFlatYaml({ apiKey: 'sk-007', n: 12345, b: true })).toBe(
+      'apiKey: sk-007\nn: 12345\nb: true\n',
+    );
   });
 });

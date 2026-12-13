@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
 import { registerProjectReset } from './resetRegistry';
-import type { SceneGraphIssue } from '@orison/shared-contracts';
+import type { SceneGraphIssue, ScenePlanChangeInput } from '@closure/shared-contracts';
 
 /**
  * Story 1.5 Phase B (design §1.3 / spec/ui/state-management.md "Closure UI 面板
@@ -21,20 +21,52 @@ import type { SceneGraphIssue } from '@orison/shared-contracts';
  */
 export type StructureDrillLevel = 'overview' | 'line' | 'scene';
 
+export type StructureLineGroupingMode = 'topology' | 'five-families';
+
+export type StructureBandToggles = {
+  storyUnits: boolean;
+  reservoir: boolean;
+  foreshadowRadar: boolean;
+  supplyEdges: boolean;
+};
+
+export type StructureChapterFocusTarget = {
+  phaseId?: string;
+  unitId?: string;
+  chapterFrom: number;
+  chapterTo: number;
+  episodeId?: string;
+  lineIds?: string[];
+  label?: string;
+};
+
+export const DEFAULT_BAND_TOGGLES = {
+  storyUnits: false,
+  reservoir: false,
+  foreshadowRadar: false,
+  supplyEdges: false,
+} as const satisfies StructureBandToggles;
+
 export type StructureOverlayToggles = {
   validation: boolean;
   displacement: boolean;
   visibility: boolean;
   /**
    * dogfood R2 批次 B（SP-4）：emotion_curve 叠层（场景格底部情绪色条，EmotionOverlay）。
-   * 08-26 结构页重构 批 1（R4 拍板）：默认 true——红条非异常是信息轨，默认可见
-   * （pacing 维持默认关：整格铺色被判突兀，R5 改格顶细条后再议）。
+   * 08-26 批 1 曾默认 true（R4 拍板）；F6（获批 2026-09-27 方案 §7.4）改首入默认关
+   * ——见 DEFAULT_OVERLAY_TOGGLES 注。
    */
   emotion: boolean;
   /** dogfood R2 批次 B（SP-4）：pacing_curve 叠层（格子节奏热度底色，PacingOverlay）。 */
   pacing: boolean;
   // 「foreshadow」键刻意不加：伏笔叠层是预留位（promise_registry 无 UI 实体，独立
   // story 做）——工具栏渲染禁用态占位即可，slice 不存幽灵状态。
+};
+
+export type SceneTimePlanEditorRetention = {
+  projectPath: string;
+  epoch: number;
+  value: unknown;
 };
 
 /**
@@ -44,15 +76,19 @@ export type StructureOverlayToggles = {
  * and a future toggle added in one place but not the other would silently
  * desync the reset vs. initial view).
  *
- * dogfood R2: pacing default OFF (new overlays must not surprise the
- * author's established view); emotion flipped default ON by the 08-26
- * structure rebuild (see StructureOverlayToggles).
+ * F6（09-27-fluent2-outline-structure，获批方案 §7.4「情绪、节奏、问题标记成为叠加层
+ * 开关；常规首次进入不要全部铺开」）：三个视觉叠层（validation/emotion/pacing）首入
+ * 默认**关**，经「显示选项」按需开。这取代 08-26 批 1 的 emotion-on 拍板（获批
+ * 2026-09-27 方案更新）；审查跳转路径不受影响——focusIssueTargets 消费侧
+ * （NarrativeTimelinePanel）会强制开 validation。displacement/visibility 是线级
+ * 编码门控（仅当线数据用了位移/隐藏时才呈现），无噪音，维持默认开。
+ * 持久化语义不变：默认只在 slice 初始化与项目切换 reset 生效，不改写作者当前开关。
  */
 const DEFAULT_OVERLAY_TOGGLES = {
-  validation: true,
+  validation: false, // F6 §7.4：首入安静（问题标记=叠加层开关）；审查跳转自动强制开
   displacement: true,
   visibility: true,
-  emotion: true, // 08-26 结构页重构 批 1 拍板（见 StructureOverlayToggles 注）
+  emotion: false, // F6 §7.4：取代 08-26 批 1 默认开（获批 2026-09-27 方案 §7.4）
   pacing: false,
 } as const satisfies StructureOverlayToggles;
 
@@ -113,13 +149,34 @@ export function zoomFromWheel(current: number, deltaY: number): number {
 export function fitCanvasZoom(
   currentZoom: number,
   viewportWidth: number,
-  contentScreenWidth: number
+  contentScreenWidth: number,
 ): number {
   if (!(viewportWidth > 0) || !(contentScreenWidth > 0)) return clampCanvasZoom(currentZoom);
   return clampCanvasZoom((viewportWidth / contentScreenWidth) * clampCanvasZoom(currentZoom));
 }
 
+/** W10（design §15.4）：结构页的两大区。 */
+export type StructureZone = 'causal' | 'workbench';
+export type StructureZonesCollapsed = Record<StructureZone, boolean>;
+/** 两区默认展开。 */
+const DEFAULT_ZONES_COLLAPSED = {
+  causal: false,
+  workbench: false,
+} as const satisfies StructureZonesCollapsed;
+
 export type StructureSlice = {
+  structureOrder: 'chapter' | 'story';
+  lastAuthorTimeEdit: ScenePlanChangeInput['change'] | null;
+  sceneTimePlanEditorDrafts: Record<string, SceneTimePlanEditorRetention>;
+  setStructureOrder: (order: 'chapter' | 'story') => void;
+  setLastAuthorTimeEdit: (change: ScenePlanChangeInput['change'] | null) => void;
+  setSceneTimePlanEditorDraft: (
+    key: string,
+    projectPath: string,
+    epoch: number,
+    value: unknown,
+  ) => void;
+  clearSceneTimePlanEditorDraft: (key: string) => void;
   selectedNodeId: string | null;
   focusedLineId: string | null;
   drillLevel: StructureDrillLevel;
@@ -155,11 +212,18 @@ export type StructureSlice = {
    */
   canvasZoom: number;
   /**
-   * 08-26 结构页重构 批 5（#43）：图例折叠态（true = 全展开；**默认折叠一行摘要**
-   * ——9 记号常驻全展开被用户判「异常庞大」）。会话级 UI 偏好（同 canvasZoom 语义：
-   * 切项目不重置、不入 localStorage persist——开合记忆限本会话）。
+   * W10（design §15.4）：结构页两区（因果骨架 / 章节规划工作台）的收起态。
+   * true = 收起（区主体裁切为 0 高，**不卸载**——共享列宽、卷范围跳转、小地图内容宽
+   * 照常工作）。会话级 UI 偏好（同 canvasZoom 语义：切项目不重置、不入 localStorage）。
+   * W10 起图例改为工具条「图例」按钮的 Popover，原 legendExpanded 折叠态随之退役。
    */
-  legendExpanded: boolean;
+  structureZonesCollapsed: StructureZonesCollapsed;
+  /** Wave 8A V3：泳道分组模式（主从拓扑 | 网文五族），默认 'topology'。 */
+  lineGroupingMode: StructureLineGroupingMode;
+  /** Wave 8A V3：可折叠增强横带与供能边开关，默认全 false 保持首入安静。 */
+  bandToggles: StructureBandToggles;
+  /** Wave 8A V3：从大纲页小故事单元/章纲跳转过来聚焦的章列区间，随项目切换清空。 */
+  structureChapterFocus: StructureChapterFocusTarget | null;
 
   setSelectedNodeId: (id: string | null) => void;
   setFocusedLineId: (id: string | null) => void;
@@ -174,8 +238,20 @@ export type StructureSlice = {
   setCanvasZoom: (zoom: number) => void;
   /** 复位 100%（％钮）。 */
   resetCanvasZoom: () => void;
-  /** 图例开合翻转（#43——组件不直写值，翻转是唯一手势）。 */
-  toggleLegendExpanded: () => void;
+  /** W10：设某区收起 / 展开（定位类动作命中收起区时先展开再滚动）。 */
+  setStructureZoneCollapsed: (zone: StructureZone, collapsed: boolean) => void;
+  /** W10：区头按钮翻转。 */
+  toggleStructureZone: (zone: StructureZone) => void;
+  /** Wave 8A V3：切换泳道分组模式。 */
+  setLineGroupingMode: (mode: StructureLineGroupingMode) => void;
+  /** Wave 8A V3：切换单条可折叠增强横带/供能边开关。 */
+  toggleBand: (key: keyof StructureBandToggles) => void;
+  /** Wave 8A V3：批量合并增强横带/供能边开关。 */
+  setBandToggles: (patch: Partial<StructureBandToggles>) => void;
+  /** Wave 8A V3：设置大纲→结构章列聚焦目标。 */
+  setStructureChapterFocus: (target: StructureChapterFocusTarget | null) => void;
+  /** Wave 8A V3：清除大纲→结构章列聚焦目标。 */
+  clearStructureChapterFocus: () => void;
 };
 
 export const createStructureSlice: StateCreator<StructureSlice, [], [], StructureSlice> = (set) => {
@@ -185,6 +261,9 @@ export const createStructureSlice: StateCreator<StructureSlice, [], [], Structur
   // project starts from the canonical view.
   registerProjectReset(() => {
     set({
+      structureOrder: 'chapter',
+      lastAuthorTimeEdit: null,
+      sceneTimePlanEditorDrafts: {},
       selectedNodeId: null,
       focusedLineId: null,
       drillLevel: 'overview',
@@ -193,10 +272,36 @@ export const createStructureSlice: StateCreator<StructureSlice, [], [], Structur
       highlightNodeIds: [],
       editingLineId: null,
       drawerTitleFocus: false,
+      lineGroupingMode: 'topology',
+      bandToggles: { ...DEFAULT_BAND_TOGGLES },
+      structureChapterFocus: null,
     });
   });
 
   return {
+    structureOrder: 'chapter',
+    lastAuthorTimeEdit: null,
+    sceneTimePlanEditorDrafts: {},
+    setStructureOrder: (order) => set({ structureOrder: order }),
+    setLastAuthorTimeEdit: (change) => set({ lastAuthorTimeEdit: change }),
+    setSceneTimePlanEditorDraft: (key, projectPath, epoch, value) =>
+      set((state) => ({
+        sceneTimePlanEditorDrafts: {
+          ...Object.fromEntries(
+            Object.entries(state.sceneTimePlanEditorDrafts).filter(
+              ([, draft]) => draft.projectPath === projectPath && draft.epoch === epoch,
+            ),
+          ),
+          [key]: { projectPath, epoch, value },
+        },
+      })),
+    clearSceneTimePlanEditorDraft: (key) =>
+      set((state) => {
+        if (!(key in state.sceneTimePlanEditorDrafts)) return state;
+        const sceneTimePlanEditorDrafts = { ...state.sceneTimePlanEditorDrafts };
+        delete sceneTimePlanEditorDrafts[key];
+        return { sceneTimePlanEditorDrafts };
+      }),
     selectedNodeId: null,
     focusedLineId: null,
     drillLevel: 'overview',
@@ -206,23 +311,51 @@ export const createStructureSlice: StateCreator<StructureSlice, [], [], Structur
     editingLineId: null,
     drawerTitleFocus: false,
     canvasZoom: CANVAS_ZOOM_DEFAULT,
-    legendExpanded: false,
+    structureZonesCollapsed: { ...DEFAULT_ZONES_COLLAPSED },
+    lineGroupingMode: 'topology',
+    bandToggles: { ...DEFAULT_BAND_TOGGLES },
+    structureChapterFocus: null,
 
     setSelectedNodeId: (id) => set({ selectedNodeId: id }),
     setFocusedLineId: (id) => set({ focusedLineId: id }),
     setDrillLevel: (level) => set({ drillLevel: level }),
-    toggleOverlay: (key) => set((s) => ({
-      overlayToggles: { ...s.overlayToggles, [key]: !s.overlayToggles[key] },
-    })),
-    setOverlayToggles: (toggles) => set((s) => ({
-      overlayToggles: { ...s.overlayToggles, ...toggles },
-    })),
+    toggleOverlay: (key) =>
+      set((s) => ({
+        overlayToggles: { ...s.overlayToggles, [key]: !s.overlayToggles[key] },
+      })),
+    setOverlayToggles: (toggles) =>
+      set((s) => ({
+        overlayToggles: { ...s.overlayToggles, ...toggles },
+      })),
     setFocusIssueTargets: (targets) => set({ focusIssueTargets: targets }),
     setHighlightNodeIds: (ids) => set({ highlightNodeIds: ids }),
     setEditingLineId: (id) => set({ editingLineId: id }),
     setDrawerTitleFocus: (focus) => set({ drawerTitleFocus: focus }),
     setCanvasZoom: (zoom) => set({ canvasZoom: clampCanvasZoom(zoom) }),
     resetCanvasZoom: () => set({ canvasZoom: CANVAS_ZOOM_DEFAULT }),
-    toggleLegendExpanded: () => set((s) => ({ legendExpanded: !s.legendExpanded })),
+    setStructureZoneCollapsed: (zone, collapsed) =>
+      set((s) =>
+        s.structureZonesCollapsed[zone] === collapsed
+          ? s
+          : { structureZonesCollapsed: { ...s.structureZonesCollapsed, [zone]: collapsed } },
+      ),
+    toggleStructureZone: (zone) =>
+      set((s) => ({
+        structureZonesCollapsed: {
+          ...s.structureZonesCollapsed,
+          [zone]: !s.structureZonesCollapsed[zone],
+        },
+      })),
+    setLineGroupingMode: (mode) => set({ lineGroupingMode: mode }),
+    toggleBand: (key) =>
+      set((s) => ({
+        bandToggles: { ...s.bandToggles, [key]: !s.bandToggles[key] },
+      })),
+    setBandToggles: (patch) =>
+      set((s) => ({
+        bandToggles: { ...s.bandToggles, ...patch },
+      })),
+    setStructureChapterFocus: (target) => set({ structureChapterFocus: target }),
+    clearStructureChapterFocus: () => set({ structureChapterFocus: null }),
   };
 };

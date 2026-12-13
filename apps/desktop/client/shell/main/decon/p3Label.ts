@@ -9,18 +9,26 @@ import type {
   DeconSpan,
   DeconTransitionType,
   Material,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   DECON_EMOTIONAL_BEATS,
   DECON_HOOK_TYPES,
   DECON_PLOT_PHASES,
   DECON_TRANSITION_TYPES,
   deconChapterLabelsSchema,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getDb } from '../db/index';
-import { getDeconDictionary, getDeconPassState, getDeconProduct, upsertDeconProduct } from '../db/closure-decon';
+import {
+  getDeconDictionary,
+  getDeconPassState,
+  getDeconProduct,
+  upsertDeconProduct,
+} from '../db/closure-decon';
 import { getLogger } from '../logger';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
   capDeconUnit,
@@ -34,10 +42,19 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { buildChapterHeadings as buildDeconChapterHeadings, chapterShortLabel as deconChapterShortLabel } from '../db/chapterHeadings';
-import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
+import {
+  buildChapterHeadings as buildDeconChapterHeadings,
+  chapterShortLabel as deconChapterShortLabel,
+} from '../db/chapterHeadings';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
-import { buildChapterSegments, buildDeconAnchor, isQuoteInSpan, type DeconParaRange, type DeconP1bSegment } from './p1Extract';
+import {
+  buildChapterSegments,
+  buildDeconAnchor,
+  isQuoteInSpan,
+  type DeconParaRange,
+  type DeconP1bSegment,
+} from './p1Extract';
 
 // ── E10.3b（task 09-05）W2：P3a LLM 打标（child B design §2——打标的手 / 算数的账之手）──
 //
@@ -67,10 +84,10 @@ import { buildChapterSegments, buildDeconAnchor, isQuoteInSpan, type DeconParaRa
 
 /**
  * 每章打标输出 token 预算（**独立核算**——E10.2a CR-2 配套纪律）：span 级轻枚举
- * ~40-80 条 × 30-50 tokens（type + paraRange + 短引文）≈ 1.6-4k，6144 含余量。截断由
- * finishReason='length' 权威挂起（capped——不落半程产物）。
+ * ~40-80 条 × 30-50 tokens（type + paraRange + 短引文）≈ 1.6-4k，兼顾推理模型思考开销取 8192。
+ * 截断由 finishReason='length'（含思考块耗尽）自动升帽重试一次后权威挂起（capped——不落半程产物）。
  */
-export const DECON_P3A_LABELS_MAX_TOKENS = 6_144;
+export const DECON_P3A_LABELS_MAX_TOKENS = 8_192;
 
 /**
  * 每章条目数上限（幻觉闸门族）：五段条目**合计**超限 → unit 失败诚实挂起（不静默截断条目，
@@ -99,7 +116,10 @@ export interface DeconLabelsSegmentOutput {
 }
 
 const DECON_HOOK_LABEL_SET: ReadonlySet<string> = new Set([...DECON_HOOK_TYPES, 'other']);
-const DECON_TRANSITION_LABEL_SET: ReadonlySet<string> = new Set([...DECON_TRANSITION_TYPES, 'other']);
+const DECON_TRANSITION_LABEL_SET: ReadonlySet<string> = new Set([
+  ...DECON_TRANSITION_TYPES,
+  'other',
+]);
 const DECON_EMOTIONAL_BEAT_SET: ReadonlySet<string> = new Set(DECON_EMOTIONAL_BEATS);
 const DECON_PLOT_PHASE_SET: ReadonlySet<string> = new Set(DECON_PLOT_PHASES);
 
@@ -112,17 +132,8 @@ const DECON_PLOT_PHASE_SET: ReadonlySet<string> = new Set(DECON_PLOT_PHASES);
 export function parseDeconLabelsSegmentResponse(
   raw: string,
 ): { output: DeconLabelsSegmentOutput; droppedMalformed: number; itemCount: number } | null {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (obj === null || typeof obj !== 'object') return null;
-  const o = obj as Record<string, unknown>;
+  const o = parseJsonObjectSlice(raw);
+  if (o === null) return null;
   const KNOWN_KEYS = [
     'hooks',
     'transitions',
@@ -135,7 +146,8 @@ export function parseDeconLabelsSegmentResponse(
   if (!KNOWN_KEYS.some((k) => k in o)) return null;
 
   let dropped = 0;
-  const takeStr = (v: unknown): string | null => (typeof v === 'string' && v.trim().length > 0 ? v : null);
+  const takeStr = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim().length > 0 ? v : null;
   const takeParaRange = (v: unknown): DeconParaRange | null => {
     if (v === null || typeof v !== 'object') return null;
     const pr = v as Record<string, unknown>;
@@ -163,7 +175,11 @@ export function parseDeconLabelsSegmentResponse(
       const r = el === null || typeof el !== 'object' ? null : (el as Record<string, unknown>);
       const anchored = r === null ? null : takeAnchored(r);
       const type = r === null ? null : takeStr(r.type);
-      if (anchored === null || type === null || !(DECON_HOOK_LABEL_SET as ReadonlySet<string>).has(type)) {
+      if (
+        anchored === null ||
+        type === null ||
+        !(DECON_HOOK_LABEL_SET as ReadonlySet<string>).has(type)
+      ) {
         dropped += 1;
         continue;
       }
@@ -175,7 +191,11 @@ export function parseDeconLabelsSegmentResponse(
       const r = el === null || typeof el !== 'object' ? null : (el as Record<string, unknown>);
       const anchored = r === null ? null : takeAnchored(r);
       const type = r === null ? null : takeStr(r.type);
-      if (anchored === null || type === null || !(DECON_TRANSITION_LABEL_SET as ReadonlySet<string>).has(type)) {
+      if (
+        anchored === null ||
+        type === null ||
+        !(DECON_TRANSITION_LABEL_SET as ReadonlySet<string>).has(type)
+      ) {
         dropped += 1;
         continue;
       }
@@ -187,7 +207,11 @@ export function parseDeconLabelsSegmentResponse(
       const r = el === null || typeof el !== 'object' ? null : (el as Record<string, unknown>);
       const anchored = r === null ? null : takeAnchored(r);
       const beat = r === null ? null : takeStr(r.beat);
-      if (anchored === null || beat === null || !(DECON_EMOTIONAL_BEAT_SET as ReadonlySet<string>).has(beat)) {
+      if (
+        anchored === null ||
+        beat === null ||
+        !(DECON_EMOTIONAL_BEAT_SET as ReadonlySet<string>).has(beat)
+      ) {
         dropped += 1;
         continue;
       }
@@ -231,7 +255,8 @@ export function parseDeconLabelsSegmentResponse(
 
   let arcBoundary: DeconLabelsSegmentOutput['arcBoundary'] = null;
   if ('arcBoundary' in o && o.arcBoundary !== null) {
-    const ab = typeof o.arcBoundary === 'object' ? (o.arcBoundary as Record<string, unknown>) : null;
+    const ab =
+      typeof o.arcBoundary === 'object' ? (o.arcBoundary as Record<string, unknown>) : null;
     const isCandidate = ab?.isCandidate;
     const confidence = ab?.confidence;
     const signal = ab === undefined || ab === null ? null : takeStr(ab.signal);
@@ -249,14 +274,29 @@ export function parseDeconLabelsSegmentResponse(
   }
 
   return {
-    output: { hooks, transitions, emotionalBeats, plotPhase, highlightSpans, expositionSpans, arcBoundary },
+    output: {
+      hooks,
+      transitions,
+      emotionalBeats,
+      plotPhase,
+      highlightSpans,
+      expositionSpans,
+      arcBoundary,
+    },
     droppedMalformed: dropped,
-    itemCount: hooks.length + transitions.length + emotionalBeats.length + highlightSpans.length + expositionSpans.length,
+    itemCount:
+      hooks.length +
+      transitions.length +
+      emotionalBeats.length +
+      highlightSpans.length +
+      expositionSpans.length,
   };
 }
 
 /** 多段章合并（纯函数）：数组拼接；plotPhase 取最末非空段；arcBoundary 取置信最高的候选。 */
-export function mergeDeconLabelsSegments(parts: readonly DeconLabelsSegmentOutput[]): DeconLabelsSegmentOutput {
+export function mergeDeconLabelsSegments(
+  parts: readonly DeconLabelsSegmentOutput[],
+): DeconLabelsSegmentOutput {
   const merged: DeconLabelsSegmentOutput = {
     hooks: [],
     transitions: [],
@@ -404,14 +444,17 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
   const gate = loadRunningDeconJob(jobId);
   if (!gate.ok) {
     if (gate.stop === 'paused') return { status: 'paused', stats: emptyStats(0) };
-    if (gate.stop === 'cancelled' || gate.stop === 'not-found') return { status: 'cancelled', stats: emptyStats(0) };
+    if (gate.stop === 'cancelled' || gate.stop === 'not-found')
+      return { status: 'cancelled', stats: emptyStats(0) };
     if (gate.stop === 'stale') return { status: 'stale', message: gate.message };
     return { status: 'failed', message: gate.message, stats: emptyStats(0) };
   }
   const job: DeconJob = gate.job;
 
   // C4-F12 材料读重试 + C4-F16 写侧（材料级前置失败只 transitionDeconJob，不写 'all' 化石行）。
-  const loaded = await loadExtractableMaterial(extractMaterialId(job.materialRef), { waitMs: deps.waitMs });
+  const loaded = await loadExtractableMaterial(extractMaterialId(job.materialRef), {
+    waitMs: deps.waitMs,
+  });
   if (!loaded.ok) {
     transitionDeconJob(jobId, 'fail', loaded.message);
     return { status: 'failed', message: loaded.message, stats: emptyStats(0) };
@@ -436,7 +479,8 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
 
   // C5：chapterIndex → 真实章标行映射（note 展示不再 index 算术）。
   const headings = buildDeconChapterHeadings(derived, material.chapters);
-  const chLabel = (chapterIndex: number): string => deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
+  const chLabel = (chapterIndex: number): string =>
+    deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
 
   // 惰性资源面（CR-10）：LLM 内核只在确有章需要打标时判定加载；词典可选（null = 不注入）。
   let generate: DeconGenerateText | undefined;
@@ -479,7 +523,9 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
     }
     // rerun / capped-hold → 本次尝试（capped-hold 经下方预算门再判：预算已调大则放行，仍超则再 cap）。
 
-    const failUnit = (message: string): { status: 'failed'; message: string; stats: DeconP3aStats } => {
+    const failUnit = (
+      message: string,
+    ): { status: 'failed'; message: string; stats: DeconP3aStats } => {
       failDeconUnit(jobId, 'p3a', unit, message, nowIso());
       return { status: 'failed', message, stats };
     };
@@ -540,7 +586,9 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
       cost = call.cost;
       const parsed = parseDeconLabelsSegmentResponse(text);
       if (parsed === null) {
-        return failUnit(`${chLabel(chapter.index)}打标输出不可解析为 JSON 对象——整体拒收（不硬给标签）`);
+        return failUnit(
+          `${chLabel(chapter.index)}打标输出不可解析为 JSON 对象——整体拒收（不硬给标签）`,
+        );
       }
       stats.droppedMalformed += parsed.droppedMalformed;
       if (parsed.itemCount > DECON_P3A_MAX_ITEMS_PER_CHAPTER) {
@@ -581,7 +629,10 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
       segIdx += 1;
       const verify = (item: DeconRawLabelItem): DeconSpan | null => {
         const span = buildDeconAnchor(item.paraRange, segment, blocks, chapter.index);
-        if (span === null || !isQuoteInSpan(item.quote, derived.slice(span.charStart, span.charEnd))) {
+        if (
+          span === null ||
+          !isQuoteInSpan(item.quote, derived.slice(span.charStart, span.charEnd))
+        ) {
           stats.droppedNoAnchor += 1;
           return null;
         }
@@ -621,7 +672,9 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
       arcBoundary: merged.arcBoundary,
     };
     if (!deconChapterLabelsSchema.safeParse(candidate).success) {
-      return failUnit(`${chLabel(chapter.index)}合并标签未过契约校验（内部错误——锚定映射与契约漂移，请报告）`);
+      return failUnit(
+        `${chLabel(chapter.index)}合并标签未过契约校验（内部错误——锚定映射与契约漂移，请报告）`,
+      );
     }
     const outputHash = hashDeconProductOutput(candidate);
 
@@ -635,16 +688,29 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
         updatedAt: nowIso(),
       });
       if (ok) {
-        writeDeconPassState(jobId, 'p3a', unit, 'done', { outputRef: `product:p3a:${unit}`, outputHash }, nowIso());
+        writeDeconPassState(
+          jobId,
+          'p3a',
+          unit,
+          'done',
+          { outputRef: `product:p3a:${unit}`, outputHash },
+          nowIso(),
+        );
       }
       return ok;
     })();
     if (!wrote) {
-      return failUnit(`${chLabel(chapter.index)}标签落库被写侧门拒收（内部错误——payload 与契约漂移，请报告）`);
+      return failUnit(
+        `${chLabel(chapter.index)}标签落库被写侧门拒收（内部错误——payload 与契约漂移，请报告）`,
+      );
     }
     if (stats.droppedNoAnchor > droppedBefore) {
       getLogger().warn(
-        { jobId, chapterIndex: chapter.index, droppedNoAnchor: stats.droppedNoAnchor - droppedBefore },
+        {
+          jobId,
+          chapterIndex: chapter.index,
+          droppedNoAnchor: stats.droppedNoAnchor - droppedBefore,
+        },
         'decon p3a: label items dropped for missing anchor (fabricated paraRange or quote) - no-anchor-no-keep discipline',
       );
     }

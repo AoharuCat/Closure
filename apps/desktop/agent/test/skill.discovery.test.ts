@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -31,37 +32,53 @@ describe('skill catalog visibility', () => {
   });
 
   it('hides disabled individual skills from listing and execution catalog', async () => {
-    const pkg = path.join(projectPath, '.orison', 'story-tools');
+    const pkg = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'story-tools');
     const root = path.join(pkg, 'skills');
     const enabledSkill = path.join(root, 'enabled-skill');
     const disabledSkill = path.join(root, 'disabled-skill');
     mkdirSync(enabledSkill, { recursive: true });
     mkdirSync(disabledSkill, { recursive: true });
 
-    writeFileSync(path.join(enabledSkill, 'SKILL.md'), [
-      '---',
-      'name: enabled-skill',
-      'description: Enabled skill visible to the agent',
-      '---',
-      'Enabled body.',
-    ].join('\n'), 'utf-8');
-    writeFileSync(path.join(disabledSkill, 'SKILL.md'), [
-      '---',
-      'name: disabled-skill',
-      'description: Disabled skill hidden from the agent',
-      '---',
-      'Disabled body.',
-    ].join('\n'), 'utf-8');
+    writeFileSync(
+      path.join(enabledSkill, 'SKILL.md'),
+      [
+        '---',
+        'name: enabled-skill',
+        'description: Enabled skill visible to the agent',
+        '---',
+        'Enabled body.',
+      ].join('\n'),
+      'utf-8',
+    );
+    writeFileSync(
+      path.join(disabledSkill, 'SKILL.md'),
+      [
+        '---',
+        'name: disabled-skill',
+        'description: Disabled skill hidden from the agent',
+        '---',
+        'Disabled body.',
+      ].join('\n'),
+      'utf-8',
+    );
 
-    mkdirSync(path.join(homePath, '.orison'), { recursive: true });
-    writeFileSync(path.join(homePath, '.orison', 'skills.json'), JSON.stringify({
-      packages: {
-        'story-tools': {
-          enabled: true,
-          disabledSkills: ['disabled-skill'],
+    mkdirSync(path.join(homePath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
+    writeFileSync(
+      path.join(homePath, WORKSPACE_DIRECTORY_NAME, 'skills.json'),
+      JSON.stringify(
+        {
+          packages: {
+            'story-tools': {
+              enabled: true,
+              disabledSkills: ['disabled-skill'],
+            },
+          },
         },
-      },
-    }, null, 2), 'utf-8');
+        null,
+        2,
+      ),
+      'utf-8',
+    );
 
     const { buildSkillCatalog } = await import('../src/skill/catalog');
     const catalog = await buildSkillCatalog(projectPath);

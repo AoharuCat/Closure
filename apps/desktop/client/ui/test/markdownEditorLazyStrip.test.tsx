@@ -19,7 +19,13 @@ vi.mock('../src/shared/utils/chapter-markers', async (importOriginal) => {
 });
 
 vi.mock('../src/features/editor/TiptapEditor', () => ({
-  TiptapEditor: ({ content = '', onChange }: { content?: string; onChange?: (value: string) => void }) => (
+  TiptapEditor: ({
+    content = '',
+    onChange,
+  }: {
+    content?: string;
+    onChange?: (value: string) => void;
+  }) => (
     <textarea
       aria-label="Mock Tiptap"
       value={content}
@@ -37,7 +43,14 @@ import type { FileTab } from '../src/shared/store/fileTabsSlice';
 const stripSpy = vi.mocked(stripChapterMarkers);
 
 function makeTab(id: string, path: string, content: string): FileTab {
-  return { id, path, name: path.split('/').pop() ?? path, content, savedContent: content, kind: 'text' };
+  return {
+    id,
+    path,
+    name: path.split('/').pop() ?? path,
+    content,
+    savedContent: content,
+    kind: 'text',
+  };
 }
 
 /** Mirror FileEditor: select the tab from the live store so edits re-render. */
@@ -61,9 +74,7 @@ const OTHER_PATH = '/demo/materials/.derived/另一本.md';
 
 beforeEach(() => {
   stripSpy.mockClear();
-  (window as any).orisonDesktop = {
-    writeFile: vi.fn(async () => true),
-  };
+  (window as any).closureDesktop = { fs: { writeFile: vi.fn(async () => true) } };
   useAppStore.setState({
     openFiles: [],
     activeFilePath: null,
@@ -107,11 +118,16 @@ describe('MarkdownEditor 章标记剥离惰性化（CR-12）', () => {
     const M9 = '<!-- mat-chapter index=9 title="新章" method=manual -->';
     const disk = `${M9}\n新章标题\n新正文。\n`;
     act(() => {
-      useAppStore.setState((s) => ({
-        openFiles: s.openFiles.map((f) =>
-          f.path === DERIVED_PATH ? { ...f, content: disk, savedContent: disk, externalState: undefined } : f,
-        ),
-      }) as any);
+      useAppStore.setState(
+        (s) =>
+          ({
+            openFiles: s.openFiles.map((f) =>
+              f.path === DERIVED_PATH
+                ? { ...f, content: disk, savedContent: disk, externalState: undefined }
+                : f,
+            ),
+          }) as any,
+      );
     });
 
     await waitFor(() => expect(getEditor(container).value).toContain('新章标题'));

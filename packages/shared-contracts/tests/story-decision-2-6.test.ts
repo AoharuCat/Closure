@@ -91,12 +91,27 @@ describe('findDanglingSuperseded（悬空链，CR-4.1-13）', () => {
 
 describe('collectRelevantDecisions（单源 filter）', () => {
   const decisions = [
-    baseDecision({ id: 'open-ep3', status: 'open', relatedEpisodeId: 'ep3', createdAt: '2026-08-01T10:00:00Z' }),
+    baseDecision({
+      id: 'open-ep3',
+      status: 'open',
+      relatedEpisodeId: 'ep3',
+      createdAt: '2026-08-01T10:00:00Z',
+    }),
     baseDecision({ id: 'open-global', status: 'open', createdAt: '2026-08-01T11:00:00Z' }),
     baseDecision({ id: 'open-ep9', status: 'open', relatedEpisodeId: 'ep9' }),
-    baseDecision({ id: 'decided-ep3', status: 'decided', relatedEpisodeId: 'ep3', createdAt: '2026-08-01T09:00:00Z' }),
+    baseDecision({
+      id: 'decided-ep3',
+      status: 'decided',
+      relatedEpisodeId: 'ep3',
+      createdAt: '2026-08-01T09:00:00Z',
+    }),
     baseDecision({ id: 'decided-global', status: 'decided', createdAt: '2026-08-01T12:00:00Z' }),
-    baseDecision({ id: 'superseded-global', status: 'superseded', supersededBy: 'x', createdAt: '2026-08-01T13:00:00Z' }),
+    baseDecision({
+      id: 'superseded-global',
+      status: 'superseded',
+      supersededBy: 'x',
+      createdAt: '2026-08-01T13:00:00Z',
+    }),
     baseDecision({ id: 'dropped-global', status: 'dropped' }),
   ];
 
@@ -111,7 +126,11 @@ describe('collectRelevantDecisions（单源 filter）', () => {
   });
 
   it('newestFirst 按 createdAt 降序（cap 截断用）', () => {
-    const r = collectRelevantDecisions(decisions, { status: 'decided', episodeId: 'ep3', newestFirst: true });
+    const r = collectRelevantDecisions(decisions, {
+      status: 'decided',
+      episodeId: 'ep3',
+      newestFirst: true,
+    });
     expect(r.map((d) => d.id)).toEqual(['decided-global', 'decided-ep3']);
   });
 
@@ -128,7 +147,11 @@ describe('collectRelevantDecisions（单源 filter）', () => {
     const all = collectRelevantDecisions(decisions, { status: 'open', includeEpisodeScoped: true });
     expect(all.map((d) => d.id).sort()).toEqual(['open-ep3', 'open-ep9', 'open-global']);
     // 与 episodeId 共存时 episodeId 优先语义不变（includeEpisodeScoped 不放大有 episode 视角的查询）。
-    const withEp = collectRelevantDecisions(decisions, { status: 'open', episodeId: 'ep3', includeEpisodeScoped: true });
+    const withEp = collectRelevantDecisions(decisions, {
+      status: 'open',
+      episodeId: 'ep3',
+      includeEpisodeScoped: true,
+    });
     expect(withEp.map((d) => d.id).sort()).toEqual(['open-ep3', 'open-ep9', 'open-global']);
   });
 });
@@ -148,8 +171,22 @@ describe('storyDecisionDraftSchema / action / request 契约', () => {
   it('request：三 op 全 parse + autoApply/force optional', () => {
     const parsed = storyDecisionsUpdateRequestSchema.parse({
       actions: [
-        { op: 'register', decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'open', source: 'user' } },
-        { op: 'supersede', oldId: 'd0', decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' } },
+        {
+          op: 'register',
+          decision: {
+            id: 'd1',
+            summary: 's',
+            reason: 'r',
+            risk: 'k',
+            status: 'open',
+            source: 'user',
+          },
+        },
+        {
+          op: 'supersede',
+          oldId: 'd0',
+          decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' },
+        },
         { op: 'drop', id: 'd3', reason: '方向已废' },
       ],
       autoApply: true,
@@ -164,9 +201,7 @@ describe('storyDecisionDraftSchema / action / request 契约', () => {
   });
 
   it('action：未知 op -> reject', () => {
-    expect(() =>
-      storyDecisionActionSchema.parse({ op: 'delete', id: 'd1' }),
-    ).toThrow();
+    expect(() => storyDecisionActionSchema.parse({ op: 'delete', id: 'd1' })).toThrow();
   });
 });
 
@@ -176,7 +211,19 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('register 新 id：追加 + nowISO 注入 createdAt', () => {
     const r = applyDecisionActions(
       [],
-      asActions([{ op: 'register', decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'open', source: 'user' } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: {
+            id: 'd1',
+            summary: 's',
+            reason: 'r',
+            risk: 'k',
+            status: 'open',
+            source: 'user',
+          },
+        },
+      ]),
       { nowISO },
     );
     expect(r.ok).toBe(true);
@@ -190,7 +237,12 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('register 既有 id 的 open->open 幂等更新：合法（更新内容，createdAt 保留）', () => {
     const r = applyDecisionActions(
       [baseDecision({ id: 'd1', summary: '旧描述', createdAt: '2026-01-01T00:00:00Z' })],
-      asActions([{ op: 'register', decision: { id: 'd1', summary: 's2', reason: 'r2', risk: 'k2', status: 'open' } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: { id: 'd1', summary: 's2', reason: 'r2', risk: 'k2', status: 'open' },
+        },
+      ]),
       { nowISO },
     );
     expect(r.ok).toBe(true);
@@ -204,7 +256,12 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('register 既有 id 的 open->decided 拍板：合法 + createdAt 保留', () => {
     const r = applyDecisionActions(
       [baseDecision({ id: 'd1', status: 'open', createdAt: '2026-01-01T00:00:00Z' })],
-      asActions([{ op: 'register', decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'decided' } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'decided' },
+        },
+      ]),
       { nowISO },
     );
     expect(r.ok).toBe(true);
@@ -226,7 +283,20 @@ describe('applyDecisionActions（重放守卫集）', () => {
     });
     const r = applyDecisionActions(
       [existing],
-      asActions([{ op: 'register', decision: { id: 'd1', summary: 's', reason: '拍板', risk: 'k', status: 'decided', source: 'user', alternatives: [] } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: {
+            id: 'd1',
+            summary: 's',
+            reason: '拍板',
+            risk: 'k',
+            status: 'decided',
+            source: 'user',
+            alternatives: [],
+          },
+        },
+      ]),
       { nowISO },
     );
     expect(r.ok).toBe(true);
@@ -240,7 +310,19 @@ describe('applyDecisionActions（重放守卫集）', () => {
     // draft 显式带非空 alternatives -> 替换（LLM 重发完整列表时信它）。
     const r2 = applyDecisionActions(
       [existing],
-      asActions([{ op: 'register', decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'open', alternatives: ['假背叛', '真背叛'] } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: {
+            id: 'd1',
+            summary: 's',
+            reason: 'r',
+            risk: 'k',
+            status: 'open',
+            alternatives: ['假背叛', '真背叛'],
+          },
+        },
+      ]),
       { nowISO },
     );
     expect(r2.ok).toBe(true);
@@ -250,7 +332,12 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('register decided->decided 重登记 -> 拒（编辑走 supersede）', () => {
     const r = applyDecisionActions(
       [baseDecision({ id: 'd1', status: 'decided' })],
-      asActions([{ op: 'register', decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'decided' } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'decided' },
+        },
+      ]),
       { nowISO },
     );
     expect(r).toMatchObject({ ok: false });
@@ -259,7 +346,12 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('register status superseded/dropped -> 拒', () => {
     const r = applyDecisionActions(
       [],
-      asActions([{ op: 'register', decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'dropped' } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'dropped' },
+        },
+      ]),
       { nowISO },
     );
     expect(r).toMatchObject({ ok: false });
@@ -268,7 +360,13 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('supersede：旧 -> superseded + supersededBy 链 + 新决策入列', () => {
     const r = applyDecisionActions(
       [baseDecision({ id: 'd1', status: 'decided', summary: '假背叛（无间道）' })],
-      asActions([{ op: 'supersede', oldId: 'd1', decision: { id: 'd2', summary: '真背叛', reason: 'r', risk: 'k', status: 'decided' } }]),
+      asActions([
+        {
+          op: 'supersede',
+          oldId: 'd1',
+          decision: { id: 'd2', summary: '真背叛', reason: 'r', risk: 'k', status: 'decided' },
+        },
+      ]),
       { nowISO },
     );
     expect(r.ok).toBe(true);
@@ -284,7 +382,13 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('supersede 目标不存在 -> 拒', () => {
     const r = applyDecisionActions(
       [],
-      asActions([{ op: 'supersede', oldId: 'ghost', decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' } }]),
+      asActions([
+        {
+          op: 'supersede',
+          oldId: 'ghost',
+          decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' },
+        },
+      ]),
       { nowISO },
     );
     expect(r).toMatchObject({ ok: false });
@@ -293,7 +397,13 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('supersede 新 id 撞既有 -> 拒', () => {
     const r = applyDecisionActions(
       [baseDecision({ id: 'd1' }), baseDecision({ id: 'd2' })],
-      asActions([{ op: 'supersede', oldId: 'd1', decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' } }]),
+      asActions([
+        {
+          op: 'supersede',
+          oldId: 'd1',
+          decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' },
+        },
+      ]),
       { nowISO },
     );
     expect(r).toMatchObject({ ok: false });
@@ -324,7 +434,15 @@ describe('applyDecisionActions（重放守卫集）', () => {
   describe('user-source 保护（三层权威：用户决定硬）', () => {
     it('supersede user 决策无 force -> 拒；force -> 过', () => {
       const userDecision = [baseDecision({ id: 'd1', status: 'decided', source: 'user' })];
-      const action = asActions(asActions([{ op: 'supersede', oldId: 'd1', decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' } }]));
+      const action = asActions(
+        asActions([
+          {
+            op: 'supersede',
+            oldId: 'd1',
+            decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' },
+          },
+        ]),
+      );
       expect(applyDecisionActions(userDecision, action, { nowISO })).toMatchObject({ ok: false });
       const forced = applyDecisionActions(userDecision, action, { nowISO, force: true });
       expect(forced.ok).toBe(true);
@@ -342,7 +460,19 @@ describe('applyDecisionActions（重放守卫集）', () => {
     it('register 改写 user 决策无 force -> 拒', () => {
       const r = applyDecisionActions(
         [baseDecision({ id: 'd1', status: 'open', source: 'user' })],
-        asActions([{ op: 'register', decision: { id: 'd1', summary: '改', reason: 'r', risk: 'k', status: 'decided', source: 'workbench' } }]),
+        asActions([
+          {
+            op: 'register',
+            decision: {
+              id: 'd1',
+              summary: '改',
+              reason: 'r',
+              risk: 'k',
+              status: 'decided',
+              source: 'workbench',
+            },
+          },
+        ]),
         { nowISO },
       );
       expect(r).toMatchObject({ ok: false });
@@ -352,7 +482,12 @@ describe('applyDecisionActions（重放守卫集）', () => {
   it('既有悬空 supersededBy（盘上遗留）-> warnings 报（不拒）', () => {
     const r = applyDecisionActions(
       [baseDecision({ id: 'd1', status: 'superseded', supersededBy: 'ghost' })],
-      asActions([{ op: 'register', decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'open' } }]),
+      asActions([
+        {
+          op: 'register',
+          decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'open' },
+        },
+      ]),
       { nowISO },
     );
     expect(r.ok).toBe(true);

@@ -35,8 +35,9 @@ import type {
   MaterialProvenancePatchInput,
   MaterialProvenancePatchResult,
   MaterialUpdateNameResult,
-} from '@orison/shared-contracts';
-import { registerProjectReset } from './resetRegistry';
+} from '@closure/shared-contracts';
+import type { ImportFileBufferEntry } from '../preload';
+import { createProjectEpochGuard } from '../hooks/createProjectResource';
 import {
   deleteMaterial,
   getMaterialDetail,
@@ -54,6 +55,14 @@ export const MATERIALS_EVENT_DEBOUNCE_MS = 150;
 
 /** 最近一次导入成功回报（反馈区呈现——三档拒收分类 + failed）。 */
 export type MaterialsImportFeedback = Extract<MaterialsImportResult, { ok: true }>;
+
+/** 本地批量导入入参：兼容原生对话框签发的 `grantId`/`absolutePaths` 数组，或拖拽 `buffers` 载荷。 */
+export type MaterialsImportBatchInput =
+  | string[]
+  | {
+      absolutePaths?: string[];
+      buffers?: ImportFileBufferEntry[];
+    };
 
 export type MaterialsSlice = {
   /** 车道选择器（本项目 ↔ 全局库；project 车道无打开项目时页面呈现禁用态）。 */
@@ -89,9 +98,13 @@ export type MaterialsSlice = {
   clearMaterialDetail: () => void;
   /** 批量导入（进度可见；resolve 返回三档回报供组件呈现；失败 throw 由组件 toast）。
    * 在途互斥（CR-025）+ 终局 reconcile（CR-010）见方法体注。 */
-  importMaterialFiles: (absolutePaths: string[]) => Promise<MaterialsImportResult>;
-  deleteMaterialById: (materialId: string) => Promise<import('@orison/shared-contracts').MaterialDeleteResult>;
-  reingestMaterialById: (materialId: string) => Promise<import('@orison/shared-contracts').MaterialReingestResult>;
+  importMaterialFiles: (input: MaterialsImportBatchInput) => Promise<MaterialsImportResult>;
+  deleteMaterialById: (
+    materialId: string,
+  ) => Promise<import('@closure/shared-contracts').MaterialDeleteResult>;
+  reingestMaterialById: (
+    materialId: string,
+  ) => Promise<import('@closure/shared-contracts').MaterialReingestResult>;
   patchMaterialProvenance: (
     materialId: string,
     patch: MaterialProvenancePatchInput['patch'],
@@ -121,12 +134,9 @@ function errorReason(err: unknown): string {
 }
 
 export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = (set, get) => {
-  // 清单装载 seq（作废在途 stale resolve，mirror worldStateSlice overviewReqSeq）。
-  let listReqSeq = 0;
-  let listInFlightKey: string | null = null;
-  let detailReqSeq = 0;
+  let listInFlight: { seq: number; key: string } | null = null;
 
-  // material:changed 聚合窗（固定窗：首条开窗、窗内并入不重置——批量导入连发不饿死）。
+  // material:changed fixed debounce window so bulk imports coalesce without starving.
   let burstTimer: ReturnType<typeof setTimeout> | null = null;
   let burstHitScope = false;
   let burstDetailIds = new Set<string>();
@@ -140,6 +150,42 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
     burstDetailIds = new Set();
   };
 
+  const guard = createProjectEpochGuard({
+    getProject: () => (get() as Deps).currentProject,
+    onReset: () => {
+      cancelBurst();
+      listInFlight = null;
+      set({
+        materialsListLoadedFor: null,
+        materialsList: [],
+        materialsListLoading: false,
+        materialsListError: null,
+        materialDetail: null,
+        materialDetailId: null,
+        materialDetailLoading: false,
+        materialDetailError: null,
+        materialsImporting: false,
+        materialsImportProgress: null,
+        materialsImportFeedback: null,
+      });
+    },
+  });
+
+  const captureLaneScope = (channel?: string) => {
+    const scope = get().materialsScope;
+    const token = guard.begin(channel);
+    const isScopeValid = () =>
+      scope === 'project' ? token.isSameScope() : token.epoch === guard.epoch;
+    return {
+      scope,
+      token,
+      projectId: token.projectId,
+      isScopeValid,
+      isCurrent: () =>
+        scope === 'project' ? token.isCurrent() : token.epoch === guard.epoch && token.isCurrent(),
+    };
+  };
+
   const fireBurst = () => {
     burstTimer = null;
     const hitScope = burstHitScope;
@@ -147,7 +193,6 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
     burstHitScope = false;
     burstDetailIds = new Set();
     if (!hitScope) return;
-    // 窗口期内页面可能已切走——执行时二次门控（重新打开由 visibility force 补偿兜底）。
     if ((get() as Deps).activePage !== 'materials') return;
     void get().loadMaterialsList(true);
     const s = get();
@@ -155,26 +200,6 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
       void get().loadMaterialDetail(s.materialDetailId, true);
     }
   };
-
-  registerProjectReset(() => {
-    cancelBurst();
-    listReqSeq += 1; // 作废在途（项目已切）
-    listInFlightKey = null;
-    detailReqSeq += 1;
-    set({
-      materialsListLoadedFor: null,
-      materialsList: [],
-      materialsListLoading: false,
-      materialsListError: null,
-      materialDetail: null,
-      materialDetailId: null,
-      materialDetailLoading: false,
-      materialDetailError: null,
-      materialsImporting: false,
-      materialsImportProgress: null,
-      materialsImportFeedback: null,
-    });
-  });
 
   return {
     materialsScope: 'project',
@@ -194,7 +219,12 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
 
     setMaterialsScope: (scope) => {
       if (get().materialsScope === scope) return;
-      set({ materialsScope: scope, materialsListLoadedFor: null, materialsList: [], materialsListError: null });
+      set({
+        materialsScope: scope,
+        materialsListLoadedFor: null,
+        materialsList: [],
+        materialsListError: null,
+      });
       void get().loadMaterialsList(false);
     },
 
@@ -202,95 +232,118 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
       const scope = get().materialsScope;
       const projectId = (get() as Deps).currentProject?.projectId ?? null;
       if (scope === 'project' && !projectId) {
-        // 无打开项目：project 车道无清单可拉（页面呈现禁用态，不拉 IPC 不染假态）。
-        listReqSeq += 1;
-        listInFlightKey = null;
-        set({ materialsList: [], materialsListLoading: false, materialsListError: null, materialsListLoadedFor: null });
+        guard.cancelChannel('list');
+        listInFlight = null;
+        set({
+          materialsList: [],
+          materialsListLoading: false,
+          materialsListError: null,
+          materialsListLoadedFor: null,
+        });
         return;
       }
       const key = scope === 'project' ? `project:${projectId ?? ''}` : 'global:';
       if (!force && get().materialsListLoadedFor === key) return;
-      if (!force && listInFlightKey === key) return;
-      const seq = ++listReqSeq;
-      listInFlightKey = key;
+      if (!force && listInFlight?.key === key) return;
+      const captured = captureLaneScope('list');
+      listInFlight = { seq: captured.token.seq, key };
       set({ materialsListLoading: true, materialsListError: null });
       try {
-        // projectId 只随 project 车道（global 车道不携带——契约形参 optional 语义）。
-        const rows = await listMaterials({ scope, ...(scope === 'project' && projectId !== null ? { projectId } : {}) });
-        if (seq !== listReqSeq) return; // 作废（scope 切换/项目切换/新请求接管）
+        const rows = await listMaterials({
+          scope,
+          ...(scope === 'project' && projectId !== null ? { projectId } : {}),
+        });
+        if (!captured.isCurrent() || get().materialsScope !== scope) return;
         set({ materialsList: rows, materialsListLoading: false, materialsListLoadedFor: key });
       } catch (err) {
-        if (seq !== listReqSeq) return;
+        if (!captured.isCurrent() || get().materialsScope !== scope) return;
         set({ materialsListLoading: false, materialsListError: errorReason(err) });
       } finally {
-        if (listInFlightKey === key) listInFlightKey = null;
+        if (listInFlight?.seq === captured.token.seq) listInFlight = null;
       }
     },
 
     loadMaterialDetail: async (materialId, force = false) => {
       const s = get();
       if (!force && s.materialDetailId === materialId && s.materialDetail !== null) return;
-      const seq = ++detailReqSeq;
+      const captured = captureLaneScope('detail');
       set({ materialDetailLoading: true, materialDetailId: materialId, materialDetailError: null });
       try {
         const detail = await getMaterialDetail(materialId);
-        if (seq !== detailReqSeq) return;
+        if (!captured.isCurrent()) return;
         set({ materialDetail: detail, materialDetailLoading: false });
       } catch (err) {
-        if (seq !== detailReqSeq) return;
-        // 错误落 state 由表单区呈现（mirror materialsListError——slice 不引 toast 面）。
-        set({ materialDetail: null, materialDetailLoading: false, materialDetailError: errorReason(err) });
+        if (!captured.isCurrent()) return;
+        set({
+          materialDetail: null,
+          materialDetailLoading: false,
+          materialDetailError: errorReason(err),
+        });
       }
     },
 
     clearMaterialDetail: () => {
-      detailReqSeq += 1;
-      set({ materialDetail: null, materialDetailId: null, materialDetailLoading: false, materialDetailError: null });
+      guard.cancelChannel('detail');
+      set({
+        materialDetail: null,
+        materialDetailId: null,
+        materialDetailLoading: false,
+        materialDetailError: null,
+      });
     },
 
-    importMaterialFiles: async (absolutePaths) => {
-      const scope = get().materialsScope;
-      const projectId = (get() as Deps).currentProject?.projectId ?? null;
+    importMaterialFiles: async (input) => {
+      const captured = captureLaneScope('write');
+      const { scope, projectId } = captured;
       if (scope === 'project' && !projectId) {
         return { ok: false, error: 'invalid-input', message: '无打开项目（project 车道不可导入）' };
       }
-      if (absolutePaths.length === 0) {
+      const normalized = Array.isArray(input) ? { absolutePaths: input } : input;
+      const absolutePaths = normalized.absolutePaths?.filter((p) => p.length > 0);
+      const buffers = normalized.buffers;
+      const total = (absolutePaths?.length ?? 0) + (buffers?.length ?? 0);
+      if (total === 0) {
         return { ok: false, error: 'invalid-input', message: '空导入列表' };
       }
-      // 导入互斥（CR-025）：在途批次未完成时新批直接拒（客户端守卫不触 IPC）——V1 不排队，
-      // 两批并发会让 {done,total} 与逐份事件计数混批失真。
       if (get().materialsImporting) {
         return { ok: false, error: 'invalid-input', message: '导入进行中——请等当前批次完成再导入' };
       }
-      const total = absolutePaths.length;
       set({ materialsImporting: true, materialsImportProgress: { done: 0, total } });
       try {
         const result = await importMaterials({
           scope,
           ...(scope === 'project' && projectId !== null ? { projectId } : {}),
-          absolutePaths,
+          ...(absolutePaths && absolutePaths.length > 0 ? { absolutePaths } : {}),
+          ...(buffers && buffers.length > 0 ? { buffers } : {}),
         });
-        // 终局 reconcile（CR-010）：拒收/失败项不产 reason='imported' 事件——事件计数永不
-        // 走满；resolve 时 done 对齐 total（诚实走满）再按既有节律清空 + 反馈入槽。
+        if (!captured.isScopeValid()) return result;
         set({ materialsImportProgress: { done: total, total } });
         set({
           materialsImporting: false,
           materialsImportProgress: null,
           ...(result.ok ? { materialsImportFeedback: result } : {}),
         });
-        // 终局 force 重拉（事件 best-effort 可丢——读侧兜底同 trio 哲学）。
         void get().loadMaterialsList(true);
         return result;
       } catch (err) {
-        set({ materialsImportProgress: { done: total, total } });
-        set({ materialsImporting: false, materialsImportProgress: null });
+        if (captured.isScopeValid()) {
+          set({ materialsImportProgress: { done: total, total } });
+          set({ materialsImporting: false, materialsImportProgress: null });
+        }
         throw err;
       }
     },
 
     deleteMaterialById: async (materialId) => {
+      const captured = captureLaneScope('write');
       const result = await deleteMaterial(materialId);
-      if (result.ok && get().materialDetailId === materialId) {
+      if (!captured.isScopeValid()) return result;
+      if (
+        result.ok &&
+        result.removedSourceFile === true &&
+        result.removedDerivedFile === true &&
+        get().materialDetailId === materialId
+      ) {
         get().clearMaterialDetail();
       }
       void get().loadMaterialsList(true);
@@ -298,13 +351,17 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
     },
 
     reingestMaterialById: async (materialId) => {
+      const captured = captureLaneScope('write');
       const result = await reingestMaterial(materialId);
+      if (!captured.isScopeValid()) return result;
       void get().loadMaterialsList(true);
       return result;
     },
 
     patchMaterialProvenance: async (materialId, patch) => {
+      const captured = captureLaneScope('write');
       const result = await updateMaterialProvenance({ materialId, patch });
+      if (!captured.isScopeValid()) return result;
       if (result.ok) {
         void get().loadMaterialDetail(materialId, true);
         void get().loadMaterialsList(true);
@@ -313,7 +370,9 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
     },
 
     updateMaterialName: async (materialId, name) => {
+      const captured = captureLaneScope('write');
       const result = await updateMaterialNameApi({ materialId, name });
+      if (!captured.isScopeValid()) return result;
       if (result.ok) {
         void get().loadMaterialDetail(materialId, true);
         void get().loadMaterialsList(true);
@@ -323,10 +382,10 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
 
     subscribeMaterialEvents: () => {
       if (get().materialsEventsSubscribed) return;
-      const bridge = window.orisonDesktop;
-      if (!bridge?.onMaterialChanged) return; // 桥缺面（旧 preload）——静默，打开 force 补偿兜底
+      const bridge = window.closureDesktop;
+      if (!bridge?.assets?.onMaterialChanged) return; // 桥缺面（旧 preload）——静默，打开 force 补偿兜底
       try {
-        bridge.onMaterialChanged((event) => {
+        bridge.assets.onMaterialChanged((event) => {
           get().handleMaterialChanged(event);
         });
         set({ materialsEventsSubscribed: true });

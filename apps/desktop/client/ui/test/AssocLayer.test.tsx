@@ -30,7 +30,11 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { episodeOutlinesSchema, sceneGraphSchema, type SceneGraph } from '@orison/shared-contracts';
+import {
+  episodeOutlinesSchema,
+  sceneGraphSchema,
+  type SceneGraph,
+} from '@closure/shared-contracts';
 import {
   AssocLayer,
   buildAssocPath,
@@ -91,7 +95,9 @@ describe('classifyAssoc (rule matrix)', () => {
   });
 
   it('any two anomaly reasons still classify anomaly (OR semantics)', () => {
-    expect(classifyAssoc({ reordered: true, spansChapters: true, crossVolume: true, isSelected: false })).toBe('anomaly');
+    expect(
+      classifyAssoc({ reordered: true, spansChapters: true, crossVolume: true, isSelected: false }),
+    ).toBe('anomaly');
   });
 });
 
@@ -145,7 +151,7 @@ function sampleBezier(from: PixelPoint, to: PixelPoint, steps = 64) {
   const d = buildAssocPath(from, to);
   const num = '-?\\d+(?:\\.\\d+)?';
   const re = new RegExp(
-    `^M (${num}) (${num}) C (${num}) (${num}), (${num}) (${num}), (${num}) (${num})$`
+    `^M (${num}) (${num}) C (${num}) (${num}), (${num}) (${num}), (${num}) (${num})$`,
   );
   const m = d.match(re);
   expect(m, `path form unexpected: ${d}`).not.toBeNull();
@@ -186,12 +192,30 @@ describe('buildAssocPath (bounded-curvature properties)', () => {
 
   it('PROPERTY: sampled y stays within [min(y0,y3), max(y0,y3)] for every axis scenario', () => {
     const cases: Array<[PixelPoint, PixelPoint]> = [
-      [{ x: 100, y: 200 }, { x: 100, y: 300 }],   // 正落差竖线
-      [{ x: 50, y: 100 }, { x: 60, y: 104 }],     // 微落差近贴对
-      [{ x: 0, y: 500 }, { x: 1800, y: 40 }],     // 长横距大斜升（工作台远端）
-      [{ x: 900, y: 44 }, { x: 2100, y: 62 }],    // 浅落差超长横跑（#76 主诉形态）
-      [{ x: 700, y: 88 }, { x: 240, y: 30 }],     // 向左上（dy<0 方向分支）
-      [{ x: 30, y: 12 }, { x: 2100, y: 6 }],      // 极浅长距（旧代码在此出回环）
+      [
+        { x: 100, y: 200 },
+        { x: 100, y: 300 },
+      ], // 正落差竖线
+      [
+        { x: 50, y: 100 },
+        { x: 60, y: 104 },
+      ], // 微落差近贴对
+      [
+        { x: 0, y: 500 },
+        { x: 1800, y: 40 },
+      ], // 长横距大斜升（工作台远端）
+      [
+        { x: 900, y: 44 },
+        { x: 2100, y: 62 },
+      ], // 浅落差超长横跑（#76 主诉形态）
+      [
+        { x: 700, y: 88 },
+        { x: 240, y: 30 },
+      ], // 向左上（dy<0 方向分支）
+      [
+        { x: 30, y: 12 },
+        { x: 2100, y: 6 },
+      ], // 极浅长距（旧代码在此出回环）
     ];
     for (const [from, to] of cases) {
       const { pts } = sampleBezier(from, to);
@@ -206,11 +230,26 @@ describe('buildAssocPath (bounded-curvature properties)', () => {
 
   it('PROPERTY: at most ONE smooth direction change (monotone-ish y; no loop-back wiggle)', () => {
     const cases: Array<[PixelPoint, PixelPoint]> = [
-      [{ x: 50, y: 100 }, { x: 60, y: 104 }],
-      [{ x: 0, y: 500 }, { x: 1800, y: 40 }],
-      [{ x: 900, y: 44 }, { x: 2100, y: 62 }],
-      [{ x: 700, y: 88 }, { x: 240, y: 30 }],
-      [{ x: 30, y: 12 }, { x: 2100, y: 6 }],
+      [
+        { x: 50, y: 100 },
+        { x: 60, y: 104 },
+      ],
+      [
+        { x: 0, y: 500 },
+        { x: 1800, y: 40 },
+      ],
+      [
+        { x: 900, y: 44 },
+        { x: 2100, y: 62 },
+      ],
+      [
+        { x: 700, y: 88 },
+        { x: 240, y: 30 },
+      ],
+      [
+        { x: 30, y: 12 },
+        { x: 2100, y: 6 },
+      ],
     ];
     for (const [from, to] of cases) {
       const { pts } = sampleBezier(from, to);
@@ -247,9 +286,17 @@ describe('buildAssocPath (bounded-curvature properties)', () => {
 function cand(
   nodeId: string,
   lineId: string,
-  overrides: Partial<{ pending: boolean; reordered: boolean }> = {}
+  overrides: Partial<{ pending: boolean; reordered: boolean }> = {},
 ) {
-  return { nodeId, lineId, reordered: false, spansChapters: false, crossVolume: false, pending: false, ...overrides };
+  return {
+    nodeId,
+    lineId,
+    reordered: false,
+    spansChapters: false,
+    crossVolume: false,
+    pending: false,
+    ...overrides,
+  };
 }
 
 describe('planPendingAggregation (#68 fold plan)', () => {
@@ -281,7 +328,7 @@ describe('planPendingAggregation (#68 fold plan)', () => {
     const cands = [
       cand('w1', 'lA', { pending: true }),
       cand('w2', 'lA', { pending: true }),
-      cand('arranged', 'lB'),                    // 非待编排永不入束
+      cand('arranged', 'lB'), // 非待编排永不入束
       cand('w3', 'lB', { pending: true }),
       cand('w4', 'lB', { pending: true }),
       cand('w5', 'lB', { pending: true }),
@@ -298,11 +345,12 @@ describe('planPendingAggregation (#68 fold plan)', () => {
   });
 
   it('threshold honors explicit override and rejects absurd values defensively (edge V-8)', () => {
-    const cands = [
-      cand('a', 'l1', { pending: true }),
-      cand('b', 'l1', { pending: true }),
-    ];
-    expect(planPendingAggregation(cands, 1).get('a')).toEqual({ groupSize: 2, representative: true, folded: false });
+    const cands = [cand('a', 'l1', { pending: true }), cand('b', 'l1', { pending: true })];
+    expect(planPendingAggregation(cands, 1).get('a')).toEqual({
+      groupSize: 2,
+      representative: true,
+      folded: false,
+    });
     expect(planPendingAggregation(cands, 0).size).toBe(2);
     // 负阈值防呆：max(0, threshold) 兜底不抛异常。
     expect(planPendingAggregation(cands, -5).size).toBe(2);
@@ -339,21 +387,39 @@ function assocGraph(): SceneGraph {
     ],
     nodes: [
       {
-        id: 's_plain', lineTags: ['l_main'], storyTime: 1, role: 'normal',
-        presentationOrder: { chapter: 0, pos: 0 }, title: '顺叙',
+        id: 's_plain',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+        title: '顺叙',
       },
       {
-        id: 's_re', lineTags: ['l_main'], storyTime: 2, role: 'normal',
-        presentationOrder: { chapter: 0, pos: 2 }, title: '倒叙',
+        id: 's_re',
+        lineTags: ['l_main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 2 },
+        title: '倒叙',
       },
       {
-        id: 's_re2', lineTags: ['l_main'], storyTime: 3, role: 'normal',
-        presentationOrder: { chapter: 0, pos: 1 }, title: '倒叙二',
+        id: 's_re2',
+        lineTags: ['l_main'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 1 },
+        title: '倒叙二',
       },
       {
-        id: 's_span', lineTags: ['l_side'], storyTime: 4, role: 'normal',
+        id: 's_span',
+        lineTags: ['l_side'],
+        storyTime: 4,
+        role: 'normal',
         presentationOrder: { chapter: 0, pos: 3 },
-        presentationSpans: [{ episodeId: 'e0', pos: 0 }, { episodeId: 'e2', pos: 0 }],
+        presentationSpans: [
+          { episodeId: 'e0', pos: 0 },
+          { episodeId: 'e2', pos: 0 },
+        ],
         title: '跨章跨卷',
       },
     ],
@@ -374,9 +440,20 @@ function seedStore(overrides: Record<string, unknown> = {}) {
     creativeFields: {
       scene_graph: assocGraph(),
       episode_outlines: assocEpisodes(),
-      outline: { phases: [{ id: 'ph1', title: '卷一' }, { id: 'ph2', title: '卷二' }] },
+      outline: {
+        phases: [
+          { id: 'ph1', title: '卷一' },
+          { id: 'ph2', title: '卷二' },
+        ],
+      },
     },
-    overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+    overlayToggles: {
+      validation: true,
+      displacement: true,
+      visibility: true,
+      emotion: false,
+      pacing: false,
+    },
     resolvedLocale: 'en-US',
     selectedNodeId: null,
     canvasZoom: 1,
@@ -401,10 +478,10 @@ describe('AssocLayer (StructurePage integration)', () => {
     expect(container.querySelectorAll('.assoc-link')).toHaveLength(0);
   });
 
-  it('hovering the causal card reveals ONLY that scene\'s arc; leaving the carrier clears it', () => {
+  it("hovering the causal card reveals ONLY that scene's arc; leaving the carrier clears it", () => {
     const { container } = render(<StructurePage />);
     const card = container.querySelector(
-      '[data-skeleton="causal"] .scene-card[data-node-id="s_plain"]'
+      '[data-skeleton="causal"] .scene-card[data-node-id="s_plain"]',
     ) as HTMLElement;
     fireEvent.mouseOver(card);
     const links = container.querySelectorAll('.assoc-link');
@@ -492,10 +569,7 @@ describe('AssocLayer (StructurePage integration)', () => {
 
   it('a scene dangling on the causal side (all lineTags dead) gets no arc across all hovers', () => {
     const g = assocGraph();
-    g.nodes = [
-      ...g.nodes,
-      { ...g.nodes[0]!, id: 's_ghost', lineTags: ['l_nope'] },
-    ];
+    g.nodes = [...g.nodes, { ...g.nodes[0]!, id: 's_ghost', lineTags: ['l_nope'] }];
     seedStore({ creativeFields: { scene_graph: g, episode_outlines: assocEpisodes() } });
     const { container } = render(<StructurePage />);
     const cards = [...container.querySelectorAll('[data-skeleton="causal"] .scene-card')];
@@ -524,15 +598,21 @@ describe('AssocLayer (StructurePage integration)', () => {
     seedStore({ canvasZoom: 0.5 });
     // jsdom 无真 rect——按元素身份 mock（dispatch 许可：jsdom 测不了真实 rect）。
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element
+      this: Element,
     ) {
       if (this.classList.contains('structure-canvas')) {
         return rect(100, 200, 500, 800);
       }
-      if (this.classList.contains('scene-card') && this.getAttribute('data-node-id') === 's_plain') {
+      if (
+        this.classList.contains('scene-card') &&
+        this.getAttribute('data-node-id') === 's_plain'
+      ) {
         return rect(110, 260, 48, 50); // bottom = 310, centre x = 134
       }
-      if (this.classList.contains('workbench-chip') && this.getAttribute('data-node-id') === 's_plain') {
+      if (
+        this.classList.contains('workbench-chip') &&
+        this.getAttribute('data-node-id') === 's_plain'
+      ) {
         return rect(130, 600, 100, 26); // top = 600, centre x = 180
       }
       return rect(0, 0, 0, 0);
@@ -551,7 +631,14 @@ describe('AssocLayer (StructurePage integration)', () => {
 /** rect helper（DOMRect 形状足够本消费面）。 */
 function rect(left: number, top: number, width: number, height: number): DOMRect {
   return {
-    left, top, width, height, right: left + width, bottom: top + height, x: left, y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
     toJSON: () => ({}),
   } as DOMRect;
 }
@@ -596,7 +683,13 @@ function StandaloneCanvas({ nodes }: { nodes: Array<{ nodeId: string; lineId: st
 describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
   beforeEach(() => {
     useAppStore.setState({
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       canvasZoom: 1,
@@ -615,10 +708,26 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
     useAppStore.setState({
       creativeFields: {
         scene_graph: parseGraph({
-          lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
+          lines: [
+            { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
+          ],
           nodes: [
-            { id: 's_ok', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 }, title: '顺' },
-            { id: hostile, lineTags: ['l_main'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 1 }, title: '脏id' },
+            {
+              id: 's_ok',
+              lineTags: ['l_main'],
+              storyTime: 1,
+              role: 'normal',
+              presentationOrder: { chapter: 0, pos: 0 },
+              title: '顺',
+            },
+            {
+              id: hostile,
+              lineTags: ['l_main'],
+              storyTime: 2,
+              role: 'normal',
+              presentationOrder: { chapter: 0, pos: 1 },
+              title: '脏id',
+            },
           ],
           edges: [],
         }),
@@ -626,7 +735,12 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
       },
     } as any);
     const { container } = render(
-      <StandaloneCanvas nodes={[{ nodeId: 's_ok', lineId: 'l_main' }, { nodeId: hostile, lineId: 'l_main' }]} />
+      <StandaloneCanvas
+        nodes={[
+          { nodeId: 's_ok', lineId: 'l_main' },
+          { nodeId: hostile, lineId: 'l_main' },
+        ]}
+      />,
     );
     // 旧实现对脏 id 直拼 `[data-node-id="s"q\evil"]` → SyntaxError 使**全部**关联线
     // 消失；转义后逐场景悬停各自出线，脏 id 的 attr 值原样往返。stub 无子元素，
@@ -655,12 +769,42 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
     useAppStore.setState({
       creativeFields: {
         scene_graph: parseGraph({
-          lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
+          lines: [
+            { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
+          ],
           nodes: [
-            { id: 'p_a', lineTags: ['l_main'], storyTime: 5, role: 'normal', presentationOrder: { chapter: 0, pos: 0 }, title: '顺叙' },
-            { id: 'q_b', lineTags: ['l_main'], storyTime: 6, role: 'normal', presentationOrder: { chapter: 0, pos: 1 }, title: '顺叙二' },
-            { id: 'z_d', lineTags: ['l_main'], storyTime: 8, role: 'normal', presentationOrder: { chapter: 91, pos: 1 }, title: '错位悬置' },
-            { id: 'x_c', lineTags: ['l_main'], storyTime: 9, role: 'normal', presentationOrder: { chapter: 90, pos: 0 }, title: '倒叙悬置' },
+            {
+              id: 'p_a',
+              lineTags: ['l_main'],
+              storyTime: 5,
+              role: 'normal',
+              presentationOrder: { chapter: 0, pos: 0 },
+              title: '顺叙',
+            },
+            {
+              id: 'q_b',
+              lineTags: ['l_main'],
+              storyTime: 6,
+              role: 'normal',
+              presentationOrder: { chapter: 0, pos: 1 },
+              title: '顺叙二',
+            },
+            {
+              id: 'z_d',
+              lineTags: ['l_main'],
+              storyTime: 8,
+              role: 'normal',
+              presentationOrder: { chapter: 91, pos: 1 },
+              title: '错位悬置',
+            },
+            {
+              id: 'x_c',
+              lineTags: ['l_main'],
+              storyTime: 9,
+              role: 'normal',
+              presentationOrder: { chapter: 90, pos: 0 },
+              title: '倒叙悬置',
+            },
           ],
           edges: [],
         }),
@@ -678,10 +822,12 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
           { nodeId: 'z_d', lineId: 'l_main' },
           { nodeId: 'x_c', lineId: 'l_main' },
         ]}
-      />
+      />,
     );
     const cardOf = (id: string) =>
-      [...container.querySelectorAll('.scene-card')].find((c) => c.getAttribute('data-node-id') === id)!;
+      [...container.querySelectorAll('.scene-card')].find(
+        (c) => c.getAttribute('data-node-id') === id,
+      )!;
     // hover 待编排场景（含旧钢蓝口径成员 x_c/z_d）→ 零渲染。
     for (const id of ['x_c', 'z_d']) {
       fireEvent.mouseOver(cardOf(id));
@@ -713,7 +859,7 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
           { nodeId: 's_re2', lineId: 'l_main' },
           { nodeId: 's_span', lineId: 'l_side' },
         ]}
-      />
+      />,
     );
     // 挂载期首测已发生；此后清零计数，选中翻转到反测。
     spy.mockClear();
@@ -744,11 +890,12 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
           { nodeId: 's_plain', lineId: 'l_main' },
           { nodeId: 's_re', lineId: 'l_main' },
         ]}
-      />
+      />,
     );
     spy.mockClear();
-    const card = [...container.querySelectorAll('.scene-card')]
-      .find((c) => c.getAttribute('data-node-id') === 's_plain')!;
+    const card = [...container.querySelectorAll('.scene-card')].find(
+      (c) => c.getAttribute('data-node-id') === 's_plain',
+    )!;
     fireEvent.mouseOver(card);
     expect(spy.mock.calls.length).toBe(0);
     expect(container.querySelector('.assoc-link[data-node-id="s_plain"]')).not.toBeNull();
@@ -763,7 +910,7 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
       canvasZoom: 1,
     } as any);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element
+      this: Element,
     ) {
       if (this.classList.contains('structure-canvas')) return rect(0, 0, 1000, 1000);
       return rect(10, 10, 40, 40);
@@ -774,7 +921,9 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
       useAppStore.setState({ canvasZoom: 0.75 });
     });
     // zoom 变化重建 measure → 共享底座 effect 重挂 → 至少再测一轮。
-    expect(vi.mocked(Element.prototype.getBoundingClientRect).mock.calls.length).toBeGreaterThan(before);
+    expect(vi.mocked(Element.prototype.getBoundingClientRect).mock.calls.length).toBeGreaterThan(
+      before,
+    );
   });
 
   it('linkEquals 布局旗标入比（blind V-F6）：坐标静止但旗标翻转时 links 换新（kind 即时跟随）', () => {
@@ -786,7 +935,7 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
       creativeFields: { scene_graph: assocGraph(), episode_outlines: assocEpisodes() },
     } as any);
     const { container } = render(
-      <StandaloneCanvas nodes={[{ nodeId: 's_plain', lineId: 'l_main' }]} />
+      <StandaloneCanvas nodes={[{ nodeId: 's_plain', lineId: 'l_main' }]} />,
     );
     // hover 放行 s_plain 的弧（T17 渲染门槛；hover 态跨 store 更新存活）。
     fireEvent.mouseOver(container.querySelector('.scene-card[data-node-id="s_plain"]')!);
@@ -797,8 +946,14 @@ describe('AssocLayer standalone（CR 组2a/5 定向覆盖）', () => {
     const g = assocGraph();
     g.nodes = g.nodes.map((n) =>
       n.id === 's_plain'
-        ? { ...n, presentationSpans: [{ episodeId: 'e0', pos: 0 }, { episodeId: 'e2', pos: 0 }] }
-        : n
+        ? {
+            ...n,
+            presentationSpans: [
+              { episodeId: 'e0', pos: 0 },
+              { episodeId: 'e2', pos: 0 },
+            ],
+          }
+        : n,
     );
     act(() => {
       useAppStore.setState({
@@ -823,12 +978,54 @@ function danglingFoldGraph(): SceneGraph {
   return parseGraph({
     lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     nodes: [
-      { id: 'n0', lineTags: ['l_main'], storyTime: 10, role: 'normal', presentationOrder: { chapter: 90, pos: 0 }, title: '悬置一' },
-      { id: 'n1', lineTags: ['l_main'], storyTime: 11, role: 'normal', presentationOrder: { chapter: 91, pos: 0 }, title: '悬置二' },
-      { id: 'n2', lineTags: ['l_main'], storyTime: 12, role: 'normal', presentationOrder: { chapter: 92, pos: 0 }, title: '悬置三' },
-      { id: 'n3', lineTags: ['l_main'], storyTime: 13, role: 'normal', presentationOrder: { chapter: 93, pos: 0 }, title: '悬置四' },
-      { id: 's_b', lineTags: ['l_main'], storyTime: 20, role: 'normal', presentationOrder: { chapter: 95, pos: 0 }, title: '倒序甲' },
-      { id: 'r_a', lineTags: ['l_main'], storyTime: 21, role: 'normal', presentationOrder: { chapter: 94, pos: 0 }, title: '倒序乙' },
+      {
+        id: 'n0',
+        lineTags: ['l_main'],
+        storyTime: 10,
+        role: 'normal',
+        presentationOrder: { chapter: 90, pos: 0 },
+        title: '悬置一',
+      },
+      {
+        id: 'n1',
+        lineTags: ['l_main'],
+        storyTime: 11,
+        role: 'normal',
+        presentationOrder: { chapter: 91, pos: 0 },
+        title: '悬置二',
+      },
+      {
+        id: 'n2',
+        lineTags: ['l_main'],
+        storyTime: 12,
+        role: 'normal',
+        presentationOrder: { chapter: 92, pos: 0 },
+        title: '悬置三',
+      },
+      {
+        id: 'n3',
+        lineTags: ['l_main'],
+        storyTime: 13,
+        role: 'normal',
+        presentationOrder: { chapter: 93, pos: 0 },
+        title: '悬置四',
+      },
+      {
+        id: 's_b',
+        lineTags: ['l_main'],
+        storyTime: 20,
+        role: 'normal',
+        presentationOrder: { chapter: 95, pos: 0 },
+        title: '倒序甲',
+      },
+      {
+        id: 'r_a',
+        lineTags: ['l_main'],
+        storyTime: 21,
+        role: 'normal',
+        presentationOrder: { chapter: 94, pos: 0 },
+        title: '倒序乙',
+      },
     ],
     edges: [],
   });
@@ -844,7 +1041,13 @@ describe('AssocLayer pending links render ZERO (T4 用户拍板·#68 可见性�
           { id: 'e1', index: 1, title: '第二章' },
         ]),
       },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       canvasZoom: 1,
@@ -869,7 +1072,7 @@ describe('AssocLayer pending links render ZERO (T4 用户拍板·#68 可见性�
           { nodeId: 'r_a', lineId: 'l_main' },
           { nodeId: 's_b', lineId: 'l_main' },
         ]}
-      />
+      />,
     );
     // 六场景全 dangling（两端 stub 在场——滤除在渲染面，非测量 miss）→ 零线。
     expect(container.querySelectorAll('.assoc-link')).toHaveLength(0);
@@ -881,7 +1084,9 @@ describe('AssocLayer pending links render ZERO (T4 用户拍板·#68 可见性�
     // fold 族 DOM 契约（data-assoc-folded/fold-size/representative）随机制退役，
     // 属性面零残留。
     expect(
-      container.querySelectorAll('[data-assoc-folded], [data-assoc-fold-size], [data-assoc-representative]')
+      container.querySelectorAll(
+        '[data-assoc-folded], [data-assoc-fold-size], [data-assoc-representative]',
+      ),
     ).toHaveLength(0);
   });
 
@@ -896,12 +1101,14 @@ describe('AssocLayer pending links render ZERO (T4 用户拍板·#68 可见性�
           { nodeId: 'r_a', lineId: 'l_main' },
           { nodeId: 's_b', lineId: 'l_main' },
         ]}
-      />
+      />,
     );
     // 旧断言「reordered dangling stays visible (anomaly exemption)」随 T4 推翻——
     // 信号完整性豁免只保已编排链路，pending 方向无例外（hover 门同样唤不出）。
     const cardOf = (id: string) =>
-      [...container.querySelectorAll('.scene-card')].find((c) => c.getAttribute('data-node-id') === id)!;
+      [...container.querySelectorAll('.scene-card')].find(
+        (c) => c.getAttribute('data-node-id') === id,
+      )!;
     for (const id of ['r_a', 's_b']) {
       fireEvent.mouseOver(cardOf(id));
       expect(container.querySelector(`.assoc-link[data-node-id="${id}"]`)).toBeNull();
@@ -915,15 +1122,32 @@ describe('AssocLayer pending links render ZERO (T4 用户拍板·#68 可见性�
     // pending 线；T17 后 hover 门同理。已编排链 hover 照常渲染。
     const g = danglingFoldGraph();
     g.nodes = [
-      { id: 'ok1', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 }, title: '已编排一' },
-      { id: 'ok2', lineTags: ['l_main'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 1, pos: 0 }, title: '已编排二' },
+      {
+        id: 'ok1',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+        title: '已编排一',
+      },
+      {
+        id: 'ok2',
+        lineTags: ['l_main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 1, pos: 0 },
+        title: '已编排二',
+      },
       ...g.nodes.filter((n) => n.id === 'n1'),
     ];
     useAppStore.setState({
-      creativeFields: { scene_graph: g, episode_outlines: episodeOutlinesSchema.parse([
-        { id: 'e0', index: 0, title: '第一章' },
-        { id: 'e1', index: 1, title: '第二章' },
-      ]) },
+      creativeFields: {
+        scene_graph: g,
+        episode_outlines: episodeOutlinesSchema.parse([
+          { id: 'e0', index: 0, title: '第一章' },
+          { id: 'e1', index: 1, title: '第二章' },
+        ]),
+      },
       selectedNodeId: 'n1',
     } as any);
     const { container } = render(
@@ -933,10 +1157,12 @@ describe('AssocLayer pending links render ZERO (T4 用户拍板·#68 可见性�
           { nodeId: 'ok2', lineId: 'l_main' },
           { nodeId: 'n1', lineId: 'l_main' },
         ]}
-      />
+      />,
     );
     const cardOf = (id: string) =>
-      [...container.querySelectorAll('.scene-card')].find((c) => c.getAttribute('data-node-id') === id)!;
+      [...container.querySelectorAll('.scene-card')].find(
+        (c) => c.getAttribute('data-node-id') === id,
+      )!;
     // hover 已编排场景照常出弧（滤面不误伤正常链）。
     fireEvent.mouseOver(cardOf('ok1'));
     expect(container.querySelector('.assoc-link[data-node-id="ok1"]')).not.toBeNull();
@@ -959,11 +1185,12 @@ describe('AssocLayer pending links render ZERO (T4 用户拍板·#68 可见性�
           { nodeId: 's_plain', lineId: 'l_main' },
           { nodeId: 's_re', lineId: 'l_main' },
         ]}
-      />
+      />,
     );
     fireEvent.mouseOver(
-      [...container.querySelectorAll('.scene-card')]
-        .find((c) => c.getAttribute('data-node-id') === 's_plain')!
+      [...container.querySelectorAll('.scene-card')].find(
+        (c) => c.getAttribute('data-node-id') === 's_plain',
+      )!,
     );
     expect(container.querySelectorAll('.assoc-link')).toHaveLength(1); // 前置：确有真线
     // 当前 primary 配对两端恒同线 → resolveAssocPaint 恒 solid 分支，无 def 开销；
@@ -1034,7 +1261,13 @@ describe('T19: assoc endpoint anchor dots (悬停归属可读)', () => {
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: assocGraph(), episode_outlines: assocEpisodes() },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       canvasZoom: 1,
@@ -1055,7 +1288,7 @@ describe('T19: assoc endpoint anchor dots (悬停归属可读)', () => {
           { nodeId: 's_plain', lineId: 'l_main' },
           { nodeId: 's_span', lineId: 'l_side' },
         ]}
-      />
+      />,
     );
     expect(container.querySelectorAll('.assoc-link')).toHaveLength(0); // T17 默认零渲染
     expect(container.querySelectorAll('.assoc-endpoint')).toHaveLength(0); // 圆点随弧走
@@ -1067,14 +1300,16 @@ describe('T19: assoc endpoint anchor dots (悬停归属可读)', () => {
     expect(dots.every((d) => d.getAttribute('data-node-id') === 's_plain')).toBe(true);
     // 圆点自带 lane-hue 类（fill 的 --structure-line-color 是自定义属性——兄弟
     // path 上的类不遗传，CSS 解析面在自身）。
-    expect(dots.every((d) => d.classList.contains(`lane-hue--c${lineHueIndex('l_main')}`))).toBe(true);
+    expect(dots.every((d) => d.classList.contains(`lane-hue--c${lineHueIndex('l_main')}`))).toBe(
+      true,
+    );
     // 配对语义：刻意零箭头载体（marker/path 均无——方向箭头归因果边）。
     expect(container.querySelectorAll('marker')).toHaveLength(0);
   });
 
   it('倒叙钢蓝弧的圆点随弧线换 accent（.assoc-endpoint--reorder 信号一致性）', () => {
     const { container } = render(
-      <StandaloneCanvas nodes={[{ nodeId: 's_re', lineId: 'l_main' }]} />
+      <StandaloneCanvas nodes={[{ nodeId: 's_re', lineId: 'l_main' }]} />,
     );
     fireEvent.mouseOver(container.querySelector('.scene-card[data-node-id="s_re"]')!);
     const dots = [...container.querySelectorAll('.assoc-endpoint')] as SVGCircleElement[];
@@ -1085,22 +1320,30 @@ describe('T19: assoc endpoint anchor dots (悬停归属可读)', () => {
   it('端点圆点坐标 = 弧端坐标（mock rect 换算链对拍——from/to 逐值同源）', () => {
     seedStore({ canvasZoom: 0.5 });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element
+      this: Element,
     ) {
       if (this.classList.contains('structure-canvas')) {
         return rect(100, 200, 500, 800);
       }
-      if (this.classList.contains('scene-card') && this.getAttribute('data-node-id') === 's_plain') {
+      if (
+        this.classList.contains('scene-card') &&
+        this.getAttribute('data-node-id') === 's_plain'
+      ) {
         return rect(110, 260, 48, 50); // from = (68, 222)（既有端点换算用例同款）
       }
-      if (this.classList.contains('workbench-chip') && this.getAttribute('data-node-id') === 's_plain') {
+      if (
+        this.classList.contains('workbench-chip') &&
+        this.getAttribute('data-node-id') === 's_plain'
+      ) {
         return rect(130, 600, 100, 26); // to = (160, 798)
       }
       return rect(0, 0, 0, 0);
     });
     const { container } = render(<StructurePage />);
     fireEvent.mouseOver(container.querySelector('.scene-card[data-node-id="s_plain"]')!);
-    const from = container.querySelector('.assoc-endpoint[data-assoc-end="from"]') as SVGCircleElement;
+    const from = container.querySelector(
+      '.assoc-endpoint[data-assoc-end="from"]',
+    ) as SVGCircleElement;
     const to = container.querySelector('.assoc-endpoint[data-assoc-end="to"]') as SVGCircleElement;
     expect(from.getAttribute('cx')).toBe('68');
     expect(from.getAttribute('cy')).toBe('222');
@@ -1127,8 +1370,22 @@ function multiLineGraph(): SceneGraph {
       { id: 'l_side', name: '副线', topology_role: 'side' },
     ],
     nodes: [
-      { id: 's_solo', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 }, title: '单线' },
-      { id: 's_dual', lineTags: ['l_main', 'l_side'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 1 }, title: '多线场景' },
+      {
+        id: 's_solo',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+        title: '单线',
+      },
+      {
+        id: 's_dual',
+        lineTags: ['l_main', 'l_side'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 1 },
+        title: '多线场景',
+      },
     ],
     edges: [],
   });
@@ -1145,7 +1402,13 @@ describe('T25: per-instance arc anchoring（多线拷贝悬停锚定）', () => 
         scene_graph: multiLineGraph(),
         episode_outlines: multiLineEpisodes(),
       },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       canvasZoom: 1,
@@ -1165,7 +1428,7 @@ describe('T25: per-instance arc anchoring（多线拷贝悬停锚定）', () => 
           { nodeId: 's_dual', lineId: 'l_main' },
           { nodeId: 's_dual', lineId: 'l_side' },
         ]}
-      />
+      />,
     );
     const cardOf = (lid: string) =>
       container.querySelector(`.scene-card[data-node-id="s_dual"][data-line-id="${lid}"]`)!;
@@ -1188,7 +1451,7 @@ describe('T25: per-instance arc anchoring（多线拷贝悬停锚定）', () => 
           { nodeId: 's_dual', lineId: 'l_main' },
           { nodeId: 's_dual', lineId: 'l_side' },
         ]}
-      />
+      />,
     );
     const lids = [...container.querySelectorAll('.assoc-link')]
       .map((l) => l.getAttribute('data-line-id'))
@@ -1207,7 +1470,7 @@ describe('T25: per-instance arc anchoring（多线拷贝悬停锚定）', () => 
     // 用户自诊形态：悬停副线拷贝，弧却从主线（primary）那份画。mock 两线两套
     // 错开的 rect——旧实现（primaryCellByNode 单份）恒画主线对，新实现锚悬停对。
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element
+      this: Element,
     ) {
       if (this.classList.contains('structure-canvas')) return rect(0, 0, 1000, 1000);
       const nid = this.getAttribute('data-node-id');
@@ -1228,11 +1491,11 @@ describe('T25: per-instance arc anchoring（多线拷贝悬停锚定）', () => 
           { nodeId: 's_dual', lineId: 'l_main' },
           { nodeId: 's_dual', lineId: 'l_side' },
         ]}
-      />
+      />,
     );
     // 悬停副线工作台 chip（用户场景：工作台侧触发）→ 两端锚 l_side 卡/chip。
     fireEvent.mouseOver(
-      container.querySelector('.workbench-chip[data-node-id="s_dual"][data-line-id="l_side"]')!
+      container.querySelector('.workbench-chip[data-node-id="s_dual"][data-line-id="l_side"]')!,
     );
     const path = container.querySelector('.assoc-link[data-node-id="s_dual"]') as SVGElement;
     const d = path.getAttribute('d') ?? '';
@@ -1243,30 +1506,40 @@ describe('T25: per-instance arc anchoring（多线拷贝悬停锚定）', () => 
   it('StructurePage 真组件面：悬停副线工作台 chip → 恰一弧锚 l_side；多线拷贝静态标记 + 兄弟柔光两区齐亮', () => {
     const { container } = render(<StructurePage />);
     const sideChip = container.querySelector(
-      '.workbench-chip[data-node-id="s_dual"][data-line-id="l_side"]'
+      '.workbench-chip[data-node-id="s_dual"][data-line-id="l_side"]',
     ) as HTMLElement;
     const mainChip = container.querySelector(
-      '.workbench-chip[data-node-id="s_dual"][data-line-id="l_main"]'
+      '.workbench-chip[data-node-id="s_dual"][data-line-id="l_main"]',
     ) as HTMLElement;
     const mainCard = container.querySelector(
-      '[data-skeleton="causal"] .scene-card[data-node-id="s_dual"][data-line-id="l_main"]'
+      '[data-skeleton="causal"] .scene-card[data-node-id="s_dual"][data-line-id="l_main"]',
     ) as HTMLElement;
     const sideCard = container.querySelector(
-      '[data-skeleton="causal"] .scene-card[data-node-id="s_dual"][data-line-id="l_side"]'
+      '[data-skeleton="causal"] .scene-card[data-node-id="s_dual"][data-line-id="l_side"]',
     ) as HTMLElement;
     expect(sideChip && mainChip && mainCard && sideCard).toBeTruthy();
 
     // T26 ② 静态标记：多线场景两区四枚实例全带（chip 圆号双环类 + data-multiline；
     // 卡侧回声条类）。单线对照不带。
     expect(sideChip.getAttribute('data-multiline')).toBe('true');
-    expect(sideChip.querySelector('.workbench-chip-ord')!.classList.contains('workbench-chip-ord--multiline')).toBe(true);
+    expect(
+      sideChip
+        .querySelector('.workbench-chip-ord')!
+        .classList.contains('workbench-chip-ord--multiline'),
+    ).toBe(true);
     expect(mainCard.classList.contains('scene-card--multiline')).toBe(true);
-    const soloChip = container.querySelector('.workbench-chip[data-node-id="s_solo"]') as HTMLElement;
+    const soloChip = container.querySelector(
+      '.workbench-chip[data-node-id="s_solo"]',
+    ) as HTMLElement;
     const soloCard = container.querySelector(
-      '[data-skeleton="causal"] .scene-card[data-node-id="s_solo"]'
+      '[data-skeleton="causal"] .scene-card[data-node-id="s_solo"]',
     ) as HTMLElement;
     expect(soloChip.getAttribute('data-multiline')).toBe('false');
-    expect(soloChip.querySelector('.workbench-chip-ord')!.classList.contains('workbench-chip-ord--multiline')).toBe(false);
+    expect(
+      soloChip
+        .querySelector('.workbench-chip-ord')!
+        .classList.contains('workbench-chip-ord--multiline'),
+    ).toBe(false);
     expect(soloCard.classList.contains('scene-card--multiline')).toBe(false);
 
     // T26 ② 兄弟柔光：悬停副线 chip → 同 nodeId 全实例（两 chip + 两卡）齐亮。

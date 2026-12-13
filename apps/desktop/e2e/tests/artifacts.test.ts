@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, expect } from '@playwright/test';
+import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import type { Page } from '@playwright/test';
 import {
   artifactsDirFor,
@@ -32,15 +32,15 @@ function stubPage(behaviour: 'ok' | 'throw' = 'ok'): Page {
   } as unknown as Page;
 }
 
-test.describe('artifactsDirFor', () => {
+describe('artifactsDirFor', () => {
   const story = 'test-unit-artifacts';
   let dir: string;
 
-  test.beforeAll(() => {
+  beforeAll(() => {
     dir = artifactsDirFor(story);
   });
 
-  test.afterAll(() => {
+  afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -53,14 +53,14 @@ test.describe('artifactsDirFor', () => {
   });
 });
 
-test.describe('screenshot / snapshot / log (temp dir)', () => {
+describe('screenshot / snapshot / log (temp dir)', () => {
   let tempDir: string;
 
-  test.beforeAll(() => {
+  beforeAll(() => {
     tempDir = mkdtempSync(join(tmpdir(), 'e2e-artifacts-'));
   });
 
-  test.afterAll(() => {
+  afterAll(() => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 

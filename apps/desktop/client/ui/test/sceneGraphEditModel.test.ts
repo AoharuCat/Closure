@@ -23,7 +23,7 @@ import {
   applySceneGraphActions,
   sceneGraphSchema,
   type SceneGraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   applyChapterDrop,
   applyPendingDrop,
@@ -46,13 +46,15 @@ import {
   nextIdWithPrefix,
   nextStoryTime,
   resolveDefaultLineId,
+  resolveEpisodeIdForChapter,
   SCENE_DRAG_MIME,
+  syncSceneGraphEpisodes,
 } from '../src/features/structure/sceneGraphEditModel';
 import {
   PENDING_CHAPTER_SENTINEL,
   resolveSceneChapterRange,
 } from '../src/features/structure/workbenchLayout';
-import { episodeOutlinesSchema } from '@orison/shared-contracts';
+import { episodeOutlinesSchema } from '@closure/shared-contracts';
 
 function parseGraph(raw: unknown): SceneGraph {
   return sceneGraphSchema.parse(raw);
@@ -69,9 +71,27 @@ function baseGraph(): SceneGraph {
       { id: 'l_side', name: '副线', topology_role: 'side' },
     ],
     nodes: [
-      { id: 's1', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 's2', lineTags: ['l_main', 'l_side'], storyTime: 2, role: 'core-anchor', presentationOrder: { chapter: 0, pos: 1 } },
-      { id: 's3', lineTags: ['l_side'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 0, pos: 2 } },
+      {
+        id: 's1',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 's2',
+        lineTags: ['l_main', 'l_side'],
+        storyTime: 2,
+        role: 'core-anchor',
+        presentationOrder: { chapter: 0, pos: 1 },
+      },
+      {
+        id: 's3',
+        lineTags: ['l_side'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 2 },
+      },
     ],
     edges: [
       { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' },
@@ -102,21 +122,30 @@ describe('buildAddSceneAction (SP-1 新建投影)', () => {
     expect(action).toEqual({
       op: 'add_scene',
       scene: {
-        id: 'S-1', storyTime: 2, role: 'normal', lineTags: ['l_side'],
+        id: 'S-1',
+        storyTime: 2,
+        role: 'normal',
+        lineTags: ['l_side'],
         presentationOrder: { chapter: 0, pos: 0 },
       },
     });
     // 投影后 schema-valid：喂同一投影器（applySceneGraphActions）落图。
     const next = applySceneGraphActions(g, [action]);
     const added = next.nodes.find((n) => n.id === 'S-1')!;
-    expect(added).toMatchObject({ storyTime: 2, role: 'normal', lineTags: ['l_side'], presentationOrder: { chapter: 0, pos: 0 } });
+    expect(added).toMatchObject({
+      storyTime: 2,
+      role: 'normal',
+      lineTags: ['l_side'],
+      presentationOrder: { chapter: 0, pos: 0 },
+    });
   });
 
   it('omitted presentationOrder now EMITS the concrete default {chapter:0,pos:0}（CR 组 3c：创建流程不再生产被 drop 处理器拒绝的形态）', () => {
     const action = buildAddSceneAction(baseGraph(), { storyTime: 1, lineTags: ['l_main'] });
-    expect(
-      action.op === 'add_scene' && action.scene.presentationOrder
-    ).toEqual({ chapter: 0, pos: 0 });
+    expect(action.op === 'add_scene' && action.scene.presentationOrder).toEqual({
+      chapter: 0,
+      pos: 0,
+    });
   });
 
   it('explicit presentationOrder passes through with the same nonneg-int clamp（复用 clampStoryTime 单一钳制）', () => {
@@ -141,7 +170,13 @@ describe('buildAddSceneAction (SP-1 新建投影)', () => {
     const g = parseGraph({
       lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
       nodes: [
-        { id: 'S-5', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
+        {
+          id: 'S-5',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
       ],
       edges: [],
     });
@@ -186,7 +221,10 @@ describe('buildRemoveSceneActions (SP-1 删除：边级联在数组层补齐)', 
 
   it('scene without edges projects to a plain remove (no cascade noise)', () => {
     const actions = buildRemoveSceneActions(baseGraph(), 's1');
-    expect(actions).toEqual([{ op: 'remove_edge', id: 'e1' }, { op: 'remove_scene', id: 's1' }]);
+    expect(actions).toEqual([
+      { op: 'remove_edge', id: 'e1' },
+      { op: 'remove_scene', id: 's1' },
+    ]);
   });
 
   it('returns [] for an unknown nodeId (caller no-op)', () => {
@@ -237,14 +275,21 @@ describe('buildAddLineAction (SP-3 新增线)', () => {
     });
     const next = applySceneGraphActions(baseGraph(), [action]);
     const added = next.lines.find((l) => l.id === 'L-1')!;
-    expect(added).toMatchObject({ name: '新线', topology_role: 'converging', displacement: 'none' });
+    expect(added).toMatchObject({
+      name: '新线',
+      topology_role: 'converging',
+      displacement: 'none',
+    });
   });
 });
 
 describe('buildAddEdgeAction (SP-2 连边：自环/同向重复阻止)', () => {
   it('builds add_edge with auto id for a fresh ordered pair', () => {
     const action = buildAddEdgeAction(baseGraph(), { from: 's1', to: 's3', type: 'CAUSAL' });
-    expect(action).toEqual({ op: 'add_edge', edge: { id: 'E-1', from: 's1', to: 's3', type: 'CAUSAL' } });
+    expect(action).toEqual({
+      op: 'add_edge',
+      edge: { id: 'E-1', from: 's1', to: 's3', type: 'CAUSAL' },
+    });
   });
 
   it('returns null on self-loop', () => {
@@ -257,7 +302,9 @@ describe('buildAddEdgeAction (SP-2 连边：自环/同向重复阻止)', () => {
   });
 
   it('reverse direction is a fresh pair (A→B does not block B→A)', () => {
-    expect(buildAddEdgeAction(baseGraph(), { from: 's2', to: 's1', type: 'CAUSAL' })).not.toBeNull();
+    expect(
+      buildAddEdgeAction(baseGraph(), { from: 's2', to: 's1', type: 'CAUSAL' }),
+    ).not.toBeNull();
   });
 });
 
@@ -273,7 +320,9 @@ describe('clampStoryTime', () => {
 describe('diffAddedNodeIds (D2 agent 落盘高亮数据源)', () => {
   it('returns ids present in next but absent from prev, in next order', () => {
     const before = baseGraph();
-    const after = applySceneGraphActions(before, [buildAddSceneAction(before, { storyTime: 5, lineTags: ['l_main'] })]);
+    const after = applySceneGraphActions(before, [
+      buildAddSceneAction(before, { storyTime: 5, lineTags: ['l_main'] }),
+    ]);
     expect(diffAddedNodeIds(before, after)).toEqual(['S-1']);
   });
 
@@ -291,7 +340,9 @@ describe('diffAddedNodeIds (D2 agent 落盘高亮数据源)', () => {
 
   it('never mutates its inputs', () => {
     const before = baseGraph();
-    const after = applySceneGraphActions(before, [buildAddSceneAction(before, { storyTime: 5, lineTags: ['l_main'] })]);
+    const after = applySceneGraphActions(before, [
+      buildAddSceneAction(before, { storyTime: 5, lineTags: ['l_main'] }),
+    ]);
     const snapBefore = JSON.parse(JSON.stringify(before));
     const snapAfter = JSON.parse(JSON.stringify(after));
     diffAddedNodeIds(before, after);
@@ -310,16 +361,31 @@ function shadowGraph(): SceneGraph {
     lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
     nodes: [
       {
-        id: 's_span', lineTags: ['l1'], storyTime: 1, role: 'normal',
+        id: 's_span',
+        lineTags: ['l1'],
+        storyTime: 1,
+        role: 'normal',
         presentationOrder: { chapter: 0, pos: 0 },
-        presentationSpans: [{ episodeId: 'e0', pos: 0 }, { episodeId: 'e2', pos: 1 }],
+        presentationSpans: [
+          { episodeId: 'e0', pos: 0 },
+          { episodeId: 'e2', pos: 1 },
+        ],
       },
       {
-        id: 's_legacy', lineTags: ['l1'], storyTime: 2, role: 'normal',
+        id: 's_legacy',
+        lineTags: ['l1'],
+        storyTime: 2,
+        role: 'normal',
         presentationOrder: { chapter: 0, pos: 1 },
         episodeId: 'e1',
       },
-      { id: 's_plain', lineTags: ['l1'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 2, pos: 0 } },
+      {
+        id: 's_plain',
+        lineTags: ['l1'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 2, pos: 0 },
+      },
     ],
     edges: [],
   });
@@ -327,7 +393,7 @@ function shadowGraph(): SceneGraph {
 
 describe('SCENE_DRAG_MIME codec (single source)', () => {
   it('MIME constant is the shared string both hooks used to duplicate', () => {
-    expect(SCENE_DRAG_MIME).toBe('application/x-orison-scene-drag');
+    expect(SCENE_DRAG_MIME).toBe('application/x-closure-scene-drag');
   });
 
   it('decode accepts modeless payloads AND legacy mode-bearing ones（裁决 2B：来源不再是行为分叉轴）', () => {
@@ -426,8 +492,20 @@ describe('countScenesInChapter (CR 组 3c 重构：maxPos+1 算术 + 解析口�
     const g = parseGraph({
       lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
       nodes: [
-        { id: 'a', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-        { id: 'b', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 2 } },
+        {
+          id: 'a',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+        {
+          id: 'b',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 2 },
+        },
       ],
       edges: [],
     });
@@ -456,11 +534,20 @@ describe('countScenesInChapter (CR 组 3c 重构：maxPos+1 算术 + 解析口�
       lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
       nodes: [
         {
-          id: 's_only', lineTags: ['l1'], storyTime: 1, role: 'normal',
+          id: 's_only',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
           presentationOrder: { chapter: 7, pos: 12 }, // 裸章号在别处
           presentationSpans: [{ episodeId: 'e1', pos: 0 }], // 解析起点 = 章 1
         },
-        { id: 'b', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 1, pos: 3 } },
+        {
+          id: 'b',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 1, pos: 3 },
+        },
       ],
       edges: [],
     });
@@ -475,8 +562,20 @@ describe('countScenesInChapter (CR 组 3c 重构：maxPos+1 算术 + 解析口�
     const g = parseGraph({
       lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
       nodes: [
-        { id: 'dangling', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 42, pos: 8 } },
-        { id: 'ok', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 1 } },
+        {
+          id: 'dangling',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 42, pos: 8 },
+        },
+        {
+          id: 'ok',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 1 },
+        },
       ],
       edges: [],
     });
@@ -487,9 +586,7 @@ describe('countScenesInChapter (CR 组 3c 重构：maxPos+1 算术 + 解析口�
 describe('nextStoryTime (直测补齐——CR 组 3c 三新纯函数族)', () => {
   it('returns max storyTime + 1 across the graph; empty graph → 0', () => {
     expect(nextStoryTime(shadowGraph())).toBe(4);
-    expect(
-      nextStoryTime(parseGraph({ lines: [], nodes: [], edges: [] }))
-    ).toBe(0);
+    expect(nextStoryTime(parseGraph({ lines: [], nodes: [], edges: [] }))).toBe(0);
   });
 });
 
@@ -528,13 +625,20 @@ describe('applyResizeSpanRange (R6 方案 D 单源 op)', () => {
   it('跨章卡整体平移保持宽度：spans 重写 + episodeId 反查 + 首段 pos 归 0（CR3 拍板——不搬运旧章 pos 撞新章位次）', () => {
     const g = graph([
       {
-        id: 's1', lineTags: ['main'], storyTime: 0, role: 'normal',
+        id: 's1',
+        lineTags: ['main'],
+        storyTime: 0,
+        role: 'normal',
         presentationOrder: po6(0, 2),
         presentationSpans: [span6('e0', 2), span6('e1'), span6('e2')],
       },
     ]);
     const out = applyResizeSpanRange(g, 's1', 1, 3, EPS());
-    expect(out.nodes[0]!.presentationSpans).toEqual([span6('e1', 0), span6('e2', 0), span6('e3', 0)]);
+    expect(out.nodes[0]!.presentationSpans).toEqual([
+      span6('e1', 0),
+      span6('e2', 0),
+      span6('e3', 0),
+    ]);
     // po 与 spans[0] 同持「阅读起始位」：首章变化双双归 0。
     expect(out.nodes[0]!.presentationOrder).toEqual(po6(1, 0));
   });
@@ -542,7 +646,10 @@ describe('applyResizeSpanRange (R6 方案 D 单源 op)', () => {
   it('首章变化 → presentationOrder 同步为 {chapter:newStart,pos:0}；单章结果删 spans 字段（规范形）', () => {
     const g = graph([
       {
-        id: 's1', lineTags: ['main'], storyTime: 0, role: 'normal',
+        id: 's1',
+        lineTags: ['main'],
+        storyTime: 0,
+        role: 'normal',
         presentationOrder: po6(0, 7),
         presentationSpans: [span6('e0', 7), span6('e1')],
       },
@@ -556,8 +663,12 @@ describe('applyResizeSpanRange (R6 方案 D 单源 op)', () => {
   it('legacy episodeId 形态 resize 后剥残锚（缩回单章时不会复活跳位）', () => {
     const g = graph([
       {
-        id: 's1', lineTags: ['main'], storyTime: 0, role: 'normal',
-        presentationOrder: po6(0), episodeId: 'e1',
+        id: 's1',
+        lineTags: ['main'],
+        storyTime: 0,
+        role: 'normal',
+        presentationOrder: po6(0),
+        episodeId: 'e1',
       },
     ]);
     const out = applyResizeSpanRange(g, 's1', 0, 2, EPS());
@@ -570,7 +681,10 @@ describe('applyResizeSpanRange (R6 方案 D 单源 op)', () => {
     const make = () =>
       graph([
         {
-          id: 's1', lineTags: ['main'], storyTime: 0, role: 'normal',
+          id: 's1',
+          lineTags: ['main'],
+          storyTime: 0,
+          role: 'normal',
           presentationOrder: po6(0),
           presentationSpans: [span6('e0'), span6('e2')],
         },
@@ -579,10 +693,7 @@ describe('applyResizeSpanRange (R6 方案 D 单源 op)', () => {
     const cases: Array<(g: SceneGraph) => SceneGraph> = [
       (g) => applyResizeSpanRange(g, 's1', 0, 2, EPS()),
       (g) => applyResizeSpanRange(g, 's1', 2, 1, EPS()),
-      (g) =>
-        applyResizeSpanRange(g, 's1', 0, 3, [
-          { id: 'e9', index: 9, title: 'x' } as never,
-        ]),
+      (g) => applyResizeSpanRange(g, 's1', 0, 3, [{ id: 'e9', index: 9, title: 'x' } as never]),
       (g) => applyResizeSpanRange(g, 's1', 0, 2, {} as never),
       (g) => applyResizeSpanRange(g, 's1', Number.NaN, 2, EPS()),
       (g) => applyResizeSpanRange(g, 'ghost', 0, 1, EPS()),
@@ -614,7 +725,13 @@ describe('applyResizeSpanRange (R6 方案 D 单源 op)', () => {
 
   it('dangling/sentinel 场景解析 miss → 原引用（灰片无章语义可重写）', () => {
     const sentinel = graph([
-      { id: 'p1', lineTags: ['main'], storyTime: 1, role: 'normal', presentationOrder: po6(PENDING_CHAPTER_SENTINEL) },
+      {
+        id: 'p1',
+        lineTags: ['main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: po6(PENDING_CHAPTER_SENTINEL),
+      },
     ]);
     expect(applyResizeSpanRange(sentinel, 'p1', 0, 1, EPS())).toBe(sentinel);
   });
@@ -714,15 +831,45 @@ describe('buildInsertChapterActions (R11 批3 插入新章)', () => {
     return parseGraph({
       lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
       nodes: [
-        { id: 's0', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-        { id: 's1', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 1, pos: 2 } },
-        { id: 's2', lineTags: ['l1'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 2, pos: 7 } },
         {
-          id: 's_span', lineTags: ['l1'], storyTime: 4, role: 'normal',
-          presentationOrder: { chapter: 0, pos: 5 },
-          presentationSpans: [{ episodeId: 'e0', pos: 5 }, { episodeId: 'e2', pos: 0 }],
+          id: 's0',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
         },
-        { id: 's_sent', lineTags: ['l1'], storyTime: 9, role: 'normal', presentationOrder: { chapter: PENDING_CHAPTER_SENTINEL, pos: 0 } },
+        {
+          id: 's1',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 1, pos: 2 },
+        },
+        {
+          id: 's2',
+          lineTags: ['l1'],
+          storyTime: 3,
+          role: 'normal',
+          presentationOrder: { chapter: 2, pos: 7 },
+        },
+        {
+          id: 's_span',
+          lineTags: ['l1'],
+          storyTime: 4,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 5 },
+          presentationSpans: [
+            { episodeId: 'e0', pos: 5 },
+            { episodeId: 'e2', pos: 0 },
+          ],
+        },
+        {
+          id: 's_sent',
+          lineTags: ['l1'],
+          storyTime: 9,
+          role: 'normal',
+          presentationOrder: { chapter: PENDING_CHAPTER_SENTINEL, pos: 0 },
+        },
       ],
       edges: [],
     });
@@ -736,7 +883,12 @@ describe('buildInsertChapterActions (R11 批3 插入新章)', () => {
     // ── episode 半：投影后 k=1 起新章、旧章右移（id 稳定）。──
     const nextEps = applyEpisodeActions(eps, plan!.episodeActions);
     expect(nextEps).toHaveLength(4);
-    expect(nextEps.map((e) => `${e.id}@${e.index}`).sort()).toEqual(['e0@0', 'e1@2', 'e2@3', 'ep-1@1']);
+    expect(nextEps.map((e) => `${e.id}@${e.index}`).sort()).toEqual([
+      'e0@0',
+      'e1@2',
+      'e2@3',
+      'ep-1@1',
+    ]);
     const added = nextEps.find((e) => e.id === plan!.episodeId)!;
     expect(added.title).toBe('新章');
     expect(added.status).toBe('planned'); // 机械默认显式补齐（schema-shaped 即刻成立）
@@ -748,8 +900,10 @@ describe('buildInsertChapterActions (R11 批3 插入新章)', () => {
     expect(byId.get('s1')).toEqual({ chapter: 2, pos: 2 }); // pos 原样保留
     expect(byId.get('s2')).toEqual({ chapter: 3, pos: 7 });
     expect(byId.get('s_span')).toEqual({ chapter: 0, pos: 5 });
-    expect(nextGraph.nodes.find((n) => n.id === 's_span')!.presentationSpans)
-      .toEqual([{ episodeId: 'e0', pos: 5 }, { episodeId: 'e2', pos: 0 }]);
+    expect(nextGraph.nodes.find((n) => n.id === 's_span')!.presentationSpans).toEqual([
+      { episodeId: 'e0', pos: 5 },
+      { episodeId: 'e2', pos: 0 },
+    ]);
     expect(byId.get('s_sent')).toEqual({ chapter: PENDING_CHAPTER_SENTINEL, pos: 0 });
   });
 
@@ -764,7 +918,7 @@ describe('buildInsertChapterActions (R11 批3 插入新章)', () => {
     const range = resolveSceneChapterRange(
       nextGraph.nodes.find((n) => n.id === 's_span')!,
       byId,
-      byIndex
+      byIndex,
     );
     // e0→0、e2→3：spans 零触碰而解算区间漂移到 [0..3]（byId 引用的安全漂移性）。
     expect(range).toEqual({ colStart: 0, colEnd: 3 });
@@ -786,8 +940,9 @@ describe('buildInsertChapterActions (R11 批3 插入新章)', () => {
     // k=0：三章全右移 + s0/s_span 裸章 0 也右移（0 >= 0）。
     const nextGraph = applySceneGraphActions(g, atZero.sceneActions);
     expect(nextGraph.nodes.find((n) => n.id === 's0')!.presentationOrder.chapter).toBe(1);
-    expect(nextGraph.nodes.find((n) => n.id === 's_sent')!.presentationOrder.chapter)
-      .toBe(PENDING_CHAPTER_SENTINEL);
+    expect(nextGraph.nodes.find((n) => n.id === 's_sent')!.presentationOrder.chapter).toBe(
+      PENDING_CHAPTER_SENTINEL,
+    );
   });
 
   it('不改写输入（图与章表均不变异）', () => {
@@ -800,5 +955,96 @@ describe('buildInsertChapterActions (R11 批3 插入新章)', () => {
     applySceneGraphActions(g, plan.sceneActions);
     expect(g).toEqual(gSnap);
     expect(eps).toEqual(epsSnap);
+  });
+});
+
+describe('P0-1: 新建/拖拽/同步场景保留并确定性填充 episodeId 与 presentationSpans', () => {
+  const episodes = episodeOutlinesSchema.parse([
+    { id: 'ep-0', index: 0, title: '序章' },
+    { id: 'ep-1', index: 1, title: '初遇' },
+    { id: 'ep-2', index: 2, title: '冲突' },
+  ]);
+
+  it('buildAddSceneAction 保留显式 episodeId/presentationSpans，缺省时按 episodes 确定性反查', () => {
+    const g = parseGraph({
+      lines: [{ id: 'main', name: '主线', type: 'main' }],
+      nodes: [],
+      edges: [],
+    });
+    const fromEpisodes = buildAddSceneAction(g, {
+      storyTime: 0,
+      lineTags: ['main'],
+      presentationOrder: { chapter: 1, pos: 0 },
+      episodes,
+    });
+    expect(fromEpisodes.op).toBe('add_scene');
+    if (fromEpisodes.op === 'add_scene') {
+      expect(fromEpisodes.scene.episodeId).toBe('ep-1');
+    }
+
+    const withSpans = buildAddSceneAction(g, {
+      storyTime: 1,
+      lineTags: ['main'],
+      presentationOrder: { chapter: 0, pos: 0 },
+      episodeId: 'ep-0',
+      presentationSpans: [
+        { episodeId: 'ep-0', pos: 0 },
+        { episodeId: 'ep-1', pos: 0 },
+      ],
+    });
+    if (withSpans.op === 'add_scene') {
+      expect(withSpans.scene.episodeId).toBe('ep-0');
+      expect(withSpans.scene.presentationSpans).toEqual([
+        { episodeId: 'ep-0', pos: 0 },
+        { episodeId: 'ep-1', pos: 0 },
+      ]);
+    }
+  });
+
+  it('buildNewSceneAtChapterAction 传 episodes 时新场立即写入匹配 episodeId', () => {
+    const g = parseGraph({
+      lines: [{ id: 'main', name: '主线', type: 'main' }],
+      nodes: [],
+      edges: [],
+    });
+    const action = buildNewSceneAtChapterAction(g, 2, { episodes });
+    expect(action.scene.episodeId).toBe('ep-2');
+    expect(action.scene.presentationOrder).toEqual({ chapter: 2, pos: 0 });
+  });
+
+  it('applyChapterDrop 传 episodes 时同步目标章 episodeId，syncSceneGraphEpisodes 补齐裸 chapter 场景', () => {
+    expect(resolveEpisodeIdForChapter(episodes, 2)).toBe('ep-2');
+    const g = parseGraph({
+      lines: [{ id: 'main', name: '主线', type: 'main' }],
+      nodes: [
+        {
+          id: 's1',
+          storyTime: 0,
+          role: 'normal',
+          lineTags: ['main'],
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+        {
+          id: 's2',
+          storyTime: 1,
+          role: 'normal',
+          lineTags: ['main'],
+          presentationOrder: { chapter: 0, pos: 1 },
+          presentationSpans: [
+            { episodeId: 'ep-0', pos: 1 },
+            { episodeId: 'ep-1', pos: 0 },
+          ],
+        },
+      ],
+      edges: [],
+    });
+    const dropped = applyChapterDrop(g, 's1', 2, episodes);
+    expect(dropped.nodes.find((n) => n.id === 's1')?.episodeId).toBe('ep-2');
+
+    const synced = syncSceneGraphEpisodes(g, episodes);
+    expect(synced.nodes.find((n) => n.id === 's1')?.episodeId).toBe('ep-0');
+    // 多章 presentationSpans 节点保持原样不被破坏
+    expect(synced.nodes.find((n) => n.id === 's2')?.presentationSpans).toHaveLength(2);
+    expect(synced.nodes.find((n) => n.id === 's2')?.episodeId).toBeUndefined();
   });
 });

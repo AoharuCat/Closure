@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDialogA11y } from '../../shared/hooks/useDialogA11y';
+import type { CliProtocol } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useAgyBridgeStore } from '../../shared/store/agyBridgeStore';
 import { fetchAgyBridgeStatus, setAgyBridgeConsent } from '../../shared/api/agyBridge';
+import { getCliBridgeConsent, setCliBridgeConsent } from '../../shared/api/cliBridge';
 import { AgyTosRiskNote } from '../../shared/components/AgyTosRiskNote';
-
-/**
- * 披露「约 17MB」的尺度来源（CR-18，子4 CR 批）：W0 装机实测快照（2026-09-12，
- * agy 1.2.2 的 `~/.gemini` 体积）——**探测常量单源**（shell 侧披露常量
- * AGY_GEMINI_COPY_SIZE_HINT_MB 同注同源），agy 升级后体积漂移须两处同步校准，
- * 不在文案里手抄数字。
- */
-export const AGY_GEMINI_COPY_SIZE_HINT_MB = 17;
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+} from '../../shared/components/fluent';
+import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 
 /**
  * agy MCP 工具桥知情同意对话框（09-12 子4 W6，design §4.3/§8 交付清单 1）。
@@ -24,7 +29,7 @@ export const AGY_GEMINI_COPY_SIZE_HINT_MB = 17;
  *
  * 两态两路（dispatch 拍板：对话框只有「立即授权」/「暂不启用」两路，关闭 = 记住拒绝，
  * 无其他绕过面）：
- * - missing-consent：披露四件（拷贝内容〔含缓存登录凭据〕/ 落点〔副本根路径实显〕/
+ * - missing-consent：披露必要认证材料、临时隔离环境、
  *   生命周期/全局零写入）+ ToS 备注（共享组件 AgyTosRiskNote——文案单源
  *   settings.cliTosRiskNote，不立第二文案源）。「立即授权」= allowed（写后若用户
  *   deny/ask 规则压住 → 翻冲突态展示指引）；「暂不启用」/Esc/遮罩/X = declined
@@ -38,40 +43,74 @@ export const AGY_GEMINI_COPY_SIZE_HINT_MB = 17;
  * CR-11（子4 CR 批）：busy 期间（in-flight authorize/decline）Esc/遮罩/X 不得触发
  * declined 并发写——与 authorize 竞速会把用户刚点的「允许」翻成「拒绝」落盘。
  * 用 ref 守卫（React state 在同事件批内不即时可见，ref 同步置位零竞窗）。
+ *
+ * F5（09-27-fluent2-writing-reviews D2）：旧自制 overlay/useDialogA11y 退役，Fluent Dialog
+ * 承载焦点/Escape/遮罩轻关闭；一切 dismiss 请求（Esc/遮罩/X）经 onOpenChange 收敛到
+ * handleDismiss——busy 窗口 no-op（受控 open 态不动即不关），两态关闭语义不变。
  */
 export function AgyBridgeConsentDialog() {
   const ask = useAgyBridgeStore((s) => s.ask);
-  const homeRoot = useAgyBridgeStore((s) => s.status?.homeRoot);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const showToast = useToastStore((s) => s.showToast);
   const { t } = useI18n(resolvedLocale);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const readVersion = useRef(0);
 
   const open = ask !== null;
+  const motion = useDialogMotion(open);
   const inConflict = ask?.state === 'conflict';
+  const protocol = ask?.protocol ?? 'antigravity-cli';
+  const legacy = protocol === 'antigravity-cli';
+  const providerKeys: Record<CliProtocol, string> = {
+    'antigravity-cli': 'settings.protocolAntigravityCli',
+    'codex-cli': 'settings.protocolCodexCli',
+    'claude-code-cli': 'settings.protocolClaudeCodeCli',
+  };
+  const title = legacy
+    ? t('agyBridge.consentTitle')
+    : t('settings.cliConsentTitle', { provider: t(providerKeys[protocol]) });
 
   const closeAsk = useAgyBridgeStore((s) => s.closeAsk);
   const openAsk = useAgyBridgeStore((s) => s.openAsk);
   const setStatus = useAgyBridgeStore((s) => s.setStatus);
+  const setCliStatus = useAgyBridgeStore((s) => s.setCliStatus);
 
   /** 拒绝 = 持久记住（AC6）：对话框的一切「不走授权」出口（暂不启用钮/X/Esc/遮罩）都收敛到这。 */
   const decline = useCallback(async () => {
-    if (busyRef.current || useAgyBridgeStore.getState().ask === null) return;
+    const source = useAgyBridgeStore.getState().ask;
+    if (busyRef.current || source === null) return;
+    readVersion.current += 1;
     busyRef.current = true;
     setBusy(true);
-    const result = await setAgyBridgeConsent('declined');
-    busyRef.current = false;
-    setBusy(false);
-    if (result === null || !result.ok) {
-      showToast(t('agyBridge.declineWriteFailed'), 'error');
-      return;
+    try {
+      if (source.protocol !== undefined && source.protocol !== 'antigravity-cli') {
+        const view = await setCliBridgeConsent(source.protocol, 'declined');
+        setCliStatus(view);
+        if (view.state !== 'declined') throw new Error('Consent was not declined');
+      } else {
+        const result = await setAgyBridgeConsent('declined');
+        if (result === null || !result.ok) throw new Error('Consent write failed');
+        setStatus(result.view);
+        setCliStatus({
+          protocol: 'antigravity-cli',
+          state: result.view.state,
+          conflicts: result.view.conflicts,
+        });
+      }
+      if (useAgyBridgeStore.getState().ask !== source) return;
+      showToast(
+        t(legacy ? 'agyBridge.consentDeclinedDone' : 'settings.cliConsentDeclined'),
+        'info',
+      );
+      closeAsk();
+    } catch {
+      showToast(t(legacy ? 'agyBridge.declineWriteFailed' : 'settings.cliConsentFailed'), 'error');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
-    setStatus(result.view);
-    showToast(t('agyBridge.consentDeclinedDone'), 'info');
-    closeAsk();
-  }, [closeAsk, setStatus, showToast, t]);
+  }, [closeAsk, setStatus, setCliStatus, showToast, t, legacy]);
 
   /** 关闭语义二分：冲突态 = 纯收起（不持久化）；征询态 = 拒绝记住。busy 期间一律不吃（CR-11）。 */
   const handleDismiss = useCallback(() => {
@@ -85,132 +124,180 @@ export function AgyBridgeConsentDialog() {
     void decline();
   }, [closeAsk, decline]);
 
-  useDialogA11y(dialogRef, handleDismiss);
+  useModalStackRegistration('agy-bridge-consent-dialog', open, 'dialog', handleDismiss);
 
   // 打开时拉状态面（每次现读同 shell 语义）：副本根路径实显 + 冲突面即时刷新
   //（征询期间用户/外部改了 agy settings → conflict 即时反映；cancelled 防在途落到已关对话框）。
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void fetchAgyBridgeStatus().then((view) => {
-      if (cancelled || view === null) return;
-      setStatus(view);
-      if (view.state === 'conflict') {
-        openAsk({ state: 'conflict', conflicts: view.conflicts });
-      }
-    });
+    const version = ++readVersion.current;
+    if (legacy) {
+      void fetchAgyBridgeStatus().then((view) => {
+        if (cancelled || version !== readVersion.current || view === null) return;
+        setStatus(view);
+        setCliStatus({ protocol, state: view.state, conflicts: view.conflicts });
+        if (view.state === 'conflict')
+          openAsk({ protocol, state: 'conflict', conflicts: view.conflicts });
+      });
+    } else {
+      void getCliBridgeConsent(protocol)
+        .then((view) => {
+          if (cancelled || version !== readVersion.current) return;
+          setCliStatus(view);
+          if (view.state === 'conflict')
+            openAsk({ protocol, state: 'conflict', conflicts: [...view.conflicts] });
+        })
+        .catch(() => {
+          if (!cancelled && version === readVersion.current)
+            showToast(t('settings.cliConsentFailed'), 'error');
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, [open, setStatus, openAsk]);
+  }, [open, protocol, legacy, setStatus, setCliStatus, openAsk, showToast, t]);
 
   async function authorize() {
-    if (busyRef.current || ask === null) return;
+    const source = useAgyBridgeStore.getState().ask;
+    if (busyRef.current || source === null) return;
+    readVersion.current += 1;
     busyRef.current = true;
     setBusy(true);
-    const result = await setAgyBridgeConsent('allowed');
-    busyRef.current = false;
-    setBusy(false);
-    if (result === null || !result.ok) {
-      showToast(t('agyBridge.consentWriteFailed'), 'error');
-      return;
+    try {
+      const view =
+        source.protocol !== undefined && source.protocol !== 'antigravity-cli'
+          ? await setCliBridgeConsent(source.protocol, 'granted')
+          : await (async () => {
+              const result = await setAgyBridgeConsent('allowed');
+              if (result === null || !result.ok) throw new Error('Consent write failed');
+              setStatus(result.view);
+              return {
+                protocol: 'antigravity-cli' as const,
+                state: result.view.state,
+                conflicts: result.view.conflicts,
+              };
+            })();
+      setCliStatus(view);
+      if (useAgyBridgeStore.getState().ask !== source) return;
+      if (view.state === 'conflict') {
+        openAsk({ protocol: view.protocol, state: 'conflict', conflicts: [...view.conflicts] });
+        return;
+      }
+      if (view.state !== 'ok') throw new Error('Consent was not granted');
+      showToast(
+        t(legacy ? 'agyBridge.consentAuthorizeDone' : 'settings.cliConsentRetry'),
+        'success',
+      );
+      closeAsk();
+    } catch {
+      showToast(t(legacy ? 'agyBridge.consentWriteFailed' : 'settings.cliConsentFailed'), 'error');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
-    setStatus(result.view);
-    if (result.view.state === 'conflict') {
-      // 同意已落盘但用户 deny/ask 规则压住（allow 被压制）→ 翻冲突态：列规则原文 +
-      // 指引自行调整（E2E 三态之「冲突（阻断 + 指引文案）」）。
-      openAsk({ state: 'conflict', conflicts: result.view.conflicts });
-      return;
-    }
-    showToast(t('agyBridge.consentAuthorizeDone'), 'success');
-    closeAsk();
   }
 
   if (!open || ask === null) return null;
 
   return (
-    <div
-      className="agybridge-consent-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('agyBridge.consentTitle')}
-      onClick={handleDismiss}
+    <Dialog
+      open
+      onOpenChange={(_, data) => {
+        if (!data.open) handleDismiss();
+      }}
+      {...motion.dialog}
     >
-      <div
-        className="agybridge-consent-dialog"
-        ref={dialogRef}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
+      <DialogSurface
+        className="closure-global-dialog closure-global-dialog--lg agybridge-consent-dialog"
+        aria-label={title}
+        {...motion.surface}
       >
-        <header className="agybridge-consent-header">
-          <h2>{t('agyBridge.consentTitle')}</h2>
-          <button
-            type="button"
-            className="agybridge-consent-close"
-            aria-label={t('agyBridge.close')}
-            onClick={handleDismiss}
+        <DialogBody>
+          <DialogTitle
+            action={
+              <Button
+                appearance="subtle"
+                icon={<FluentIcon name="close" />}
+                aria-label={t('agyBridge.close')}
+                onClick={handleDismiss}
+              />
+            }
           >
-            <span className="material-symbols-outlined" aria-hidden="true">close</span>
-          </button>
-        </header>
-        <p className="agybridge-consent-intro">{t('agyBridge.consentIntro')}</p>
+            {title}
+          </DialogTitle>
+          <DialogContent>
+            <p className="agybridge-consent-intro closure-dialog-description">
+              {t(legacy ? 'agyBridge.consentIntro' : 'settings.cliConsentDisclosure')}
+            </p>
 
-        <div className="agybridge-consent-body">
-          {inConflict ? (
-            <div className="agybridge-consent-conflict" role="alert">
-              <span className="agybridge-consent-conflict-title">{t('agyBridge.conflictTitle')}</span>
-              <ul className="agybridge-conflict-rules">
-                {(ask.conflicts.length > 0 ? ask.conflicts : ['mcp(*)']).map((rule) => (
-                  <li key={rule}><code>{rule}</code></li>
-                ))}
-              </ul>
-              <span className="agybridge-consent-hint">{t('agyBridge.conflictHint')}</span>
+            <div className="agybridge-consent-body">
+              {inConflict ? (
+                <div className="agybridge-consent-conflict" role="alert">
+                  <span className="agybridge-consent-conflict-title">
+                    {t(legacy ? 'agyBridge.conflictTitle' : 'settings.cliConsentConflict')}
+                  </span>
+                  <ul className="agybridge-conflict-rules">
+                    {ask.conflicts.map((rule) => (
+                      <li key={rule}>
+                        <code>{rule}</code>
+                      </li>
+                    ))}
+                  </ul>
+                  {ask.conflicts.length === 0 ? (
+                    <span>{t('agyBridge.conflictReasonUnavailable')}</span>
+                  ) : null}
+                  <span className="agybridge-consent-hint">
+                    {t(legacy ? 'agyBridge.conflictHint' : 'settings.cliConsentConflictHint')}
+                  </span>
+                </div>
+              ) : legacy ? (
+                <>
+                  <dl className="agybridge-disclosure">
+                    <dt>{t('agyBridge.disclosureCopiesLabel')}</dt>
+                    <dd>{t('agyBridge.disclosureCopies')}</dd>
+                  </dl>
+                  <dl className="agybridge-disclosure">
+                    <dt>{t('agyBridge.disclosureWhereLabel')}</dt>
+                    <dd>{t('agyBridge.disclosureWhere')}</dd>
+                  </dl>
+                  <dl className="agybridge-disclosure">
+                    <dt>{t('agyBridge.disclosureLifecycleLabel')}</dt>
+                    <dd>{t('agyBridge.disclosureLifecycle')}</dd>
+                  </dl>
+                  <dl className="agybridge-disclosure">
+                    <dt>{t('agyBridge.disclosureNoGlobalWriteLabel')}</dt>
+                    <dd>{t('agyBridge.disclosureNoGlobalWrite')}</dd>
+                  </dl>
+                  <AgyTosRiskNote t={t} className="agybridge-consent-tos" />
+                  <p className="agybridge-consent-hint">{t('agyBridge.declineHint')}</p>
+                </>
+              ) : (
+                <>
+                  <p className="agybridge-consent-hint">{t('settings.cliConsentIsolationHint')}</p>
+                  <p className="agybridge-consent-hint">{t('settings.cliConsentTextOnlyHint')}</p>
+                </>
+              )}
             </div>
-          ) : (
-            <>
-              <dl className="agybridge-disclosure">
-                <dt>{t('agyBridge.disclosureCopiesLabel')}</dt>
-                {/* CR-18：MB 数走探测常量插值（单源注明来源——不手抄数字）。 */}
-                <dd>{t('agyBridge.disclosureCopies', { sizeMb: AGY_GEMINI_COPY_SIZE_HINT_MB })}</dd>
-              </dl>
-              <dl className="agybridge-disclosure">
-                <dt>{t('agyBridge.disclosureWhereLabel')}</dt>
-                <dd>
-                  {t('agyBridge.disclosureWhere')}
-                  {homeRoot ? <span className="agybridge-disclosure-path" title={homeRoot}>{homeRoot}</span> : null}
-                </dd>
-              </dl>
-              <dl className="agybridge-disclosure">
-                <dt>{t('agyBridge.disclosureLifecycleLabel')}</dt>
-                <dd>{t('agyBridge.disclosureLifecycle')}</dd>
-              </dl>
-              <dl className="agybridge-disclosure">
-                <dt>{t('agyBridge.disclosureNoGlobalWriteLabel')}</dt>
-                <dd>{t('agyBridge.disclosureNoGlobalWrite')}</dd>
-              </dl>
-              <AgyTosRiskNote t={t} className="agybridge-consent-tos" />
-              <p className="agybridge-consent-hint">{t('agyBridge.declineHint')}</p>
-            </>
-          )}
-        </div>
-
-        <footer className="agybridge-consent-footer">
-          {inConflict ? (
-            <button type="button" disabled={busy} onClick={handleDismiss}>
-              {t('agyBridge.close')}
-            </button>
-          ) : (
-            <>
-              <button type="button" disabled={busy} onClick={() => void decline()}>
-                {t('agyBridge.decline')}
-              </button>
-              <button type="button" className="primary" disabled={busy} onClick={() => void authorize()}>
-                {t('agyBridge.authorize')}
-              </button>
-            </>
-          )}
-        </footer>
-      </div>
-    </div>
+          </DialogContent>
+          <DialogActions className="agybridge-consent-footer">
+            {inConflict ? (
+              <Button disabled={busy} onClick={handleDismiss}>
+                {t('agyBridge.close')}
+              </Button>
+            ) : (
+              <>
+                <Button disabled={busy} onClick={() => void decline()}>
+                  {t(legacy ? 'agyBridge.decline' : 'settings.cliConsentTextOnly')}
+                </Button>
+                <Button appearance="primary" disabled={busy} onClick={() => void authorize()}>
+                  {t(legacy ? 'agyBridge.authorize' : 'settings.cliConsentGrant')}
+                </Button>
+              </>
+            )}
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

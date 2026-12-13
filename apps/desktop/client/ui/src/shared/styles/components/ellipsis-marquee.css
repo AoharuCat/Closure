@@ -1,0 +1,94 @@
+/* Global hover/focus single-line ellipsis marquee + reduced-motion tooltip fallback.
+ *
+ * Design guards (design-system.md §5 / §9 / §16 / §19):
+ * - Zero raw colours: edge fade masks use only `currentColor` and `transparent`.
+ * - Zero bare z-index: fallback tooltip uses `var(--z-tooltip)`.
+ * - Zero backdrop-filter outside materials.css: fallback tooltip composes `.closure-acrylic`.
+ * - Zero transform on Fluent overlay surfaces; zero border/padding/background on Fluent select hosts. */
+
+/* Dedicated text leaf inside unified Fluent Select <Option> so the leading check icon
+ * stays stationary while only the overflowing option label scrolls. */
+
+.closure-option__text {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closure-marquee-active {
+  text-overflow: clip !important;
+  scrollbar-width: none;
+  scroll-behavior: auto !important;
+}
+
+.closure-marquee-active::-webkit-scrollbar {
+  display: none;
+}
+
+.closure-marquee-active[data-marquee-edge="right"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    currentColor 0,
+    currentColor calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    currentColor 0,
+    currentColor calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+.closure-marquee-active[data-marquee-edge="both"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    currentColor 14px,
+    currentColor calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    currentColor 14px,
+    currentColor calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+.closure-marquee-active[data-marquee-edge="left"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    currentColor 14px,
+    currentColor 100%
+  );
+  mask-image: linear-gradient(to right, transparent 0, currentColor 14px, currentColor 100%);
+}
+
+/* Singleton acrylic tooltip used when reduced motion is enabled or when an overflowing
+ * element is a mixed container (icons + bare text) that cannot safely scroll `scrollLeft`. */
+
+.closure-marquee-tooltip {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+  box-sizing: border-box;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: var(--radius-layer);
+  border: 1px solid var(--layer-stroke);
+  box-shadow: var(--elevation-16);
+  color: var(--on-surface);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

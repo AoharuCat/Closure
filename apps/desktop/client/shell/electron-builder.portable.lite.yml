@@ -1,0 +1,196 @@
+# 标准轻量便携目录版（Portable Lite · 方案 A1 · 内置 llama-server b12676 与 ONNX 运行时，不含多 GB 模型权重）。
+appId: com.aoharucat.closure
+productName: Closure
+copyright: Copyright © 2026 AoharuCat
+
+directories:
+  output: ../../../../release/portable-lite
+  buildResources: resources
+
+files:
+  - dist/**
+  - resources/**
+  # Target-specific runtime, model and notices remain ordinary files outside asar.
+  - "!resources/local-embedding/**"
+  - "!resources/local-llama/**"
+  - "!resources/research-engine/**"
+  - "!resources/agy-bridge/native/**"
+  - "!dist/agy-bridge/native/**"
+  - "!resources/agy-bridge/mcpServer.mjs"
+  - "!dist/agy-bridge/mcpServer.mjs"
+  # craft KB 种子走下方 extraResources（asar 外），同主 yml。
+  - "!resources/craft-kb/**"
+  - "!resources/skills/**"
+  - "!resources/showcase-project/**"
+  - "!resources/visual-kb/**"
+  - package.json
+  - node_modules/**
+  # SDK controls the user-selected installed CLI; no SDK CLI binaries are redistributed.
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk/cli.js"
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk/cli.exe"
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk/cli/**"
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk-{linux,darwin,win32}-*/**"
+  # Trim packaging bloat. These are either non-runtime build artifacts, retired packages,
+  # or pure-JS libs that electron-vite already bundles into dist/main and dist/renderer.
+  - "!dist/main/lancedb.*.node"
+  - "!node_modules/@lancedb/**"
+  - "!node_modules/apache-arrow/**"
+  - "!node_modules/onnxruntime-web/**"
+  - "!node_modules/@huggingface/transformers/**"
+  # Portable targets win32-x64 only; multi-platform ymls delegate exact arch pruning to afterPackSlim.mjs.
+  - "!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**"
+  - "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
+  - "!node_modules/better-sqlite3/prebuilds/!(win32-x64).node"
+  - "!node_modules/better-sqlite3/deps/**"
+  - "!node_modules/better-sqlite3/src/**"
+  - "!node_modules/better-sqlite3/build/Release/obj/**"
+  - "!node_modules/react/**"
+  - "!node_modules/react-dom/**"
+  - "!node_modules/@closure/shared-contracts/**"
+  - "!node_modules/@closure/desktop-agent/**"
+  - "!node_modules/@closure/model-protocols/**"
+  - "!node_modules/@closure/novelai-core/**"
+  - "!node_modules/@closure/story-sync/**"
+  - "!node_modules/@earendil-works/chord/**"
+  - "!node_modules/@earendil-works/pi-durable/**"
+  - "!node_modules/@earendil-works/pi-schema/**"
+  - "!node_modules/@earendil-works/pi-ai/node_modules/**"
+  - "!node_modules/@earendil-works/pi-ai/dist/providers/**"
+  - "!node_modules/@earendil-works/pi-ai/dist/utils/**"
+  - "!node_modules/openai/**"
+  - "!node_modules/@google/genai/**"
+  - "!node_modules/web-streams-polyfill/**"
+  - "!node_modules/@modelcontextprotocol/server/**"
+  - "!node_modules/@modelcontextprotocol/client/**"
+  - "!node_modules/@modelcontextprotocol/node/**"
+  - "!node_modules/@modelcontextprotocol/core/**"
+  - "!node_modules/@agentclientprotocol/sdk/**"
+  - "!node_modules/opencc-js/**"
+  - "!node_modules/isomorphic-git/**"
+  - "!node_modules/mammoth/**"
+  - "!node_modules/jszip/**"
+  - "!node_modules/node-html-parser/**"
+  - "!node_modules/turndown/**"
+  - "!node_modules/@mixmark-io/domino/**"
+  - "!node_modules/google-auth-library/**"
+  - "!node_modules/jose/**"
+  - "!node_modules/undici/**"
+  - "!node_modules/typebox/**"
+  - "!node_modules/protobufjs/**"
+  - "!node_modules/@silvia-odwyer/photon/**"
+  - "!node_modules/@smithy/**"
+  - "!node_modules/pdfjs-dist/build/**"
+  - "!node_modules/pdfjs-dist/web/**"
+  - "!node_modules/pdfjs-dist/legacy/web/**"
+  - "!node_modules/pdfjs-dist/image_decoders/**"
+  - "!node_modules/pdfjs-dist/legacy/image_decoders/**"
+  - "!node_modules/pdfjs-dist/types/**"
+  - "!node_modules/pdfjs-dist/**/*.min.mjs"
+  - "!node_modules/playwright-core/lib/vite/**"
+  - "!node_modules/@anthropic-ai/sdk/src/**"
+  - "!node_modules/@napi-rs/canvas-*/icudtl.dat"
+  - "!node_modules/**/*.map"
+  - "!node_modules/**/*.d.ts"
+  - "!node_modules/**/*.d.mts"
+  - "!node_modules/**/*.d.cts"
+  - "!node_modules/**/*.tsbuildinfo"
+  - "!node_modules/**/{test,tests,__tests__,example,examples,docs}/**"
+
+# 2026-11-21 全球 10 大主流 LTR 语言包（从 55 国 48.3 MB 压至 ~8 MB）
+electronLanguages:
+  - zh-CN
+  - zh-TW
+  - en-US
+  - ja
+  - ko
+  - es
+  - fr
+  - de
+  - pt-BR
+  - ru
+
+# asar 外轻量核心运行时静态资源（方案 A1：跨平台元数据在共享 extraResources，Win-only 运行时移入 win.extraResources）：
+extraResources:
+  # Plan A1: cross-platform catalog metadata stays in shared extraResources;
+  # Win-only PE binaries (local-llama/runtime & win32-x64 local-embedding) live under win.extraResources.
+  - from: resources
+    to: .
+    filter:
+      - "local-llama/catalog.json"
+  # Disjoint app-owned helper; staged local-embedding cannot overwrite it.
+  - from: main/runtime/mineruOwnedJob.py
+    to: mineruOwnedJob.py
+  # App-owned MCP entry must match the packaged main resolvers.
+  - from: resources/agy-bridge/mcpServer.mjs
+    to: agy-bridge/mcpServer.mjs
+  - from: resources/craft-kb
+    to: craft-kb
+  - from: ../../agent/prompts
+    to: prompts
+  - from: resources/skills
+    to: skills
+  - from: resources/showcase-project
+    to: showcase-project
+  - from: resources/visual-kb
+    to: visual-kb
+  - from: ../../../../LICENSE
+    to: LICENSE
+  - from: ../../../../NOTICE
+    to: NOTICE
+  - from: ../../../../LICENSES
+    to: LICENSES
+  - from: ../../agent/src/lint/vendor/llmlint/LICENSE
+    to: LICENSES/llmlint-LICENSE.txt
+
+beforePack: build/beforePackOriginalLicenses.mjs
+afterPack: build/afterPackSlim.mjs
+
+asar: true
+asarUnpack:
+  # Catalog identity checks require ordinary application-owned file metadata.
+  - "resources/mineru-manifest.json"
+  - "node_modules/@earendil-works/pi-codemode/**"
+  - "node_modules/quickjs-wasi/**"
+  - "node_modules/@node-rs/**"
+  - "**/*.node"
+  - "**/*.dylib"
+  - "**/*.metallib"
+  - "node_modules/better-sqlite3/**"
+  # sqlite-vec loadable extension binaries (.dll/.dylib/.so). SQLite cannot read
+  # inside an asar, so they must be unpacked; the @photostructure/sqlite-vec
+  # fork's getLoadablePath() rewrites app.asar -> app.asar.unpacked to find them.
+  - "**/@photostructure/sqlite-vec/**/*.{so,dylib,dll}"
+  # Video research subprocess (ELECTRON_RUN_AS_NODE=1) executes ESM outside asar
+  # and resolves dsh-video-storyboard from the sibling unpacked node_modules tree.
+  - "dist/research-media/mediaWorker.mjs"
+  - "node_modules/dsh-video-storyboard/**"
+
+npmRebuild: false
+buildDependenciesFromSource: false
+
+win:
+  icon: resources/icon.ico
+  # App-owned Windows native token/Job helper (.exe) and win32-x64 local runtimes stay isolated
+  # to Windows builds so non-Windows builds never bundle foreign PE binaries.
+  extraResources:
+    - from: resources/agy-bridge/native
+      to: agy-bridge/native
+    - from: resources
+      to: .
+      filter:
+        - "local-llama/runtime/**/*"
+        - "research-engine/**/*"
+    - from: resources/local-embedding/runtime/node_modules
+      to: local-embedding/runtime/node_modules
+    - from: resources/local-embedding/notices
+      to: local-embedding/notices
+  target:
+    - target: dir
+      arch:
+        - x64
+
+publish:
+  provider: github
+  owner: AoharuCat
+  repo: Closure
+  releaseType: release

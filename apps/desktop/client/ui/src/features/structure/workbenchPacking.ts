@@ -180,7 +180,7 @@ function titleUnits(title: string): number {
  */
 function charsPerLineBudget(spanCols: number, geo: PackingGeometry): number {
   const single = Math.floor(
-    (geo.colWidth - geo.chipPadX - geo.ordinalWidth - geo.ordinalGapX) / geo.charWidth
+    (geo.colWidth - geo.chipPadX - geo.ordinalWidth - geo.ordinalGapX) / geo.charWidth,
   );
   return Math.max(1, single, geo.charsPerExtraCol * spanCols);
 }
@@ -193,12 +193,12 @@ function charsPerLineBudget(spanCols: number, geo: PackingGeometry): number {
 export function estimateChipHeight(
   title: string,
   spanCols: number,
-  geo: PackingGeometry = WORKBENCH_PACKING_GEO
+  geo: PackingGeometry = WORKBENCH_PACKING_GEO,
 ): number {
   const lines = Math.max(1, Math.ceil(titleUnits(title) / charsPerLineBudget(spanCols, geo)));
   return Math.max(
     geo.minChipHeight,
-    Math.ceil(lines * geo.lineHeight + geo.chipPadY + geo.chipBorderY)
+    Math.ceil(lines * geo.lineHeight + geo.chipPadY + geo.chipBorderY),
   );
 }
 
@@ -211,12 +211,12 @@ export function estimateChipHeight(
  */
 export function chipHeightFromContent(
   titleBoxHeight: number,
-  geo: PackingGeometry = WORKBENCH_PACKING_GEO
+  geo: PackingGeometry = WORKBENCH_PACKING_GEO,
 ): number {
   const content = Number.isFinite(titleBoxHeight) ? titleBoxHeight : 0;
   return Math.max(
     geo.minChipHeight,
-    Math.max(geo.ordinalHeight, content) + geo.chipPadY + geo.chipBorderY
+    Math.max(geo.ordinalHeight, content) + geo.chipPadY + geo.chipBorderY,
   );
 }
 
@@ -230,12 +230,12 @@ export function chipHeightFromContent(
  */
 export function packLaneChips(
   chips: readonly PackChipInput[],
-  geo: PackingGeometry = WORKBENCH_PACKING_GEO
+  geo: PackingGeometry = WORKBENCH_PACKING_GEO,
 ): LanePacking {
   const ordered = [...chips].sort(
     (a, b) =>
-      (Number.isFinite(a.readIndex) ? a.readIndex : Number.MAX_SAFE_INTEGER)
-      - (Number.isFinite(b.readIndex) ? b.readIndex : Number.MAX_SAFE_INTEGER)
+      (Number.isFinite(a.readIndex) ? a.readIndex : Number.MAX_SAFE_INTEGER) -
+      (Number.isFinite(b.readIndex) ? b.readIndex : Number.MAX_SAFE_INTEGER),
   );
   // 已放卡带（content 坐标：y=0 = 线内容顶，不含 lanePadTop——输出时统一加）。
   const placed: { start: number; end: number; top: number; bottom: number }[] = [];
@@ -254,7 +254,7 @@ export function packLaneChips(
     let y = candidates[candidates.length - 1] ?? 0; // 兜底 = 最深底边候选（必然无碰撞）
     for (const cand of candidates) {
       const collide = blockers.some(
-        (p) => cand < p.bottom + geo.chipGapY && p.top < cand + height + geo.chipGapY
+        (p) => cand < p.bottom + geo.chipGapY && p.top < cand + height + geo.chipGapY,
       );
       if (!collide) {
         y = cand;
@@ -274,7 +274,7 @@ export function packLaneChips(
   return {
     byNode,
     laneHeight: roundPx(
-      Math.max(geo.minLaneHeight, geo.lanePadTop + maxBottom + geo.lanePadBottom)
+      Math.max(geo.minLaneHeight, geo.lanePadTop + maxBottom + geo.lanePadBottom),
     ),
   };
 }

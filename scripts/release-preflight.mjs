@@ -6,6 +6,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scanPublicWorktreeWhitelist } from './publish-public.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fail = [];
@@ -44,7 +45,9 @@ if (rootVersion !== null && shellVersion !== null) {
   if (rootVersion === shellVersion) {
     ok.push(`版本一致: ${rootVersion}（根 + shell）`);
   } else {
-    fail.push(`版本不一致: 根 ${rootVersion} vs shell ${shellVersion}（跑 node scripts/set-version.mjs <版号>）`);
+    fail.push(
+      `版本不一致: 根 ${rootVersion} vs shell ${shellVersion}（跑 node scripts/set-version.mjs <版号>）`,
+    );
   }
 }
 
@@ -62,7 +65,9 @@ const SLUG_FILES = [
   'docs/deployment/windows-installer.md',
   '_bmad-output/planning-artifacts/architecture.md',
   'apps/desktop/client/shell/electron-builder.yml',
+  'apps/desktop/client/shell/electron-builder.lite.yml',
   'apps/desktop/client/shell/electron-builder.portable.yml',
+  'apps/desktop/client/shell/electron-builder.portable.lite.yml',
   'apps/desktop/client/shell/main/ipc/updateIpc.ts',
   'apps/desktop/client/ui/src/shared/components/settings/AboutSettingsPage.tsx',
 ];
@@ -77,10 +82,14 @@ for (const rel of SLUG_FILES) {
   const stale = owners.filter((o) => o !== EXPECTED_OWNER);
   if (stale.length > 0) {
     slugOk = false;
-    fail.push(`${rel}: 陈旧 owner 引用 ${[...new Set(stale)].join(', ')}（应为 ${EXPECTED_OWNER}）`);
+    fail.push(
+      `${rel}: 陈旧 owner 引用 ${[...new Set(stale)].join(', ')}（应为 ${EXPECTED_OWNER}）`,
+    );
   }
   // 裸 profile 链接（github.com/<owner> 不带 /Closure）也核对——历史事故形态之一
-  const bare = [...text.matchAll(/github\.com\/(AoharuCat|chillison)\b(?!\/Closure)/g)].map((m) => m[1]);
+  const bare = [...text.matchAll(/github\.com\/(AoharuCat|chillison)\b(?!\/Closure)/g)].map(
+    (m) => m[1],
+  );
   if (bare.includes('chillison')) {
     slugOk = false;
     fail.push(`${rel}: 残留 github.com/chillison 裸链接`);
@@ -104,7 +113,97 @@ if (changelog !== null && rootVersion !== null) {
   }
 }
 
-// ── 4. 工作树干净（publish-public 同步只认 HEAD）──
+// ── 4. 公仓白名单脱敏扫描（拦截真实 Cloudflare Workers 子域 / D1 database_id / 私密观测配置）──
+try {
+  const { fileCount, findings } = scanPublicWorktreeWhitelist(ROOT);
+  if (findings.length === 0) {
+    ok.push(`公仓白名单脱敏扫描通过（${fileCount} 个跟踪文件零敏感标识残留）`);
+  } else {
+    for (const item of findings) fail.push(`防泄漏扫描拦截: ${item}`);
+  }
+} catch (err) {
+  fail.push(`公仓白名单脱敏扫描执行失败: ${err instanceof Error ? err.message : String(err)}`);
+}
+
+// ── 4b. macOS entitlements 与 electron-builder*.yml mac: 引用一致性 ──
+const MAC_ENTITLEMENTS_FILES = [
+  'apps/desktop/client/shell/build/entitlements.mac.plist',
+  'apps/desktop/client/shell/build/entitlements.mac.inherit.plist',
+];
+const MAC_BUILDER_CONFIGS = [
+  'apps/desktop/client/shell/electron-builder.yml',
+  'apps/desktop/client/shell/electron-builder.lite.yml',
+];
+let macEntOk = true;
+for (const rel of MAC_ENTITLEMENTS_FILES) {
+  const content = read(rel);
+  if (content === null) {
+    macEntOk = false;
+    continue;
+  }
+  if (!content.includes('<plist') || !content.includes('<dict>') || !content.includes('</plist>')) {
+    macEntOk = false;
+    fail.push(`${rel}: 非法 Apple plist XML 结构`);
+  }
+  if (
+    content.includes('com.apple.security.app-sandbox') ||
+    content.includes('com.apple.security.cs.allow-dyld-environment-variables')
+  ) {
+    macEntOk = false;
+    fail.push(`${rel}: 含禁止的 app-sandbox 或 allow-dyld-environment-variables 权限项`);
+  }
+}
+function extractTopLevelYamlSection(content, sectionName) {
+  const lines = content.split(/\r?\n/);
+  const headerRe = new RegExp(`^${sectionName}:\\s*(?:#.*)?$`);
+  let start = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (headerRe.test(lines[i])) {
+      start = i + 1;
+      break;
+    }
+  }
+  if (start < 0) return '';
+  const body = [];
+  for (let i = start; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^[A-Za-z_][\w-]*:/.test(line)) break;
+    body.push(line);
+  }
+  return body.join('\n');
+}
+
+for (const rel of MAC_BUILDER_CONFIGS) {
+  const content = read(rel);
+  if (content === null) {
+    macEntOk = false;
+    continue;
+  }
+  const macBlock = extractTopLevelYamlSection(content, 'mac');
+  const entMatch = macBlock.match(/^\s+entitlements:\s*([^\r\n#]+)/m);
+  const inheritMatch = macBlock.match(/^\s+entitlementsInherit:\s*([^\r\n#]+)/m);
+  const entRef = entMatch?.[1]?.trim().replace(/^["']|["']$/g, '') ?? '';
+  const inheritRef = inheritMatch?.[1]?.trim().replace(/^["']|["']$/g, '') ?? '';
+  if (entRef !== 'build/entitlements.mac.plist') {
+    macEntOk = false;
+    fail.push(
+      `${rel}: mac.entitlements 引用异常（actual="${entRef}", expected="build/entitlements.mac.plist"）`,
+    );
+  }
+  if (inheritRef !== 'build/entitlements.mac.inherit.plist') {
+    macEntOk = false;
+    fail.push(
+      `${rel}: mac.entitlementsInherit 引用异常（actual="${inheritRef}", expected="build/entitlements.mac.inherit.plist"）`,
+    );
+  }
+}
+if (macEntOk) {
+  ok.push(
+    `macOS entitlements 与 electron-builder*.yml mac: 引用一致（${MAC_ENTITLEMENTS_FILES.length} plist + ${MAC_BUILDER_CONFIGS.length} yml）`,
+  );
+}
+
+// ── 5. 工作树干净（publish-public 同步只认 HEAD）──
 import { execSync } from 'node:child_process';
 let dirty = '';
 try {
@@ -113,7 +212,9 @@ try {
   fail.push('git status 执行失败');
 }
 if (dirty !== '') {
-  fail.push(`工作树不干净（${dirty.trim().split('\n').length} 项未提交）——publish 同步与 tag 只认 HEAD，先 commit`);
+  fail.push(
+    `工作树不干净（${dirty.trim().split('\n').length} 项未提交）——publish 同步与 tag 只认 HEAD，先 commit`,
+  );
 } else {
   ok.push('工作树干净');
 }

@@ -1,4 +1,5 @@
 import type { StoryDecision } from './story-decision';
+import { splitChapterFrontmatter } from './chapter-frontmatter';
 import { wouldChapterLandAtOrder, type ChapterOrderingEntry } from './chapter-ordering';
 import { sanitizeDiskName } from '../fs/naming';
 
@@ -48,16 +49,26 @@ export interface ChapterCandidate {
 // ── chapterId 映射所需的最小 chapter / episode 结构（结构性，避免拉全 ProjectDocument 类型）──
 
 /** resolveChapterIdForEpisode 接受的章节结构子集（novel.chapters[] 元素满足）。 */
+export interface ChapterSceneSpanBinding {
+  sceneId: string;
+  spanPos?: number;
+  spanRole?: 'start' | 'continue' | 'close';
+}
+
 export interface ResolvableChapter {
   id: string;
-  /** 章节排序序号（0-based；章号从 episode.index 派生，故 sort_order===episode.index 为本章）。 */
+  /** 磁盘派生后的章节位置（0-based），对应完整集纲按 index 排序后的序位。 */
   sort_order?: number;
+  /** M:N 章↔集显式挂载列表（优先于 1:1 sort_order === index 回退）。 */
+  episodeRefs?: readonly string[];
+  /** M:N 章↔场景 span 绑定声明。 */
+  sceneSpanBindings?: readonly ChapterSceneSpanBinding[];
 }
 
 /** resolveChapterIdForEpisode 接受的 episode 结构子集（episode_outlines[] 元素满足）。 */
 export interface ResolvableEpisode {
   id: string;
-  /** episode 索引（0-based，章号源——creative-fields.ts:952 / weavingLayout.ts）。 */
+  /** 集纲排序键；允许从 1 开始或有间隔，不能直接当作磁盘章节位置。 */
   index: number;
 }
 
@@ -75,6 +86,8 @@ export interface ChapterIntegrationProject {
       id: string;
       title?: string;
       sort_order?: number;
+      episodeRefs?: string[];
+      sceneSpanBindings?: ChapterSceneSpanBinding[];
       summary?: string;
       // CR-4.1-11：对齐 chapterSchema 实际（z.enum(['ai','user']).optional()）；旧 `string` type-lie 放宽。
       summary_source?: 'ai' | 'user';
@@ -82,7 +95,12 @@ export interface ChapterIntegrationProject {
       word_count?: number;
       last_run_id?: string;
       generated_at?: string;
-      sections?: Array<{ id: string; content_file: string; word_count?: number; sort_order?: number }>;
+      sections?: Array<{
+        id: string;
+        content_file: string;
+        word_count?: number;
+        sort_order?: number;
+      }>;
     }>;
     story_decisions?: StoryDecision[];
   };
@@ -214,12 +232,12 @@ export function acceptChapterCandidateCore(
  * 映射链（章号源 = episode.index，creative-fields.ts:952 注释 + weavingLayout.ts:17「章 = episode.index,
  * derived not stored」）：
  * 1. directChapterId 提供（用户工作台选章直传）→ 直接返回（绕过映射推断，优先）。
- * 2. episode_outlines.find(id===episodeId).index → novel.chapters.filter(sort_order===index) 唯一命中 → id。
+ * 2. 完整合法集纲按 index 排序 → episodeId 的 0-based 序位 → sort_order 唯一命中 → id。
  * 3. 任一步缺失 / 歧义（episode 不存在 / 0 命中=章未注册 / >1 命中=sort_order 重复歧义）→ undefined
  *    （accept 阻断 + 明确报错，CR-4.1-06：旧 `find` 取首个静默写错章）。
  *
- * sort_order 与 episode.index 均为 0-based nonnegative int（chapterSchema.sort_order / episodeOutlineSchema.index）
- * ——第 1 章 = sort_order 0 = episode.index 0。两者直等映射（与 brief-compiler episodeIndexById 同源）。
+ * episode.index 是可留 gap 的排序键；sort_order 是磁盘排序后的密集位置。仅在集纲从 0 连续编号时
+ * 两者数值相同。不能丢弃坏条再求序位，否则会把剩余集纲映射到错误章节。
  *
  * 范式判据（ADR-3）：纯结构查询（ref 相等 + 数值相等），非语义。不判「这章属不属于这 episode」（章号派生
  * 是数据约定，非判断）。
@@ -230,6 +248,98 @@ export function acceptChapterCandidateCore(
  * @param directChapterId  用户工作台选章直传（优先；绕过映射推断）
  * @returns                chapter id，或 undefined（映射失败）
  */
+function hasExplicitEpisodeRefs(chapter: ResolvableChapter): boolean {
+  return Array.isArray(chapter.episodeRefs) && chapter.episodeRefs.length > 0;
+}
+
+/**
+ * M:N 正向解析：给定章记录与全书集纲列表，返回该章挂载的 `1..M` 条集纲（按全书集纲序排列）。
+ * 优先读取显式 `chapter.episodeRefs`（存在非空数组即走 M:N，不混入 1:1 回退）；
+ * 仅当 `episodeRefs` 缺失或为空时，100% 兼容退回既有 `sort_order === episode.index` 1:1 映射。
+ */
+export function resolveEpisodesForChapter<TEpisode extends ResolvableEpisode>(
+  episodeOutlines: ReadonlyArray<TEpisode> | undefined,
+  chapter: ResolvableChapter | undefined,
+): TEpisode[] {
+  if (!chapter) return [];
+  const episodes = orderedChapterEpisodes(episodeOutlines) as TEpisode[] | undefined;
+  if (!episodes || episodes.length === 0) return [];
+
+  if (hasExplicitEpisodeRefs(chapter)) {
+    const byId = new Map(episodes.map((ep, pos) => [ep.id, { ep, pos }]));
+    const resolved: Array<{ ep: TEpisode; pos: number }> = [];
+    const seen = new Set<string>();
+    for (const ref of chapter.episodeRefs!) {
+      if (seen.has(ref)) continue;
+      seen.add(ref);
+      const hit = byId.get(ref);
+      if (hit) resolved.push(hit);
+    }
+    resolved.sort((a, b) => a.pos - b.pos);
+    return resolved.map((entry) => entry.ep);
+  }
+
+  if (
+    typeof chapter.sort_order !== 'number' ||
+    chapter.sort_order < 0 ||
+    chapter.sort_order >= episodes.length
+  ) {
+    return [];
+  }
+  const fallbackEpisode = episodes[chapter.sort_order];
+  return fallbackEpisode ? [fallbackEpisode] : [];
+}
+
+/**
+ * M:N 反向解析：给定 `episodeId`，返回承载该集的所有章节 ID（可能 `0..K` 个，按 `sort_order` 升序）。
+ * 优先匹配显式声明 `chapter.episodeRefs.includes(episodeId)` 的章节；若无显式命中，
+ * 仅对未显式绑定 `episodeRefs` 的章节退回 `sort_order === targetIndex` 1:1 兼容解析（保留单义守卫）。
+ */
+export function resolveChapterIdsForEpisode(
+  episodeOutlines: ReadonlyArray<ResolvableEpisode> | undefined,
+  novelChapters: ReadonlyArray<ResolvableChapter> | undefined,
+  episodeId: string,
+  directChapterId?: string,
+): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (id: string | undefined) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    result.push(id);
+  };
+
+  if (directChapterId) pushUnique(directChapterId);
+  if (!novelChapters || novelChapters.length === 0) return result;
+
+  const explicitMatches = novelChapters
+    .filter((ch) => hasExplicitEpisodeRefs(ch) && ch.episodeRefs!.includes(episodeId))
+    .slice()
+    .sort(
+      (a, b) =>
+        (a.sort_order ?? Number.MAX_SAFE_INTEGER) - (b.sort_order ?? Number.MAX_SAFE_INTEGER),
+    );
+  if (explicitMatches.length > 0) {
+    for (const ch of explicitMatches) pushUnique(ch.id);
+    return result;
+  }
+
+  const episodes = orderedChapterEpisodes(episodeOutlines);
+  const targetIndex = episodes?.findIndex((ep) => ep.id === episodeId);
+  if (targetIndex === undefined || targetIndex < 0) return result;
+
+  const fallbackMatches = novelChapters.filter(
+    (ch) => !hasExplicitEpisodeRefs(ch) && ch.sort_order === targetIndex,
+  );
+  if (fallbackMatches.length === 1) {
+    const matched = fallbackMatches[0]!;
+    if (novelChapters.filter((ch) => ch.id === matched.id).length === 1) {
+      pushUnique(matched.id);
+    }
+  }
+  return result;
+}
+
 export function resolveChapterIdForEpisode(
   episodeOutlines: ReadonlyArray<ResolvableEpisode> | undefined,
   novelChapters: ReadonlyArray<ResolvableChapter> | undefined,
@@ -239,20 +349,57 @@ export function resolveChapterIdForEpisode(
   // 用户直传优先（绕过映射推断）。
   if (directChapterId) return directChapterId;
 
-  // episode → index
-  if (!episodeOutlines) return undefined;
-  const episode = episodeOutlines.find((ep) => ep.id === episodeId);
-  if (!episode) return undefined;
-  const targetIndex = episode.index;
-
-  // index → chapter（sort_order===index）
   if (!novelChapters) return undefined;
+
+  const explicitMatches = novelChapters.filter(
+    (ch) => hasExplicitEpisodeRefs(ch) && ch.episodeRefs!.includes(episodeId),
+  );
+  if (explicitMatches.length === 1) {
+    const only = explicitMatches[0]!;
+    return novelChapters.filter((ch) => ch.id === only.id).length === 1 ? only.id : undefined;
+  }
+  if (explicitMatches.length > 1) return undefined;
+
+  const episodes = orderedChapterEpisodes(episodeOutlines);
+  const targetIndex = episodes?.findIndex((ep) => ep.id === episodeId);
+  if (targetIndex === undefined || targetIndex < 0) return undefined;
+
+  // 集纲序位 → chapter（sort_order===ordinal）
   // CR-4.1-06：多命中检测——chapterSchema.sort_order 无唯一约束，两章共 sort_order 时旧 `find`
   // 取首个命中会静默写错章（accept 持久化到错位置）。改 filter + length!==1 防御：0（章未注册）或
   // >1（映射歧义）均 → undefined（accept 阻断 + 入口层据 skipReason:'no-chapter' 出明确报错）。
-  const matches = novelChapters.filter((ch) => ch.sort_order === targetIndex);
+  const matches = novelChapters.filter(
+    (ch) => !hasExplicitEpisodeRefs(ch) && ch.sort_order === targetIndex,
+  );
   if (matches.length !== 1) return undefined;
+  if (novelChapters.filter((ch) => ch.id === matches[0].id).length !== 1) return undefined;
   return matches[0].id;
+}
+
+/** 完整集纲的唯一顺序；不筛掉坏条、不修改原 index 或输入数组。
+ * （2026-10-22 read-context：additive export——canonical presentation-order witness 单源复用，
+ * 不在 read-context.ts 里镜像第二份排序/校验实现。） */
+export function orderedChapterEpisodes(episodeOutlines: unknown): ResolvableEpisode[] | undefined {
+  if (!Array.isArray(episodeOutlines)) return undefined;
+  const ids = new Set<string>();
+  const indices = new Set<number>();
+  for (const episode of episodeOutlines) {
+    if (
+      !episode ||
+      typeof episode !== 'object' ||
+      Array.isArray(episode) ||
+      typeof episode.id !== 'string' ||
+      episode.id.length === 0 ||
+      !Number.isInteger(episode.index) ||
+      episode.index < 0 ||
+      ids.has(episode.id) ||
+      indices.has(episode.index)
+    )
+      return undefined;
+    ids.add(episode.id);
+    indices.add(episode.index);
+  }
+  return [...episodeOutlines].sort((a, b) => a.index - b.index);
 }
 
 // ── countChaptersAtSortOrder：0 命中 vs 多命中区分（dogfood R2 #107 / R1.1 入口层判定辅助）──
@@ -324,11 +471,11 @@ export interface AutoCreateChapterInput {
 /** 自动建章计划（判定全过才返；两车道据此建文件 + 组装补产候选）。 */
 export interface AutoCreateChapterPlan {
   /**
-   * 章文件名去 .md（= 新章 id = chapter_write 幂等键）。**确定性锚 episode.index**：同章重跑
+   * 章文件名去 .md（= 新章 id = chapter_write 幂等键）。编号锚为集纲排序后的章节序位：同章重跑
    * title 漂移不产第二文件（同 stem 覆盖，chapter_write 同内容早退）。
    */
   stem: string;
-  /** episode.index（写入 frontmatter `order:`——登记载体，磁盘派生排序键）。 */
+  /** 集纲排序后的 0-based 章节序位（沿用字段名；写入 order、注册 sort_order 及落位守卫）。 */
   episodeIndex: number;
   /** 章标题（清洗后；输入标题空时退化 `第N章`——文件 `# 标题` 行 + 派生 title 源）。 */
   title: string;
@@ -340,9 +487,9 @@ export interface AutoCreateChapterPlan {
  * ```
  * 可自动建 :=
  *   未显式传 directChapterId                                  // 用户意图，不自动造
- *   && episode 存在（episodeOutlines.find(id)）
- *   && countChaptersAtSortOrder(novelChapters, episode.index) === 0   // 0 命中空位；>1 歧义维持现报错
- *   && wouldChapterLandAtOrder(diskSim, newEntry, episode.index)      // R1.1d 落位守卫
+ *   && 完整集纲合法且目标 episode 存在（排序后章节序位 ordinal）
+ *   && countChaptersAtSortOrder(novelChapters, ordinal) === 0   // 0 命中空位；>1 歧义维持现报错
+ *   && wouldChapterLandAtOrder(diskSim, newEntry, ordinal)      // R1.1d 落位守卫
  * ```
  *
  * ⚠️ **diskSim 近似边界（此处即守卫的真实能力边界，如实声明）**：守卫需要「盘派生态」（各章文件的
@@ -355,33 +502,40 @@ export interface AutoCreateChapterPlan {
  *
  * 范式判据（ADR-3）：全确定性（filter 计数 + 排序模拟 + 字符清洗），非语义。
  */
-export function planAutoCreateChapter(input: AutoCreateChapterInput): AutoCreateChapterPlan | undefined {
+export function planAutoCreateChapter(
+  input: AutoCreateChapterInput,
+): AutoCreateChapterPlan | undefined {
   // 1. 显式 chapterId 直传 → 不自动建（用户指定目标章，注册缺失属另一问题）。
   if (input.directChapterId) return undefined;
-  // 2. episode 不存在 → 映射链断，无从判定位。
-  const episode = input.episodeOutlines?.find((ep) => ep.id === input.episodeId);
-  if (!episode) return undefined;
+  // 2. 必须用完整集纲的同一顺序，不能把 raw index 当作磁盘位置。
+  const episodes = orderedChapterEpisodes(input.episodeOutlines);
+  const ordinal = episodes?.findIndex((ep) => ep.id === input.episodeId);
+  if (ordinal === undefined || ordinal < 0) return undefined;
   // 3. 0 命中才可补位（countChaptersAtSortOrder 单源）；>1 = sort_order 重复歧义（数据问题，
   //    自动建章救不了映射歧义，维持现行报错）。
-  if (countChaptersAtSortOrder(input.novelChapters, episode.index) !== 0) return undefined;
+  if (countChaptersAtSortOrder(input.novelChapters, ordinal) !== 0) return undefined;
 
-  const chapterNo = String(episode.index + 1).padStart(2, '0');
+  const chapterNo = String(ordinal + 1).padStart(2, '0');
   const titleSegment = sanitizeChapterStemSegment(input.title ?? '');
   const stem = titleSegment ? `第${chapterNo}章-${titleSegment}` : `第${chapterNo}章`;
   const title = titleSegment || `第${chapterNo}章`;
 
-  // 4. R1.1d 落位守卫：模拟「现有章集 + 新章（order: episode.index）」过磁盘派生排序，
-  //    新章落位位置须 === episode.index（否则不建，防 order 有洞/混排产错位章）。
+  // 4. R1.1d 落位守卫：模拟「现有章集 + 新章（order: ordinal）」过磁盘派生排序，
+  //    新章落位位置须 === ordinal（否则不建，防 order 有洞/混排产错位章）。
   //    diskSim 构造 = novelChapters 的 (id, sort_order 作 explicitOrder 近似)——边界见上方注释块。
   const diskSim: ChapterOrderingEntry[] = (input.novelChapters ?? []).map((ch) => ({
     id: ch.id,
     fileName: `${ch.id}.md`,
     explicitOrder: typeof ch.sort_order === 'number' ? ch.sort_order : null,
   }));
-  const newEntry: ChapterOrderingEntry = { id: stem, fileName: `${stem}.md`, explicitOrder: episode.index };
-  if (!wouldChapterLandAtOrder(diskSim, newEntry, episode.index)) return undefined;
+  const newEntry: ChapterOrderingEntry = {
+    id: stem,
+    fileName: `${stem}.md`,
+    explicitOrder: ordinal,
+  };
+  if (!wouldChapterLandAtOrder(diskSim, newEntry, ordinal)) return undefined;
 
-  return { stem, episodeIndex: episode.index, title };
+  return { stem, episodeIndex: ordinal, title };
 }
 
 /**
@@ -404,15 +558,11 @@ export function autoCreatedChapterFileContent(plan: AutoCreateChapterPlan, body?
 // ── preserveChapterFrontmatter：章文件覆写的 frontmatter 保序规则（#107 check 批补缝）──
 
 /**
- * 章文件 frontmatter 块形状（与 ui `shared/utils/frontmatter.ts` / 派生消费端
- * `chapterDiskDerivation` 同形状：容忍 BOM / 尾随空白 / CRLF / EOF 收尾）。
- * 本模块自持正则（shared-contracts 是最底层包，不能 import ui util——形状由
- * chapter-integration.test.ts 锚定与 ui 侧测试对拍，防漂移）。
+ * 章文件 frontmatter 块形状（复用同包单源 `splitChapterFrontmatter`：支持空块 `---\n---`、
+ * BOM / 起止 `---` 尾随水平空白 / CRLF / EOF 收尾，且不会跨过空块吞噬正文中的 `---` 分隔线）。
  */
-const CHAPTER_FILE_FRONTMATTER_RE = /^\uFEFF?---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-
 function leadingFrontmatterBlock(text: string): string | null {
-  return text.match(CHAPTER_FILE_FRONTMATTER_RE)?.[0] ?? null;
+  return splitChapterFrontmatter(text).frontmatter;
 }
 
 /**
@@ -463,7 +613,7 @@ export function preserveChapterFrontmatter(
  * 重提取（re-extract-chapter）从盘上 `chapters/<id>.md` 读正文喂 E 段：链上 `draft.initial.text` 是纯
  * 正文，frontmatter（order 登记载体）不是正文的一部分——用本函数把盘上文件还原到 E 段消费形态。
  * 无 frontmatter（历史 body-only 章）→ 原样返回（零行为变化）。与 preserveChapterFrontmatter 共用
- * 同一 frontmatter 块形状（CHAPTER_FILE_FRONTMATTER_RE，BOM/CRLF/尾随空白容忍）。
+ * 同包单源 `splitChapterFrontmatter` 的 frontmatter 块形状（支持空块 `---\n---`、BOM/CRLF/尾随空白/EOF 容忍）。
  *
  * CR-12③：**前置剥 BOM**——body-only 文件带 BOM 时 `leadingFrontmatterBlock` 对无块形态返 null，
  * BOM 会原样泄入「正文」（E 段 prompt / 字数 / 提取全带 U+FEFF 字符）。有 frontmatter 块时 BOM 随
@@ -543,7 +693,7 @@ export function buildAcceptStoryDecisions(input: {
 /**
  * 解析 chapterId 对应的 episode id（`resolveChapterIdForEpisode` 的反向）。
  *
- * 映射链取反转置：chapter.id → sort_order → `episode_outlines.filter(index===sort_order)` 唯一命中 →
+ * 映射链取反转置：chapter.id → sort_order → 完整合法集纲按 index 排序后同位置的 episode →
  * id；再经正向 `resolveChapterIdForEpisode` 回代校验（**正反一致性**——双章共 sort_order 时正向本就
  * undefined，反向同判 undefined，两侧不会「一个能解析一个不能」）。任一步缺失/歧义（章不存在 /
  * sort_order 缺 / 多 episode 同 index / 正向回代不符）→ undefined（调用方 best-effort 跳过，不猜）。
@@ -559,15 +709,17 @@ export function resolveEpisodeIdForChapter(
   novelChapters: ReadonlyArray<ResolvableChapter> | undefined,
   chapterId: string,
 ): string | undefined {
-  if (!episodeOutlines || !novelChapters) return undefined;
-  const chapter = novelChapters.find((ch) => ch.id === chapterId);
-  if (!chapter || typeof chapter.sort_order !== 'number') return undefined;
-  // sort_order → episode（index 唯一命中；0/>1 均歧义 → undefined，mirror 正向 CR-4.1-06 防御）。
-  const candidates = episodeOutlines.filter((ep) => ep.index === chapter.sort_order);
-  if (candidates.length !== 1) return undefined;
+  const episodes = orderedChapterEpisodes(episodeOutlines);
+  if (!episodes || !novelChapters) return undefined;
+  const chapters = novelChapters.filter((ch) => ch.id === chapterId);
+  if (chapters.length !== 1) return undefined;
+  const ordinal = chapters[0].sort_order;
+  if (ordinal === undefined || !Number.isInteger(ordinal) || ordinal < 0) return undefined;
+  const episode = episodes[ordinal];
+  if (!episode) return undefined;
   // 正向回代校验：sort_order 双章时正向解析 undefined/他章，反向不得单侧放行（镜像错位防线）。
-  return resolveChapterIdForEpisode(episodeOutlines, novelChapters, candidates[0].id) === chapterId
-    ? candidates[0].id
+  return resolveChapterIdForEpisode(episodeOutlines, novelChapters, episode.id) === chapterId
+    ? episode.id
     : undefined;
 }
 
@@ -610,6 +762,119 @@ export const REVIEW_ATTRIBUTION_VALUES = ['execution_gap', 'planning_blind', 'pl
 export type ReviewAttribution = (typeof REVIEW_ATTRIBUTION_VALUES)[number];
 
 /**
+ * 真实性 flag 两级（Story 9.6 / 拍板 3）：Reader-Audit authenticity 维 finding 对「正文这句话有没有
+ * 问题」的两级判定——描述**写出来的东西**，与 researcher 研究报告里描述**查到的资料**的高/中/低是
+ * 两张词表（词表隔离：高/中/低只活在研究报告文本，不进任何结构化字段）。
+ * - `implausible`（不可信）：大概率写错了——发这级必须能说出错在哪/正确方向（锋利纪律）。
+ *   severity block/warn 自由发（进修订环/裁决，与普通 finding 同流）。
+ * - `needs-verification`（需查证）：超出把握、建议查证——severity 机械钳恒 info（不进修订环，
+ *   呈现走 write_chapter 输出「本章 N 处建议查证」清单段）。
+ *
+ * 值单源（三处同步纪律，mirror REVIEW_ATTRIBUTION_VALUES）：agent reviewOutputSchema findings 的
+ * flag zod enum（chapter-nodes.ts）+ chainRunner extractEscalateFindings / needs-verification 投影
+ * 均引本 const——枚举字面量不重复手写。
+ */
+export const AUTHENTICITY_FLAG_VALUES = ['implausible', 'needs-verification'] as const;
+export type AuthenticityFlag = (typeof AUTHENTICITY_FLAG_VALUES)[number];
+
+/**
+ * 审核判定依据（Story 9.6 / 拍板 2-⑤）：finding 的判定有无对照材料支持——
+ * - `model-knowledge`：纯内知识判（无对照材料 / 未参考注入材料）。
+ * - `source-grounded`：对照材料支持（realiaRefs 注入材料 / 策展考据条目经检索命中）。
+ *
+ * basis 是 LLM 判定时**自报**的判定依据字段——机械面只透传不自证：代码不读 sourceUrl、不机械
+ * 置值（CR-5 订正：「sourceUrl 在场 = 上网查证过、机械可判、basis 随工作流自动升档」是 overclaim
+ * ——sourceUrl 纪律活在策展 prompt 层〔save_craft_doc 必带 sourceUrl 的措辞〕，检索命中把它带进
+ * 对照材料，标不标 source-grounded 仍是判定 LLM 的行为）。
+ *
+ * 值单源（三处同步纪律，mirror REVIEW_ATTRIBUTION_VALUES）。
+ */
+export const FINDING_BASIS_VALUES = ['model-knowledge', 'source-grounded'] as const;
+export type FindingBasis = (typeof FINDING_BASIS_VALUES)[number];
+
+/**
+ * Canonical Reader-Audit model wire shape. Open verdict/dimension names remain
+ * open; an empty finding list is a valid clean review. The agent's existing
+ * defaults, severity/flag clamps and business routing still run after parsing.
+ * This output contract asks for valid enum values rather than invoking those
+ * tolerant parser fallbacks. It does not certify the findings' correctness.
+ */
+export const READER_AUDIT_WIRE_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string' },
+    summary: { type: 'string' },
+    dimensions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          findings: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                subClass: { type: 'string' },
+                severity: { type: 'string', enum: ['block', 'warn', 'info'] },
+                quote: { type: 'string', minLength: 1 },
+                location: { type: 'string', minLength: 1 },
+                explanation: { type: 'string' },
+                attribution: { type: 'string', enum: REVIEW_ATTRIBUTION_VALUES },
+                source: { type: 'string', enum: ['lint', 'agent'] },
+                flag: { type: 'string', enum: AUTHENTICITY_FLAG_VALUES },
+                basis: { type: 'string', enum: FINDING_BASIS_VALUES },
+              },
+              required: ['severity', 'quote', 'location', 'explanation'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['name'],
+        additionalProperties: false,
+      },
+    },
+    reasons: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['verdict', 'summary'],
+  additionalProperties: false,
+} as const;
+
+/**
+ * authenticity 维归属判据双条件单源（Story 9.6 / 09-25 CR 批 CR-2+CR-10 抽公用 helper 防两处漂移）：
+ * `subClass` 前缀 `authenticity.`（trim+lowercase 归一）∨ dim name `authenticity`（trim+lowercase 归一）
+ * ——前缀为主 dim 名兜底（Authenticity.* 是开放族不可精确串匹配）。消费两处：
+ * agent chapter-nodes clampAuthenticityFlagSeverity（钳位）+ chainRunner extractNeedsVerificationItems
+ * （需查证清单抽取门）——钳位与抽取必须同判据，否则「钳了但抽不进/反之」防线不对称。
+ */
+export function isAuthenticityFindingLocator(dimName: unknown, subClass: unknown): boolean {
+  const dim = typeof dimName === 'string' ? dimName.trim().toLowerCase() : '';
+  if (dim === 'authenticity') return true;
+  const sub = typeof subClass === 'string' ? subClass.trim().toLowerCase() : '';
+  return sub.startsWith('authenticity.');
+}
+
+/**
+ * 「需查证」清单条目（Story 9.6 / 复审 B1 选型 b）：severity=info ∧ flag='needs-verification' 的
+ * finding 机械投影（chainRunner summarizeRunSnapshot 全路径抽取）。需查证是研究 TODO 非裁决项——
+ * **不进** EscalateFinding（drop-info 成文决策维持，裁决器通道零污染），呈现走 write_chapter 输出
+ * 文案段「本章 N 处建议查证」（leader 可见 = W4 查证回路纪律触发面 + 用户转录可见）。
+ */
+export interface NeedsVerificationItem {
+  /** 正文原句片段（grounding——清单段逐条 quote 截断 + 域词一行呈现）。 */
+  quote: string;
+  /** Authenticity.* 域词（开放族，LLM 自填域，如 Authenticity.medical）——optional 容缺。 */
+  subClass?: string;
+  /**
+   * 需查证理由（finding.explanation 截断 ~80 字，09-25 CR 批 CR-6）——leader 呈报/派研究员
+   * 五段 brief 的弹药（只有 quote+域词时研究员不知查什么角度）。optional 容缺（防御抽取）。
+   */
+  explanation?: string;
+  /** 判定依据（mirror finding.basis 机械透传，optional）。 */
+  basis?: FindingBasis;
+}
+
+/**
  * 灰区审核 finding（Story 4.6）：route=escalate_user 时从 Reader-Audit `review.latest.dimensions[].findings`
  * 抽取，附 RunSnapshotSummary 传给裁决器子 agent + 用户裁决。shape 同 agent reviewOutputSchema findings
  * （chapter-nodes.ts），但落 shared-contracts 供跨包（agent run.ts RunSnapshotSummary + ipc.ts
@@ -634,6 +899,18 @@ export interface EscalateFinding {
    * L2 语义，抽取只投影不判）。
    */
   attribution?: ReviewAttribution;
+  /**
+   * Story 9.6（真实性 flag）：两级见 AUTHENTICITY_FLAG_VALUES。optional + 机械透传（mirror
+   * attribution）——escalate 路径的不可信（implausible）block/warn finding 徽章数据面（UI「不可信」
+   * 徽章）。needs-verification 被节点机械钳恒 info 不进本通道（drop-info 成文决策维持），其呈现走
+   * RunSnapshotSummary.needsVerification 清单段。
+   */
+  flag?: AuthenticityFlag;
+  /**
+   * Story 9.6（判定依据）：两态见 FINDING_BASIS_VALUES。optional + 机械透传——UI 徽章
+   * （凭印象/有出处）+ 可信度排名消费。
+   */
+  basis?: FindingBasis;
 }
 
 /**

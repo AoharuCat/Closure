@@ -12,6 +12,10 @@
 //     ——一律不读取（忽略未知 `_meta` 键，W0 实证忽略无碍）；
 //   - `present_result` 桥原生处理（不经管道执行路径）：本地即时确认 + 管道通知记录
 //     （断管道时通知丢弃，agy 流事件为 belt 双源）；
+//   - `face_update` 下行帧（G5 W2 动态面）：shell 在 turn 边界推新面 JSON（hello 鉴权后）
+//     → 换 TOOLS + 出站 notifications/tools/list_changed 通知（agy 1.2.11 实测毫秒级
+//     re-list——探针 r2）；坏载荷 log 忽略不换面；通知是唯一动态面通道（agy 不 per-turn
+//     re-list），agy 未 re-list 时停留旧面 = shell 闸层兜底（降级继续，不腐坏）；
 //   - stdin EOF（agy 会话结束主动关 server stdin——官方保障）→ 自退；桥管道断连 → 自退。
 //
 // 文件名用 .mjs：宿主包 "type":"module" 下 .js 的模块判定随运行树漂移，显式 ESM 在
@@ -23,13 +27,14 @@ import fs from 'node:fs';
 
 const SERVER_NAME = 'novel-writing';
 const SERVER_VERSION = '0.2.1';
-const PIPE = process.env.ORISON_BRIDGE_PIPE;
-const TOKEN = process.env.ORISON_BRIDGE_TOKEN;
-const TOOLS_JSON = process.env.ORISON_BRIDGE_TOOLS_JSON;
+const PIPE = process.env.CLOSURE_BRIDGE_PIPE;
+const TOKEN = process.env.CLOSURE_BRIDGE_TOKEN;
+const TOOLS_JSON = process.env.CLOSURE_BRIDGE_TOOLS_JSON;
+const NATIVE_ONLY = process.env.CLOSURE_BRIDGE_NATIVE_ONLY === '1';
 // welcome 握手超时（默认 30s；env 覆盖仅供测试加速）——管道连上但首帧永不达时，
 // 在途 tools/call 不得无限排队等外层 print-timeout 兜底（30m）。
 const WELCOME_TIMEOUT_MS = (() => {
-  const raw = Number(process.env.ORISON_BRIDGE_WELCOME_TIMEOUT_MS);
+  const raw = Number(process.env.CLOSURE_BRIDGE_WELCOME_TIMEOUT_MS);
   return Number.isFinite(raw) && raw > 0 ? raw : 30_000;
 })();
 
@@ -52,8 +57,33 @@ function loadTools() {
   }
 }
 
-/** 本桥会话工具面（spawn 时固化——面变更走会话重启，无陈旧面窗口）。 */
-const TOOLS = loadTools();
+/**
+ * 本桥会话工具面：初值来自 TOOLS_JSON env（spawn 冷启动面——崩溃恢复路径的面来源）。
+ * G5 W2 起可变：shell 在 turn 边界经 face_update 下行帧换面（换面即发 list_changed
+ * 通知；通知丢失/未确认窗 = 陈旧面 + shell 闸层兜底，降级不腐坏）。
+ */
+let TOOLS = loadTools();
+
+/**
+ * face_update 载荷最小形校验：数组 + 逐项 name（非空 string）/ description（string）/
+ * inputSchema（object）。合法面恒满足（上游 ToolDefinition.description 必填 string、
+ * inputSchema 出自 zodToJsonSchema 恒 object——复审 B 节核验，校验不会拒合法面）；
+ * 坏载荷返回 null（忽略不换面不炸——前瞻容忍，mirror 未知 op 纪律）。
+ */
+function parseFacePayload(face) {
+  if (!Array.isArray(face)) return null;
+  const seenNames = new Set();
+  for (const t of face) {
+    if (t === null || typeof t !== 'object' || Array.isArray(t)) return null;
+    if (typeof t.name !== 'string' || t.name.length === 0) return null;
+    if (seenNames.has(t.name)) return null; // 重名 = tools/call 寻址歧义，拒
+    seenNames.add(t.name);
+    if (typeof t.description !== 'string') return null;
+    const schema = t.inputSchema;
+    if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) return null;
+  }
+  return face;
+}
 
 // ── 桥管道客户端（懒连接 + 就绪队列；断连自退）──
 
@@ -147,6 +177,9 @@ function ensurePipe() {
           resolve(frame);
         }
       }
+      if (frame && frame.op === 'face_update') {
+        handleFaceUpdate(frame);
+      }
     }
   });
   pipeSocket.on('error', (err) => {
@@ -188,10 +221,41 @@ function pipeCall(toolId, args) {
       const id = nextPipeCallId++;
       pendingPipeCalls.set(id, resolve);
       pipeSocket.write(
-        JSON.stringify({ op: 'call', id, toolId, ...(args !== undefined ? { arguments: args } : {}) }) + '\n',
+        JSON.stringify({
+          op: 'call',
+          id,
+          toolId,
+          ...(args !== undefined ? { arguments: args } : {}),
+        }) + '\n',
       );
     });
   });
+}
+
+/**
+ * G5 W2 face_update 下行帧（shell → 本 server，hello 鉴权后）：载荷过最小形校验 →
+ * 换 TOOLS → 出站 notifications/tools/list_changed（agy 收通知即 re-list 拿新面）。
+ * 纯下行零回执——shell 推帧后不等确认（拍板 2 降级继续）；agy 不 re-list 时停留旧面 =
+ * shell 闸层兜底。welcome 前到达 = 协议乱序（生产 shell 只在 hello 成功后挂写缝）——
+ * 忽略不应用不撕连（乱序帧不否定管道身份，welcome 超时机制仍兜底）。
+ */
+function handleFaceUpdate(frame) {
+  if (!pipeGreeted) {
+    log('face_update before welcome ignored');
+    return;
+  }
+  const next = parseFacePayload(frame.face);
+  if (next === null) {
+    log('face_update payload invalid — ignored');
+    return;
+  }
+  TOOLS = next;
+  log(
+    `face swapped: ${TOOLS.length} tools (${TOOLS.map((t) => t.name)
+      .slice(0, 5)
+      .join(',')}${TOOLS.length > 5 ? '…' : ''}) — notifying list_changed`,
+  );
+  send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
 }
 
 // ── MCP JSON-RPC 面 ──
@@ -211,10 +275,20 @@ function replyError(id, code, message) {
 async function handleRequest(msg) {
   const method = msg.method;
   if (method === 'initialize') {
+    // Native admission waits for the authenticated bridge before releasing author stdin.
+    // Initialize establishes only that channel; it never dispatches a tool or input media.
+    if (NATIVE_ONLY && !(await new Promise((resolve) => whenPipeReady(resolve)))) {
+      replyError(msg.id, -32001, 'Native bridge handshake unavailable');
+      shutdown(4);
+      return;
+    }
     const params = msg.params !== null && typeof msg.params === 'object' ? msg.params : {};
     replyResult(msg.id, {
-      protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-11-25',
-      capabilities: { tools: {} },
+      protocolVersion:
+        typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-11-25',
+      // G5 W2：声明 listChanged（agy 1.2.11 不校验声明也处理通知——探针 P2b——但规范上
+      // 应声明，防未来版本收紧）。
+      capabilities: { tools: { listChanged: true } },
       serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
     });
     return;
@@ -228,33 +302,61 @@ async function handleRequest(msg) {
     const name = typeof params.name === 'string' ? params.name : '';
     const args = params.arguments;
     // （params._meta 携带 conversation_id / artifacts_dir / progressToken——不读取即忽略。）
-    if (name === 'present_result') {
+    if (name === 'present_result' && !NATIVE_ONLY) {
       const argObj = args !== null && typeof args === 'object' ? args : {};
       const awaiting = argObj.awaiting_intent_confirmation === true;
       const summary = typeof argObj.summary === 'string' ? argObj.summary : undefined;
       whenPipeReady((ok) => {
         if (ok && pipeSocket !== null) {
           pipeSocket.write(
-            JSON.stringify({ op: 'present_result', awaiting, ...(summary !== undefined ? { summary } : {}) }) + '\n',
+            JSON.stringify({
+              op: 'present_result',
+              awaiting,
+              ...(summary !== undefined ? { summary } : {}),
+            }) + '\n',
           );
         }
       });
-      const text = summary !== undefined
-        ? `已呈现（${awaiting ? '等用户确认意图' : '本轮完成'}）：${summary}`
-        : `已呈现（${awaiting ? '等用户确认意图' : '本轮完成'}）。`;
+      const text =
+        summary !== undefined
+          ? `已呈现（${awaiting ? '等用户确认意图' : '本轮完成'}）：${summary}`
+          : `已呈现（${awaiting ? '等用户确认意图' : '本轮完成'}）。`;
       replyResult(msg.id, { content: [{ type: 'text', text }] });
       return;
     }
     if (!TOOLS.some((t) => t !== null && typeof t === 'object' && t.name === name)) {
-      replyResult(msg.id, { content: [{ type: 'text', text: `工具 ${name} 不存在` }], isError: true });
+      replyResult(msg.id, {
+        content: [{ type: 'text', text: `工具 ${name} 不存在` }],
+        isError: true,
+      });
       return;
     }
     const frame = await pipeCall(name, args);
     if (frame && frame.ok) {
-      replyResult(msg.id, { content: [{ type: 'text', text: frame.output === undefined ? '' : String(frame.output) }] });
+      const images =
+        NATIVE_ONLY && Array.isArray(frame.content)
+          ? frame.content
+              .filter(
+                (part) =>
+                  part &&
+                  part.type === 'image' &&
+                  typeof part.data === 'string' &&
+                  typeof part.mimeType === 'string',
+              )
+              .map((part) => ({ type: 'image', data: part.data, mimeType: part.mimeType }))
+          : [];
+      replyResult(msg.id, {
+        content: [
+          { type: 'text', text: frame.output === undefined ? '' : String(frame.output) },
+          ...images,
+        ],
+      });
     } else {
       const detail = frame && frame.error ? frame.error : '桥通道不可用';
-      replyResult(msg.id, { content: [{ type: 'text', text: `工具执行失败：${detail}` }], isError: true });
+      replyResult(msg.id, {
+        content: [{ type: 'text', text: `工具执行失败：${detail}` }],
+        isError: true,
+      });
     }
     return;
   }

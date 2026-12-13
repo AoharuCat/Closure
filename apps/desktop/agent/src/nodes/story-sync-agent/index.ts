@@ -1,49 +1,47 @@
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import yaml from 'js-yaml';
-import type { ReusableAgentNodeContract, CreativeFieldKey, ThinkingControl } from '@orison/shared-contracts';
-import { creativeFieldKeys } from '@orison/shared-contracts';
+import * as yaml from 'yaml';
+import type {
+  CardSchemaSpec,
+  CreativeFieldKey,
+  CustomWorldTableDef,
+  ReusableAgentNodeContract,
+  ThinkingControl,
+} from '@closure/shared-contracts';
+import {
+  creativeFieldKeys,
+  isAdultOnlyAssetCard,
+  projectTableSchemaShorthand,
+  resolveEffectiveRatingTrack,
+} from '@closure/shared-contracts';
 import {
   buildStorySyncMessages,
   parseStorySyncResponse,
   SYSTEM_PROMPT,
   type FieldVersionMap,
-} from '@orison/story-sync';
+} from '@closure/story-sync';
 import type { AgentNode, NodeResult, NodeRunInput } from '../../contracts/run';
 import { deriveStorySyncByRules } from './rules';
 import { isAbortError, type GenerateFn } from '../llm-node';
+import { resolveEpisodeId } from '../nodeArtifactHelpers';
 import type { GenerationDelta } from '../../provider/ipc-provider';
 import { logger } from '../../logger';
+import { isShowcaseSandboxPath } from '../../runtime/drawVariants';
+import { extractChapterRuleOverrides, loadProjectWritingRulesSync } from '../../writing-rules';
+import {
+  isAdultMarkedSchemaRecord as isAdultMarkedRecord,
+  resolvePostWriteDualTrackPolicy,
+  sanitizeCardSchemaForPublicTrack as sanitizeCardSchemaForTrack,
+  sanitizeStorySyncPatchesForFactsOnly,
+} from '../postWriteDualTrackPolicy';
+import {
+  prepareBlindSettingDocsForStorySync,
+  verifyStorySyncSettingMdPatches,
+} from './settingMdBlindSync';
 
-// ── Story 2.2 WP-E（design §5.5.1）：story-sync 节点真跑 LLM 提取（激活空转件）──
-//
-// 现状三层断链（prd Background ④）：提取件全建好（packages/story-sync prompt/safety/parser）但链上节点
-// 空壳（LLM 路径无上游产出 llmPatches / rules 路径 6.5 后返空）→ story.sync 恒空 patches，writer 自由
-// 发挥的设定无人回收。本步激活 = 接线非新建：
-//
-// - **LLM 路径（新增，deps.llm.generate 注入时走）**：mirror world-extractor-node 注入 generate 形态
-//   （chapter-chain.ts 装配传 llmDeps）。输入组装：candidate = draft.initial（.text/.chapterId）+
-//   context = loadStorySyncContext 读 project.yaml（creativeBrief/worldSetting/assetCards/relationshipGraph/
-//   episodeOutlines/growthCurve/pacingCurve/emotionCurve + fieldVersions from field_metadata，mirror
-//   prompt.ts userPayload 期望形态）→ buildStorySyncMessages + 单次 generate + parseStorySyncResponse
-//   （内含 enforceSafety：白名单/merge-only/版本锁/generatedBy 强制，语义全保留不改）。
-//   **graceful catch（mirror CR-E3 world-extractor）**：LLM fail / parse fail → warn 日志 + 降级既有
-//   dispatcher 路径（rules 兜底返空），链不破——story-sync 是增强非硬约束节点。AbortError 传播（取消语义）。
-// - **dispatcher 路径（保留，缺省零回归）**：deps 缺省（旧测试 / 无 generate 注入）时走既有逻辑——
-//   draft.initial.llmPatches defensive 透传（4.0 链段无上游产出但保留）+ rules 兜底。
-// - **CR-E7 belt（防线双保险）**：promise_registry patches 在节点层机械过滤（prompt 规则 7 禁提取 +
-//   parser 白名单含 promise_registry 不拦——此处兜底丢弃，mirror 6.5 track-conflation 防线）。
-// - 产出 story.sync artifact 形态不变（patches + summary）。链流程重排 W3：本节点挂 E9（终稿后一次
-//   提取），multi-review 不再消费（continuityMemory var 已删）——唯一消费 = 终态反哺经
-//   summarizeRunSnapshot deliverable 豁免（chainRunner，Story 2.2 WP-E）。
-//
-// 范式判据（ADR-3）：提取 = 语义判断（哪些结构性设定在正文出现）归 LLM；组装/prompt 构建/安全过滤 =
-// 纯代码机械。状态变化禁提取（归 6.6 五轴）在 prompt 规则 8 编码（track-conflation 防线）。
-//
-// expected_downstream_consumers:
-// - Story 2.2 WP-E applier（write-chapter.ts）：终态读 summary.storySync patches 转 story_sync_apply
-//   （链流程重排 W3：收尾时序 = E9 提取段完成后）。
+// story-sync-agent node: extracts minimal safe setting patches from generated chapters.
+// Uses LLM extraction when deps.llm.generate is injected, falling back to rules on non-abort errors.
 
 const CREATIVE_SET = new Set<string>(creativeFieldKeys);
 
@@ -65,33 +63,16 @@ interface DraftLike {
   llmPatches?: unknown;
 }
 
-/** Story 2.2 WP-E：story-sync 节点 deps（全 optional——缺省走既有 dispatcher 路径，零回归）。 */
 export interface StorySyncNodeDeps {
-  /**
-   * LLM deps（generate 注入，mirror world-extractor LlmNodeDeps 子集；chapter-chain.ts 装配传 llmDeps，
-   * 其 tagChinese/compress 字段被本节点忽略——结构兼容）。缺省 → 不跑 LLM 提取（dispatcher 路径）。
-   * thinking（S4b）与 modelRef 同源随档。
-   */
   llm?: {
     generate: GenerateFn;
     modelRef?: { keyId: string; modelId: string };
     thinking?: ThinkingControl;
-    /** 09-12 子2 fallback chains（H2 透传面）：extraction 档回退链（chapter-chain llmDepsFor 注入）。 */
-    fallbacks?: import('@orison/shared-contracts').GenerateFallbackEntry[];
-    /** 09-12 usage-panel：任务档位/流程标签（chapter-chain llmDepsFor 注入 'extraction'）。 */
+    fallbacks?: import('@closure/shared-contracts').GenerateFallbackEntry[];
     taskType?: string;
     signal?: AbortSignal;
-    /**
-     * 09-13 子2 W2b（思考流，design §1）：节点流回调——generate opts 透传 provider onDelta（单发
-     * 无重试环：messageId 一次预分配；tool 通道滤除——防御性，本节点无工具）。装配侧由 chapter-chain
-     * `withNodeStreaming` 注入（补 nodeId/role → workflow onNodeDelta）。缺省不开（零回归）。
-     */
     onDelta?: (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => void;
   };
-  /**
-   * 项目路径（chapter-chain.ts 装配传 session.projectPath）——loadStorySyncContext 读 project.yaml 组
-   * context（设定字段 + field_metadata 版本）。缺省 → 空 context 降级（LLM 无设定参照/无版本锁，仍可提取）。
-   */
   projectPath?: string;
 }
 
@@ -107,26 +88,59 @@ export interface StorySyncProjectContext {
   growthCurve?: unknown;
   pacingCurve?: unknown;
   emotionCurve?: unknown;
+  cardSchema?: unknown;
+  customWorldTables?: unknown;
   /** 各 creative field 当前 field_metadata.version（prompt 规则 4 版本回显源 + enforceSafety 版本锁源）。 */
   fieldVersions: FieldVersionMap;
 }
 
 const BOM_CHAR_CODE = 0xfeff;
 
+export interface LoadStorySyncContextOptions {
+  allowAdult?: boolean;
+  artifacts?: Record<string, unknown>;
+}
+
+export function resolveStorySyncAllowAdult(
+  projectPath: string | undefined,
+  episodeId: string | undefined,
+  options?: LoadStorySyncContextOptions,
+): boolean {
+  if (projectPath && isShowcaseSandboxPath(projectPath)) return false;
+  if (typeof options?.allowAdult === 'boolean') return options.allowAdult;
+  if (!projectPath) return false;
+  try {
+    const rulesConfig = loadProjectWritingRulesSync(projectPath, options?.artifacts);
+    if (!rulesConfig) return false;
+    const overrides = extractChapterRuleOverrides(options?.artifacts ?? {}, {
+      projectPath,
+      episodeId,
+    });
+    const decision = resolveEffectiveRatingTrack({
+      bookDistributionProfile: rulesConfig.bookDistributionProfile,
+      chapterDistributionMode: overrides?.distributionPolicy?.distributionMode,
+      chapterCanonMemoryPolicy: overrides?.distributionPolicy?.canonMemoryPolicy,
+    });
+    return decision.allowAdult;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 读 project.yaml 组装 story-sync 提取 context（agent 直读，mirror write-chapter loadChainProjectInput /
  * diagnose-impacts loadDiagnoseProjectInput 的 BOM-strip + malformed → graceful 模式）。
  *
- * 范式判据（ADR-3）：纯代码机械读取（查询/汇编）——不做语义过滤，「提取什么」归 LLM prompt。
- * 文件不可读 / yaml 损坏 → 返 null（caller 降级空 context，链不破）。
- *
- * 导出供节点单测直接构造/断言（mirror world-state-query 导出模式）。
+ * Wave 10（S1-P0-5）：接入 Fail-Closed 双轨成人隔离（默认 `allowAdult = false`），在 `!allowAdult` 下
+ * 严格剥离成人资产卡、成人关系节点/边、成人集纲、成人自定义 Schema 分类/字段与成人系统表。
  */
 export async function loadStorySyncContext(
   projectPath: string | undefined,
   episodeId: string | undefined,
+  options?: LoadStorySyncContextOptions,
 ): Promise<StorySyncProjectContext | null> {
   if (!projectPath) return null;
+  const allowAdult = resolveStorySyncAllowAdult(projectPath, episodeId, options);
   let raw: string;
   try {
     raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf8');
@@ -140,7 +154,7 @@ export async function loadStorySyncContext(
   const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
   let parsed: unknown;
   try {
-    parsed = yaml.load(bomStripped);
+    parsed = yaml.parse(bomStripped);
   } catch (err) {
     logger.warn(
       { err: err instanceof Error ? err.message : String(err), projectPath },
@@ -151,16 +165,106 @@ export async function loadStorySyncContext(
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
   const obj = parsed as Record<string, unknown>;
 
+  // 先加载原始 card-schema（供 isAdultOnlyAssetCard 识别成人自定义分类），再按 allowAdult 过滤后注入 context。
+  let rawCardSchema: CardSchemaSpec | undefined;
+  let rawCardSchemaObj: Record<string, unknown> | undefined;
+  try {
+    const schemaRaw = await readFile(
+      path.join(projectPath, '.closure', 'setting', 'card-schema.yaml'),
+      'utf8',
+    );
+    const schemaObj = yaml.parse(
+      schemaRaw.charCodeAt(0) === BOM_CHAR_CODE ? schemaRaw.slice(1) : schemaRaw,
+    );
+    if (schemaObj && typeof schemaObj === 'object' && !Array.isArray(schemaObj)) {
+      rawCardSchemaObj = schemaObj as Record<string, unknown>;
+      rawCardSchema = schemaObj as CardSchemaSpec;
+    }
+  } catch {
+    // 缺省无自定义卡片 schema，正常跳过
+  }
+
   const context: StorySyncProjectContext = { fieldVersions: {} };
   if (obj.creative_brief !== undefined) context.creativeBrief = obj.creative_brief;
   if (obj.world_setting !== undefined) context.worldSetting = obj.world_setting;
-  if (Array.isArray(obj.asset_cards)) context.assetCards = obj.asset_cards;
-  if (obj.relationship_graph !== undefined) context.relationshipGraph = obj.relationship_graph;
+
+  const hiddenAdultCardIds = new Set<string>();
+  if (Array.isArray(obj.asset_cards)) {
+    if (allowAdult) {
+      context.assetCards = obj.asset_cards;
+    } else {
+      context.assetCards = obj.asset_cards.filter((card) => {
+        if (isAdultOnlyAssetCard(card, rawCardSchema) || isAdultMarkedRecord(card)) {
+          const cid = card && typeof card === 'object' ? (card as { id?: unknown }).id : undefined;
+          if (typeof cid === 'string' && cid.trim().length > 0) hiddenAdultCardIds.add(cid.trim());
+          return false;
+        }
+        return true;
+      });
+    }
+  }
+
+  if (obj.relationship_graph !== undefined) {
+    if (
+      allowAdult ||
+      !obj.relationship_graph ||
+      typeof obj.relationship_graph !== 'object' ||
+      Array.isArray(obj.relationship_graph)
+    ) {
+      context.relationshipGraph = obj.relationship_graph;
+    } else {
+      const graphObj = obj.relationship_graph as Record<string, unknown>;
+      const rawNodes = Array.isArray(graphObj.nodes) ? graphObj.nodes : [];
+      const hiddenNodeIds = new Set<string>();
+      const visibleNodes = rawNodes.filter((n) => {
+        if (!n || typeof n !== 'object') return false;
+        const rec = n as Record<string, unknown>;
+        const assetCardId = typeof rec.assetCardId === 'string' ? rec.assetCardId.trim() : '';
+        if (
+          isAdultOnlyAssetCard(n, rawCardSchema) ||
+          isAdultMarkedRecord(n) ||
+          (assetCardId && hiddenAdultCardIds.has(assetCardId))
+        ) {
+          if (typeof rec.id === 'string' && rec.id.trim().length > 0)
+            hiddenNodeIds.add(rec.id.trim());
+          return false;
+        }
+        return true;
+      });
+      const rawEdges = Array.isArray(graphObj.edges) ? graphObj.edges : [];
+      const visibleEdges = rawEdges.filter((e) => {
+        if (!e || typeof e !== 'object') return false;
+        const rec = e as Record<string, unknown>;
+        const fromId = typeof rec.from === 'string' ? rec.from.trim() : '';
+        const toId = typeof rec.to === 'string' ? rec.to.trim() : '';
+        if (
+          isAdultOnlyAssetCard(e, rawCardSchema) ||
+          isAdultMarkedRecord(e) ||
+          hiddenNodeIds.has(fromId) ||
+          hiddenNodeIds.has(toId) ||
+          hiddenAdultCardIds.has(fromId) ||
+          hiddenAdultCardIds.has(toId)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      context.relationshipGraph = {
+        ...graphObj,
+        nodes: visibleNodes,
+        edges: visibleEdges,
+      };
+    }
+  }
+
   if (Array.isArray(obj.episode_outlines)) {
-    context.episodeOutlines = obj.episode_outlines;
+    const visibleEpisodes = allowAdult
+      ? obj.episode_outlines
+      : obj.episode_outlines.filter((ep) => !isAdultMarkedRecord(ep));
+    context.episodeOutlines = visibleEpisodes;
     // chapterNumber：本章 episode 的 index（外键真实查找，非数组位置——interface-contracts convention）。
     if (episodeId) {
-      const outline = (obj.episode_outlines as Array<Record<string, unknown>>).find(
+      const outline = (visibleEpisodes as Array<Record<string, unknown>>).find(
         (e) => e && typeof e === 'object' && e.id === episodeId,
       );
       if (outline && typeof outline.index === 'number') context.chapterNumber = outline.index;
@@ -184,6 +288,43 @@ export async function loadStorySyncContext(
       }
     }
   }
+
+  if (rawCardSchemaObj) {
+    context.cardSchema = sanitizeCardSchemaForTrack(rawCardSchemaObj, allowAdult);
+  }
+
+  try {
+    const raw = await readFile(
+      path.join(projectPath, '.closure', 'world', 'custom-tables.json'),
+      'utf8',
+    );
+    const obj = JSON.parse(raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw) as {
+      tables?: unknown;
+    };
+    if (Array.isArray(obj?.tables) && obj.tables.length > 0) {
+      const filteredTables = (obj.tables as Array<Record<string, unknown>>)
+        .filter(
+          (t) => allowAdult || (!isAdultMarkedRecord(t) && !isAdultOnlyAssetCard(t, rawCardSchema)),
+        )
+        .map((t) => {
+          const cols = Array.isArray(t.columns)
+            ? (t.columns as Array<Record<string, unknown>>).filter(
+                (c) => allowAdult || !isAdultMarkedRecord(c),
+              )
+            : [];
+          return {
+            id: t.id,
+            name: t.name,
+            mode: t.mode,
+            schema: projectTableSchemaShorthand({ columns: cols } as CustomWorldTableDef),
+          };
+        });
+      if (filteredTables.length > 0) context.customWorldTables = filteredTables;
+    }
+  } catch {
+    // 缺省无自定义世界系统表，正常跳过
+  }
+
   return context;
 }
 
@@ -206,8 +347,6 @@ export function createStorySyncNode(deps?: StorySyncNodeDeps): AgentNode {
         };
       }
 
-      // Story 2.2 WP-E：LLM 提取路径（generate 注入时）。graceful：任何失败（LLM/parse/context）→ warn +
-      // 降级 dispatcher 路径（rules 兜底返空），链不破（mirror world-extractor CR-E3 增强非硬约束哲学）。
       if (deps?.llm?.generate) {
         const llmResult = await runLlmExtraction(deps, run.runId, draft, input);
         if (llmResult) return llmResult;
@@ -217,9 +356,7 @@ export function createStorySyncNode(deps?: StorySyncNodeDeps): AgentNode {
       // Try LLM patches first（defensive：4.0 链段无上游产出 llmPatches，但保留 dispatcher 逻辑）
       const llmPatches = draft.llmPatches;
       if (Array.isArray(llmPatches) && llmPatches.length > 0) {
-        const allWhitelisted = llmPatches.every(
-          (p: any) => p?.field && CREATIVE_SET.has(p.field),
-        );
+        const allWhitelisted = llmPatches.every((p: any) => p?.field && CREATIVE_SET.has(p.field));
         if (!allWhitelisted) {
           return rulesPath(run, draft);
         }
@@ -247,10 +384,6 @@ export function createStorySyncNode(deps?: StorySyncNodeDeps): AgentNode {
   };
 }
 
-/**
- * LLM 提取单轮（Story 2.2 WP-E）。成功 → story.sync NodeResult；失败 → null（caller 降级 dispatcher）。
- * AbortError 重抛（取消语义，mirror createLlmNode）。
- */
 async function runLlmExtraction(
   deps: StorySyncNodeDeps,
   runId: string,
@@ -262,24 +395,48 @@ async function runLlmExtraction(
   const chapterId = draft.chapterId ?? '';
   const content = draft.text ?? draft.content ?? '';
   const episodeId = resolveEpisodeId(input.run.artifacts['chapter_brief_input']);
+  const dualTrackPolicy = resolvePostWriteDualTrackPolicy({
+    projectPath: deps.projectPath ?? input.run.projectPath,
+    artifacts: input.run.artifacts,
+    episodeId,
+    chapterId,
+  });
+  if (dualTrackPolicy.shouldSkipPublicPostWrite) {
+    return {
+      stateKey: 'story.sync',
+      artifact: {
+        runId,
+        chapterId,
+        summary: 'Skipped story.sync for isolated_if_branch chapter',
+        patches: [],
+        skippedDualTrackPolicy: dualTrackPolicy.canonMemoryPolicy,
+      },
+    };
+  }
 
   try {
-    const context = (await loadStorySyncContext(deps.projectPath, episodeId)) ?? { fieldVersions: {} };
+    const allowAdult = resolveStorySyncAllowAdult(deps.projectPath, episodeId, {
+      artifacts: input.run.artifacts,
+    });
+    const context = (await loadStorySyncContext(deps.projectPath, episodeId, {
+      allowAdult,
+      artifacts: input.run.artifacts,
+    })) ?? { fieldVersions: {} };
+    const blindSettings = await prepareBlindSettingDocsForStorySync(deps.projectPath, allowAdult);
     const messages = buildStorySyncMessages({
       runId,
       chapterId,
       // candidate 形态 mirror 旧链消费（content/chapterId）——prompt userPayload 原样透传给 LLM。
       candidate: { content, chapterId },
-      context: context as unknown as Record<string, unknown>,
+      context: {
+        ...(context as unknown as Record<string, unknown>),
+        ...(blindSettings.docs.length > 0 ? { settingDocs: blindSettings.docs } : {}),
+      },
     });
-    // buildStorySyncMessages 返 [system, user]；GenerateFn 契约是 (user messages, system, ...)——
-    // system 从消息组抽出单传（SYSTEM_PROMPT 单源导出，非复制副本）。
     const userContent = messages
       .filter((m) => m.role !== 'system')
       .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
       .join('\n');
-    // 09-13 子2 W2b（思考流）：onDelta 透传（单发无重试环：messageId 一次预分配；tool 通道滤除
-    //——防御性，本节点无工具）。缺省不占位（非流式路径零回归）。
     const attemptMessageId = randomUUID();
     const result = await llm.generate(
       [{ id: randomUUID(), role: 'user', content: userContent, createdAt: Date.now() }],
@@ -290,7 +447,6 @@ async function runLlmExtraction(
         ? {
             ...(llm.modelRef ? { modelRef: llm.modelRef } : {}),
             ...(llm.thinking ? { thinking: llm.thinking } : {}),
-            // 09-12 子2（H2）：fallbacks 透传（空链不占位）。
             ...(llm.fallbacks?.length ? { fallbacks: llm.fallbacks } : {}),
             // 09-12 usage-panel：taskType 透传（未标注不占位）。
             ...(llm.taskType ? { taskType: llm.taskType } : {}),
@@ -312,18 +468,26 @@ async function runLlmExtraction(
       fieldVersions: context.fieldVersions,
     });
     if (!parsed.ok) {
-      logger.warn({ runId, reason: parsed.reason }, 'story-sync: LLM parse failed → rules fallback (empty)');
+      logger.warn(
+        { runId, reason: parsed.reason },
+        'story-sync: LLM parse failed → rules fallback (empty)',
+      );
       return null;
     }
-    // CR-E7 belt：promise_registry 机械过滤（prompt 规则 7 禁提取；parser 白名单不拦此处兜底）。
-    const patches = parsed.payload.patches.filter((p) => p.field !== 'promise_registry');
+    let patches = parsed.payload.patches.filter((p) => p.field !== 'promise_registry');
     const dropped = parsed.payload.patches.length - patches.length;
     if (dropped > 0) {
-      logger.warn(
-        { runId, dropped },
-        'story-sync: dropped promise_registry patches (CR-E7 防线——读者债走 promise-emergence-node)',
-      );
+      logger.warn({ runId, dropped }, 'story-sync: dropped promise_registry patches');
     }
+    if (dualTrackPolicy.shouldSanitizePublicPostWrite) {
+      patches = sanitizeStorySyncPatchesForFactsOnly(patches);
+    }
+    const verifiedSettingMd = verifyStorySyncSettingMdPatches(
+      blindSettings,
+      parsed.payload.settingMdPatches,
+      parsed.payload.failedSettingMdPatches,
+      { sanitizeForFactsOnly: dualTrackPolicy.shouldSanitizePublicPostWrite },
+    );
     return {
       stateKey: 'story.sync',
       artifact: {
@@ -331,6 +495,18 @@ async function runLlmExtraction(
         chapterId,
         summary: parsed.payload.summary,
         patches,
+        ...(parsed.payload.evolutionStageHints?.length
+          ? { evolutionStageHints: parsed.payload.evolutionStageHints }
+          : {}),
+        ...(parsed.payload.customTableSuggestions?.length
+          ? { customTableSuggestions: parsed.payload.customTableSuggestions }
+          : {}),
+        ...(verifiedSettingMd.settingMdPatches.length > 0
+          ? { settingMdPatches: verifiedSettingMd.settingMdPatches }
+          : {}),
+        ...(verifiedSettingMd.failedSettingMdPatches.length > 0
+          ? { failedSettingMdPatches: verifiedSettingMd.failedSettingMdPatches }
+          : {}),
       },
     };
   } catch (err) {
@@ -343,31 +519,41 @@ async function runLlmExtraction(
   }
 }
 
-/** 从 chapter_brief_input artifact 解析 episodeId（mirror world-extractor resolveEpisodeId）。 */
-function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return undefined;
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
-  }
-  return undefined;
-}
-
 function rulesPath(run: any, draft: DraftLike): NodeResult {
   const chapterId = draft.chapterId ?? '';
+  const dualTrackPolicy = resolvePostWriteDualTrackPolicy({
+    projectPath: run?.projectPath,
+    artifacts: run?.artifacts,
+    episodeId: resolveEpisodeId(run?.artifacts?.['chapter_brief_input']),
+    chapterId,
+  });
+  if (dualTrackPolicy.shouldSkipPublicPostWrite) {
+    return {
+      stateKey: 'story.sync',
+      artifact: {
+        runId: run.runId,
+        chapterId,
+        summary: 'Skipped story.sync for isolated_if_branch chapter',
+        patches: [],
+        skippedDualTrackPolicy: dualTrackPolicy.canonMemoryPolicy,
+      },
+    };
+  }
   const result = deriveStorySyncByRules({
     chapterId,
     content: draft.text ?? draft.content ?? '',
     chapterNumber: 0,
   });
-
+  const patches = dualTrackPolicy.shouldSanitizePublicPostWrite
+    ? sanitizeStorySyncPatchesForFactsOnly(result.patches)
+    : result.patches;
   return {
     stateKey: 'story.sync',
     artifact: {
       runId: run.runId,
       chapterId,
-      summary: `${result.patches.length} patches from rules`,
-      patches: result.patches,
+      summary: `${patches.length} patches from rules`,
+      patches,
     },
   };
 }

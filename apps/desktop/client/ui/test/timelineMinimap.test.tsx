@@ -12,8 +12,12 @@
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sceneGraphSchema, outlineV2Schema, type SceneGraph } from '@orison/shared-contracts';
+import { sceneGraphSchema, outlineV2Schema, type SceneGraph } from '@closure/shared-contracts';
 import { StructurePage } from '../src/features/structure/StructurePage';
+import {
+  PENDING_CHAPTER_SENTINEL,
+  WORKBENCH_GEOMETRY,
+} from '../src/features/structure/workbenchLayout';
 import { LINE_PALETTE_SIZE, lineHueIndex } from '../src/features/structure/linePalette';
 import {
   MINIMAP_TRACK_HEIGHT,
@@ -52,32 +56,69 @@ function outline() {
 function graph(): SceneGraph {
   return parseGraph({
     lines: [
-      { id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' },
+      {
+        id: 'l1',
+        name: '主线',
+        topology_role: 'converging',
+        is_main_thread: true,
+        phase_ref: 'p1',
+      },
       { id: 'l2', name: '闲笔', topology_role: 'side' },
     ],
     nodes: [
-      { id: 's1', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 's2', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 1, pos: 0 } },
-      { id: 's3', lineTags: ['l2'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 1, pos: 1 } },
+      {
+        id: 's1',
+        lineTags: ['l1'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 's2',
+        lineTags: ['l1'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 1, pos: 0 },
+      },
+      {
+        id: 's3',
+        lineTags: ['l2'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 1, pos: 1 },
+      },
     ],
     edges: [],
   });
 }
 
-const OVERLAYS = { validation: true, displacement: true, visibility: true, emotion: false, pacing: false };
+const OVERLAYS = {
+  validation: true,
+  displacement: true,
+  visibility: true,
+  emotion: false,
+  pacing: false,
+};
 // 共享轨道基数 = 章轨道 2（e0/e1）+ 待编排 1 = 3 → 轨道宽 12px；
-// 内容宽 = 名义表：nominalTimelineRegionWidth(2) = 12×2 + 160 + 108×2 + 220 = 620。
+// 内容宽 = 名义表：W10（design §15.5）fixture 零待编排场景 → 待编排列收窄 56：
+// nominalTimelineRegionWidth(2, 56) = 12×2 + 160 + 108×2 + 56 = 456。
 // （运行时实测在 jsdom 缺席——RO 未实现 → 名义表兜底，确定性断言成立。）
 const SHARED_TRACKS = 3;
 const TRACK_WIDTH = minimapTrackWidth(SHARED_TRACKS);
-const CONTENT_WIDTH = nominalTimelineRegionWidth(SHARED_TRACKS - 1);
+const CONTENT_WIDTH = nominalTimelineRegionWidth(
+  SHARED_TRACKS - 1,
+  WORKBENCH_GEOMETRY.pendingColumnCollapsedWidth,
+);
 
 /**
  * jsdom 的 PointerEvent 不携带坐标 init（clientX 落 undefined → NaN 换算），
  * fireEvent.pointerDown 传不进去。构造带坐标的裸 Event 派发——React 的原生
  * pointerdown 监听照常收到（合成事件直接读 native event 的 clientX）。
  */
-function pointerEventWithX(type: 'pointerdown' | 'pointermove' | 'pointerup', clientX: number): Event {
+function pointerEventWithX(
+  type: 'pointerdown' | 'pointermove' | 'pointerup',
+  clientX: number,
+): Event {
   const ev = new Event(type, { bubbles: true });
   Object.defineProperty(ev, 'clientX', { value: clientX });
   Object.defineProperty(ev, 'pointerId', { value: 1 });
@@ -106,7 +147,9 @@ function makeROFactory(instances: CapturingRO[]): new (callback: () => void) => 
     unobserve(): void {}
     disconnect(): void {}
   };
-  return StubRO as unknown as new (callback: () => void) => ResizeObserver;
+  return StubRO as unknown as new (
+    callback: () => void,
+  ) => ResizeObserver;
 }
 
 describe('minimap pure conversions', () => {
@@ -180,12 +223,16 @@ describe('minimap pure conversions', () => {
   });
 
   it('pointer x → scrollLeft centers that track position (fraction clamped, negative target floored at 0)', () => {
-    expect(scrollLeftForMinimapX(TRACK_WIDTH / 2, TRACK_WIDTH, CONTENT_WIDTH, 0)).toBe(Math.round(CONTENT_WIDTH / 2));
+    expect(scrollLeftForMinimapX(TRACK_WIDTH / 2, TRACK_WIDTH, CONTENT_WIDTH, 0)).toBe(
+      Math.round(CONTENT_WIDTH / 2),
+    );
     // 分数越界（点轨道外）→ 裁到 [0,1]。
     expect(scrollLeftForMinimapX(9999, TRACK_WIDTH, CONTENT_WIDTH, 0)).toBe(CONTENT_WIDTH);
     expect(scrollLeftForMinimapX(-5, TRACK_WIDTH, CONTENT_WIDTH, 0)).toBe(0);
     // 有视口宽时把目标位置呈现到中央：frac 0.5 → round(W×0.5 − vw/2)（W 单源推导）。
-    expect(scrollLeftForMinimapX(TRACK_WIDTH / 2, TRACK_WIDTH, CONTENT_WIDTH, 200)).toBe(Math.round(CONTENT_WIDTH / 2 - 200 / 2));
+    expect(scrollLeftForMinimapX(TRACK_WIDTH / 2, TRACK_WIDTH, CONTENT_WIDTH, 200)).toBe(
+      Math.round(CONTENT_WIDTH / 2 - 200 / 2),
+    );
     // 负目标（点最左 + 宽视口）→ 夹回 0。
     expect(scrollLeftForMinimapX(0, TRACK_WIDTH, CONTENT_WIDTH, 2000)).toBe(0);
   });
@@ -212,36 +259,72 @@ describe('TimelineMinimap via StructurePage (integration)', () => {
     return el;
   }
 
-  it('mounts exactly ONE minimap as a PAGE-LEVEL chrome child (batch 8.7 迁出因果区)', () => {
+  it('mounts exactly ONE minimap in the non-scrolling page header (W10 §15.2: flat strip, outside the scroller)', () => {
     const { container } = render(<StructurePage />);
     expect(container.querySelectorAll('.timeline-minimap')).toHaveLength(1);
-    // 页级直子（chrome 带位）——sticky top+left 双轴钉驻的前提是挂在唯一的
-    // 纵向滚动容器（.structure-page）下，因果骨架区内挂载随批 8.7 退役。
-    const page = pageEl(container);
-    const directChild = Array.from(page.children).find((el) =>
-      el.classList.contains('timeline-minimap')
+    // W10：页头 .structure-header 的直子（工具条之后），不在 .structure-page 里——
+    // seek / 视口框经注入的 scrollContainerRef 拿滚动容器。
+    const header = container.querySelector('.structure-header') as HTMLElement;
+    expect(header).not.toBeNull();
+    const directChild = Array.from(header.children).find((el) =>
+      el.classList.contains('timeline-minimap'),
     );
     expect(directChild).not.toBeUndefined();
+    expect(pageEl(container).contains(directChild!)).toBe(false);
+    // 平铺细条：不再是悬浮亚克力卡。
+    expect(directChild!.classList.contains('closure-acrylic')).toBe(false);
     // 因果区零残留（原占位行回收——面板内不再渲染 minimap）。
     expect(container.querySelector('[data-skeleton="causal"] .timeline-minimap')).toBeNull();
   });
 
-  it('chrome band order: zoombar < minimap < legend < canvas (带位 = 导航件与缩放同层)', () => {
+  it('header band order: zoombar < minimap, header < scroller < canvas (带位 = 导航件与缩放同层)', () => {
     const { container } = render(<StructurePage />);
     const page = pageEl(container);
-    const zoombar = page.querySelector('.structure-zoombar') as HTMLElement;
-    const minimap = page.querySelector('.timeline-minimap') as HTMLElement;
-    const legend = page.querySelector('.structure-legend') as HTMLElement;
+    const header = container.querySelector('.structure-header') as HTMLElement;
+    const zoombar = header.querySelector('.structure-zoombar') as HTMLElement;
+    const minimap = header.querySelector('.timeline-minimap') as HTMLElement;
     const canvas = container.querySelector('[data-structure-canvas]') as HTMLElement;
     expect(
-      zoombar.compareDocumentPosition(minimap) & Node.DOCUMENT_POSITION_FOLLOWING
+      zoombar.compareDocumentPosition(minimap) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      minimap.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(legend.compareDocumentPosition(canvas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.nextElementSibling).toBe(page);
+    expect(page.contains(canvas)).toBe(true);
     // 在 zoom 容器外（chrome 不随画布缩放，design §3.4；换算在组件内部自洽）。
     expect(minimap.closest('[data-structure-canvas]')).toBeNull();
+  });
+
+  it('W10 §15.5: nominal content width follows the live pending width (220 once a scene is unscheduled)', () => {
+    // 加一个待编排场景 → 待编排列恢复 220；名义内容宽（seek 分母）随之换道。
+    const g = graph();
+    useAppStore.setState({
+      creativeFields: {
+        scene_graph: parseGraph({
+          ...g,
+          nodes: [
+            ...g.nodes,
+            {
+              id: 's4',
+              lineTags: ['l2'],
+              storyTime: 3,
+              role: 'normal',
+              presentationOrder: { chapter: PENDING_CHAPTER_SENTINEL, pos: 0 },
+            },
+          ],
+        }),
+        episode_outlines: EPISODES,
+        outline: outline(),
+      },
+    } as any);
+    const { container } = render(<StructurePage />);
+    const track = container.querySelector('[data-minimap-track]') as HTMLElement;
+    const page = pageEl(container);
+    fireEvent(track, pointerEventWithX('pointerdown', TRACK_WIDTH / 2));
+    const wide = nominalTimelineRegionWidth(
+      SHARED_TRACKS - 1,
+      WORKBENCH_GEOMETRY.pendingColumnWidth,
+    );
+    expect(wide).not.toBe(CONTENT_WIDTH);
+    expect(page.scrollLeft).toBe(Math.round(wide / 2));
   });
 
   it('track exposes a click-to-seek hover hint (R4/AC6 discoverability)', () => {
@@ -277,11 +360,16 @@ describe('TimelineMinimap via StructurePage (integration)', () => {
 
   it('#41 six-line fixture: blocks in the SAME column land on DISTINCT lane rows (no pile-up)', () => {
     const lines = Array.from({ length: 6 }, (_, i) => ({
-      id: `l${i}`, name: `线${i}`, topology_role: 'side' as const,
+      id: `l${i}`,
+      name: `线${i}`,
+      topology_role: 'side' as const,
     }));
     // 每线 1 场景全落 storyTime 1（同列——旧实现 6 块叠同一纵向位的糊坨场景）。
     const nodes = lines.map((l, i) => ({
-      id: `s${i}`, lineTags: [l.id], storyTime: 1, role: 'normal' as const,
+      id: `s${i}`,
+      lineTags: [l.id],
+      storyTime: 1,
+      role: 'normal' as const,
       presentationOrder: { chapter: 0, pos: i },
     }));
     useAppStore.setState({
@@ -432,7 +520,8 @@ describe('TimelineMinimap via StructurePage (integration)', () => {
     // mock rect left=100：点击 clientX=103 → 自然位移 3 → frac 0.25 → 目标自然
     // CONTENT_WIDTH×0.25 → ×0.5。若旧 ÷zoom 复潮（3÷0.5=6）或漏减 left 都对不上。
     vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
-      left: 100, width: TRACK_WIDTH,
+      left: 100,
+      width: TRACK_WIDTH,
     } as unknown as DOMRect);
     fireEvent(track, pointerEventWithX('pointerdown', 100 + TRACK_WIDTH / 4));
     expect(page.scrollLeft).toBe(Math.round(CONTENT_WIDTH * 0.25 * 0.5));

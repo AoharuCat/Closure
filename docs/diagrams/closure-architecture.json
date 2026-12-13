@@ -1,289 +1,335 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Closure 总体架构 — 本地优先的 AI 小说创作 IDE",
+    "id": "closure-architecture",
+    "kicker": "CLOSURE v0.5.0 · SYSTEM ARCHITECTURE",
+    "title": "Closure 0.5.0 总体架构 — 本地优先的长篇叙事操作系统",
+    "subtitle": "人类导演主导 · 100% 本机明文主权 · 内置 SQLite 故事世界图谱 · 33-Agent 与 TVD 断言增强 · Full 离线引擎栈",
     "locale": "zh-CN",
     "quality_profile": "showcase",
+    "viewBox": [1580, 700],
     "views": [
       {
-        "id": "creation-path",
-        "label": "创作主路径",
-        "focus": [
-          "author",
-          "renderer",
-          "shell",
-          "runtime"
-        ],
-        "note": "作者操作经渲染层到主进程，再进 Agent 运行时。"
+        "id": "director-loop",
+        "label": "导演与叙事主链",
+        "focus": ["author", "ui", "shell", "agent", "export"],
+        "note": "人类作者以导演身份在 React 19 工作台操控全局，经 Electron 44 安全主进程调度 33-Agent 与 TVD 断言增强回路，最终防漏导出纯净连载稿。"
       },
       {
-        "id": "persistence",
-        "label": "持久化双层",
-        "focus": [
-          "bff",
-          "projectfiles",
-          "gitrepo",
-          "sqlite"
-        ],
-        "note": "文件层为单一真相源，db 层是机器级注册库与派生索引。"
+        "id": "local-stack",
+        "label": "内置图谱与离线引擎",
+        "focus": ["shell", "localai", "research", "storage"],
+        "note": "内置 SQLite 四路混合 RRF 故事图谱默认开启，协同 EmbeddingGemma 2 / GTE / H2O-4B、离线 MinerU PDF、Whisper 与明文 Git 版本层。"
       },
       {
-        "id": "llm-path",
-        "label": "LLM 注入链",
-        "focus": [
-          "runtime",
-          "shell",
-          "cloudllm"
-        ],
-        "note": "LLM 能力经注入 seam 进入运行时，云端只做推理。"
+        "id": "channel-boundary",
+        "label": "全通道与隔离边界",
+        "focus": ["shell", "agent", "localai", "research", "gateway", "ext-sources"],
+        "note": "原生支持 Google Antigravity CLI 免 Key 直连与默认安全隔离 MCP 工具桥；外部推理与百科检索均严格受控、零托管存稿。"
       }
-    ],
-    "viewBox": [
-      1180,
-      560
     ]
   },
-  "components": [
+  "legend": [
     {
-      "id": "author",
-      "type": "external",
-      "label": "作者",
-      "sublabel": "人主导创作",
-      "pos": [
-        40,
-        260
-      ],
-      "size": [
-        110,
-        60
-      ]
+      "kind": "author",
+      "label": "导演与导出"
     },
     {
-      "id": "renderer",
-      "type": "frontend",
-      "label": "渲染层 client/ui",
-      "sublabel": "编辑器 · 结构工作台 · Agent 面板",
-      "pos": [
-        220,
-        260
-      ],
-      "size": [
-        180,
-        64
-      ]
+      "kind": "frontend",
+      "label": "工作台与考据"
     },
     {
-      "id": "shell",
-      "type": "backend",
-      "label": "主进程 client/shell",
-      "sublabel": "Electron 37 · IPC handlers · 路径沙箱",
-      "pos": [
-        490,
-        260
-      ],
-      "size": [
-        180,
-        64
-      ],
-      "tag": "IPC 安全边界"
+      "kind": "security",
+      "label": "安全中枢"
     },
     {
-      "id": "runtime",
-      "type": "backend",
-      "label": "Workflow Runtime",
-      "sublabel": "runLoop · 会话 · 契约 · 写章链节点",
-      "pos": [
-        490,
-        430
-      ],
-      "size": [
-        180,
-        64
-      ],
-      "tag": "desktop-agent"
+      "kind": "backend",
+      "label": "33-Agent / TVD"
     },
     {
-      "id": "bff",
-      "type": "backend",
-      "label": "Local BFF",
-      "sublabel": "project.yaml 读写 · fieldSyncBridge",
-      "pos": [
-        760,
-        260
-      ],
-      "size": [
-        170,
-        60
-      ]
+      "kind": "localai",
+      "label": "图谱与离线 AI"
     },
     {
-      "id": "sqlite",
-      "type": "database",
-      "label": "SQLite",
-      "sublabel": "better-sqlite3 · FTS5 · sqlite-vec",
-      "pos": [
-        490,
-        90
-      ],
-      "size": [
-        180,
-        60
-      ],
-      "tag": "projects.db + closure_* 表"
+      "kind": "database",
+      "label": "本地明文源"
     },
     {
-      "id": "projectfiles",
-      "type": "database",
-      "label": "项目文件（单一真相源）",
-      "sublabel": "project.yaml · chapters · .orison/",
-      "pos": [
-        760,
-        430
-      ],
-      "size": [
-        190,
-        64
-      ]
-    },
-    {
-      "id": "gitrepo",
-      "type": "backend",
-      "label": "isomorphic-git",
-      "sublabel": "per-project 版本时间线",
-      "pos": [
-        990,
-        430
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "cloudllm",
-      "type": "cloud",
-      "label": "云端 LLM",
-      "sublabel": "任意 OpenAI 兼容端点",
-      "pos": [
-        990,
-        90
-      ],
-      "size": [
-        150,
-        60
-      ],
-      "tag": "仅推理 · 不存作品"
+      "kind": "cloud",
+      "label": "受控外部通道"
     }
   ],
   "boundaries": [
     {
+      "id": "local-sovereignty",
       "kind": "region",
-      "label": "本机 · 本地优先（作品数据不出机器）",
-      "wraps": [
-        "renderer",
-        "shell",
-        "runtime",
-        "bff",
-        "sqlite",
-        "projectfiles",
-        "gitrepo"
-      ]
+      "label": "100% 本机主权边界 · 作品手稿永不离机",
+      "rect": [270, 30, 928, 646]
+    }
+  ],
+  "components": [
+    {
+      "id": "author",
+      "type": "author",
+      "badge": "导演主导",
+      "label": "人类作者",
+      "lines": ["立意构思与叙事掌舵", "检查点与词级 Diff 终裁", "作品数字资产 100% 归己"],
+      "pos": [18, 76],
+      "size": [180, 146]
+    },
+    {
+      "id": "export",
+      "type": "security",
+      "badge": "双轨防漏安检",
+      "label": "纯净连载导出物",
+      "lines": ["一键导出公开连载纯净稿", "物理剔除 R18 解限番外", "离线明文归档 · 零平台锁定"],
+      "pos": [18, 506],
+      "size": [180, 146]
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "badge": "desktop-ui · React 19",
+      "label": "桌面创作工作台",
+      "lines": [
+        "立项总览盘 · 同构锁步结构台 · 写作台与 k-1 抽屉",
+        "World Atlas 架空地图 · 60 张白盒风格卡 · 生图台 2.0.5+",
+        "多陪伴人设工作台（双层净水零口癖串味）"
+      ],
+      "pos": [294, 68],
+      "size": [396, 166]
+    },
+    {
+      "id": "shell",
+      "type": "security",
+      "badge": "desktop-shell · Electron 44",
+      "label": "Electron 44 安全主进程中枢",
+      "lines": [
+        "Preload IPC 双向 Zod 契约 · 项目路径沙箱边界",
+        "依赖能力统一注入 · 密钥 safeStorage 加密隔离",
+        "默认安全隔离 MCP 工具桥 · 受控媒体与研究桥"
+      ],
+      "pos": [778, 68],
+      "size": [396, 166]
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "badge": "desktop-agent · Pi Durable 1.4.0",
+      "label": "33-Agent 叙事与 TVD 增强运行时",
+      "lines": [
+        "可恢复写章 / 8 维引证细审 / 拆书蒸馏契约链",
+        "TVD 断言增强（只读 validator 求解 + 冻结验证器终验）",
+        "H/T/POV 零剧透门控 · 主线/R18 番外防回流 · 双层净水器"
+      ],
+      "pos": [294, 300],
+      "size": [396, 168]
+    },
+    {
+      "id": "localai",
+      "type": "localai",
+      "badge": "离线零推理费 · 默认开启",
+      "label": "Full 本地 AI 与内置故事图谱层",
+      "lines": [
+        "内置 SQLite 故事世界图谱（FTS5 + sqlite-vec 四路 RRF）",
+        "EmbeddingGemma 2 向量 · GTE 多语种重排 · OpenCC 归一",
+        "H2O-Lightning-4B（llama.cpp 决策运行时与 .gguf 挂载）"
+      ],
+      "pos": [778, 300],
+      "size": [396, 168]
+    },
+    {
+      "id": "storage",
+      "type": "database",
+      "badge": "desktop-local-bff · 单一真相源",
+      "label": "本地明文真相源与版本层",
+      "lines": [
+        "project.yaml · chapters/*.md · 设定卡 .yaml · .closure/",
+        "新书自动 isomorphic-git 版本树与防崩护栏预置"
+      ],
+      "pos": [294, 534],
+      "size": [396, 118]
+    },
+    {
+      "id": "research",
+      "type": "frontend",
+      "badge": "离线拆解 · 免 Key 考据",
+      "label": "离线文献拆解与免 Key 联网考据",
+      "lines": [
+        "随包离线 MinerU PDF（版面/表格/公式）· 本地 Whisper 转写",
+        "免 Key SearchBoost + 7 大百科预设 + 隔离研究浏览器"
+      ],
+      "pos": [778, 534],
+      "size": [396, 118]
+    },
+    {
+      "id": "gateway",
+      "type": "cloud",
+      "badge": "model-protocols · 外部零存稿",
+      "label": "全通道模型推理网关",
+      "lines": [
+        "Google Antigravity CLI 免 Key 直连",
+        "原生 ChatGPT 登录 · Claude SDK",
+        "OpenAI / Gemini / Anthropic 适配",
+        "DeepSeek / OpenRouter / 本地 Ollama",
+        "按环节分档路由 · 熔断与预算护栏",
+        "外部仅收最小上下文 · 零托管存稿"
+      ],
+      "pos": [1286, 68],
+      "size": [274, 276]
+    },
+    {
+      "id": "ext-sources",
+      "type": "cloud",
+      "badge": "按需只读 · 默认隔离",
+      "label": "外部百科源与 MCP 生态",
+      "lines": ["7 大百科免 Key 在线词条源", "隔离浏览器受控网页抓取", "外部 MCP 工具进程默认隔离"],
+      "pos": [1286, 480],
+      "size": [274, 172]
     }
   ],
   "connections": [
     {
       "id": "author-ui",
       "from": "author",
-      "to": "renderer",
-      "label": "操作 / 审阅",
+      "to": "ui",
+      "label": "导演操控",
       "variant": "emphasis",
-      "labelDy": 54
+      "bidirectional": true,
+      "points": [[198, 151], [294, 151]],
+      "labelPos": [234, 125]
     },
     {
-      "id": "ui-shell-ipc",
-      "from": "renderer",
+      "id": "storage-export",
+      "from": "storage",
+      "to": "export",
+      "label": "防漏导出",
+      "variant": "security",
+      "points": [[294, 593], [198, 593]],
+      "labelPos": [234, 567]
+    },
+    {
+      "id": "ui-shell",
+      "from": "ui",
       "to": "shell",
-      "label": "preload IPC",
-      "variant": "security"
+      "label": "IPC 契约",
+      "variant": "security",
+      "bidirectional": true,
+      "points": [[690, 151], [778, 151]],
+      "labelPos": [734, 125]
     },
     {
-      "id": "shell-inject",
+      "id": "shell-agent",
       "from": "shell",
-      "to": "runtime",
-      "label": "依赖注入 seam：LLM / 工具 / FS / db",
+      "to": "agent",
+      "label": "能力注入 · 沙箱与 MCP 桥",
       "variant": "emphasis",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDy": 24
+      "points": [[848, 234], [848, 267], [534, 267], [534, 300]],
+      "labelPos": [690, 267]
     },
     {
-      "id": "shell-db",
+      "id": "shell-localai",
       "from": "shell",
-      "to": "sqlite",
-      "label": "注册库",
-      "fromSide": "top",
-      "toSide": "bottom",
-      "labelDx": -48
-    },
-    {
-      "id": "shell-bff",
-      "from": "shell",
-      "to": "bff",
-      "label": "项目数据读写"
-    },
-    {
-      "id": "bff-files",
-      "from": "bff",
-      "to": "projectfiles",
-      "label": "读写",
-      "fromSide": "bottom",
-      "toSide": "top"
-    },
-    {
-      "id": "git-files",
-      "from": "gitrepo",
-      "to": "projectfiles",
-      "label": "版本快照",
-      "variant": "dashed",
-      "labelDy": 56
-    },
-    {
-      "id": "runtime-llm",
-      "from": "shell",
-      "to": "cloudllm",
-      "label": "model-protocols 流式适配",
+      "to": "localai",
+      "label": "图谱检索 / 4B 决策",
       "variant": "default",
-      "fromSide": "top",
-      "toSide": "left"
+      "bidirectional": true,
+      "points": [[1002, 234], [1002, 300]],
+      "labelPos": [1002, 267]
+    },
+    {
+      "id": "agent-localai",
+      "from": "agent",
+      "to": "localai",
+      "label": "零剧透召回",
+      "variant": "default",
+      "bidirectional": true,
+      "points": [[690, 384], [778, 384]],
+      "labelPos": [734, 358]
+    },
+    {
+      "id": "agent-storage",
+      "from": "agent",
+      "to": "storage",
+      "label": "受控落章与世界归并",
+      "variant": "emphasis",
+      "points": [[462, 468], [462, 534]],
+      "labelPos": [462, 501]
+    },
+    {
+      "id": "storage-localai",
+      "from": "storage",
+      "to": "localai",
+      "label": "可重建索引源",
+      "variant": "dashed",
+      "points": [[634, 534], [634, 501], [834, 501], [834, 468]],
+      "labelPos": [734, 501]
+    },
+    {
+      "id": "localai-research",
+      "from": "research",
+      "to": "localai",
+      "label": "离线解析与向量化",
+      "variant": "default",
+      "points": [[1002, 534], [1002, 468]],
+      "labelPos": [1002, 501]
+    },
+    {
+      "id": "research-storage",
+      "from": "research",
+      "to": "storage",
+      "label": "考据归档",
+      "variant": "dashed",
+      "points": [[778, 593], [690, 593]],
+      "labelPos": [734, 567]
+    },
+    {
+      "id": "shell-gateway",
+      "from": "shell",
+      "to": "gateway",
+      "label": "最小上下文",
+      "variant": "emphasis",
+      "points": [[1174, 151], [1286, 151]],
+      "labelPos": [1242, 125]
+    },
+    {
+      "id": "research-ext",
+      "from": "research",
+      "to": "ext-sources",
+      "label": "免 Key 考据",
+      "variant": "dashed",
+      "bidirectional": true,
+      "points": [[1174, 593], [1286, 593]],
+      "labelPos": [1242, 567]
     }
   ],
   "cards": [
     {
-      "dot": "cyan",
-      "title": "本地优先",
+      "dot": "violet",
+      "title": "100% 本地明文与内置图谱",
       "items": [
-        "作品 = 普通文件（project.yaml / chapters/*.md），无需账号",
-        "isomorphic-git 按 project 纯文本版本历史",
-        "SQLite 只做注册库与派生检索索引，可重建"
+        "作品全量资产均为本地明文（project.yaml / chapters/*.md / 设定卡 .yaml），新书自动初始化 isomorphic-git 版本树与默认防崩护栏",
+        "内置 SQLite 故事世界图谱（better-sqlite3 FTS5 + sqlite-vec 四路混合 RRF 检索）默认开启、零外部数据库依赖，索引可随时重建",
+        "Full 引擎栈协同 EmbeddingGemma 2、GTE 重排、H2O-Lightning-4B、随包离线 MinerU PDF、本地 Whisper 与 7 大百科考据"
       ]
     },
     {
       "dot": "emerald",
-      "title": "Agent 纯编排层（ADR-2）",
+      "title": "33-Agent 契约链与 TVD 断言增强",
       "items": [
-        "LLM / 工具 / 文件 / db 全部经注入 seam，agent 无直接外部访问",
-        "yaml 契约 + Zod 双表示，14 个 agent 各司其职",
-        "写章链 / 审核链 / 拆链派发都是 runtime 节点"
+        "基于 Pi Durable 1.4.0 可恢复运行时编排写章、细审与拆书契约链，文件、数据库与模型能力全部由主进程受控注入",
+        "TVD 断言增强回路通过只读 validator 结构契约工作区多轮求解，并由宿主强制重跑冻结原版只读验证器执行二值终验",
+        "H/T/POV 零剧透门控、k-1 随章抽屉、World Atlas 架空地图、60 张白盒风格卡与生图工作台 2.0.5+ 保障长篇连贯"
       ]
     },
     {
       "dot": "rose",
-      "title": "边界与隐私",
+      "title": "全通道省费路由与双轨净水边界",
       "items": [
-        "渲染层只能经 preload IPC 访问主进程，路径沙箱限项目目录",
-        "云端 LLM 仅收推理请求，作品不落第三方存储",
-        "API Key 本地加密保存"
+        "原生内置 Google Antigravity CLI（agy）免 Key 直连与默认安全隔离 MCP 工具桥，兼容 ChatGPT / Claude / API 与本地 4B 省费路由",
+        "「公开主线 + R18 解限番外」单向读取主线前情并物理阻断番外状态回流主线，一键公开导出自动剔除番外章节",
+        "双层净水器在跨代理入参与落盘入口物理剥离陪伴人设口癖，外部推理通道仅接收当轮最小上下文、零存稿"
       ]
     }
   ]

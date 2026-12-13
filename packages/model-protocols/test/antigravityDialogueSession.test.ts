@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GenerationMessage } from '@orison/shared-contracts';
+import type { GenerationMessage } from '@closure/shared-contracts';
 import { buildTurnSegments, splitSystemMessages } from '../src/antigravityCli/compose';
 import { diffMirror, hashSegments } from '../src/antigravityCli/mirror';
 
@@ -118,7 +118,10 @@ describe('antigravityCli dialogue 会话组合形态（system 稳定化 × mirro
     const turn2 = dialogueTurnSegments(STABLE_SYSTEM, turn2Messages, SETTINGS_V2);
 
     const mirror1 = hashSegments(turn1);
-    expect(diffMirror(mirror1, hashSegments(turn2))).toEqual({ kind: 'diverge', reason: 'prefix-mismatch' });
+    expect(diffMirror(mirror1, hashSegments(turn2))).toEqual({
+      kind: 'diverge',
+      reason: 'prefix-mismatch',
+    });
 
     // diverge → 优雅关停 + restart 全量后，镜像重置为轮 2 段；第三轮同轮 2 system/pinned
     // + 消息纯追加 → append 恢复（变更成本 = 一次冷启，之后回到缓存读）。
@@ -129,22 +132,30 @@ describe('antigravityCli dialogue 会话组合形态（system 稳定化 × mirro
       { role: 'user', content: '就这个方案，开写' },
     ];
     const turn3 = dialogueTurnSegments(STABLE_SYSTEM, turn3Messages, SETTINGS_V2);
-    expect(diffMirror(mirror2, hashSegments(turn3))).toEqual({ kind: 'append', prefixLength: turn2.length });
+    expect(diffMirror(mirror2, hashSegments(turn3))).toEqual({
+      kind: 'append',
+      prefixLength: turn2.length,
+    });
   });
 
   it('AC1 mirror 侧：system 不变 + 消息追加（状态注记只动消息段）→ append 命中——旧形态同变化全断', () => {
     // 落盘轮：十三路信号变化（staleFields/mentionSignals……）以追加注记呈现，system 字节不动。
-    const turn1 = dialogueTurnSegments(STABLE_SYSTEM, [
-      { role: 'user', content: '第二章继续' },
-      stateNote('snapshot A：无 stale 字段'),
-    ], SETTINGS_V1);
-    const turn2 = dialogueTurnSegments(STABLE_SYSTEM, [
-      { role: 'user', content: '第二章继续' },
-      stateNote('snapshot A：无 stale 字段'),
-      { role: 'assistant', content: '第二章正文已落地。' },
-      { role: 'user', content: '检查涟漪' },
-      stateNote('snapshot B：3 个 stale 字段待确认'),
-    ], SETTINGS_V1);
+    const turn1 = dialogueTurnSegments(
+      STABLE_SYSTEM,
+      [{ role: 'user', content: '第二章继续' }, stateNote('snapshot A：无 stale 字段')],
+      SETTINGS_V1,
+    );
+    const turn2 = dialogueTurnSegments(
+      STABLE_SYSTEM,
+      [
+        { role: 'user', content: '第二章继续' },
+        stateNote('snapshot A：无 stale 字段'),
+        { role: 'assistant', content: '第二章正文已落地。' },
+        { role: 'user', content: '检查涟漪' },
+        stateNote('snapshot B：3 个 stale 字段待确认'),
+      ],
+      SETTINGS_V1,
+    );
 
     // 前缀稳定的 wire 级表达：指令块与 pinned 对逐字节相同，仅消息尾增长。
     expect(turn2[0]).toBe(turn1[0]);
@@ -154,9 +165,13 @@ describe('antigravityCli dialogue 会话组合形态（system 稳定化 × mirro
 
     // 反事实（旧形态）：同样的状态变化若仍由 system 尾部 interaction 段承载
     // （buildInteractionModeSegment 时代），段 0 变 → 前缀全断——拆分设计的红利对照。
-    const legacySystem = (interaction: string): string => `${STABLE_SYSTEM}\n---\nInteraction Mode\n${interaction}`;
+    const legacySystem = (interaction: string): string =>
+      `${STABLE_SYSTEM}\n---\nInteraction Mode\n${interaction}`;
     const legacy1 = dialogueTurnSegments(legacySystem('stale: 无'), [], SETTINGS_V1);
     const legacy2 = dialogueTurnSegments(legacySystem('stale: 3 个待确认'), [], SETTINGS_V1);
-    expect(diffMirror(hashSegments(legacy1), hashSegments(legacy2))).toEqual({ kind: 'diverge', reason: 'prefix-mismatch' });
+    expect(diffMirror(hashSegments(legacy1), hashSegments(legacy2))).toEqual({
+      kind: 'diverge',
+      reason: 'prefix-mismatch',
+    });
   });
 });

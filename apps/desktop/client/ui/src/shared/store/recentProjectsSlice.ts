@@ -1,15 +1,32 @@
 import type { StateCreator } from 'zustand';
 import type { ProjectMeta } from './types';
 import { storage } from './storage';
+import { normalizeProjectPathForCompare, sameProjectPath } from './projectRunBusy';
 
 const STORAGE_KEY = 'recent_projects';
 const MAX_RECENT = 12;
 
+function dedupeProjectsByPath(projects: readonly ProjectMeta[]): ProjectMeta[] {
+  const seen = new Set<string>();
+  const next: ProjectMeta[] = [];
+  for (const project of projects) {
+    const key = normalizeProjectPathForCompare(project.path);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push(project);
+    if (next.length >= MAX_RECENT) break;
+  }
+  return next;
+}
+
 function loadInitial(): ProjectMeta[] {
   const raw = storage.get<ProjectMeta[]>(STORAGE_KEY, []);
   if (!Array.isArray(raw)) return [];
-  return raw.filter((item): item is ProjectMeta =>
-    Boolean(item) && typeof item.name === 'string' && typeof item.path === 'string'
+  return dedupeProjectsByPath(
+    raw.filter(
+      (item): item is ProjectMeta =>
+        Boolean(item) && typeof item.name === 'string' && typeof item.path === 'string',
+    ),
   );
 }
 
@@ -25,30 +42,30 @@ export type RecentProjectsSlice = {
   clearRecentProjects: () => void;
 };
 
-export const createRecentProjectsSlice: StateCreator<RecentProjectsSlice, [], [], RecentProjectsSlice> = (set, get) => ({
+export const createRecentProjectsSlice: StateCreator<
+  RecentProjectsSlice,
+  [],
+  [],
+  RecentProjectsSlice
+> = (set, get) => ({
   recentProjects: loadInitial(),
 
   addRecentProject(project) {
     const current = get().recentProjects;
-    const filtered = current.filter((item) => item.path !== project.path);
-    const next = [project, ...filtered].slice(0, MAX_RECENT);
+    const filtered = current.filter((item) => !sameProjectPath(item.path, project.path));
+    const next = dedupeProjectsByPath([project, ...filtered]);
     persist(next);
     set({ recentProjects: next });
   },
 
   removeRecentProject(path) {
-    const next = get().recentProjects.filter((item) => item.path !== path);
+    const next = get().recentProjects.filter((item) => !sameProjectPath(item.path, path));
     persist(next);
     set({ recentProjects: next });
   },
 
   replaceRecentProjects(projects) {
-    const seen = new Set<string>();
-    const next = projects.filter((project) => {
-      if (seen.has(project.path)) return false;
-      seen.add(project.path);
-      return true;
-    }).slice(0, MAX_RECENT);
+    const next = dedupeProjectsByPath(projects);
     persist(next);
     set({ recentProjects: next });
   },

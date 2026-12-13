@@ -1,0 +1,48 @@
+.calendar-rules-dialog {
+  max-height: min(90vh, 900px);
+}
+.calendar-rules-content {
+  max-height: 65vh;
+  overflow-y: auto;
+}
+
+.calendar-rules-actions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  margin-block: var(--space-xl);
+}
+
+.calendar-rules-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.calendar-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-lg);
+  align-items: end;
+}
+
+.calendar-rules-segment {
+  border-bottom: 1px solid var(--border-default);
+  padding-block: var(--space-lg);
+}
+.calendar-rules-fields details {
+  padding-block: var(--space-md);
+}
+.calendar-rules-fields summary {
+  cursor: pointer;
+  margin-block: var(--space-sm);
+}
+.calendar-rules-fields h3 {
+  font-size: var(--text-base);
+  margin-block: var(--space-sm);
+}

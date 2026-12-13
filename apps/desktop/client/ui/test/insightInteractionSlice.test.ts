@@ -11,18 +11,25 @@ import { insightDismissKey } from '../src/shared/store/insightInteractionSlice';
 
 describe('Story 3.7 — insightDismissKey 身份键', () => {
   it('source + title + quote 拼接；同文本同议题 = 同键（跨面忽略共享的语义基础）', () => {
-    expect(insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城'))
-      .toBe(insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城'));
+    expect(insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城')).toBe(
+      insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城'),
+    );
     // 任一分量不同 → 不同键。
-    expect(insightDismissKey('structure', '动机未铺垫', '主角突然决定进城'))
-      .not.toBe(insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城'));
-    expect(insightDismissKey('reader-audit', '另一个议题', '主角突然决定进城'))
-      .not.toBe(insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城'));
+    expect(insightDismissKey('structure', '动机未铺垫', '主角突然决定进城')).not.toBe(
+      insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城'),
+    );
+    expect(insightDismissKey('reader-audit', '另一个议题', '主角突然决定进城')).not.toBe(
+      insightDismissKey('reader-audit', '动机未铺垫', '主角突然决定进城'),
+    );
   });
 
   it('quote 缺省 → 空串后缀（无 grounding 的议题按 source+title 识别）', () => {
-    expect(insightDismissKey('structure', 't', undefined)).toBe(insightDismissKey('structure', 't'));
-    expect(insightDismissKey('structure', 't', undefined)).not.toBe(insightDismissKey('structure', 't', 'q'));
+    expect(insightDismissKey('structure', 't', undefined)).toBe(
+      insightDismissKey('structure', 't'),
+    );
+    expect(insightDismissKey('structure', 't', undefined)).not.toBe(
+      insightDismissKey('structure', 't', 'q'),
+    );
   });
 });
 

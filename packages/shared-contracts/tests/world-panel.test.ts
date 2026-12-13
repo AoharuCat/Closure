@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  worldPatchSchema,
+  type WorldAnchorRow,
+  type WorldPatch,
+  type WorldSubjectRow,
+} from '../src';
+import {
   WORLD_CHANGED_CHANNEL,
   worldSubjectRowSchema,
   worldAnchorRowSchema,
@@ -10,11 +16,7 @@ import {
   worldOverviewRequestSchema,
   worldSliceDetailRequestSchema,
   worldSubjectDetailRequestSchema,
-  worldPatchSchema,
-  type WorldAnchorRow,
-  type WorldPatch,
-  type WorldSubjectRow,
-} from '../src';
+} from '../src/server';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // dogfood R2 #92 世界状态面板读面契约（design v2 三级缩放 + 实时交互）。纯 Zod schema
@@ -47,7 +49,9 @@ function mkPatch(
 }
 
 /** 构造 valid WorldSubjectRow（活动投影行）。 */
-function mkSubjectRow(over: Partial<WorldSubjectRow> & Pick<WorldSubjectRow, 'id'>): WorldSubjectRow {
+function mkSubjectRow(
+  over: Partial<WorldSubjectRow> & Pick<WorldSubjectRow, 'id'>,
+): WorldSubjectRow {
   return worldSubjectRowSchema.parse({
     id: over.id,
     type: over.type ?? 'character',
@@ -69,7 +73,13 @@ function mkAnchor(over: Partial<WorldAnchorRow> & Pick<WorldAnchorRow, 't'>): Wo
     ...(over.title !== undefined ? { title: over.title } : {}),
     subjectCount: over.subjectCount ?? 5,
     patchCount: over.patchCount ?? 7,
-    axisCounts: over.axisCounts ?? { physical: 7, cognitive: 6, emotional: 3, relational: 0, factional: 0 },
+    axisCounts: over.axisCounts ?? {
+      physical: 7,
+      cognitive: 6,
+      emotional: 3,
+      relational: 0,
+      factional: 0,
+    },
   });
 }
 
@@ -172,7 +182,13 @@ describe('worldOverviewSchema（L1 世界总览）', () => {
     const r = worldOverviewSchema.parse({
       subjects: [
         mkSubjectRow({ id: 'character:shen-yan', name: '沈砚', patchCount: 13, lastStoryTime: 3 }),
-        mkSubjectRow({ id: 'group:archaeology-team', type: 'group', patchCount: 0, lastStoryTime: null, axes: [] }),
+        mkSubjectRow({
+          id: 'group:archaeology-team',
+          type: 'group',
+          patchCount: 0,
+          lastStoryTime: null,
+          axes: [],
+        }),
       ],
       anchors: [
         mkAnchor({ t: 1, label: '唤醒当日', epRange: 'ep1-01..05', title: '荒野舱醒' }),
@@ -350,8 +366,10 @@ describe('worldChangedEventSchema（world:changed 推送）', () => {
     });
     expect(amendment.sliceT).toBe(3);
     expect(amendment.subjectIds).toEqual(['character:shen-yan']);
-    expect(worldChangedEventSchema.parse({ projectId: '00004', kind: 'amendment', sliceT: 5 }).subjectIds)
-      .toBeUndefined();
+    expect(
+      worldChangedEventSchema.parse({ projectId: '00004', kind: 'amendment', sliceT: 5 })
+        .subjectIds,
+    ).toBeUndefined();
   });
 
   it('非法 kind / 缺 projectId → reject', () => {
@@ -362,7 +380,11 @@ describe('worldChangedEventSchema（world:changed 推送）', () => {
   it('kind×字段强绑定（superRefine，BMad CR #9+#108）：slice-written/amendment 必带 sliceT，subjectIds 非空', () => {
     // slice-written 缺 sliceT → reject。
     expect(() =>
-      worldChangedEventSchema.parse({ projectId: '00004', kind: 'slice-written', subjectIds: ['a'] }),
+      worldChangedEventSchema.parse({
+        projectId: '00004',
+        kind: 'slice-written',
+        subjectIds: ['a'],
+      }),
     ).toThrow();
     // amendment 缺 sliceT → reject。
     expect(() =>
@@ -370,14 +392,28 @@ describe('worldChangedEventSchema（world:changed 推送）', () => {
     ).toThrow();
     // slice-written / amendment 带**空** subjectIds → reject（空集语义是缺省不传）。
     expect(() =>
-      worldChangedEventSchema.parse({ projectId: '00004', kind: 'slice-written', sliceT: 2, subjectIds: [] }),
+      worldChangedEventSchema.parse({
+        projectId: '00004',
+        kind: 'slice-written',
+        sliceT: 2,
+        subjectIds: [],
+      }),
     ).toThrow();
     expect(() =>
-      worldChangedEventSchema.parse({ projectId: '00004', kind: 'amendment', sliceT: 2, subjectIds: [] }),
+      worldChangedEventSchema.parse({
+        projectId: '00004',
+        kind: 'amendment',
+        sliceT: 2,
+        subjectIds: [],
+      }),
     ).toThrow();
     // backfill / reset 不要求（全量语义——不带 sliceT/subjectIds 合法，带上也不绑形状）。
-    expect(worldChangedEventSchema.safeParse({ projectId: '00004', kind: 'backfill' }).success).toBe(true);
-    expect(worldChangedEventSchema.safeParse({ projectId: '00004', kind: 'reset' }).success).toBe(true);
+    expect(
+      worldChangedEventSchema.safeParse({ projectId: '00004', kind: 'backfill' }).success,
+    ).toBe(true);
+    expect(worldChangedEventSchema.safeParse({ projectId: '00004', kind: 'reset' }).success).toBe(
+      true,
+    );
   });
 
   it('WORLD_CHANGED_CHANNEL 单源常量 = world:changed（shell 发射器 / preload 订阅面共同引用，CR #8）', () => {
@@ -399,7 +435,9 @@ describe('三请求入参 schema', () => {
     const r = worldSliceDetailRequestSchema.parse({ projectId: '00004', t: 3 });
     expect(r.t).toBe(3);
     expect(() => worldSliceDetailRequestSchema.parse({ projectId: '00004' })).toThrow();
-    expect(() => worldSliceDetailRequestSchema.parse({ projectId: '00004', t: 'ep1-01' })).toThrow();
+    expect(() =>
+      worldSliceDetailRequestSchema.parse({ projectId: '00004', t: 'ep1-01' }),
+    ).toThrow();
     expect(() => worldSliceDetailRequestSchema.parse({ projectId: '00004', t: 1.5 })).toThrow();
   });
 
@@ -416,9 +454,7 @@ describe('三请求入参 schema', () => {
       at: 2,
     });
     expect('at' in legacy).toBe(false);
-    expect(() =>
-      worldSubjectDetailRequestSchema.parse({ projectId: '00004', at: 2 }),
-    ).toThrow(); // 缺 subjectId
+    expect(() => worldSubjectDetailRequestSchema.parse({ projectId: '00004', at: 2 })).toThrow(); // 缺 subjectId
     expect(() => worldSubjectDetailRequestSchema.parse({ projectId: '00004' })).toThrow();
   });
 });

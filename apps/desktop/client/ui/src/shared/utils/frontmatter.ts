@@ -22,7 +22,7 @@
  * or the rich editor would silently drop it on the next save.
  */
 
-const FRONTMATTER_RE = /^\uFEFF?---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+import { chapterFrontmatterInner, splitChapterFrontmatter } from '@closure/shared-contracts';
 
 export type FrontmatterSplit = {
   /**
@@ -37,19 +37,17 @@ export type FrontmatterSplit = {
 
 /** Split a document into its front-matter block (byte-exact) and body. */
 export function splitFrontmatter(text: string): FrontmatterSplit {
-  const match = text.match(FRONTMATTER_RE);
-  if (!match) return { frontmatter: null, body: text };
-  return { frontmatter: match[0], body: text.slice(match[0].length) };
+  return splitChapterFrontmatter(text);
 }
 
 /** The exact leading front-matter block (delimiters included), or null. */
 export function getFrontmatterBlock(text: string): string | null {
-  return text.match(FRONTMATTER_RE)?.[0] ?? null;
+  return splitChapterFrontmatter(text).frontmatter;
 }
 
 /** The YAML text between the delimiters, or null when there is no block. */
 export function getFrontmatterInner(text: string): string | null {
-  return text.match(FRONTMATTER_RE)?.[1] ?? null;
+  return chapterFrontmatterInner(text);
 }
 
 /** The document with its leading front-matter block removed (passthrough when none). */

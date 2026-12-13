@@ -70,7 +70,7 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
         artifacts: {
           chapter_brief_input: { episodeId: 'ep1' },
           'review.latest': { verdict: 'pass' },
-          'emotion_verify_result': { degraded: false, flags: [] },
+          emotion_verify_result: { degraded: false, flags: [] },
         },
       }),
       requirement: '',
@@ -81,7 +81,37 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
     expect(artifact.summary).toContain('tool not registered');
   });
 
+  const mockNativeContextAndGateway = () => {
+    vi.doMock('../src/nodes/native-chapter-operation', () => ({
+      currentNativeChapterOperation: () => ({
+        projectPath: '/test-project',
+        readToolContext: () => ({
+          projectPath: '/test-project',
+          sessionId: 'unit-feedback-session',
+          abort: new AbortController().signal,
+        }),
+      }),
+    }));
+    vi.doMock('../src/runtime/chainNodeScope', () => ({
+      currentChainNodeScope: () => ({ effectSessionId: 'unit-feedback-session' }),
+    }));
+    vi.doMock('../src/gateway', () => ({
+      executeChainToolCall: async ({
+        tool,
+        params,
+        ctx,
+      }: {
+        tool: {
+          execute: (p: Record<string, unknown>, c: Record<string, unknown>) => Promise<unknown>;
+        };
+        params: Record<string, unknown>;
+        ctx: Record<string, unknown>;
+      }) => tool.execute(params, ctx),
+    }));
+  };
+
   it('falsy guard: skips missing/non-object artifacts but writes present ones', async () => {
+    mockNativeContextAndGateway();
     // Mock registry with a write tool that records calls
     const writeCalls: Array<{ episodeId: string; artifactKey: string; payload: unknown }> = [];
     vi.doMock('../src/tool/registry', () => ({
@@ -98,14 +128,16 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
                 artifactKey: params.artifactKey as string,
                 payload: params.payload,
               });
-              return { title: 'ok', output: '' };
+              return { title: 'ok', output: '', metadata: { ok: true } };
             },
           };
         },
       },
     }));
 
-    const { createFeedbackLedgerNode: createNodeFresh } = await import('../src/nodes/feedback-ledger-node');
+    const { createFeedbackLedgerNode: createNodeFresh } = await import(
+      '../src/nodes/feedback-ledger-node'
+    );
     const node = createNodeFresh();
     const result = await node.run({
       run: makeRun({
@@ -113,9 +145,9 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
           chapter_brief_input: { episodeId: 'ep1' },
           'review.latest': { verdict: 'pass', dimensions: [] },
           // emotion_verify_result missing (falsy → skip)
-          'emotion_verify_result': undefined,
+          emotion_verify_result: undefined,
           // completeness_verify_result is not an object (array → skip)
-          'completeness_verify_result': [],
+          completeness_verify_result: [],
         },
       }),
       requirement: '',
@@ -131,6 +163,7 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
   });
 
   it('writes all 3 artifacts when all present and tool registered', async () => {
+    mockNativeContextAndGateway();
     const writeCalls: Array<{ artifactKey: string }> = [];
     vi.doMock('../src/tool/registry', () => ({
       registry: {
@@ -142,22 +175,24 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
             parameters: {},
             execute: async (params: Record<string, unknown>) => {
               writeCalls.push({ artifactKey: params.artifactKey as string });
-              return { title: 'ok', output: '' };
+              return { title: 'ok', output: '', metadata: { ok: true } };
             },
           };
         },
       },
     }));
 
-    const { createFeedbackLedgerNode: createNodeFresh } = await import('../src/nodes/feedback-ledger-node');
+    const { createFeedbackLedgerNode: createNodeFresh } = await import(
+      '../src/nodes/feedback-ledger-node'
+    );
     const node = createNodeFresh();
     const result = await node.run({
       run: makeRun({
         artifacts: {
           chapter_brief_input: { episodeId: 'ep1' },
           'review.latest': { verdict: 'pass' },
-          'emotion_verify_result': { flags: [], degraded: false },
-          'completeness_verify_result': { findings: [] },
+          emotion_verify_result: { flags: [], degraded: false },
+          completeness_verify_result: { findings: [] },
         },
       }),
       requirement: '',
@@ -173,6 +208,7 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
   });
 
   it('graceful: tool execute failure does not break node (warn + continue)', async () => {
+    mockNativeContextAndGateway();
     vi.doMock('../src/tool/registry', () => ({
       registry: {
         get: () => ({
@@ -186,7 +222,9 @@ describe('feedback-ledger-node (Story 7.4 §2.2)', () => {
       },
     }));
 
-    const { createFeedbackLedgerNode: createNodeFresh } = await import('../src/nodes/feedback-ledger-node');
+    const { createFeedbackLedgerNode: createNodeFresh } = await import(
+      '../src/nodes/feedback-ledger-node'
+    );
     const node = createNodeFresh();
     const result = await node.run({
       run: makeRun({

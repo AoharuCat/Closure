@@ -315,11 +315,23 @@ function utf8ByteLength(s: string): number {
 function computePosgramRepeat(text: string, tags?: PosTag[]): L1Signal {
   const name = 'posgram_skeleton_repeat';
   if (!tags) {
-    return { name, value: 0, flagged: false, evidence: [], note: 'skipped: tagger 未注入（design §10 rollback）' };
+    return {
+      name,
+      value: 0,
+      flagged: false,
+      evidence: [],
+      note: 'skipped: tagger 未注入（design §10 rollback）',
+    };
   }
   const wordTags = tags.filter((t) => t.pos !== 'x'); // 排除标点
   if (wordTags.length < 4) {
-    return { name, value: 0, flagged: false, evidence: [], note: `文本过短（${wordTags.length} 词级 token < 4），POS-gram 不可靠，skip` };
+    return {
+      name,
+      value: 0,
+      flagged: false,
+      evidence: [],
+      note: `文本过短（${wordTags.length} 词级 token < 4），POS-gram 不可靠，skip`,
+    };
   }
   const trigrams: string[] = [];
   for (let i = 0; i + 2 < wordTags.length; i++) {
@@ -359,11 +371,23 @@ function computeCrPos(
 ): L1Signal {
   const name = 'cr_pos';
   if (!tags || !compress) {
-    return { name, value: 0, flagged: false, evidence: [], note: 'skipped: tagger 或 compress 未注入' };
+    return {
+      name,
+      value: 0,
+      flagged: false,
+      evidence: [],
+      note: 'skipped: tagger 或 compress 未注入',
+    };
   }
   const wordTags = tags.filter((t) => t.pos !== 'x');
   if (wordTags.length < 4) {
-    return { name, value: 0, flagged: false, evidence: [], note: `文本过短（${wordTags.length} token < 4），CR:PoS 不可靠，skip` };
+    return {
+      name,
+      value: 0,
+      flagged: false,
+      evidence: [],
+      note: `文本过短（${wordTags.length} token < 4），CR:PoS 不可靠，skip`,
+    };
   }
   const posSeq = wordTags.map((t) => t.pos).join(' ');
   const compressed = compress(posSeq);
@@ -371,7 +395,12 @@ function computeCrPos(
   const ratio = inputBytes > 0 ? compressed / inputBytes : 0; // 越低 = 越可压缩 = 骨架越重复
   const flagged = ratio < L1_THRESHOLDS.CR_POS;
   const evidence: L1SignalEvidence[] = flagged
-    ? [{ quote: `POS 序列压缩比 ${ratio.toFixed(3)}（<${L1_THRESHOLDS.CR_POS} = 骨架重复可压缩）`, location: '全文' }]
+    ? [
+        {
+          quote: `POS 序列压缩比 ${ratio.toFixed(3)}（<${L1_THRESHOLDS.CR_POS} = 骨架重复可压缩）`,
+          location: '全文',
+        },
+      ]
     : [];
   return { name, value: ratio, flagged, evidence, note: `crPos=${ratio.toFixed(3)}` };
 }
@@ -380,7 +409,13 @@ function computeCrPos(
 function computeSentenceLengthCv(text: string, sentences: string[]): L1Signal {
   const name = 'sentence_length_variance';
   if (sentences.length < 2) {
-    return { name, value: 0, flagged: false, evidence: [], note: `句数 ${sentences.length} < 2，方差不可靠，skip` };
+    return {
+      name,
+      value: 0,
+      flagged: false,
+      evidence: [],
+      note: `句数 ${sentences.length} < 2，方差不可靠，skip`,
+    };
   }
   const lengths = sentences.map((s) => countProseChars(s));
   const { cv, stddev } = stats(lengths);
@@ -397,7 +432,13 @@ function computeSentenceLengthCv(text: string, sentences: string[]): L1Signal {
       location: '全文',
     });
   }
-  return { name, value: cv, flagged, evidence, note: `cv=${cv.toFixed(3)},stddev=${stddev.toFixed(1)}` };
+  return {
+    name,
+    value: cv,
+    flagged,
+    evidence,
+    note: `cv=${cv.toFixed(3)},stddev=${stddev.toFixed(1)}`,
+  };
 }
 
 // ── 信号 4：lexical_diversity（TTR，tagger 增强）─ R3 §6.1（≤0.20 高危）──
@@ -409,7 +450,12 @@ function computeLexicalDiversity(text: string, tags?: PosTag[]): L1Signal {
   }
   const flagged = ttr < L1_THRESHOLDS.LEXICAL_DIVERSITY;
   const evidence: L1SignalEvidence[] = flagged
-    ? [{ quote: `词汇多样性 TTR=${ttr.toFixed(3)}（<${L1_THRESHOLDS.LEXICAL_DIVERSITY} = 词汇贫乏高危，R3 §6.1）`, location: '全文' }]
+    ? [
+        {
+          quote: `词汇多样性 TTR=${ttr.toFixed(3)}（<${L1_THRESHOLDS.LEXICAL_DIVERSITY} = 词汇贫乏高危，R3 §6.1）`,
+          location: '全文',
+        },
+      ]
     : [];
   // B6（CR patch）：诚实报告 TTR 来源——tagger 注入但返空（wordTokens===0）走 char-fallback 时标
   // 'char-based fallback'，不撒谎 'word-level，tagger 增强'（旧 note 据 `tagger` 真值判，返空时撒谎）。
@@ -429,7 +475,10 @@ function computeLexicalDiversity(text: string, tags?: PosTag[]): L1Signal {
  * B6（CR patch）：返 source 明示 TTR 来源（word/char/empty）——调用方据 source + tags 真值给诚实 note。
  * 返 ttr=null = 空 / 无可用 token（空正文、纯标点）—— 调用方据此 skip（避免空文本 TTR=0 假阳性 flag）。
  */
-function computeTtr(text: string, tags?: PosTag[]): { ttr: number | null; source: 'word' | 'char' | 'empty' } {
+function computeTtr(
+  text: string,
+  tags?: PosTag[],
+): { ttr: number | null; source: 'word' | 'char' | 'empty' } {
   if (tags) {
     const wordTokens = tags
       .filter((t) => t.pos !== 'x' && t.token.trim().length > 0)
@@ -517,7 +566,10 @@ function computePunctuationRhythm(text: string): L1Signal {
     const sentences = splitSentences(text);
     sentences.forEach((s, i) => {
       if (s.includes(EM_DASH_CHAR) && evidence.length < 5) {
-        evidence.push({ quote: `${s}【含长破折号 —，R3 §3.4 ChatGPT hyphen 痕迹】`, location: `句${i + 1}` });
+        evidence.push({
+          quote: `${s}【含长破折号 —，R3 §3.4 ChatGPT hyphen 痕迹】`,
+          location: `句${i + 1}`,
+        });
       }
     });
     evidence.push({
@@ -531,15 +583,15 @@ function computePunctuationRhythm(text: string): L1Signal {
       location: '全文',
     });
   }
-  const noteParts: string[] = [`cv=${cv.toFixed(3)}`, `emDash=${emDashCount}（density ${emDashDensity.toFixed(5)})`];
+  const noteParts: string[] = [
+    `cv=${cv.toFixed(3)}`,
+    `emDash=${emDashCount}（density ${emDashDensity.toFixed(5)})`,
+  ];
   return { name, value: cv, flagged, evidence, note: noteParts.join(', ') };
 }
 
 // ── 信号 9：CR-words（正文 gzip 压缩比）— compress 依赖 ──
-function computeCrWords(
-  compress: ((s: string) => number) | undefined,
-  text: string,
-): L1Signal {
+function computeCrWords(compress: ((s: string) => number) | undefined, text: string): L1Signal {
   const name = 'cr_words';
   if (!compress) {
     return { name, value: 0, flagged: false, evidence: [], note: 'skipped: compress 未注入' };
@@ -552,7 +604,12 @@ function computeCrWords(
   const ratio = inputBytes > 0 ? compressed / inputBytes : 0; // 越低 = 越可压缩 = 越重复
   const flagged = ratio < L1_THRESHOLDS.CR_WORDS;
   const evidence: L1SignalEvidence[] = flagged
-    ? [{ quote: `正文压缩比 ${ratio.toFixed(3)}（<${L1_THRESHOLDS.CR_WORDS} = 高度可压缩 = 重复泔水 hint）`, location: '全文' }]
+    ? [
+        {
+          quote: `正文压缩比 ${ratio.toFixed(3)}（<${L1_THRESHOLDS.CR_WORDS} = 高度可压缩 = 重复泔水 hint）`,
+          location: '全文',
+        },
+      ]
     : [];
   return { name, value: ratio, flagged, evidence, note: `crWords=${ratio.toFixed(3)}` };
 }
@@ -576,7 +633,8 @@ function computeStoryTimeContext(
     episodeId,
     expectedOrder,
     fullFoldDeferred: true,
-    note: `L1 仅做结构查询：取本章 ${scenes.length} 场，按 storyTime/presentationOrder 排序作 L2 context。` +
+    note:
+      `L1 仅做结构查询：取本章 ${scenes.length} 场，按 storyTime/presentationOrder 排序作 L2 context。` +
       `全 fold（draft 段落 → scene 映射 → 序失配机械检测）需场景切分（未建），defer 给 L2 语义判定（design §4）。`,
   };
 }
@@ -619,16 +677,31 @@ export function computeL1SignalReport(args: {
     computeLexicalDiversity(text, tags),
     // 词库命中密度信号（Step 3 词库）
     computeWordbankDensity(
-      'cliche_ratio', sentences, text, CLICHE_PHRASES_ZH,
-      tokenCount, L1_THRESHOLDS.CLICHE_DENSITY, 'cliché 命中',
+      'cliche_ratio',
+      sentences,
+      text,
+      CLICHE_PHRASES_ZH,
+      tokenCount,
+      L1_THRESHOLDS.CLICHE_DENSITY,
+      'cliché 命中',
     ),
     computeWordbankDensity(
-      'crutch_word_density', sentences, text, CRUTCH_WORDS_ZH.all,
-      tokenCount, L1_THRESHOLDS.CRUTCH_DENSITY, 'crutch 命中',
+      'crutch_word_density',
+      sentences,
+      text,
+      CRUTCH_WORDS_ZH.all,
+      tokenCount,
+      L1_THRESHOLDS.CRUTCH_DENSITY,
+      'crutch 命中',
     ),
     computeWordbankDensity(
-      'filter_word_density', sentences, text, FILTER_WORDS_ZH,
-      tokenCount, L1_THRESHOLDS.FILTER_DENSITY, 'filter 命中',
+      'filter_word_density',
+      sentences,
+      text,
+      FILTER_WORDS_ZH,
+      tokenCount,
+      L1_THRESHOLDS.FILTER_DENSITY,
+      'filter 命中',
     ),
     // 标点节奏 + 长破折号
     computePunctuationRhythm(text),

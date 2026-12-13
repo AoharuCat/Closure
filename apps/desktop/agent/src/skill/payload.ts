@@ -9,18 +9,12 @@ export function renderSkillPayload(skill: NormalizedSkill): string {
   }
 
   if (skill.allowedTools?.length) {
-    sections.push([
-      'Allowed tools:',
-      ...skill.allowedTools.map((tool) => `- ${tool}`),
-    ].join('\n'));
+    sections.push(['Allowed tools:', ...skill.allowedTools.map((tool) => `- ${tool}`)].join('\n'));
   }
 
   const resources = listSkillResourcePaths(skill);
   if (resources.length > 0) {
-    sections.push([
-      'Resources:',
-      ...resources.map((resource) => `- ${resource}`),
-    ].join('\n'));
+    sections.push(['Resources:', ...resources.map((resource) => `- ${resource}`)].join('\n'));
   }
 
   if (skill.prompt.trim()) {

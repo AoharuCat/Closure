@@ -1,0 +1,155 @@
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import type { ModelConfig, ResolvedModel } from '@closure/shared-contracts';
+import type { DocumentParseIndexRead } from '../../db/documentParseIndexConsumer';
+import type { TargetVectorGeneration, VectorIntegrationOwner } from '../../db/vectorIntegration';
+import type { LocalResources } from '../../runtime/localResources';
+import type {
+  CapturedGlobalMaterialAuthorization,
+  GlobalMaterialOwnerRuntime,
+} from '../../runtime/piDurable/globalMaterialOwner';
+import { resolveEmbeddingModel } from '../../ipc/modelGatewayIpc';
+import { ARTIFACT_FILES, ARTIFACT_ID } from './catalog';
+import { embeddingRuntimeCatalog } from './owner/admission';
+import type { EmbeddingResidency } from './owner/factory';
+import type { ResidencyOwner } from './owner/lifecycle';
+import type { UtilityLauncher } from './owner/transports';
+
+export interface EmbeddingSelection {
+  backend: 'local' | 'remote';
+  model: ResolvedModel | null;
+  fingerprint: string;
+}
+
+export interface LocalCandidate {
+  owner: ResidencyOwner<EmbeddingResidency>;
+  interruptOpening(): Promise<void>;
+  unload(): Promise<void>;
+}
+
+export interface TargetTransition {
+  owner: VectorIntegrationOwner;
+  handle: TargetVectorGeneration;
+  selection: EmbeddingSelection;
+  local: LocalCandidate | undefined;
+  signal: AbortSignal;
+  committed: boolean;
+  disposal?: Promise<void>;
+  closeNativeAction?: () => Promise<void>;
+}
+
+export interface EmbeddingNativeCleanup {
+  readonly error: unknown;
+  readonly conversationId: string;
+  reconcile(): Promise<void>;
+}
+
+export interface NativeCleanupTransition {
+  owner: VectorIntegrationOwner;
+  epoch: number;
+  publishedOwner: VectorIntegrationOwner | undefined;
+  cleanup: EmbeddingNativeCleanup;
+  revoked: boolean;
+  flight?: Promise<void>;
+  failure?: AggregateError;
+}
+
+export type PreparedEmbeddingVector =
+  | { kind: 'generation'; handle: TargetVectorGeneration; closeNativeAction?: () => Promise<void> }
+  | { kind: 'initial-provider'; owner: VectorIntegrationOwner }
+  | { kind: 'native-cleanup'; cleanup: EmbeddingNativeCleanup };
+
+export type EmbeddingActivationPurpose = 'startup' | 'selection';
+
+export interface EmbeddingGlobalIndexCapture {
+  readonly owner: Pick<GlobalMaterialOwnerRuntime, 'readDerivedIndexInventory'>;
+  readonly capture: CapturedGlobalMaterialAuthorization;
+  assertCurrent(): void;
+}
+
+export interface EmbeddingSettingsOptions {
+  packageRoot: string;
+  writableRoot: string;
+  runtimeDirectory: string;
+  rerankerWritableRoot?: string;
+  workerEntry: string;
+  vectorDirectory: string;
+  resources: LocalResources;
+  documentParseIndexRead?: DocumentParseIndexRead;
+  indexDocumentParseArtifact?: VectorIntegrationOwner['indexDocumentParseArtifact'];
+  utility: UtilityLauncher;
+  readConfig(): ModelConfig;
+  retireVector(owner: VectorIntegrationOwner): Promise<void>;
+  prepareVector(
+    owner: VectorIntegrationOwner,
+    signal: AbortSignal,
+    purpose: EmbeddingActivationPurpose,
+    capture?: EmbeddingGlobalIndexCapture,
+  ): PreparedEmbeddingVector | Promise<PreparedEmbeddingVector>;
+  publishedVectorOwner(): VectorIntegrationOwner | undefined;
+  defaultLocalWhenUnconfigured?: boolean;
+  persistDefaultLocalBackend?: () => void;
+  idleUnloadMs?: number;
+  now?: () => number;
+}
+
+export function extractEmbeddingErrorCode(error: unknown): string {
+  return error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    /^[a-zA-Z0-9/-]+$/.test(error.code)
+    ? error.code
+    : 'embedding-operation-failed';
+}
+
+export function hasLocalEmbeddingArtifactsOnDisk(
+  artifactPhase: string,
+  packageRoot: string,
+  writableRoot: string,
+): boolean {
+  if (artifactPhase === 'downloaded') return true;
+  const catalog = embeddingRuntimeCatalog();
+  if (!catalog || !catalog.files.length || catalog.missingArtifacts.length > 0) return false;
+  const hasAllFiles = (root: string) =>
+    Boolean(root) && ARTIFACT_FILES.every((file) => existsSync(path.join(root, file.path)));
+  return hasAllFiles(packageRoot) || hasAllFiles(writableRoot);
+}
+
+export function computeEmbeddingSelection(
+  config: ModelConfig,
+  autoLocal: boolean,
+): EmbeddingSelection {
+  const backend = config.embeddingBackend ?? (autoLocal ? 'local' : 'remote');
+  const model = backend === 'remote' ? resolveEmbeddingModel(config) : null;
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify({
+        backend,
+        model,
+        ...(backend === 'local' ? { artifactId: ARTIFACT_ID, dimension: 768 } : {}),
+      }),
+    )
+    .digest('hex');
+  return { backend, model, fingerprint };
+}
+
+export function awaitPromiseWithAbort(promise: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return promise;
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () =>
+      reject(signal.reason ?? Object.assign(new Error('Aborted'), { code: 'selection-changed' }));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      () => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}

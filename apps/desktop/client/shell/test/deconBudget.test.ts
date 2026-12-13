@@ -8,8 +8,8 @@ import {
   validateDeconDimensions,
   wouldExceedDeconBudget,
 } from '../main/decon/deconBudget';
-import { DECON_CRAFT_DIMENSION_IDS } from '@orison/shared-contracts';
-import type { DeconBudget, DeconCost } from '@orison/shared-contracts';
+import { DECON_CRAFT_DIMENSION_IDS } from '@closure/shared-contracts';
+import type { DeconBudget, DeconCost } from '@closure/shared-contracts';
 
 // E10.3a W2：预算/成本预估纯函数面——三档预估（含 F-07 P1 打折）/ 维度校验 / 预算判定 /
 // cost 累计。AC4（三档预估 + 实际对照同量级）的函数半边。
@@ -29,7 +29,12 @@ function uncapped(): DeconBudget {
 
 describe('estimateDeconCost（三档预估）', () => {
   it('粗拆：P1+P2+P3a+书级读法；无 p4/p5 章评维——coarse 维度必空才合法', () => {
-    const est = estimateDeconCost({ tier: 'coarse', dimensions: [], stats: STATS, p1Reusable: P1_NONE });
+    const est = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     expect(est.byPass.p1a).toBeGreaterThan(0);
     expect(est.byPass.p1b).toBeGreaterThan(0);
     expect(est.byPass.p1c).toBeGreaterThan(0);
@@ -44,14 +49,24 @@ describe('estimateDeconCost（三档预估）', () => {
   });
 
   it('粗拆 p1b 随章文线性：300 章 × 7000 字的输入 token 按 DECON_CHARS_PER_TOKEN 折算', () => {
-    const est = estimateDeconCost({ tier: 'coarse', dimensions: [], stats: STATS, p1Reusable: P1_NONE });
+    const est = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     const charsPerChapter = STATS.charCount / STATS.chapterCount;
     const expectedPerChapter = 4_000 + 2_500 + charsPerChapter / 1.7;
     expect(est.byPass.p1b).toBe(Math.round(STATS.chapterCount * expectedPerChapter));
   });
 
   it('E10.3b W1：p3a/p4 章级公式补章文线性项（原 flat 不随章长伸缩——大书低估）', () => {
-    const est = estimateDeconCost({ tier: 'fine', dimensions: ['qingxu'], stats: STATS, p1Reusable: P1_NONE });
+    const est = estimateDeconCost({
+      tier: 'fine',
+      dimensions: ['qingxu'],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     const charsPerChapter = STATS.charCount / STATS.chapterCount;
     const linear = charsPerChapter / 1.7;
     expect(est.byPass.p3a).toBe(Math.round(STATS.chapterCount * (2_200 + linear)));
@@ -83,11 +98,18 @@ describe('estimateDeconCost（三档预估）', () => {
     // wenbi 仅章面（无弧项）。
     expect(est.byPass['p4:wenbi']).toBe(Math.round(STATS.chapterCount * (2_500 + linear)));
     // 章+弧双面维（qingxu）两面合计。
-    expect(est.byPass['p4:qingxu']).toBe(Math.round(STATS.chapterCount * (2_500 + linear) + arcs * 18_000));
+    expect(est.byPass['p4:qingxu']).toBe(
+      Math.round(STATS.chapterCount * (2_500 + linear) + arcs * 18_000),
+    );
   });
 
   it('细拆：+ 维度子集 p4:<dim> + 章评 + p6；无名场面细批', () => {
-    const est = estimateDeconCost({ tier: 'fine', dimensions: ['qidaigan', 'jiegou'], stats: STATS, p1Reusable: P1_NONE });
+    const est = estimateDeconCost({
+      tier: 'fine',
+      dimensions: ['qidaigan', 'jiegou'],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     expect(est.byPass['p4:qidaigan']).toBeGreaterThan(0);
     expect(est.byPass['p4:jiegou']).toBeGreaterThan(0);
     expect(est.byPass['p5:chapter_review']).toBeGreaterThan(0);
@@ -96,19 +118,34 @@ describe('estimateDeconCost（三档预估）', () => {
   });
 
   it('E10.3b 三态 gate①：coarse+style 也估——p4:style 走特化式（arcs×2500+6000），无章评/p6', () => {
-    const est = estimateDeconCost({ tier: 'coarse', dimensions: ['style'], stats: STATS, p1Reusable: P1_NONE });
+    const est = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: ['style'],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     const arcs = Math.round(STATS.charCount / 60_000);
     expect(est.byPass['p4:style']).toBe(Math.round(arcs * 2_500 + 6_000));
     expect(est.byPass['p5:chapter_review']).toBeUndefined();
     expect(est.byPass.p6).toBeUndefined();
-    expect(Object.keys(est.byPass).filter((k) => k.startsWith('p4:') && k !== 'p4:style')).toEqual([]);
+    expect(Object.keys(est.byPass).filter((k) => k.startsWith('p4:') && k !== 'p4:style')).toEqual(
+      [],
+    );
   });
 
   it('C6 thinkingBySlot：开启档系数只放大对应 slot 的 pass——未开启 slot 面与 base 零变化', () => {
-    const input = { tier: 'fine' as const, dimensions: ['qingxu', 'style'], stats: STATS, p1Reusable: P1_NONE };
+    const input = {
+      tier: 'fine' as const,
+      dimensions: ['qingxu', 'style'],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    };
     const base = estimateDeconCost(input);
     // extraction（p1a/p1b/p3a/p6）+ review-judge（p1c/p2/p4:<手艺维>）开启：
-    const withExRev = estimateDeconCost({ ...input, thinkingBySlot: { extraction: 1.5, 'review-judge': 1.5 } });
+    const withExRev = estimateDeconCost({
+      ...input,
+      thinkingBySlot: { extraction: 1.5, 'review-judge': 1.5 },
+    });
     expect(withExRev.byPass.p1a).toBe(Math.round(base.byPass.p1a! * 1.5));
     expect(withExRev.byPass.p1b).toBe(Math.round(base.byPass.p1b! * 1.5));
     expect(withExRev.byPass.p3a).toBe(Math.round(base.byPass.p3a! * 1.5));
@@ -124,7 +161,9 @@ describe('estimateDeconCost（三档预估）', () => {
     expect(withExRev.totalTokens).toBeGreaterThan(base.totalTokens);
     // writer-draft 开启 → p5/p4:style 面放大、extraction 面不变：
     const withWriter = estimateDeconCost({ ...input, thinkingBySlot: { 'writer-draft': 1.5 } });
-    expect(withWriter.byPass['p5:book_reading']).toBe(Math.round(base.byPass['p5:book_reading']! * 1.5));
+    expect(withWriter.byPass['p5:book_reading']).toBe(
+      Math.round(base.byPass['p5:book_reading']! * 1.5),
+    );
     expect(withWriter.byPass['p4:style']).toBe(Math.round(base.byPass['p4:style']! * 1.5));
     expect(withWriter.byPass.p1b).toBe(base.byPass.p1b);
     // 空表 / 系数 1 = 旧行为（零思考假设逐字节不变）：
@@ -139,8 +178,18 @@ describe('estimateDeconCost（三档预估）', () => {
       stats: STATS,
       p1Reusable: P1_NONE,
     });
-    const styleOnly = estimateDeconCost({ tier: 'coarse', dimensions: ['style'], stats: STATS, p1Reusable: P1_NONE });
-    const craftOnly = estimateDeconCost({ tier: 'fine', dimensions: ['qingxu'], stats: STATS, p1Reusable: P1_NONE });
+    const styleOnly = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: ['style'],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
+    const craftOnly = estimateDeconCost({
+      tier: 'fine',
+      dimensions: ['qingxu'],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     expect(withStyle.byPass['p4:style']).toBe(styleOnly.byPass['p4:style']); // style 恒走特化式
     expect(withStyle.byPass['p4:qingxu']).toBe(craftOnly.byPass['p4:qingxu']); // 手艺维原式不受 style 影响
     const arcs = Math.round(STATS.charCount / 60_000);
@@ -154,21 +203,48 @@ describe('estimateDeconCost（三档预估）', () => {
       stats: STATS,
       p1Reusable: P1_NONE,
     });
-    expect(est.byPass['p5:scene_annotation']).toBe(Math.round(Math.max(1, Math.round(300 * 0.3)) * 6_000));
+    expect(est.byPass['p5:scene_annotation']).toBe(
+      Math.round(Math.max(1, Math.round(300 * 0.3)) * 6_000),
+    );
   });
 
   it('档位单调：deep ≥ fine ≥ coarse（同材料同维度前缀）', () => {
     const dims = ['qingxu', 'jiegou', 'fubi'];
-    const coarse = estimateDeconCost({ tier: 'coarse', dimensions: [], stats: STATS, p1Reusable: P1_NONE });
-    const fine = estimateDeconCost({ tier: 'fine', dimensions: dims, stats: STATS, p1Reusable: P1_NONE });
-    const deep = estimateDeconCost({ tier: 'deep', dimensions: dims, stats: STATS, p1Reusable: P1_NONE });
+    const coarse = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
+    const fine = estimateDeconCost({
+      tier: 'fine',
+      dimensions: dims,
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
+    const deep = estimateDeconCost({
+      tier: 'deep',
+      dimensions: dims,
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     expect(coarse.totalTokens).toBeLessThan(fine.totalTokens);
     expect(fine.totalTokens).toBeLessThan(deep.totalTokens);
   });
 
   it('F-07 打折：p1Reusable → P1 三 pass 清零（粗拆→细拆迭代不重付事实层）', () => {
-    const fresh = estimateDeconCost({ tier: 'fine', dimensions: ['qingxu'], stats: STATS, p1Reusable: P1_NONE });
-    const reused = estimateDeconCost({ tier: 'fine', dimensions: ['qingxu'], stats: STATS, p1Reusable: P1_ALL });
+    const fresh = estimateDeconCost({
+      tier: 'fine',
+      dimensions: ['qingxu'],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
+    const reused = estimateDeconCost({
+      tier: 'fine',
+      dimensions: ['qingxu'],
+      stats: STATS,
+      p1Reusable: P1_ALL,
+    });
     expect(reused.byPass.p1a).toBeUndefined();
     expect(reused.byPass.p1b).toBeUndefined();
     expect(reused.byPass.p1c).toBeUndefined();
@@ -179,8 +255,18 @@ describe('estimateDeconCost（三档预估）', () => {
   });
 
   it('CR-17 部分继承逐 pass 打折：仅词典在（p1a 继承）→ p1b/p1c 照常预估（不再全有全无）', () => {
-    const fresh = estimateDeconCost({ tier: 'coarse', dimensions: [], stats: STATS, p1Reusable: P1_NONE });
-    const partial = estimateDeconCost({ tier: 'coarse', dimensions: [], stats: STATS, p1Reusable: { p1a: true, p1b: false, p1c: false } });
+    const fresh = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
+    const partial = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: STATS,
+      p1Reusable: { p1a: true, p1b: false, p1c: false },
+    });
     expect(partial.byPass.p1a).toBeUndefined(); // 词典继承 → p1a 打折
     expect(partial.byPass.p1b).toBe(fresh.byPass.p1b); // facts 未齐 → p1b 照估
     expect(partial.byPass.p1c).toBe(fresh.byPass.p1c);
@@ -188,7 +274,12 @@ describe('estimateDeconCost（三档预估）', () => {
   });
 
   it('百万字量级对照（wuhang 300 章 3-6 美元式预期管理的粗校验）：粗拆非 P1 打折在 1M-10M token 带内', () => {
-    const est = estimateDeconCost({ tier: 'coarse', dimensions: [], stats: STATS, p1Reusable: P1_NONE });
+    const est = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     // 全书 210 万字 / 1.7 ≈ 1.24M 输入 token——粗拆含逐章通读（p1b+p3a 两处章文线性；E10.3b
     // W1 给 p3a 补线性项后诚实总量级 ≈5M——原 <5M 上界是 p3a 低估时代所设，随迁非破坏）。
     // 不精细断言具体值——常量是推测值校准注记，只钉量级防数量级回归。
@@ -197,14 +288,21 @@ describe('estimateDeconCost（三档预估）', () => {
   });
 
   it('CR-1 百万字 deep 全 12 维重算钉带（弧级维省下章级项 + huoke 开篇子集后的诚实总量级）', () => {
-    const est = estimateDeconCost({ tier: 'deep', dimensions: [...DECON_CRAFT_DIMENSION_IDS], stats: STATS, p1Reusable: P1_NONE });
+    const est = estimateDeconCost({
+      tier: 'deep',
+      dimensions: [...DECON_CRAFT_DIMENSION_IDS],
+      stats: STATS,
+      p1Reusable: P1_NONE,
+    });
     // 重算真实值（300 章 210 万字 / 1.7 字每 token / 35 弧）：五章级弧维各 630K + 五双面维各
     // ~2.62M + wenbi ~1.99M + huoke 开篇子集 ~79K + P1/P2/P3a/章评/细批/p6 ≈ **25.2M**（旧式
     // 全维「章+弧」≈ 31.4M+——CR-1 前虚增数百万）。钉带防数量级回归（常量推测值不精断）。
     expect(est.totalTokens).toBeGreaterThan(20_000_000);
     expect(est.totalTokens).toBeLessThan(30_000_000);
     // 全 12 维各得一行（粒度分派不漏维）。
-    expect(Object.keys(est.byPass).filter((k) => k.startsWith('p4:'))).toHaveLength(DECON_CRAFT_DIMENSION_IDS.length);
+    expect(Object.keys(est.byPass).filter((k) => k.startsWith('p4:'))).toHaveLength(
+      DECON_CRAFT_DIMENSION_IDS.length,
+    );
   });
 });
 
@@ -231,9 +329,7 @@ describe('validateDeconDimensions（档位 × 维度子集——E10.3b W1 成员
     expect(validateDeconDimensions('fine', ['qingxu', 'style'])).toBeNull(); // style 不计入 1-3
     expect(validateDeconDimensions('fine', [])).not.toBeNull();
     expect(validateDeconDimensions('fine', ['style'])).not.toBeNull(); // 零手艺维
-    expect(
-      validateDeconDimensions('fine', ['qingxu', 'jiegou', 'fubi', 'duizhao']),
-    ).not.toBeNull();
+    expect(validateDeconDimensions('fine', ['qingxu', 'jiegou', 'fubi', 'duizhao'])).not.toBeNull();
     expect(
       validateDeconDimensions('fine', ['qingxu', 'jiegou', 'fubi', 'duizhao', 'style']),
     ).not.toBeNull(); // 手艺维 4 个（style 不计入仍是 4）

@@ -13,6 +13,7 @@
  * 变更 path 一一对应，点键钻取按 path 精确命中；value 分层对象原样交给本组件渲染）。
  */
 import type { ReactNode } from 'react';
+import { Button, Tooltip } from '../../shared/components/fluent';
 
 // ── subject:// 引用切分（纯函数，导出供测试）──
 
@@ -150,18 +151,24 @@ export function WorldPatchValue({
   const renderRef = (subjectId: string, ref: string, key: string): ReactNode => {
     const label = resolveSubjectName(subjectId) ?? ref;
     if (!onSubjectClick) {
-      return <span key={key} className="world-ref-chip is-static">{label}</span>;
+      return (
+        <span key={key} className="world-ref-chip is-static">
+          {label}
+        </span>
+      );
     }
     return (
-      <button
-        key={key}
-        type="button"
-        className="world-ref-chip"
-        onClick={() => onSubjectClick(subjectId)}
-        title={ref}
-      >
-        {label}
-      </button>
+      <Tooltip key={key} label={ref}>
+        <Button
+          type="button"
+          appearance="subtle"
+          size="small"
+          className="world-ref-chip"
+          onClick={() => onSubjectClick(subjectId)}
+        >
+          {label}
+        </Button>
+      </Tooltip>
     );
   };
 
@@ -169,9 +176,12 @@ export function WorldPatchValue({
     if (v === undefined || v === null) return null;
     if (typeof v === 'string') {
       return splitSubjectRefs(v).map((seg, i) =>
-        seg.kind === 'text'
-          ? <span key={`${keyPrefix}-t${i}`}>{seg.text}</span>
-          : renderRef(seg.subjectId, seg.ref, `${keyPrefix}-r${i}`));
+        seg.kind === 'text' ? (
+          <span key={`${keyPrefix}-t${i}`}>{seg.text}</span>
+        ) : (
+          renderRef(seg.subjectId, seg.ref, `${keyPrefix}-r${i}`)
+        ),
+      );
     }
     if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') {
       return <>{formatScalar(v)}</>;

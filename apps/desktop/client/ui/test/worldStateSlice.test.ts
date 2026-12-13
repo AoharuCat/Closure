@@ -25,8 +25,10 @@
  * 读 panelsSlice 状态，最小 store 须随附）。
  *
  * 计时口径：**真实定时器**（debounce 聚合窗 = WORLD_EVENT_DEBOUNCE_MS=150ms）——窗后
- * 断言用 sleepPastDebounce（150ms+余量）；beforeEach 先排干上一测遗留聚合窗（真实
- * 定时器防跨测串扰：遗留尾弹在本测 spy 清零前触发并清账）。
+ * 正断言用 vi.waitFor 等 flush 的可观测终态（overview 恒拉可作窗触发正观测锚）；负断言
+ * /跨测排干用 sleepPastDebounce（150ms+余量）；beforeEach 先排干上一测遗留聚合窗（真实
+ * 定时器防跨测串扰：遗留尾弹在本测 spy 清零前触发并清账）。waitFor 一律显式 timeout
+ * （10s）：vi.waitFor 默认 1s 顶与包 testTimeout 无关——负载画像下事件循环可停滞多秒。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
@@ -35,7 +37,7 @@ import type {
   WorldOverview,
   WorldSubjectDetail,
   WorldSubjectRow,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   createWorldStateSlice,
   WORLD_EVENT_DEBOUNCE_MS,
@@ -68,23 +70,29 @@ function subjectDetailFixture(): WorldSubjectDetail {
 
 const worldOverviewSpy = vi.fn(async (): Promise<WorldOverview> => overviewFixture());
 const worldSliceDetailSpy = vi.fn(async () => ({ anchor: anchorFixture(3), groups: [] }));
-const worldSubjectDetailSpy = vi.fn(async (): Promise<WorldSubjectDetail> => subjectDetailFixture());
+const worldSubjectDetailSpy = vi.fn(
+  async (): Promise<WorldSubjectDetail> => subjectDetailFixture(),
+);
 let worldChangedListener: ((event: WorldChangedEvent) => void) | null = null;
 
 function installBridge() {
   worldChangedListener = null;
-  (window as any).orisonDesktop = {
-    worldOverview: worldOverviewSpy,
-    worldSliceDetail: worldSliceDetailSpy,
-    worldSubjectDetail: worldSubjectDetailSpy,
-    onWorldChanged: (cb: (event: WorldChangedEvent) => void) => {
-      worldChangedListener = cb;
-      return () => { worldChangedListener = null; };
+  (window as any).closureDesktop = {
+    world: {
+      worldOverview: worldOverviewSpy,
+      worldSliceDetail: worldSliceDetailSpy,
+      worldSubjectDetail: worldSubjectDetailSpy,
+      onWorldChanged: (cb: (event: WorldChangedEvent) => void) => {
+        worldChangedListener = cb;
+        return () => {
+          worldChangedListener = null;
+        };
+      },
     },
   };
 }
 
-/** 真实定时器下等过 debounce 聚合窗 + 余量——窗后断言与 beforeEach 跨测排干共用。 */
+/** 真实定时器下等过 debounce 聚合窗 + 余量——beforeEach 跨测排干与负断言窗过期等待共用（正断言走 vi.waitFor）。 */
 async function sleepPastDebounce() {
   await new Promise((resolve) => setTimeout(resolve, WORLD_EVENT_DEBOUNCE_MS + 80));
 }
@@ -135,6 +143,8 @@ const DEFAULT_VIEW: WorldViewState = {
   asOfT: null,
   pathFilter: null,
   axisOn: { physical: true, cognitive: true, emotional: true, relational: true, factional: true },
+  segment: 'time',
+  collapsedSubjectTypes: [],
 };
 
 /** 落种项目 + 面板可见性（事件门控读 activeSidebarPanel——默认 'world' 让事件测试直跑，
@@ -144,6 +154,7 @@ function seedProject(project: TestProject | null, panel: SidebarPanel = 'world')
 }
 
 beforeEach(async () => {
+  installBridge(); // 先装桥：上一测遗留窗的 flush 有落点
   // 每测复位：**先排干上一测遗留的 debounce 聚合窗**（真实定时器防跨测串扰——遗留尾弹
   // 在本测 spy 清零前触发并清账，此后再无新窗可开），再跑全部注册 reset（回默认）+
   // 清桥/mock 计数 + 清 storage（持久化测试互不串）。
@@ -159,7 +170,6 @@ beforeEach(async () => {
   worldSubjectDetailSpy.mockClear();
   worldOverviewSpy.mockImplementation(async () => overviewFixture());
   localStorage.clear();
-  installBridge();
 });
 
 describe('三级导航状态机（v3 mockup 语义）', () => {
@@ -220,6 +230,8 @@ describe('三级导航状态机（v3 mockup 语义）', () => {
       asOfT: 9,
       pathFilter: '/suspects/舱体',
       axisOn: { ...DEFAULT_VIEW.axisOn, cognitive: false },
+      segment: 'time',
+      collapsedSubjectTypes: [],
     });
   });
 });
@@ -236,7 +248,10 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
     s.setWorldPathFilter('/mood');
     await useTestStore.getState().loadWorldSubjectDetail('character:hero', 2);
     expect(worldSubjectDetailSpy).toHaveBeenCalledTimes(1);
-    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({ projectId: 'p-a', subjectId: 'character:hero' });
+    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({
+      projectId: 'p-a',
+      subjectId: 'character:hero',
+    });
     worldOverviewSpy.mockClear();
 
     worldChangedListener!({
@@ -247,7 +262,10 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
     });
     // 事件重拉经 debounce 聚合窗（150ms）+ fire-and-forget void——waitFor 兜窗期。
     await vi.waitFor(() => expect(worldSubjectDetailSpy).toHaveBeenCalledTimes(2));
-    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({ projectId: 'p-a', subjectId: 'character:hero' });
+    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({
+      projectId: 'p-a',
+      subjectId: 'character:hero',
+    });
     await vi.waitFor(() => expect(worldOverviewSpy).toHaveBeenCalledTimes(1));
 
     // #86：交互状态与数据刷新解耦——全部保持事件前的值。
@@ -258,6 +276,8 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
       asOfT: 2,
       pathFilter: '/mood',
       axisOn: { ...DEFAULT_VIEW.axisOn },
+      segment: 'time',
+      collapsedSubjectTypes: [],
     });
   });
 
@@ -268,11 +288,16 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
     await s.loadWorldSubjectDetail('character:hero');
     worldSubjectDetailSpy.mockClear();
 
-    s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9, subjectIds: ['character:miya'] });
-    await sleepPastDebounce(); // 窗触发：overview 拉但主体不受影响
+    s.handleWorldChanged({
+      projectId: 'p-a',
+      kind: 'slice-written',
+      sliceT: 9,
+      subjectIds: ['character:miya'],
+    });
+    // 窗触发正观测锚：overview 恒拉（L1）——拉到即 flush 已执行，随后的负断言不再竞态。
+    await vi.waitFor(() => expect(worldOverviewSpy).toHaveBeenCalledTimes(1), { timeout: 10_000 });
 
     expect(worldSubjectDetailSpy).not.toHaveBeenCalled();
-    expect(worldOverviewSpy).toHaveBeenCalledTimes(1);
   });
 
   it('L2：sliceT 命中当前 viewT 才重拉；未命中不拉', async () => {
@@ -284,7 +309,8 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
 
     s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 4 });
     expect(worldSliceDetailSpy).not.toHaveBeenCalled(); // 窗口未到期
-    await sleepPastDebounce();
+    // 窗触发正观测锚：overview 恒拉（L1）——拉到即 miss-flush 已执行，随后的负断言不再竞态。
+    await vi.waitFor(() => expect(worldOverviewSpy).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     expect(worldSliceDetailSpy).not.toHaveBeenCalled(); // 窗后也未命中 viewT=3
 
     s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 3 });
@@ -312,7 +338,7 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
     worldOverviewSpy.mockClear();
 
     s.handleWorldChanged({ projectId: 'p-other', kind: 'backfill' });
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（他项目事件入口被过滤零开窗）——留窗过期余量给回归显形
 
     expect(worldSubjectDetailSpy).not.toHaveBeenCalled();
     expect(worldOverviewSpy).not.toHaveBeenCalled();
@@ -320,15 +346,19 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
 
   it('subscribeWorldEvents：桥缺事件面时静默跳过（S2 未接线期手动刷新兜底）', () => {
     seedProject(PROJECT_A);
-    (window as any).orisonDesktop = {}; // 无 onWorldChanged
+    (window as any).closureDesktop = {}; // 无 onWorldChanged
     expect(() => useTestStore.getState().subscribeWorldEvents()).not.toThrow();
     expect(useTestStore.getState().worldEventsSubscribed).toBe(false);
   });
 
   it('subscribeWorldEvents：onWorldChanged 抛错（半残桥）→ 旗标保持 false 且下次可重试（#12）', () => {
     seedProject(PROJECT_A);
-    (window as any).orisonDesktop = {
-      onWorldChanged: () => { throw new Error('half-broken bridge'); },
+    (window as any).closureDesktop = {
+      world: {
+        onWorldChanged: () => {
+          throw new Error('half-broken bridge');
+        },
+      },
     };
     expect(() => useTestStore.getState().subscribeWorldEvents()).not.toThrow();
     expect(useTestStore.getState().worldEventsSubscribed).toBe(false); // 注册未成功——旗标不置位
@@ -344,9 +374,14 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
   it('面板不可见（activeSidebarPanel ≠ world）：事件被门控——增量与终态全截断，零重拉', async () => {
     seedProject(PROJECT_A, 'explorer');
     const s = useTestStore.getState();
-    s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9, subjectIds: ['character:hero'] });
+    s.handleWorldChanged({
+      projectId: 'p-a',
+      kind: 'slice-written',
+      sliceT: 9,
+      subjectIds: ['character:hero'],
+    });
     s.handleWorldChanged({ projectId: 'p-a', kind: 'backfill' });
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（面板不可见入口被门控零开窗）——留窗过期余量给回归显形
 
     expect(worldOverviewSpy).not.toHaveBeenCalled();
     expect(worldSubjectDetailSpy).not.toHaveBeenCalled();
@@ -355,9 +390,11 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
 
   it('聚合窗内面板切走：尾弹丢弃不补拉（重新打开由补偿兜底）', async () => {
     seedProject(PROJECT_A);
-    useTestStore.getState().handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9 });
+    useTestStore
+      .getState()
+      .handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9 });
     useTestStore.setState({ activeSidebarPanel: 'explorer' }); // 窗内关面板
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（尾弹被二次门控丢弃，零副作用）——留窗过期余量给回归显形
     expect(worldOverviewSpy).not.toHaveBeenCalled();
   });
 
@@ -371,29 +408,43 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
     expect(worldOverviewSpy).not.toHaveBeenCalled(); // 窗口未到期：零 IPC
     expect(worldSliceDetailSpy).not.toHaveBeenCalled();
 
-    await sleepPastDebounce();
-    expect(worldOverviewSpy).toHaveBeenCalledTimes(1); // 三连发 → 一次 overview
-    expect(worldSliceDetailSpy).toHaveBeenCalledTimes(1); // 并集含 t=3 命中（中间事件不漏）
+    await vi.waitFor(
+      () => {
+        expect(worldOverviewSpy).toHaveBeenCalledTimes(1); // 三连发 → 一次 overview
+        expect(worldSliceDetailSpy).toHaveBeenCalledTimes(1); // 并集含 t=3 命中（中间事件不漏）
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('并集不漏：窗内首条命中选中主体、末条不含 → 仍重拉该主体', async () => {
     seedProject(PROJECT_A);
     const s = useTestStore.getState();
     s.goWorldSubject('character:hero');
-    s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9, subjectIds: ['character:hero'] });
-    s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9, subjectIds: ['character:miya'] });
-    await sleepPastDebounce();
-    expect(worldSubjectDetailSpy).toHaveBeenCalledTimes(1); // 只看最后一条（miya）会漏 hero
+    s.handleWorldChanged({
+      projectId: 'p-a',
+      kind: 'slice-written',
+      sliceT: 9,
+      subjectIds: ['character:hero'],
+    });
+    s.handleWorldChanged({
+      projectId: 'p-a',
+      kind: 'slice-written',
+      sliceT: 9,
+      subjectIds: ['character:miya'],
+    });
+    await vi.waitFor(() => expect(worldSubjectDetailSpy).toHaveBeenCalledTimes(1), {
+      timeout: 10_000,
+    }); // 只看最后一条（miya）会漏 hero
   });
 
   it('固定聚合窗：跨窗事件分两次拉（持续事件流不饿死——每窗必触发）', async () => {
     seedProject(PROJECT_A);
     const s = useTestStore.getState();
     s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9 });
-    await sleepPastDebounce(); // 窗 1 触发
+    await vi.waitFor(() => expect(worldOverviewSpy).toHaveBeenCalledTimes(1), { timeout: 10_000 }); // 窗 1 触发（耗尽后再发事件必开新窗——负载下迟到也不并入旧窗）
     s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9 }); // 新窗
-    await sleepPastDebounce();
-    expect(worldOverviewSpy).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(worldOverviewSpy).toHaveBeenCalledTimes(2), { timeout: 10_000 }); // 窗 2 再触发——持续流不饿死（每窗必拉）
   });
 
   it('backfill 立即重拉且丢弃在途聚合窗：窗内增量不重复拉', async () => {
@@ -402,7 +453,7 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
     s.handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9 }); // 开窗
     s.handleWorldChanged({ projectId: 'p-a', kind: 'backfill' }); // 立即全量 + 弃窗
     expect(worldOverviewSpy).toHaveBeenCalledTimes(1); // 同步即发——不等窗
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言（被弃窗应零触发，无正观测锚）——留窗过期余量给回归显形
     expect(worldOverviewSpy).toHaveBeenCalledTimes(1); // 被弃的窗不再触发第二次
   });
 
@@ -427,7 +478,10 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
 
     useTestStore.getState().onWorldPanelVisibility(true);
     await vi.waitFor(() => expect(worldSubjectDetailSpy).toHaveBeenCalledTimes(1));
-    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({ projectId: 'p-a', subjectId: 'character:hero' });
+    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({
+      projectId: 'p-a',
+      subjectId: 'character:hero',
+    });
   });
 
   it('可见性通知边沿去重：true→true 不重复拉；开→关无动作', async () => {
@@ -438,7 +492,7 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
 
     useTestStore.getState().onWorldPanelVisibility(true); // 重复通知（App 重挂/StrictMode）
     useTestStore.getState().onWorldPanelVisibility(false); // 开→关
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（边沿去重零开窗）——留窗过期余量给回归显形
     expect(worldOverviewSpy).not.toHaveBeenCalled();
   });
 });
@@ -446,7 +500,7 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
 describe('api 桥缺失显式报错（#5+#102+#210）', () => {
   it('桥整体缺失：load 落 error 态（不再伪装空态/永久骨架）；桥恢复后重试成功', async () => {
     seedProject(PROJECT_A);
-    (window as any).orisonDesktop = undefined;
+    (window as any).closureDesktop = undefined;
     await useTestStore.getState().loadWorldOverview();
 
     let st = useTestStore.getState();
@@ -463,7 +517,7 @@ describe('api 桥缺失显式报错（#5+#102+#210）', () => {
 
   it('旧 preload 部分桥（有桥无 world 面）：同样显式报错', async () => {
     seedProject(PROJECT_A);
-    (window as any).orisonDesktop = {};
+    (window as any).closureDesktop = {};
     await useTestStore.getState().loadWorldSliceDetail(3);
     expect(useTestStore.getState().worldSliceDetailError).toBe('desktop bridge unavailable');
   });
@@ -488,7 +542,10 @@ describe('数据归属竞态（#100+#101）', () => {
     seedProject(PROJECT_A);
     let resolveA!: () => void;
     worldOverviewSpy.mockImplementationOnce(
-      () => new Promise((res) => { resolveA = () => res(overviewFixture()); }),
+      () =>
+        new Promise((res) => {
+          resolveA = () => res(overviewFixture());
+        }),
     );
     const loadA = useTestStore.getState().loadWorldOverview(); // p-a 在途（慢）
     worldOverviewSpy.mockClear();
@@ -505,13 +562,91 @@ describe('数据归属竞态（#100+#101）', () => {
   it('projectId 未注册：load 返回不动——不拉 IPC、不落数据不染假态', async () => {
     seedProject({ path: 'C:\\proj\\gamma', projectId: undefined });
     useTestStore.getState().loadWorldDataForView();
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（projectId 未注册同步短路零 IPC，worldStateSlice.ts 入口 return）——留窗过期余量给回归显形
 
     expect(worldOverviewSpy).not.toHaveBeenCalled();
     const st = useTestStore.getState();
     expect(st.worldOverview).toBeNull();
     expect(st.worldOverviewLoading).toBe(false);
     expect(st.worldOverviewError).toBeNull();
+  });
+});
+
+describe('W11d 分段「时点 / 主体」+ 主体分组收起（持久化）', () => {
+  const key = () => `world_view_state:${normalizeProjectPathForCompare(PROJECT_A.path)}`;
+
+  it('setWorldSegment：切分段回到总览层，viewT/selected 原地保留；导航不改分段', () => {
+    seedProject(PROJECT_A);
+    const s = useTestStore.getState();
+    s.goWorldSlice(5);
+    s.setWorldSegment('subject');
+    let v = useTestStore.getState().worldView;
+    expect(v.segment).toBe('subject');
+    expect(v.view).toBe('overview');
+    expect(v.viewT).toBe(5);
+
+    // 分段只记「从哪张列表来」：进 L2 / L3 不改分段，返回落回同一分段。
+    s.goWorldSlice(3);
+    s.goWorldSubject('character:hero');
+    s.goWorldOverview();
+    v = useTestStore.getState().worldView;
+    expect(v.segment).toBe('subject');
+    expect(v.view).toBe('overview');
+    expect(storage.get<WorldViewState>(key(), DEFAULT_VIEW).segment).toBe('subject');
+  });
+
+  it('toggleWorldSubjectGroup：收起 / 展开往返并持久化，刷新水合后恢复', () => {
+    seedProject(PROJECT_A);
+    const s = useTestStore.getState();
+    s.toggleWorldSubjectGroup('character');
+    s.toggleWorldSubjectGroup('group');
+    expect(useTestStore.getState().worldView.collapsedSubjectTypes).toEqual(['character', 'group']);
+    s.toggleWorldSubjectGroup('character');
+    expect(useTestStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
+
+    const useSecondStore = create<TestState>()((...args) => ({
+      currentProject: PROJECT_A,
+      activeSidebarPanel: 'world',
+      ...createWorldStateSlice(...args),
+    }));
+    useSecondStore.getState().hydrateWorldViewState();
+    expect(useSecondStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
+  });
+
+  it('旧快照缺 segment：L3 视图回落「主体」，其余回落「时点」；缺 collapsedSubjectTypes 回落空数组', () => {
+    seedProject(PROJECT_A);
+    const legacy = {
+      view: 'subject',
+      viewT: null,
+      selectedSubjectId: 'character:hero',
+      asOfT: null,
+      pathFilter: null,
+      axisOn: DEFAULT_VIEW.axisOn,
+    };
+    storage.set(key(), legacy);
+    useTestStore.getState().hydrateWorldViewState();
+    expect(useTestStore.getState().worldView.segment).toBe('subject');
+    expect(useTestStore.getState().worldView.collapsedSubjectTypes).toEqual([]);
+
+    // L2 旧快照 → 「时点」。
+    runProjectResets();
+    seedProject(PROJECT_A);
+    storage.set(key(), { ...legacy, view: 'slice', viewT: 3, selectedSubjectId: null });
+    useTestStore.getState().hydrateWorldViewState();
+    expect(useTestStore.getState().worldView.segment).toBe('time');
+  });
+
+  it('畸形 segment / collapsedSubjectTypes 被形态守卫挡下（元素级 + 去重）', () => {
+    seedProject(PROJECT_A);
+    storage.set(key(), {
+      ...DEFAULT_VIEW,
+      segment: 'galaxy',
+      collapsedSubjectTypes: ['character', 7, '', null, 'character', 'item'],
+    });
+    useTestStore.getState().hydrateWorldViewState();
+    const v = useTestStore.getState().worldView;
+    expect(v.segment).toBe('time'); // overview 视图的非法分段 → 时点
+    expect(v.collapsedSubjectTypes).toEqual(['character', 'item']);
   });
 });
 
@@ -535,6 +670,8 @@ describe('视图态持久化 + 项目隔离（#86 / state-management spec）', (
       asOfT: 2,
       pathFilter: '/mood',
       axisOn: { ...DEFAULT_VIEW.axisOn, emotional: false },
+      segment: 'time',
+      collapsedSubjectTypes: [],
     });
 
     // 模拟刷新：新 store 实例（内存回默认）+ 同项目水合 → 视图态恢复。
@@ -586,7 +723,10 @@ describe('视图态持久化 + 项目隔离（#86 / state-management spec）', (
     seedProject(PROJECT_A);
     const s = useTestStore.getState();
     s.goWorldSubject('character:hero');
-    useTestStore.setState({ worldOverview: overviewFixture(), worldSubjectDetail: subjectDetailFixture() });
+    useTestStore.setState({
+      worldOverview: overviewFixture(),
+      worldSubjectDetail: subjectDetailFixture(),
+    });
 
     seedProject(PROJECT_B);
     runProjectResets();
@@ -612,7 +752,12 @@ describe('视图态持久化 + 项目隔离（#86 / state-management spec）', (
   it('竞态守卫：await 期间项目已切走 → stale 数据丢弃', async () => {
     seedProject(PROJECT_A);
     let resolveA!: (value: WorldOverview) => void;
-    worldOverviewSpy.mockImplementationOnce(() => new Promise<WorldOverview>((res) => { resolveA = res; }));
+    worldOverviewSpy.mockImplementationOnce(
+      () =>
+        new Promise<WorldOverview>((res) => {
+          resolveA = res;
+        }),
+    );
 
     const pending = useTestStore.getState().loadWorldOverview();
     seedProject(PROJECT_B);
@@ -646,7 +791,10 @@ describe('loadWorldDataForView（打开即拉 + 按当前视图）', () => {
 
     useTestStore.getState().loadWorldDataForView();
     await vi.waitFor(() => expect(worldSubjectDetailSpy).toHaveBeenCalledTimes(1));
-    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({ projectId: 'p-a', subjectId: 'character:hero' });
+    expect(worldSubjectDetailSpy).toHaveBeenLastCalledWith({
+      projectId: 'p-a',
+      subjectId: 'character:hero',
+    });
   });
 
   it('切线零 IPC（契约 CR #4）：切线不进请求面——同主体重复非 force 拉取 → 不重拉', async () => {
@@ -673,7 +821,10 @@ describe('加载请求接管（supersede）与去重（快速导航竞态守卫�
     // 数据停在 A → ready 永假、骨架卡死）。
     let resolveA!: () => void;
     worldSubjectDetailSpy.mockImplementationOnce(
-      () => new Promise((res) => { resolveA = () => res(subjectDetailFixture()); }),
+      () =>
+        new Promise((res) => {
+          resolveA = () => res(subjectDetailFixture());
+        }),
     );
     const loadA = useTestStore.getState().loadWorldSubjectDetail('character:hero');
 
@@ -682,7 +833,8 @@ describe('加载请求接管（supersede）与去重（快速导航竞态守卫�
 
     expect(worldSubjectDetailSpy).toHaveBeenCalledTimes(2);
     expect(worldSubjectDetailSpy).toHaveBeenNthCalledWith(2, {
-      projectId: 'p-a', subjectId: 'character:miya',
+      projectId: 'p-a',
+      subjectId: 'character:miya',
     });
     const landed = useTestStore.getState();
     expect(landed.worldSubjectDetailSubjectId).toBe('character:miya');
@@ -701,7 +853,10 @@ describe('加载请求接管（supersede）与去重（快速导航竞态守卫�
     s.goWorldSlice(1);
     let resolveT1!: () => void;
     worldSliceDetailSpy.mockImplementationOnce(
-      () => new Promise((res) => { resolveT1 = () => res({ anchor: anchorFixture(1), groups: [] }); }),
+      () =>
+        new Promise((res) => {
+          resolveT1 = () => res({ anchor: anchorFixture(1), groups: [] });
+        }),
     );
     const loadT1 = useTestStore.getState().loadWorldSliceDetail(1);
 
@@ -719,7 +874,10 @@ describe('加载请求接管（supersede）与去重（快速导航竞态守卫�
     seedProject(PROJECT_A);
     let resolveFirst!: () => void;
     worldOverviewSpy.mockImplementationOnce(
-      () => new Promise((res) => { resolveFirst = () => res(overviewFixture()); }),
+      () =>
+        new Promise((res) => {
+          resolveFirst = () => res(overviewFixture());
+        }),
     );
     const first = useTestStore.getState().loadWorldOverview();
     useTestStore.getState().loadWorldOverview(); // 同项目在途 → 去重
@@ -734,7 +892,10 @@ describe('加载请求接管（supersede）与去重（快速导航竞态守卫�
     seedProject(PROJECT_A);
     let resolveFirst!: () => void;
     worldOverviewSpy.mockImplementationOnce(
-      () => new Promise((res) => { resolveFirst = () => res(overviewFixture()); }),
+      () =>
+        new Promise((res) => {
+          resolveFirst = () => res(overviewFixture());
+        }),
     );
     const first = useTestStore.getState().loadWorldOverview();
     // 写事件到达（force）——旧形态被 loading 丢弃，数据停在事件前；supersede 形态重发。

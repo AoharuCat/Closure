@@ -11,13 +11,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import { createCreativeFieldsSlice, type CreativeFieldsSlice } from '../src/shared/store/creativeFieldsSlice';
+import {
+  createCreativeFieldsSlice,
+  type CreativeFieldsSlice,
+} from '../src/shared/store/creativeFieldsSlice';
 import { createProjectSlice, type ProjectSlice } from '../src/shared/store/projectSlice';
-import type { ProjectFieldPatch } from '@orison/shared-contracts';
+import type { ProjectFieldPatch } from '@closure/shared-contracts';
 
 declare global {
   interface Window {
-    orisonDesktop: any;
+    closureDesktop: any;
   }
 }
 
@@ -41,9 +44,10 @@ function selectPatches(selections: Record<string, boolean>) {
   const s = useTestStore.getState();
   const entry = s.pendingPatchBySession[SESS];
   if (!entry) throw new Error('no pending patch entry');
-  useTestStore.setState({ pendingPatchBySession: { ...s.pendingPatchBySession, [SESS]: { ...entry, selections } } });
+  useTestStore.setState({
+    pendingPatchBySession: { ...s.pendingPatchBySession, [SESS]: { ...entry, selections } },
+  });
 }
-
 
 function makeChapterCandidatePatch(storyDecisions?: unknown[]): ProjectFieldPatch {
   return {
@@ -69,16 +73,18 @@ function makeChapterCandidatePatch(storyDecisions?: unknown[]): ProjectFieldPatc
 beforeEach(() => {
   useTestStore.setState({
     pendingPatchBySession: {},
-            creativeFields: {},
+    creativeFields: {},
     fieldMetadata: {},
     currentProject: { path: '/proj', name: 'P' } as any,
     agentSessionId: SESS,
     resolvedLocale: 'en-US',
   });
   (globalThis as any).window = globalThis as any;
-  (window as any).orisonDesktop = {
-    syncField: vi.fn().mockResolvedValue(undefined),
-    applyAgentFieldPatch: vi.fn().mockResolvedValue(undefined),
+  (window as any).closureDesktop = {
+    setting: {
+      syncField: vi.fn().mockResolvedValue(undefined),
+      applyAgentFieldPatch: vi.fn().mockResolvedValue(undefined),
+    },
   };
 });
 
@@ -90,15 +96,16 @@ describe('applySelectedPatches — chapter_candidate 路由（Story 4.1 Step 5�
     useTestStore.getState().applySelectedPatches();
 
     // applyAgentFieldPatch 收到完整的 ProjectFieldPatch（含 chapter_candidate entry）。
-    expect(window.orisonDesktop.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
-    const [persistPath, fieldPatch] = window.orisonDesktop.applyAgentFieldPatch.mock.calls[0];
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
+    const [persistPath, fieldPatch] =
+      window.closureDesktop.setting.applyAgentFieldPatch.mock.calls[0];
     expect(persistPath).toBe('/proj');
     expect(fieldPatch.runId).toBe('run-cc-1');
     expect(fieldPatch.patches).toHaveLength(1);
-    expect((fieldPatch.patches[0].field as string)).toBe('chapter_candidate');
+    expect(fieldPatch.patches[0].field as string).toBe('chapter_candidate');
     expect((fieldPatch.patches[0].data as { chapterId: string }).chapterId).toBe('ch_001');
     // syncField 绝不被调（chapter_candidate 非 creative field，parse 会抛）。
-    expect(window.orisonDesktop.syncField).not.toHaveBeenCalled();
+    expect(window.closureDesktop.setting.syncField).not.toHaveBeenCalled();
   });
 
   it('chapter_candidate patch 不污染 creativeFields 状态（不写 creativeFields.chapter_candidate）', () => {
@@ -110,7 +117,7 @@ describe('applySelectedPatches — chapter_candidate 路由（Story 4.1 Step 5�
     // creativeFields 不含 chapter_candidate（它是 pseudo-field，不该进 creative-field store）。
     expect((useTestStore.getState().creativeFields as any).chapter_candidate).toBeUndefined();
     // pendingPatch 清空（apply 后）。
-    expect((useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null)).toBeNull();
+    expect(useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null).toBeNull();
   });
 
   it('chapter_candidate patch 带 storyDecisions → data 透传给 applyAgentFieldPatch（accept 登记 decided decision）', () => {
@@ -132,8 +139,10 @@ describe('applySelectedPatches — chapter_candidate 路由（Story 4.1 Step 5�
 
     useTestStore.getState().applySelectedPatches();
 
-    const fieldPatch = window.orisonDesktop.applyAgentFieldPatch.mock.calls[0][1];
-    expect((fieldPatch.patches[0].data as { storyDecisions: unknown[] }).storyDecisions).toEqual(storyDecisions);
+    const fieldPatch = window.closureDesktop.setting.applyAgentFieldPatch.mock.calls[0][1];
+    expect((fieldPatch.patches[0].data as { storyDecisions: unknown[] }).storyDecisions).toEqual(
+      storyDecisions,
+    );
   });
 
   it('chapter_candidate 与 scene_graph 混合 patch → scene_graph 走 syncField，chapter_candidate 走 applyAgentFieldPatch（分流）', () => {
@@ -142,9 +151,9 @@ describe('applySelectedPatches — chapter_candidate 路由（Story 4.1 Step 5�
       createdAt: '2026-08-01T00:00:00Z',
       patches: [
         {
-          field: 'scene_graph' as any,
+          field: 'outline' as any,
           action: 'set',
-          data: { nodes: [], edges: [], lines: [] },
+          data: { central_conflict: '主冲突' },
           fieldVersion: 1,
           generatedBy: 'story-planner-agent',
         },
@@ -158,20 +167,20 @@ describe('applySelectedPatches — chapter_candidate 路由（Story 4.1 Step 5�
       ],
     };
     useTestStore.getState().setPendingPatch(SESS, mixedPatch);
-    selectPatches({ scene_graph: true, chapter_candidate: true });
+    selectPatches({ outline: true, chapter_candidate: true });
 
     useTestStore.getState().applySelectedPatches();
 
-    // scene_graph 走 syncField（creative field）。
-    expect(window.orisonDesktop.syncField).toHaveBeenCalledTimes(1);
-    expect(window.orisonDesktop.syncField.mock.calls[0][1]).toBe('scene_graph');
+    // outline 走 syncField（creative field）。
+    expect(window.closureDesktop.setting.syncField).toHaveBeenCalledTimes(1);
+    expect(window.closureDesktop.setting.syncField.mock.calls[0][1]).toBe('outline');
     // chapter_candidate 走 applyAgentFieldPatch（单独路由）。
-    expect(window.orisonDesktop.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
-    const fieldPatch = window.orisonDesktop.applyAgentFieldPatch.mock.calls[0][1];
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
+    const fieldPatch = window.closureDesktop.setting.applyAgentFieldPatch.mock.calls[0][1];
     expect(fieldPatch.patches).toHaveLength(1);
-    expect((fieldPatch.patches[0].field as string)).toBe('chapter_candidate');
-    // creativeFields 落 scene_graph（不落 chapter_candidate）。
-    expect(useTestStore.getState().creativeFields.scene_graph).toBeDefined();
+    expect(fieldPatch.patches[0].field as string).toBe('chapter_candidate');
+    // creativeFields 落 outline（不落 chapter_candidate）。
+    expect(useTestStore.getState().creativeFields.outline).toBeDefined();
     expect((useTestStore.getState().creativeFields as any).chapter_candidate).toBeUndefined();
   });
 
@@ -181,7 +190,7 @@ describe('applySelectedPatches — chapter_candidate 路由（Story 4.1 Step 5�
 
     useTestStore.getState().applySelectedPatches();
 
-    expect(window.orisonDesktop.applyAgentFieldPatch).not.toHaveBeenCalled();
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).not.toHaveBeenCalled();
   });
 });
 
@@ -222,11 +231,13 @@ describe('setPendingPatch — chapter_candidate 同 run 多章 dedup（CR-4.1-05
     useTestStore.getState().setPendingPatch(SESS, ch1Patch);
     useTestStore.getState().setPendingPatch(SESS, ch2Patch);
 
-    const pending = (useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null);
+    const pending = useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null;
     expect(pending).not.toBeNull();
     // 两章都存活（原 bug：ch_001 被覆盖，只剩 ch_002）。
     expect(pending!.patches).toHaveLength(2);
-    const chapterIds = pending!.patches.map((p) => (p.data as { chapterId: string }).chapterId).sort();
+    const chapterIds = pending!.patches
+      .map((p) => (p.data as { chapterId: string }).chapterId)
+      .sort();
     expect(chapterIds).toEqual(['ch_001', 'ch_002']);
   });
 
@@ -261,11 +272,13 @@ describe('setPendingPatch — chapter_candidate 同 run 多章 dedup（CR-4.1-05
     useTestStore.getState().setPendingPatch(SESS, v1);
     useTestStore.getState().setPendingPatch(SESS, v2);
 
-    const pending = (useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null);
+    const pending = useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null;
     expect(pending).not.toBeNull();
     // 同 chapterId → 仍只一条（latest 胜）。
     expect(pending!.patches).toHaveLength(1);
-    expect((pending!.patches[0].data as { candidate: { content: string } }).candidate.content).toBe('新稿。');
+    expect((pending!.patches[0].data as { candidate: { content: string } }).candidate.content).toBe(
+      '新稿。',
+    );
   });
 
   it('同 run 两条不同 chapterId accept → applyAgentFieldPatch 收到两条（CR-4.1-05 + 落地公理）', () => {
@@ -276,7 +289,11 @@ describe('setPendingPatch — chapter_candidate 同 run 多章 dedup（CR-4.1-05
         {
           field: 'chapter_candidate' as any,
           action: 'set',
-          data: { chapterId: 'ch_001', runId: 'run-apply-multi', candidate: { content: '第一章。' } },
+          data: {
+            chapterId: 'ch_001',
+            runId: 'run-apply-multi',
+            candidate: { content: '第一章。' },
+          },
           fieldVersion: 1,
           generatedBy: 'write_chapter',
         },
@@ -289,7 +306,11 @@ describe('setPendingPatch — chapter_candidate 同 run 多章 dedup（CR-4.1-05
         {
           field: 'chapter_candidate' as any,
           action: 'set',
-          data: { chapterId: 'ch_002', runId: 'run-apply-multi', candidate: { content: '第二章。' } },
+          data: {
+            chapterId: 'ch_002',
+            runId: 'run-apply-multi',
+            candidate: { content: '第二章。' },
+          },
           fieldVersion: 1,
           generatedBy: 'write_chapter',
         },
@@ -304,8 +325,8 @@ describe('setPendingPatch — chapter_candidate 同 run 多章 dedup（CR-4.1-05
     useTestStore.getState().applySelectedPatches();
 
     // 两条 chapter_candidate 都进 applyAgentFieldPatch（→ applyFieldPatches batch loop 各自持久化）。
-    expect(window.orisonDesktop.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
-    const fieldPatch = window.orisonDesktop.applyAgentFieldPatch.mock.calls[0][1];
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
+    const fieldPatch = window.closureDesktop.setting.applyAgentFieldPatch.mock.calls[0][1];
     expect(fieldPatch.patches).toHaveLength(2);
     const chapterIds = fieldPatch.patches
       .map((p: { data: { chapterId: string } }) => p.data.chapterId)
@@ -328,9 +349,9 @@ describe('applySelectedPatches — W4 excludeFields（D-g 对话栏过滤挂载�
       createdAt: '2026-08-01T00:00:00Z',
       patches: [
         {
-          field: 'scene_graph' as any,
+          field: 'outline' as any,
           action: 'set',
-          data: { nodes: [], edges: [], lines: [] },
+          data: { central_conflict: '主冲突' },
           fieldVersion: 1,
           generatedBy: 'story-planner-agent',
         },
@@ -345,19 +366,19 @@ describe('applySelectedPatches — W4 excludeFields（D-g 对话栏过滤挂载�
     };
   }
 
-  it('excludeFields=[chapter_candidate]：scene_graph 照常落盘，chapter_candidate 不落盘（applyAgentFieldPatch 不调）且重 stage 继续挂起', () => {
+  it('excludeFields=[chapter_candidate]：outline 照常落盘，chapter_candidate 不落盘（applyAgentFieldPatch 不调）且重 stage 继续挂起', () => {
     useTestStore.getState().setPendingPatch(SESS, mixedBatch());
-    selectPatches({ scene_graph: true, chapter_candidate: true });
+    selectPatches({ outline: true, chapter_candidate: true });
 
     const applied = useTestStore.getState().applySelectedPatches(undefined, ['chapter_candidate']);
 
-    // scene_graph 照常（creative field 车道）。
-    expect(window.orisonDesktop.syncField).toHaveBeenCalledTimes(1);
-    expect(useTestStore.getState().creativeFields.scene_graph).toBeDefined();
+    // outline 照常（creative field 车道）。
+    expect(window.closureDesktop.setting.syncField).toHaveBeenCalledTimes(1);
+    expect(useTestStore.getState().creativeFields.outline).toBeDefined();
     // 隐藏的链产物不随本批落盘——把关面（写作页）没审过，不得静默写 chapters/。
-    expect(window.orisonDesktop.applyAgentFieldPatch).not.toHaveBeenCalled();
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).not.toHaveBeenCalled();
     // applied 返回不含被排除 patch。
-    expect(applied?.patches.map((p) => p.field as string)).toEqual(['scene_graph']);
+    expect(applied?.patches.map((p) => p.field as string)).toEqual(['outline']);
     // 重 stage：键保留、只含被排除的 chapter_candidate、selections 重置默认选中（写作页 apply 即落盘）。
     const restaged = useTestStore.getState().pendingPatchBySession[SESS];
     expect(restaged?.patch.patches.map((p) => p.field as string)).toEqual(['chapter_candidate']);
@@ -367,13 +388,13 @@ describe('applySelectedPatches — W4 excludeFields（D-g 对话栏过滤挂载�
 
   it('excludeFields 后 selectedPatches 空（只勾了被排除 field）→ 返 null 且重 stage（不静默清丢）', () => {
     useTestStore.getState().setPendingPatch(SESS, mixedBatch());
-    selectPatches({ chapter_candidate: true }); // scene_graph 未勾
+    selectPatches({ chapter_candidate: true }); // outline 未勾
 
     const applied = useTestStore.getState().applySelectedPatches(undefined, ['chapter_candidate']);
 
     expect(applied).toBeNull();
-    expect(window.orisonDesktop.syncField).not.toHaveBeenCalled();
-    expect(window.orisonDesktop.applyAgentFieldPatch).not.toHaveBeenCalled();
+    expect(window.closureDesktop.setting.syncField).not.toHaveBeenCalled();
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).not.toHaveBeenCalled();
     const restaged = useTestStore.getState().pendingPatchBySession[SESS];
     expect(restaged?.patch.patches.map((p) => p.field as string)).toEqual(['chapter_candidate']);
     expect(restaged?.selections).toEqual({ chapter_candidate: true });
@@ -381,7 +402,7 @@ describe('applySelectedPatches — W4 excludeFields（D-g 对话栏过滤挂载�
 
   it('排除集空（undefined）→ 全批语义照旧清键（既有挂载形态零回归）', () => {
     useTestStore.getState().setPendingPatch(SESS, mixedBatch());
-    selectPatches({ scene_graph: true });
+    selectPatches({ outline: true });
 
     useTestStore.getState().applySelectedPatches(undefined, undefined);
 
@@ -394,12 +415,17 @@ describe('applySelectedPatches — W4 excludeFields（D-g 对话栏过滤挂载�
     const s = useTestStore.getState();
     const entry = s.pendingPatchBySession[chainSid];
     if (!entry) throw new Error('no pending patch entry');
-    useTestStore.setState({ pendingPatchBySession: { ...s.pendingPatchBySession, [chainSid]: { ...entry, selections: { chapter_candidate: true } } } });
+    useTestStore.setState({
+      pendingPatchBySession: {
+        ...s.pendingPatchBySession,
+        [chainSid]: { ...entry, selections: { chapter_candidate: true } },
+      },
+    });
 
     useTestStore.getState().applySelectedPatches(chainSid);
 
     // 目标会话键的 chapter_candidate 落盘 + 清键；视图会话（SESS）无键不受影响。
-    expect(window.orisonDesktop.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
+    expect(window.closureDesktop.setting.applyAgentFieldPatch).toHaveBeenCalledTimes(1);
     expect(useTestStore.getState().pendingPatchBySession[chainSid]).toBeUndefined();
   });
 });

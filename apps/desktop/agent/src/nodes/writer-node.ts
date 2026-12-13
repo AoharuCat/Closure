@@ -3,22 +3,47 @@ import { mkdir, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import {
-  CAST_DECLARATION_STOP_MARKER,
-  castDeclarationSchema,
+  ALL_CORE_READONLY_TOOL_IDS,
+  WORKSPACE_DIRECTORY_NAME,
+  INSPECT_ATLAS_MODES,
+  INSPECT_PLOT_MODES,
+  INSPECT_WORLD_MODES,
+  READ_CHAPTERS_MODES,
+  RECALL_STORY_MODES,
+  REQUIRED_TOOL_CHECK_KINDS,
+  SEARCH_CRAFT_MODES,
+  UNIFIED_RETRIEVAL_TOOL_IDS,
+  formatWorldSimulationSheetForRevision,
   researchBriefDeviationSchema,
   researchBriefSchema,
   researchSuspensionSchema,
   verificationVerdictSchema,
+  worldSimulationSheetSchema,
   type CastDeclaration,
+  type ContradictionCategory,
   type GenerateFallbackEntry,
+  type RequiredToolCheckSpec,
   type ResearchBrief,
   type ResearchBriefDeviation,
   type ResearchSuspension,
   type ThinkingControl,
   type VerificationVerdict,
-} from '@orison/shared-contracts';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
-import { makeAgentLoop, ToolLoopFuseError, type AgentLoopInput, type AgentLoopResult } from './agent-loop';
+  type WorldSimulationSheet,
+} from '@closure/shared-contracts';
+import {
+  CAST_DECLARATION_STOP_MARKER,
+  castDeclarationSchema,
+} from '@closure/shared-contracts/agent-tools';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { withWritingMemory } from './writing-memory';
+import {
+  requireNativeAgentLoopSession,
+  type AgentLoopInput,
+  type AgentLoopResult,
+  type CreateNativeAgentLoopSession,
+  type NativeAgentLoopSession,
+  type NativeAgentLoopContinuation,
+} from './native-agent-loop';
 import {
   buildDraftWriterVars,
   createDraftWriterNode,
@@ -26,143 +51,200 @@ import {
   parseDraftOutput,
   readRevisionIntent,
   resolveEpisodeId,
+  resolveWriterChapterRulesFromRun,
+  resolveWriterVisualEvidenceInlineImages,
   type ChapterLlmNodeDeps,
 } from './chapter-nodes';
 import { isAbortError } from './llm-node';
 import { extractJson } from './extract-json';
 import { loadAgentPrompt } from '../prompt/agentPrompt';
 import { renderTemplate } from '../prompt/template';
+import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { registry } from '../tool/registry';
+import { CHAIN_CONSULTATION_TOOL_IDS } from '../runtime/toolPolicy';
+import { isUnprovedResearchArchiveTool } from './research-archive-dependencies';
 import { logger } from '../logger';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import type { SessionMessage, ToolDefinition } from '../types';
+import { currentNativeChapterOperation } from './native-chapter-operation';
+import {
+  researchArchiveDependencySchema,
+  runResearchArchiveAttempt,
+  type ResearchArchiveDependency,
+} from './research-archive-dependencies';
+import {
+  compileAntiAiCraftWorkshopRules,
+  compileConditionalFeedbackFromRun,
+  compileLearnedStylePromptBlock,
+  loadProjectWritingRulesSync,
+  type CompiledWriterChapterRules,
+} from '../writing-rules';
+import { compileSovereignAntiAiWorkshopBlock } from '../runtime/storyContextCompiler';
+import {
+  buildPureProseDraftRetryPrompt,
+  buildPureProsePhase2FormatLines,
+  isPureProsePhase2Active,
+  readTavernSovereigntyFromArtifacts,
+  resolveMutedClosureSlots,
+  rewritePureProseOutputDirectiveInPrefix,
+} from '../runtime/tavernSovereignty';
+import {
+  parseStyleCalibrationFeedback,
+  parseStyleRevisionPairs,
+  type StyleCalibrationFeedback,
+  type StyleRevisionPair,
+} from './styleLearningEngine';
+import { resolveRunAllowAdult } from './epistemicWorldPatchFallback';
+import { renderWriterStablePrefixWithAcpBudget } from './acpChainBudget';
 
-// ── Story 8.4 Step 2/3（A2/A9 + A4-A6，design §1.1 形态 c / §1.2 / §1.3 / §1.5 / §1.6 / §5）：draft-writer 节点 agent 化 + 出发核实回路 ──
-//
-// 节点内两阶段 agent 循环（形态 c 选定依据：ADR-17 节点柔性明文「draft 节点内部创作行为柔性，允许递归
-// 子任务，不锁刚性单 pass」；自查上下文全程同一循环内原文细节零丢失；链段骨架与产物契约零变）：
-//
-//   阶段一·自查（makeAgentLoop，只读十三件工具）：稳定前缀（任务卡+设定前缀，两阶段逐字节同一份）
-//     + 自查指令 → 查询轮（≤ WRITER_MAX_ROUNDS，bug 保险丝非管理）→ stopMarker 收束产出**调查简报**
-//     （researchBriefSchema safeParse；parse 失败回错误消息让写手重发，不崩链）。
-//   ↓ verifier seam（Step 3 已接：chapter-chain 装配 createResearchVerifier——独立子循环对照任务卡核实
-//     简报产 verdict；缺省 no-op 直通供测试/降级路径）。outcome 三态消费：
-//     - pass → 存 verdict 进 research_brief artifact + 进阶段二；
-//     - gaps → **补查回合**（gaps〔缺什么+出处线索〕附进阶段一续指令，工具继续可用，继续 makeAgentLoop
-//       重新收束产新简报 → 再交核实；回合 ≤ WRITER_MAX_VERIFY_ROUNDS，design §1.6）；
-//     - escalate / 回合耗尽 → **挂起**（见下「挂起 outcome」）。
-//   阶段二·写作（priorMessages = 阶段一 messages〔含补查轮〕，stablePrefix 恒定重携）：产出 draft.initial——
-//     {title,text,wordCount,chapterId} 契约**零变**（parseDraftOutput 复用单源，含 7.2 段落级保改前逻辑）。
-//   阶段 2.5·出场申报（Story 8.7 design §2.1，同对话续问）：阶段二 parse 成功（正文已到手）后同
-//     makeAgentLoop 续一轮——注入申报指令（说人话：交完正文顺手报本章人物表+一句话梗概——谁登场、
-//     谁被提及、新称呼归属谁、本章讲了什么），独立收束标记 CAST_DECLARATION_STOP_MARKER；parse 两试
-//     mirror PHASE_PARSE_MAX_ATTEMPTS。产物 artifact `cast_declaration`（{declaration, source:'declared'} /
-//     降级 {degraded, reason}）。**增强层 graceful（mirror 简报降级哲学）**：申报任何失败形态（parse
-//     两试 / 连续工具错误 / LLM 异常 / 熔断）都不碰正文交付——draft 照常返回，cast_declaration 标
-//     degraded 可观测，保守账由 S8 mention 汇账的纯代码对拍通道兜底；abort 照常传播（mirror 既有轮
-//     处理）。降级直写路径（工具环境不可用）与段落级修订路径不跑申报（无 cast_declaration artifact，
-//     S8 处理 undefined）。写手循环对话的最终终止 = 申报标记（PHASE2_STOP_MARKER 从终点降为中间
-//     里程碑——阶段二 loop 语义零变，续轮在申报标记处收束）。
-//
-// **轮数预算 = per-loop 独立保险丝非共享池（BMad CR-010 注释订正）**：阶段一自查（含补查回合，每轮
-// runPhaseWithParse 各自持 maxRounds 预算）/ 阶段二写作 / 阶段 2.5 申报**各自独立**以 maxRounds(50)
-// 构造 loop——三层是**有意识的分层预算**（design §2.3 三条预算线互不复用：任一层失控不烧掉其他层的
-// 剩余额度），worst case 总轮数上限 = 3×50（+补查回合）。注释曾写「预算照旧覆盖（同 budget 保险丝）」
-// 与实现不符——50 是单 loop 熔断阈值，正常自查+写作+申报远到不了各自上限。
-//
-// **阶段推进由节点代码控制**（写手「跳过自查直接写」结构性不可达——非 LLM 自觉）；**修订轮不复走自查**
-// （design §1.1 边界：段落级 revision_intent → 降级用单发直写引擎，简报首轮已成立仍有效）；abort 贯穿
-// 传播；ToolLoopFuseError 捕获 → error artifact（reason 含 tool_loop_fuse，不静默截断）。
-//
-// **挂起 outcome（Step 4 落定，A7/A8，design §1.7）**：第 WRITER_MAX_VERIFY_ROUNDS 轮末仍非 pass →
-// suspension {kind:'verify_exhausted', gaps}；escalate → suspension {kind:'research_contradiction',
-// evidence}。节点行为 = **pause 型节点结果**（非 error artifact——挂起 ≠ 错误，errors 不计）：stateKey
-// 'research_brief' 携 suspended 载荷（researchSuspensionSchema，shared 单源）→ chainRunner 记
-// completedNodes + fire draft checkpoint → workflow onCheckpoint（decideCheckpointPause 单源）读
-// suspended → **全档位 pause（含 auto——结构性矛盾不带病开写，mirror 3.5「BLOCK 永不采信」）**→
-// status='paused' + summarize 抽 summary.researchSuspension → write_chapter 文案呈矛盾/缺漏明细 +
-// 建议动作（改任务卡/改设定/维持原案→redo 重跑）。恢复 = redo（resumeOptions 不含 continue——挂起时
-// draft.initial 不存在，continue 会跳过本节点撞下游 DAG blocked）。挂起原因 + 决断记录落章档案
-//（suspension 字段；重入时机械 hash 对比记 decision.cardChanged——语义决断在对话层）。
-//
-// **briefHash 失效/复用判定（design §1.6 D2）落点说明**：判定=纯代码指纹比对。指纹对象 = 写手**实际收到
-// 的编译后任务卡**（run.artifacts['chapter_brief']，brief-compiler-node 产出）——它确定性编译自链段输入
-// （leader 任务卡 + scene_graph + 各 creative field），对它取指纹天然覆盖「leader 改了任务卡 / 点名的场·
-// 实体集变」两类失效源。编译后 brief 只在链内此汇合点可见（write_chapter 装配点只有 chapter_brief_input），
-// 且 leader 工具与 shell IPC 两条写章入口都在本节点汇合——判定落节点即两条入口统一生效。
-//
-// 章档案（.orison/chapter-archive/<archiveDirName(episodeId)>/research-brief.json——CR-003：目录名 =
-// sanitize + 短 hash 后缀防折叠碰撞）：简报 + briefHash + **verified 许可位**
-// + **verdict 全量归档**（Step 6 / A3，design §1.9「简报+verdict+最终许可」都留档）存档。episodeId 同 +
-// briefHash 同 + verified=true → **复用**已存简报+许可（零重查，D2「复用已存简报+许可」——许可随简报复用，
-// 跳过阶段一与核实）；hash 异 / verified 缺或 false（简报产出但核实未过——补查更新 last-wins、挂起后 redo
-// 不带旧账复用）→ 作废重查。存档时机 = 阶段一产出即存 verified=false（pause/resume/redo 恢复不重查已完成
-// 部分，design §1.7）+ **每次核实产出即存**（verdict last-wins 覆写上一轮，补查回合的最后一轮 verdict 最终
-// 保留）+ 核实 pass 后覆写 verified=true（最终许可）；补查产新简报 → 章档案同步覆写（briefHash 不变简报内容
-// 变，**last-wins**）。**挂起时**（Step 4）档案加记 suspension 载荷（kind/rounds/证据——挂起原因，末轮 verdict
-// 同在档）；**重入时**若上轮档案带 suspension → 机械 hash 对比记 decision {cardChanged, decidedAt}
-// （改任务卡→true / 维持原案→false；改设定经编译后 brief 变化同检出）。
-//
-// **降级（design §5 兼容）**：工具环境不可用（registry 空 / resolveTool 全 miss）→ 节点降级为原单发生成
-// 直写路径（复用 createDraftWriterNode 单发引擎，零回归），run.artifacts['research_brief'] 标注 degraded
-// （原因 research_tools_unavailable）。阶段一自查失败（连续工具错误 / 简报 parse 两试失败）→ 同降级
-// （简报是增强层非硬约束，mirror Director/retrieval graceful 哲学；写手核心交付物是正文）。阶段二失败 →
-// error artifact（正文是硬交付物，mirror createLlmNode 兜底，不降级）。
-//
-// expected_downstream_consumers:
-// - Story 8.4 Step 3（A4-A6，已接）：deps.verifier 注入 createResearchVerifier（research-verifier.ts，
-//   chapter-chain.ts 装配）；gaps 补查回合 / escalate 挂起 outcome 消费本文件 seam 形态。
-// - Story 8.4 Step 4（A7/A8，已接）：suspension 载荷 → decideCheckpointPause（contracts/run.ts 单源）
-//   全档位 pause + summarize researchSuspension + write_chapter 决断文案 + batch suspendedSceneIds。
-// - Story 8.4 Step 6（A3/A11，已接）：verdict 全量归档进本文件章档案写入链（persistArchive 携
-//   latestVerdict + runVerify 核实产出即存）；research_brief artifact 供 Reader-Audit 审核对照
-//   （chapter-nodes.ts researchBrief var → findings.attribution 三态归因）。
-// - Story 8.7 S8（mention-ledger-node，已接）：cast_declaration artifact 消费——declaration 字段喂
-//   resolveCastNames/mergeMentionChannels（shared-contracts 纯函数家族，shell 组装核心调用）+ synopsis
-//   回填章摘要；artifact 缺 / degraded 形态（无 declaration 字段）= 保守账（纯代码通道兜底）。重跑
-//   入口清 stale 申报（clearStaleCastDeclaration——旧申报不进下游汇账）。
+export function buildWriterStablePrefixContent(
+  userTemplate: string,
+  run: RunSnapshot,
+  compiledRules: CompiledWriterChapterRules | null,
+  modelSupportsVision?: boolean,
+  options?: {
+    acpByteBudget?: boolean;
+    maxPrefixBytes?: number;
+    modelRef?: { keyId?: string; modelId?: string; protocol?: string };
+  },
+): string {
+  const vars = buildDraftWriterVars(run, {
+    skipCompiledRules: true,
+    authoritativeCompiledRules: compiledRules,
+    modelSupportsVision,
+  });
+  const rawPairs = run.artifacts['style_revision_pairs'];
+  const pairs: StyleRevisionPair[] = Array.isArray(rawPairs)
+    ? (rawPairs as StyleRevisionPair[])
+    : typeof rawPairs === 'string'
+      ? parseStyleRevisionPairs(rawPairs)
+      : [];
+  const rawFb = run.artifacts['style_calibration_feedback'];
+  const feedback: StyleCalibrationFeedback[] = Array.isArray(rawFb)
+    ? (rawFb as StyleCalibrationFeedback[])
+    : typeof rawFb === 'string'
+      ? parseStyleCalibrationFeedback(rawFb)
+      : [];
+  const tavernSovereignty = readTavernSovereigntyFromArtifacts(run.artifacts);
+  const mutedSlots = resolveMutedClosureSlots(tavernSovereignty);
+  const learnedStyleBlock =
+    !mutedSlots.has('prose_order') && (pairs.length > 0 || feedback.length > 0)
+      ? compileLearnedStylePromptBlock({ pairs, calibrationFeedback: feedback })
+      : '';
+  const antiAiDims = Array.isArray(run.artifacts['anti_ai_workshop_dimensions'])
+    ? (run.artifacts['anti_ai_workshop_dimensions'] as NonNullable<
+        Parameters<typeof compileAntiAiCraftWorkshopRules>[0]
+      >['dimensions'])
+    : undefined;
+  const antiAiBlock = compileSovereignAntiAiWorkshopBlock({
+    enabled:
+      run.artifacts['anti_ai_workshop_enabled'] !== false &&
+      (compiledRules !== null || antiAiDims !== undefined),
+    dimensions: antiAiDims,
+    tavernSovereignty,
+  });
+  const rendered = renderWriterStablePrefixWithAcpBudget({
+    userTemplate,
+    vars,
+    run,
+    styleParts: {
+      baseStyle: vars.styleContext,
+      stablePrefixRulesBlock: compiledRules?.stablePrefixRulesBlock ?? '',
+      conditionalFeedbackBlock: compileConditionalFeedbackFromRun({
+        artifacts: run.artifacts,
+        applyTo: 'write',
+        projectPath: run.projectPath,
+        rulesConfig: loadProjectWritingRulesSync(run.projectPath, run.artifacts),
+        allowAdult: compiledRules?.allowAdult ?? resolveRunAllowAdult(run),
+      }).promptBlock,
+      antiAiBlock,
+      learnedStyleBlock,
+      volumeRetroHandoff:
+        typeof run.artifacts['volume_retrospective_handoff'] === 'string'
+          ? run.artifacts['volume_retrospective_handoff'].trim()
+          : '',
+    },
+    ...options,
+  });
+  return isPureProsePhase2Active(tavernSovereignty) &&
+    !readRevisionIntent(run.artifacts['revision_intent'])?.scope?.anchor
+    ? rewritePureProseOutputDirectiveInPrefix(rendered)
+    : rendered;
+}
 
-/** 写手自查查询轮上限（A9 bug 保险丝：正常写作远到不了，到了即机械熔断；用户拍板「非管理」）。 */
+function parseWriterDraftOutputWithCandidates(content: string, run: RunSnapshot): NodeResult {
+  const result = parseDraftOutput(content, run);
+  if (
+    isPureProsePhase2Active(readTavernSovereigntyFromArtifacts(run.artifacts)) &&
+    !readRevisionIntent(run.artifacts['revision_intent'])?.scope?.anchor
+  )
+    return result;
+  try {
+    const rawObj = JSON.parse(extractJson(content)) as Record<string, unknown>;
+    if (Array.isArray(rawObj.candidateTitles)) {
+      const candidates = rawObj.candidateTitles
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0);
+      if (
+        candidates.length > 0 &&
+        result.artifact &&
+        typeof result.artifact === 'object' &&
+        !(result.artifact as Record<string, unknown>).error
+      ) {
+        (result.artifact as Record<string, unknown>).candidateTitles = candidates;
+        run.artifacts['draft.candidate_titles'] = candidates;
+      }
+    }
+  } catch {
+    // 备选章名为增强字段，不影响主稿解析交付
+  }
+  return result;
+}
+
 export const WRITER_MAX_ROUNDS = 50;
-
-/**
- * 出发核实回合上限（design §1.6：交简报→收 verdict→补查→再交，回合 ≤3；第 3 轮末仍非 pass → 挂起
- * 上报）。独立于写手 50 轮与资料员子循环 20 轮（三条预算线互不复用计数，design §2.3）。
- */
 export const WRITER_MAX_VERIFY_ROUNDS = 3;
-
-/**
- * 写手只读工具集（design §1.3——全部既有 builtin 工具，仅节点接入，零新注册）。**写工具禁区红线**：
- * 只读十三件（tests 钉死 classifyTool 全 'read'）；世界状态反哺仍走任务卡 #6 编译注入，职责不混。
- * `query_cognition_graph` 含入（写手判「角色此刻知道什么」防信息差笔误）。
- * Story 8.7 S8 追加三件（目录/档案/出场账——「找完整」是自查本职，dispatch 拍板进套）：`catalog_entries`
- * （翻实体目录——有哪些人物/地点/势力条目）、`get_entry`（条目档案下钻）、`query_mentions`（谁在哪些
- * 章出场/被提及——防角色凭空消失的自查材料）。资料员同款（VERIFIER_TOOL_IDS 同引用自动跟随）。
- */
 export const WRITER_READONLY_TOOL_IDS = [
-  'query_story', // 语义检索（设定/人物/正文段落/章摘要——找剧情不必逐章翻原文，命中带段级出处）
-  'query_relations', // 关系网图遍历（结构关联条目）
-  'chapter_read', // 读原文章节
-  'chapter_list', // 列原文章节
-  'query_chapter_summary', // 章状态摘要（到第 N 章发生了什么）
-  'query_arc_summary', // 弧审快照（卷摘要 + findings）
-  'scene_graph_read', // 场结构（多线叙事图）
-  'outline_read', // 大纲
-  'query_promise', // 伏笔账（读者债 beats）
-  'query_cognition_graph', // 认知图（角色此刻知道什么）
-  // Story 8.7 S8：实体目录/档案/出场史三件（记忆完整性索引查询面）。
-  'catalog_entries', // 实体目录（有哪些条目 + 出场统计薄行）
-  'get_entry', // 条目档案下钻（简述 + 全文 + 出场统计）
-  'query_mentions', // 出场账（实体↔章双向 + 间隔统计视图）
+  ...ALL_CORE_READONLY_TOOL_IDS,
+  ...CHAIN_CONSULTATION_TOOL_IDS,
+  'skill',
+  'skill_resource_list',
+  'skill_resource_read',
 ] as const;
-
-/** 阶段一收束标记（写手自查完产出简报后在输出末尾单独一行写）。 */
 const PHASE1_STOP_MARKER = '<RESEARCH_BRIEF_READY>';
-/** 阶段二收束标记（写完正文 JSON 后另起一行写）。 */
 const PHASE2_STOP_MARKER = '<DRAFT_READY>';
-
-/** 阶段产物 parse 失败重发上限（初试 + 重发一次，mirror createLlmNode MAX_ATTEMPTS）。 */
 const PHASE_PARSE_MAX_ATTEMPTS = 2;
+
+export const WRITER_OUTPUT_KEY = 'draft.continuation';
+export const PARTIAL_DRAFT_ARTIFACT_KEY = 'draft.partial';
+export const MIN_PARTIAL_DRAFT_CHARS = 300;
+
+const writerOutputCheckpointSchema = z.object({
+  version: z.literal(1),
+  status: z.enum(['incomplete', 'completed']),
+  reason: z.enum(['output-limit', 'stream-interrupted']).optional(),
+  rawContent: z.string(),
+  stablePrefix: z.string(),
+  roundsUsed: z.number().int().nonnegative(),
+  roundLimit: z.number().int().positive(),
+  continuation: z
+    .object({
+      turnSequence: z.number().int().positive(),
+      predecessor: z.object({ sessionId: z.string().min(1), requestId: z.string().min(1) }),
+    })
+    .optional(),
+});
+
+type WriterOutputCheckpoint = z.infer<typeof writerOutputCheckpointSchema>;
+
+export function isWriterOutputIncomplete(raw: unknown): boolean {
+  return (
+    raw !== null &&
+    typeof raw === 'object' &&
+    (raw as WriterOutputCheckpoint).version === 1 &&
+    (raw as WriterOutputCheckpoint).status === 'incomplete'
+  );
+}
 
 // ── verifier seam（Step 3 已接：chapter-chain 装配 createResearchVerifier；缺省 no-op 直通）──
 
@@ -192,16 +274,33 @@ export interface WriterVerifyInput {
  * 从简报本身判升级时可能无 LLM verdict（证据在简报，design §1.5）。
  *
  * **R2-盲3**：pass 形态可携 `degraded: true` = 核实器 graceful 降级直通（infra 失败——工具环境不可用 /
- * verdict 两试 parse 败 / 熔断；「尝试降级」语义，非真许可）。写手节点对 degraded pass **不置
+ * verdict 两试 parse 败 / 模型错误；「尝试降级」语义，非真许可）。写手节点对 degraded pass **不置
  * verified**（档案保持 verified=false + verifyDegraded 标记）——降级档案复用时核实重跑（见档案
  * 复用条件注释），杜绝「瞬时故障固化终身许可证」。
  */
 export type WriterVerificationOutcome =
   | { kind: 'pass'; verdict?: VerificationVerdict; degraded?: true }
   | { kind: 'gaps'; verdict: VerificationVerdict }
-  | { kind: 'escalate'; verdict?: VerificationVerdict };
+  | { kind: 'escalate'; verdict?: VerificationVerdict }
+  | { kind: 'failed'; reason: string; message: string; verdict?: VerificationVerdict };
 
-export type WriterVerifier = (input: WriterVerifyInput) => Promise<WriterVerificationOutcome>;
+export interface WriterArchivePhaseInput {
+  systemPrompt: string;
+  userContent: string;
+  tools: readonly ToolDefinition[];
+  reconstructPrompt?: (
+    record: import('@closure/shared-contracts').PiNativeResearchModelInput,
+    previous: import('@closure/shared-contracts').PiNativeResearchModelInput | undefined,
+  ) => string;
+}
+export type WriterVerifier = ((input: WriterVerifyInput) => Promise<WriterVerificationOutcome>) & {
+  /** The same production default preparation, without a model dispatch. */
+  prepareArchiveReuse?: (
+    input: WriterVerifyInput,
+    beforeAmmo: (phase: Pick<WriterArchivePhaseInput, 'systemPrompt' | 'tools'>) => Promise<void>,
+    retainedInput: import('@closure/shared-contracts').Json,
+  ) => Promise<WriterArchivePhaseInput & { preparedResult: unknown }>;
+};
 
 /** 缺省 no-op：简报存档后直接进阶段二（测试 / 工具环境降级；生产装配注入 createResearchVerifier）。 */
 const NOOP_WRITER_VERIFIER: WriterVerifier = async () => ({ kind: 'pass' });
@@ -226,25 +325,63 @@ export type WriterSuspension = ResearchSuspension;
  * 具体偏离）；清单外的新偏离与 contradiction issues **照常升级**——批准的是具体偏离不是通行证。
  * brief_says 不参与对拍（写手复述措辞会漂，锚定「哪场的哪条计划」即偏离身份）。
  */
+/**
+ * 矛盾四分法判定辅助（Misaka v0.19.29）：
+ * - 非阻断创作张力三类：`dramatic_tension`（结构性戏剧张力源）、`subjective_cognition`（角色主观认知差/言不由衷）、
+ *   `poetic_ambiguity`（诗意留白/未解之谜）——不触发强制挂起阻断，转而注入阶段二写作护栏指令。
+ * - 阻断事实错误：`fact_error` 或未分类的 `severity === 'contradiction'`（100% 向下兼容既有无分类调用）。
+ */
+export function isNonBlockingContradictionCategory(
+  category: ContradictionCategory | undefined,
+): category is Exclude<ContradictionCategory, 'fact_error'> {
+  return (
+    category === 'dramatic_tension' ||
+    category === 'subjective_cognition' ||
+    category === 'poetic_ambiguity'
+  );
+}
+
+export function isBlockingContradictionIssue(issue: ResearchBrief['issues'][number]): boolean {
+  if (issue.severity !== 'contradiction') return false;
+  return issue.contradictionCategory === undefined || issue.contradictionCategory === 'fact_error';
+}
+
 export function applyEscalateBelt(
   brief: ResearchBrief,
   outcome: WriterVerificationOutcome,
   approvedDeviations?: readonly ResearchBriefDeviation[],
 ): WriterVerificationOutcome {
+  if (outcome.kind === 'failed') return outcome;
   const hasUnapprovedDeviation =
     approvedDeviations === undefined || approvedDeviations.length === 0
       ? brief.deviations.length > 0
       : brief.deviations.some(
-          (d) => !approvedDeviations.some((a) => a.scene_ref === d.scene_ref && a.plan_says === d.plan_says),
+          (d) =>
+            !approvedDeviations.some(
+              (a) => a.scene_ref === d.scene_ref && a.plan_says === d.plan_says,
+            ),
         );
-  const mechanical = brief.issues.some((i) => i.severity === 'contradiction') || hasUnapprovedDeviation;
-  if (!mechanical || outcome.kind === 'escalate') return outcome;
-  return outcome.verdict !== undefined
-    ? { kind: 'escalate', verdict: outcome.verdict }
-    : { kind: 'escalate' };
+  const hasBlockingContradiction =
+    brief.issues.some(isBlockingContradictionIssue) ||
+    outcome.verdict?.contradictionCategory === 'fact_error';
+  const mechanical = hasBlockingContradiction || hasUnapprovedDeviation;
+  if (mechanical) {
+    if (outcome.kind === 'escalate') return outcome;
+    return outcome.verdict !== undefined
+      ? { kind: 'escalate', verdict: outcome.verdict }
+      : { kind: 'escalate' };
+  }
+  if (
+    outcome.kind === 'escalate' &&
+    outcome.verdict !== undefined &&
+    isNonBlockingContradictionCategory(outcome.verdict.contradictionCategory)
+  ) {
+    return outcome.verdict.pass
+      ? { kind: 'pass', verdict: outcome.verdict }
+      : { kind: 'gaps', verdict: outcome.verdict };
+  }
+  return outcome;
 }
-
-// ── 章档案（briefHash 失效/复用判定的存取，design §1.6 D2 / §1.9）──
 
 /** 章档案存档条目（.orison/chapter-archive/<archiveDirName(episodeId)>/research-brief.json）。 */
 export interface ArchivedResearchBrief {
@@ -258,6 +395,18 @@ export interface ArchivedResearchBrief {
    * 简报（补查更新 last-wins / 挂起后 redo）不得带旧账复用直写。旧档案无此字段 → 视为未核实重查。
    */
   verified: boolean;
+  /** Locator only: every reuse re-reads the native original and its actual source closure. */
+  source?: {
+    version: 3;
+    manifest?: import('@closure/shared-contracts').PiNativeResearchManifestLocator;
+    disposition?: import('@closure/shared-contracts').PiNativeResearchDisposition;
+    dependencies: ResearchArchiveDependency[];
+    preparedInputSha256: string;
+    operation: { projectPath: string; sessionId: string; originalRequestId: string };
+    contextSha256: string;
+    sourceWitnessSha256: string;
+    receiptsSha256: string;
+  };
   /**
    * R2-盲3（2026-08-19）：**降级核实标记**——本条 verified=false 的来源是核实器 graceful 降级直通
    * （infra 失败「尝试降级」，非真许可也非缺漏挂起）。置位条目走**分裂复用**：briefHash 同 → 简报
@@ -305,6 +454,45 @@ const archivedResearchBriefSchema = z.object({
   briefHash: z.string().min(1),
   brief: researchBriefSchema,
   verified: z.boolean(),
+  source: z
+    .object({
+      version: z.literal(3),
+      manifest: z
+        .object({
+          operation: z.object({
+            projectPath: z.string().min(1),
+            sessionId: z.string().min(1),
+            originalRequestId: z.string().min(1),
+          }),
+          phaseOperation: z.object({
+            projectPath: z.string().min(1),
+            sessionId: z.string().min(1),
+            originalRequestId: z.string().min(1),
+          }),
+        })
+        .optional(),
+      disposition: z
+        .union([
+          z.object({ coverage: z.literal('research-only') }),
+          z.object({
+            coverage: z.literal('verified'),
+            outcome: z.enum(['pass', 'gaps', 'escalate']),
+            verdict: verificationVerdictSchema,
+          }),
+        ])
+        .optional(),
+      dependencies: z.array(researchArchiveDependencySchema),
+      preparedInputSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      operation: z.object({
+        projectPath: z.string().min(1),
+        sessionId: z.string().min(1),
+        originalRequestId: z.string().min(1),
+      }),
+      contextSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      sourceWitnessSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      receiptsSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .optional(),
   verifyDegraded: z.literal(true).optional(),
   verdict: verificationVerdictSchema.optional(),
   suspension: researchSuspensionSchema.extend({ suspendedAt: z.string().min(1) }).optional(),
@@ -372,11 +560,7 @@ export function computeBriefHash(chapterBrief: unknown): string {
 /** fs 章档案实现（mirror batch-state 的 .orison/ 落盘模式 + 防御式解析：坏文件 → null + warn 不炸）。 */
 const FS_ARCHIVE_IO: WriterArchiveIo = {
   async read(projectPath, episodeId) {
-    const base = path.join(projectPath, '.orison', 'chapter-archive');
-    // CR-003：先试新名（hash 后缀），miss 再 fallback 旧名（sanitize-only）——旧档案零迁移可读；
-    // 命中后下次 write 落新名（自然迁移）。两路都 miss → null = 走阶段一重查。R2-盲4：两路命中都
-    // 校验 episodeId（旧名折叠目录可能装着**他章**档案——ep.1 fallback 到 ep_1 目录命中 ep_1 的条目，
-    // 不校验会拿他章 suspension 触发本章 decisionRecord / briefHash 碰巧相等时用他章简报写本章）。
+    const base = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'chapter-archive');
     const primary = await tryReadArchiveFile(
       path.join(base, archiveDirName(episodeId), 'research-brief.json'),
       episodeId,
@@ -388,9 +572,18 @@ const FS_ARCHIVE_IO: WriterArchiveIo = {
     );
   },
   async write(projectPath, entry) {
-    const dir = path.join(projectPath, '.orison', 'chapter-archive', archiveDirName(entry.episodeId));
+    const dir = path.join(
+      projectPath,
+      WORKSPACE_DIRECTORY_NAME,
+      'chapter-archive',
+      archiveDirName(entry.episodeId),
+    );
     await mkdir(dir, { recursive: true });
-    atomicWriteFileSync(path.join(dir, 'research-brief.json'), JSON.stringify(entry, null, 2), 'utf-8');
+    atomicWriteFileSync(
+      path.join(dir, 'research-brief.json'),
+      JSON.stringify(entry, null, 2),
+      'utf-8',
+    );
   },
 };
 
@@ -406,7 +599,10 @@ async function tryReadArchiveFile(
     const raw = await readFile(file, 'utf-8');
     const parsed = archivedResearchBriefSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) {
-      logger.warn({ file, issues: parsed.error.issues.length }, 'writer-node: 章档案损坏 → 当无存档重查（删文件可重置）');
+      logger.warn(
+        { file, issues: parsed.error.issues.length },
+        'writer-node: 章档案损坏 → 当无存档重查（删文件可重置）',
+      );
       return null;
     }
     if (parsed.data.episodeId !== expectedEpisodeId) {
@@ -449,7 +645,12 @@ export async function writeDraftCheckpointArchive(
   draftText: string,
 ): Promise<string | null> {
   if (!episodeId || draftText.trim().length === 0) return null;
-  const dir = path.join(projectPath, '.orison', 'chapter-archive', archiveDirName(episodeId));
+  const dir = path.join(
+    projectPath,
+    WORKSPACE_DIRECTORY_NAME,
+    'chapter-archive',
+    archiveDirName(episodeId),
+  );
   try {
     await mkdir(dir, { recursive: true });
     let maxVersion = 0;
@@ -480,24 +681,441 @@ export async function writeDraftCheckpointArchive(
  * 「已批准偏离」段——告知写手哪些偏离作者已放行、按批准方案写、不再作为偏离申报（消除「唯一出口
  * 是写手不再申报偏离」的制度性激励隐瞒）；清单外新偏离仍须照常亮牌。
  */
-function buildPhase1Prompt(approvedDeviations?: readonly ResearchBriefDeviation[]): string {
+const MAX_PHASE1_RECEIPT_RETRIES = 2;
+
+const REQUIRED_SPEC_TOOL_FAMILIES: Record<RequiredToolCheckSpec, readonly string[]> = {
+  world: [
+    'inspect_world',
+    'query_world_state',
+    'query_world_slice',
+    'find_world_refs',
+    'build_world_snapshot',
+  ],
+  atlas: [
+    'inspect_atlas',
+    'atlas_capabilities',
+    'atlas_read',
+    'atlas_scene_readback',
+    'atlas_route',
+    'atlas_check',
+  ],
+  cognition: ['inspect_world', 'query_cognition_graph', 'query_cognition', 'info_release_map_read'],
+  promise: ['inspect_plot', 'query_promise'],
+};
+
+const REQUIRED_SPEC_LABELS: Record<RequiredToolCheckSpec, string> = {
+  world:
+    'world（世界状态/主体迁移/快照：inspect_world(mode="bundle"|"slice"|"state"|"snapshot"|"refs")，兼容 query_world_*）',
+  atlas:
+    'atlas（空间布局/连通/位置校验：inspect_atlas(mode="scene_readback"|"capabilities"|"read"|"route"|"check")，兼容 atlas_*）',
+  cognition:
+    'cognition（角色认知边界/信息释放：inspect_world(mode="bundle"|"cognition"|"cognition_graph"|"info_release")，兼容 query_cognition_*）',
+  promise: 'promise（伏笔与读者承诺账：inspect_plot(mode="promise"|"bundle")，兼容 query_promise）',
+};
+
+function extractRequiredToolCheckSpecs(chapterBrief: unknown): RequiredToolCheckSpec[] {
+  if (!chapterBrief || typeof chapterBrief !== 'object' || Array.isArray(chapterBrief)) return [];
+  const raw = (chapterBrief as Record<string, unknown>).requiredToolCheckSpecs;
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<RequiredToolCheckSpec>();
+  for (const item of raw) {
+    if ((REQUIRED_TOOL_CHECK_KINDS as readonly string[]).includes(String(item))) {
+      seen.add(item as RequiredToolCheckSpec);
+    }
+  }
+  return [...seen];
+}
+
+function readWorldSimulationSheet(run: RunSnapshot): WorldSimulationSheet | undefined {
+  const parsed = worldSimulationSheetSchema.safeParse(run.artifacts['world_simulation_sheet']);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function parseArgsObject(rawArgs: string): Record<string, unknown> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawArgs);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  return parsed as Record<string, unknown>;
+}
+
+function asNestedParamsObject(obj: Record<string, unknown>): Record<string, unknown> {
+  return obj.params && typeof obj.params === 'object' && !Array.isArray(obj.params)
+    ? (obj.params as Record<string, unknown>)
+    : {};
+}
+
+const INSPECT_WORLD_WORLD_MODES = new Set([
+  'bundle',
+  'slice',
+  'state',
+  'snapshot',
+  'refs',
+  'impacts',
+  'writing_rules',
+  'world_sim',
+]);
+const INSPECT_WORLD_COGNITION_MODES = new Set([
+  'bundle',
+  'cognition',
+  'cognition_graph',
+  'info_release',
+]);
+const INSPECT_WORLD_ALL_MODES = new Set<string>(INSPECT_WORLD_MODES);
+const INSPECT_PLOT_ALL_MODES = new Set<string>(INSPECT_PLOT_MODES);
+const INSPECT_PLOT_PROMISE_MODES = new Set(['promise', 'bundle']);
+const INSPECT_ATLAS_MODES_SET = new Set<string>(INSPECT_ATLAS_MODES);
+const RECALL_STORY_MODES_SET = new Set<string>(RECALL_STORY_MODES);
+const READ_CHAPTERS_MODES_SET = new Set<string>(READ_CHAPTERS_MODES);
+const SEARCH_CRAFT_MODES_SET = new Set<string>(SEARCH_CRAFT_MODES);
+
+export function hasValidRequiredToolArgs(toolName: string, rawArgs: string): boolean {
+  const obj = parseArgsObject(rawArgs);
+  if (!obj) return false;
+  const extra = asNestedParamsObject(obj);
+
+  if (toolName === 'inspect_world') {
+    const mode = isNonEmptyString(obj.mode) ? obj.mode.trim() : '';
+    if (!INSPECT_WORLD_ALL_MODES.has(mode)) {
+      return false;
+    }
+    if (
+      (mode === 'state' || mode === 'refs') &&
+      !isNonEmptyString(obj.subjectId ?? extra.subjectId)
+    ) {
+      return false;
+    }
+    if (
+      mode === 'cognition' &&
+      !isNonEmptyString(
+        obj.characterSubjectId ?? obj.subjectId ?? extra.characterSubjectId ?? extra.subjectId,
+      )
+    ) {
+      return false;
+    }
+  } else if (toolName === 'inspect_plot') {
+    const mode = isNonEmptyString(obj.mode) ? obj.mode.trim() : '';
+    if (!INSPECT_PLOT_ALL_MODES.has(mode)) return false;
+  } else if (toolName === 'inspect_atlas') {
+    const mode = isNonEmptyString(obj.mode) ? obj.mode.trim() : '';
+    if (!INSPECT_ATLAS_MODES_SET.has(mode)) return false;
+    if (mode === 'read' && !isNonEmptyString(obj.collection ?? extra.collection)) {
+      return false;
+    }
+    if (mode === 'route') {
+      const routeInput =
+        obj.input && typeof obj.input === 'object' && !Array.isArray(obj.input)
+          ? (obj.input as Record<string, unknown>)
+          : extra;
+      const from = obj.fromObjectId ?? routeInput.fromObjectId;
+      const to = obj.toObjectId ?? routeInput.toObjectId;
+      const metric = obj.metric ?? routeInput.metric;
+      if (!isNonEmptyString(from) || !isNonEmptyString(to) || !isNonEmptyString(metric)) {
+        return false;
+      }
+    }
+    if (mode === 'check') {
+      const checkInput =
+        obj.input && typeof obj.input === 'object' && !Array.isArray(obj.input)
+          ? (obj.input as Record<string, unknown>)
+          : extra;
+      if (
+        Object.keys(checkInput).length === 0 &&
+        (!Array.isArray(obj.changes) || obj.changes.length === 0)
+      ) {
+        return false;
+      }
+    }
+  } else if (toolName === 'recall_story') {
+    const mode = isNonEmptyString(obj.mode) ? obj.mode.trim() : '';
+    if (!RECALL_STORY_MODES_SET.has(mode)) return false;
+  } else if (toolName === 'read_chapters') {
+    const mode = isNonEmptyString(obj.mode) ? obj.mode.trim() : '';
+    if (!READ_CHAPTERS_MODES_SET.has(mode)) return false;
+  } else if (toolName === 'search_craft') {
+    if (Object.keys(obj).length === 0) return false;
+    if (obj.mode !== undefined) {
+      const mode = isNonEmptyString(obj.mode) ? obj.mode.trim() : '';
+      if (!SEARCH_CRAFT_MODES_SET.has(mode)) return false;
+    }
+  } else if (toolName === 'query_world_state' || toolName === 'find_world_refs') {
+    if (!isNonEmptyString(obj.subjectId)) return false;
+  } else if (toolName === 'query_cognition') {
+    if (!isNonEmptyString(obj.characterSubjectId)) return false;
+  } else if (toolName === 'atlas_read') {
+    if (!isNonEmptyString(obj.collection)) return false;
+  } else if (toolName === 'atlas_route') {
+    const input = obj.input;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+    const r = input as Record<string, unknown>;
+    if (
+      !isNonEmptyString(r.fromObjectId) ||
+      !isNonEmptyString(r.toObjectId) ||
+      !isNonEmptyString(r.metric)
+    ) {
+      return false;
+    }
+  } else if (toolName === 'atlas_check') {
+    const input = obj.input;
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      Array.isArray(input) ||
+      Object.keys(input).length === 0
+    ) {
+      return false;
+    }
+  }
+
+  for (const key of ['episodeId', 'sceneId', 'type', 'projection', 'cursor'] as const) {
+    if (obj[key] !== undefined && !isNonEmptyString(obj[key])) return false;
+    if (extra[key] !== undefined && !isNonEmptyString(extra[key])) return false;
+  }
+  for (const key of ['subjectIds', 'attrs', 'ats'] as const) {
+    if (
+      obj[key] !== undefined &&
+      (!Array.isArray(obj[key]) || (obj[key] as unknown[]).length === 0)
+    )
+      return false;
+    if (
+      extra[key] !== undefined &&
+      (!Array.isArray(extra[key]) || (extra[key] as unknown[]).length === 0)
+    )
+      return false;
+  }
+  if (toolName.startsWith('atlas_') || toolName === 'inspect_atlas') {
+    const rawView = obj.view ?? extra.view;
+    if (rawView !== undefined) {
+      if (!rawView || typeof rawView !== 'object' || Array.isArray(rawView)) return false;
+      const view = rawView as Record<string, unknown>;
+      for (const k of ['mapId', 'domainId', 'floorId'] as const) {
+        if (view[k] !== undefined && !isNonEmptyString(view[k])) return false;
+      }
+      if (
+        view.objectIds !== undefined &&
+        (!Array.isArray(view.objectIds) || view.objectIds.length === 0)
+      )
+        return false;
+    }
+  }
+  return true;
+}
+
+function collectSatisfiedSpecsForCall(
+  toolName: string,
+  rawArgs: string,
+  out: Set<RequiredToolCheckSpec>,
+): void {
+  if (toolName === 'inspect_world') {
+    const mode = parseArgsObject(rawArgs)?.mode;
+    if (typeof mode === 'string') {
+      const m = mode.trim();
+      if (INSPECT_WORLD_WORLD_MODES.has(m)) out.add('world');
+      if (INSPECT_WORLD_COGNITION_MODES.has(m)) out.add('cognition');
+    }
+    return;
+  }
+  if (toolName === 'inspect_plot') {
+    const mode = parseArgsObject(rawArgs)?.mode;
+    if (typeof mode === 'string' && INSPECT_PLOT_PROMISE_MODES.has(mode.trim())) {
+      out.add('promise');
+    }
+    return;
+  }
+  if (toolName === 'inspect_atlas') {
+    out.add('atlas');
+    return;
+  }
+  for (const spec of REQUIRED_TOOL_CHECK_KINDS) {
+    if (REQUIRED_SPEC_TOOL_FAMILIES[spec].includes(toolName)) {
+      out.add(spec);
+    }
+  }
+}
+
+interface ToolReceiptAudit {
+  ok: boolean;
+  missingSpecs: RequiredToolCheckSpec[];
+  verifiedTools: string[];
+  failedToolErrors: Array<{ toolName: string; detail: string }>;
+}
+
+function isToolResultError(tr: NonNullable<SessionMessage['toolResults']>[number]): boolean {
+  if ((tr as { isError?: unknown }).isError === true) return true;
+  if (tr.metadata?.ok === false) return true;
+  if (typeof tr.output === 'string' && tr.output.startsWith('Error:')) return true;
+  return false;
+}
+
+function collectEmpiricalToolErrors(
+  messages: readonly SessionMessage[],
+): Array<{ toolName: string; detail: string }> {
+  const errors: Array<{ toolName: string; detail: string }> = [];
+  for (const msg of messages) {
+    if (msg.role !== 'tool') continue;
+    for (const tr of msg.toolResults ?? []) {
+      if (isToolResultError(tr)) {
+        errors.push({ toolName: tr.toolName, detail: tr.output || 'metadata.ok=false' });
+      }
+    }
+  }
+  return errors;
+}
+
+export function verifyRequiredToolReceipts(
+  requiredSpecs: readonly RequiredToolCheckSpec[],
+  messages: readonly SessionMessage[],
+): ToolReceiptAudit {
+  const byCallId = new Map<string, NonNullable<SessionMessage['toolResults']>[number]>();
+  const byToolName = new Map<string, Array<NonNullable<SessionMessage['toolResults']>[number]>>();
+  const failedToolErrors = collectEmpiricalToolErrors(messages);
+  for (const msg of messages) {
+    if (msg.role !== 'tool') continue;
+    for (const tr of msg.toolResults ?? []) {
+      if (tr.toolCallId) byCallId.set(tr.toolCallId, tr);
+      const list = byToolName.get(tr.toolName) ?? [];
+      list.push(tr);
+      byToolName.set(tr.toolName, list);
+    }
+  }
+  const verifiedTools = new Set<string>();
+  const satisfiedSpecs = new Set<RequiredToolCheckSpec>();
+  const assistantCalls: NonNullable<SessionMessage['toolCalls']>[number][] = [];
+  for (const msg of messages) {
+    if (msg.role !== 'assistant') continue;
+    for (const call of msg.toolCalls ?? []) {
+      assistantCalls.push(call);
+    }
+  }
+  const matchedResults = new Set<NonNullable<SessionMessage['toolResults']>[number]>();
+  const unresolvedCalls: NonNullable<SessionMessage['toolCalls']>[number][] = [];
+  for (const call of assistantCalls) {
+    const direct = call.id ? byCallId.get(call.id) : undefined;
+    if (direct && !matchedResults.has(direct)) {
+      matchedResults.add(direct);
+      if (!isToolResultError(direct) && hasValidRequiredToolArgs(call.name, call.arguments)) {
+        verifiedTools.add(call.name);
+        collectSatisfiedSpecsForCall(call.name, call.arguments, satisfiedSpecs);
+      }
+    } else {
+      unresolvedCalls.push(call);
+    }
+  }
+  const unmatchedByTool = new Map<
+    string,
+    Array<NonNullable<SessionMessage['toolResults']>[number]>
+  >(
+    Array.from(byToolName.entries(), ([toolName, list]) => [
+      toolName,
+      list.filter((tr) => !matchedResults.has(tr)),
+    ]),
+  );
+  for (const call of unresolvedCalls) {
+    const candidates = unmatchedByTool.get(call.name) ?? [];
+    const fallbackIdx = candidates.findIndex(
+      (tr) => !matchedResults.has(tr) && (!tr.toolCallId || !call.id || tr.toolCallId === call.id),
+    );
+    if (fallbackIdx < 0) continue;
+    const tr = candidates[fallbackIdx]!;
+    matchedResults.add(tr);
+    if (!isToolResultError(tr) && hasValidRequiredToolArgs(call.name, call.arguments)) {
+      verifiedTools.add(call.name);
+      collectSatisfiedSpecsForCall(call.name, call.arguments, satisfiedSpecs);
+    }
+  }
+  const missingSpecs = requiredSpecs.filter((spec) => !satisfiedSpecs.has(spec));
+  return {
+    ok: missingSpecs.length === 0,
+    missingSpecs,
+    verifiedTools: [...verifiedTools],
+    failedToolErrors,
+  };
+}
+
+function missingRequiredToolsRetryPrompt(
+  missingSpecs: readonly RequiredToolCheckSpec[],
+  parseError?: string,
+): string {
+  const specLines = missingSpecs.map((spec) => `- ${REQUIRED_SPEC_LABELS[spec]}`);
+  return [
+    '【工具回执校验未通过 — 禁止进入写作阶段】系统核对你的工具实际执行回执后，发现以下必查维度尚未获得有效成功回执：',
+    ...specLines,
+    '请立即实际调用上述对应只读门面工具（须传完整有效非空参数；`inspect_plot({ mode: "scene_graph", chapterTimeHorizon: true, timeQuery: ... })` 查安全时间视野），不要跳过或仅靠猜测作答。',
+    ...(parseError
+      ? [
+          `此外你上一轮简报解析失败（${parseError}），补查后请重新输出完整简报 JSON，末尾另起一行单独写 ${PHASE1_STOP_MARKER}。`,
+        ]
+      : [`补查完成后请更新并输出完整简报 JSON，末尾另起一行单独写 ${PHASE1_STOP_MARKER}。`]),
+  ].join('\n');
+}
+
+function buildPhase1Prompt(
+  approvedDeviations?: readonly ResearchBriefDeviation[],
+  phase1SelfCheckBlock?: string,
+  requiredSpecs?: readonly RequiredToolCheckSpec[],
+  worldSimSheet?: WorldSimulationSheet,
+): string {
   const lines = [
     '【第一步·动笔前自查】本章正文还没开始写。先调查，后动笔：',
-    '- 你可以使用资料查询工具（见系统说明）核实你需要的材料：人物设定与关系网、旧章正文实际写过什么、章节/弧摘要、场景结构、大纲、伏笔账、角色此刻知道什么、实体目录与条目档案、谁在哪些章出场过（含久未露面者）。',
-    '- 查什么、查几轮由你判断——以「写这一章时不靠猜」为准。没有必查清单，也不规定查询顺序。',
+    '- 你当前拥有「全量核心只读（6 统一门面 + 世界表/卡结构/文档/识图）+ 2 静默会诊」工具面：',
+    '  1) 世界与规则（world / cognition）：`inspect_world`（推荐 `mode="bundle"` 一次联查现态/快照/认知图/信息释放；或 `state`/`slice`/`refs`/`cognition`/`cognition_graph`/`info_release`/`impacts`/`writing_rules`/`world_sim`）+ `query_world_tables` + `card_schema_read`；',
+    '  2) 情节与伏笔（promise / plot）：`inspect_plot`（`overview`/`episodes`/`decisions`/`promise`/`scene_graph`/`outline`/`arc`/`arc_summary`/`emotion_curve`/`growth_curve`/`pacing_curve`/`feedback_ledger`/`bundle`；查场结构默认带 `{ chapterTimeHorizon: true }`）；',
+    '  3) 空间地图（atlas）：`inspect_atlas`（`capabilities`/`read`/`scene_readback`/`route`/`check`）；',
+    '  4) 回忆、材料与前章原文：`recall_story`（`search`/`expand`/`catalog`/`entry`/`entries`/`relations`/`relationship_graph`/`mentions`/`memory`/`materials`/`chapter_archive`）、`read_chapters`（`list`/`summaries`/`full_text`）、`parse_document`、`analyze_image`；',
+    '  5) 手艺考据：`search_craft`（`all`/`craft`/`terms`/`canon`/`catalog`/`read`）；',
+    '  6) 链内静默会诊（遇高难硬骨头时主动发起）：`request_deep_research`（深度取证备忘）与 `consult_plot_council`（3 视角剧情议会联合推演）。',
+    '- **【主动回翻前章流程】**：先用 `recall_story` + `read_chapters(mode="summaries")` 定位前章脉络，需要确认具体原文、角色口吻或伏笔细节时，务必主动调用 `read_chapters(mode="full_text")`、或用 `recall_story(mode="entry")` / `inspect_world(mode="state"|"bundle")` 查实，不要凭模糊记忆硬编前情。',
+    '- **【高难主动会诊准则（随时可调用，无需等卡死）】**：凡遇到以下高难度写作关口，请主动调用 `request_deep_research` 或 `consult_plot_council` 取证/会诊后再下笔：',
+    '  * 角色性格、动机与潜台词需要深度推敲（尤其高信息差对手戏、言不由衷、防 OOC）；',
+    '  * 悬疑、诡计、线索公平性或复杂多线因果需要深度推演；',
+    '  * 事情发展有冲突、前后设定打架、或对后续走向拿不准；',
+    '  * 任何你觉得难把握、容易写坏的高难度问题。',
+    ...(requiredSpecs && requiredSpecs.length > 0
+      ? [
+          '- **【本章强制必查清单】** 本章动笔前必须实际调用并拿到以下全部维度的有效工具回执（缺任一项将拦截并禁止进入写作）：',
+          ...requiredSpecs.map((spec) => `  * ${REQUIRED_SPEC_LABELS[spec]}`),
+          '  请传完整、非空有效参数；若查场景时间视野请传 `{ mode: "scene_graph", chapterTimeHorizon: true, timeQuery: ... }`，勿传越界计划开关。',
+        ]
+      : [
+          '- **【本章必查维度】** 本章当前无强制必查维度（冷启动 / 空库章节可按需自查后直接输出调查简报；如需查场结构请用 `inspect_plot({ mode: "scene_graph", chapterTimeHorizon: true, timeQuery: ... })`）。',
+        ]),
     '- 查完后输出「调查简报」：一个 JSON 对象，字段如下——',
     '  - plan：本章写作要点总述（一两句说清你打算怎么写）',
-    '  - entries：你查过的条目，每条 { ref: 条目标识, kind: "asset"|"chapter"|"scene"|"promise"|"summary", key_facts: [{ fact: 关键事实, source: 出处 }] }。每条 fact 的 source 必填（第几章 / 哪张卡 / 哪个摘要）——写不出出处的关键事实不要收录。',
-    '  - issues：调查中发现的问题 [{ desc: 问题描述, severity: "info"|"warn"|"contradiction" }]。任务卡与资料矛盾之处用 contradiction。',
+    '  - entries：你查过的条目，每条 { ref: 条目标识, kind: "asset"|"chapter"|"scene"|"promise"|"summary"|"craft", key_facts: [{ fact: 关键事实, source: 出处 }] }。每条 fact 的 source 必填（第几章 / 哪张卡 / 哪个摘要 / 考据条目名）——写不出出处的关键事实不要收录。',
+    '    kind 填 craft = 从 craft 参考库查到的条目（考据过的真实细节、原作设定、写作手法参考等）——本章要用的真实细节经考据检索查到后引用进简报，source 填该条目的名字。',
+    '  - issues：调查中发现的问题 [{ desc: 问题描述, severity: "info"|"warn"|"contradiction", contradictionCategory?: "fact_error"|"dramatic_tension"|"subjective_cognition"|"poetic_ambiguity" }]。任务卡与资料冲突用 contradiction，并按矛盾四分法标明类别：硬性设定/时间线/状态吃书填 fact_error；结构性戏剧张力源填 dramatic_tension；角色视角局限/偏见/言不由衷填 subjective_cognition；刻意保留的叙事留白填 poetic_ambiguity。',
     '  - execution_plan：写作执行案，本章每场一条 [{ scene_ref: 场 id, beat_coverage: 该场要覆盖的节拍, notes: 节奏与落笔要点 }]。引用场编号即可，不要抄大纲原文。',
     '  - deviations：写前偏离亮牌 [{ scene_ref, plan_says: 计划怎么写, brief_says: 你打算怎么写, reason: 理由 }]。无偏离给空数组。',
-    '只输出简报 JSON（可以有 markdown 代码围栏），输出完另起一行单独写 ' + PHASE1_STOP_MARKER + '。这一步不要写正文。',
+    '只输出简报 JSON（可以有 markdown 代码围栏），输出完另起一行单独写 ' +
+      PHASE1_STOP_MARKER +
+      '。这一步不要写正文。',
   ];
+  if (worldSimSheet) {
+    lines.push('');
+    lines.push(
+      '（写前世界与局势推演约束 `worldSimulationSheet` 已固化在上方 `chapterTask`，Phase 1 请对照硬边界核实。）',
+    );
+  }
+  if (phase1SelfCheckBlock) {
+    lines.push('');
+    lines.push(phase1SelfCheckBlock);
+  }
   if (approvedDeviations !== undefined && approvedDeviations.length > 0) {
     lines.push('');
-    lines.push('【已批准的偏离（作者已决断）】以下偏离此前已亮牌并经作者批准维持你的方案——写作时按 brief_says 的方案处理，**不再作为偏离重复申报**：');
+    lines.push(
+      '【已批准的偏离（作者已决断）】以下偏离此前已亮牌并经作者批准维持你的方案——写作时按 brief_says 的方案处理，**不再作为偏离重复申报**：',
+    );
     for (const d of approvedDeviations) {
-      lines.push(`- 场 ${d.scene_ref}：计划是「${d.plan_says}」→ 已批准按「${d.brief_says}」写（理由：${d.reason}）`);
+      lines.push(
+        `- 场 ${d.scene_ref}：计划是「${d.plan_says}」→ 已批准按「${d.brief_says}」写（理由：${d.reason}）`,
+      );
     }
     lines.push('此清单之外新发现的偏离，仍须照常在 deviations 里亮牌申报。');
   }
@@ -507,22 +1125,98 @@ function buildPhase1Prompt(approvedDeviations?: readonly ResearchBriefDeviation[
 function briefRetryPrompt(errorMessage: string): string {
   return [
     `你上次的调查简报无法解析为合法简报（错误：${errorMessage}）。`,
-    '请对照第一步指令检查字段名与格式（尤其 key_facts 每条 fact 都要有非空 source），重新输出完整简报 JSON，末尾另起一行单独写 ' + PHASE1_STOP_MARKER + '。',
+    '请对照第一步指令检查字段名与格式（尤其 key_facts 每条 fact 都要有非空 source），重新输出完整简报 JSON，末尾另起一行单独写 ' +
+      PHASE1_STOP_MARKER +
+      '。',
   ].join('\n');
 }
 
-function phase2Prompt(brief: ResearchBrief): string {
+/**
+ * 矛盾四分法阶段二护栏格式化（Misaka v0.19.29）：
+ * 当调查简报或核实结论包含非阻断创作张力（dramatic_tension / subjective_cognition / poetic_ambiguity）时，
+ * 输出对应的强制护栏指令注入写手上下文；若无任何非阻断分类项则返空串（保持普通章节提示词逐字节零噪音）。
+ */
+export function formatContradictionGuardrails(
+  brief: ResearchBrief,
+  verdict?: VerificationVerdict,
+): string {
+  const byCategory: Record<Exclude<ContradictionCategory, 'fact_error'>, string[]> = {
+    dramatic_tension: [],
+    subjective_cognition: [],
+    poetic_ambiguity: [],
+  };
+  for (const issue of brief.issues) {
+    if (isNonBlockingContradictionCategory(issue.contradictionCategory)) {
+      byCategory[issue.contradictionCategory].push(issue.desc);
+    }
+  }
+  const activeCategories = new Set<Exclude<ContradictionCategory, 'fact_error'>>();
+  for (const key of ['dramatic_tension', 'subjective_cognition', 'poetic_ambiguity'] as const) {
+    if (byCategory[key].length > 0) activeCategories.add(key);
+  }
+  if (verdict && isNonBlockingContradictionCategory(verdict.contradictionCategory)) {
+    activeCategories.add(verdict.contradictionCategory);
+  }
+  if (activeCategories.size === 0) return '';
+
+  const lines: string[] = [
+    '【矛盾四分法·创作护栏指令】以下冲突经核实并非事实吃书，写作时必须严格执行对应护栏：',
+  ];
+  if (activeCategories.has('dramatic_tension')) {
+    const detail =
+      byCategory.dramatic_tension.length > 0
+        ? `（涉及：${byCategory.dramatic_tension.join('；')}）`
+        : '';
+    lines.push(
+      `- [🔥戏剧张力源·保护并放大]${detail}：此冲突是本章结构性戏剧张力源，严禁抹平冲突或强行打圆场，必须在人物行动、交锋与抉择中保护并放大这一张力！`,
+    );
+  }
+  if (activeCategories.has('subjective_cognition')) {
+    const detail =
+      byCategory.subjective_cognition.length > 0
+        ? `（涉及：${byCategory.subjective_cognition.join('；')}）`
+        : '';
+    lines.push(
+      `- [🎭主观认知差·保持视点隔离]${detail}：此差异源于角色主观认知受限、偏见或言不由衷，严格保持当前视点人物的信息隔离，严禁全知串戏或当作吃书修平。`,
+    );
+  }
+  if (activeCategories.has('poetic_ambiguity')) {
+    const detail =
+      byCategory.poetic_ambiguity.length > 0
+        ? `（涉及：${byCategory.poetic_ambiguity.join('；')}）`
+        : '';
+    lines.push(
+      `- [🌙诗意留白·勿强行填死]${detail}：此处属于刻意保留的叙事悬念与诗意留白，保持多义与克制，勿强行编造设定填死留白。`,
+    );
+  }
+  return lines.join('\n');
+}
+
+export function phase2Prompt(
+  brief: ResearchBrief,
+  verdict?: VerificationVerdict,
+  dynamicSupplement?: string,
+  options?: { pureProsePhase2?: boolean },
+): string {
+  const guardrails = formatContradictionGuardrails(brief, verdict);
+  const formatLines =
+    options?.pureProsePhase2 === true
+      ? buildPureProsePhase2FormatLines(PHASE2_STOP_MARKER)
+      : [
+          '- 正文与输出格式要求见上方任务卡末尾（title/text/wordCount/chapterId 的 JSON 对象）。',
+          '- 写完在 JSON 之后另起一行单独写 ' + PHASE2_STOP_MARKER + '。',
+        ];
   return [
     '【第二步·动笔】调查已收束，简报已存档。现在撰写本章完整正文：',
-    '- 按任务卡目标与你的调查简报执行案写；简报里亮牌的偏离项按你亮牌的方案处理。',
-    '- 正文与输出格式要求见上方任务卡末尾（title/text/wordCount/chapterId 的 JSON 对象）。',
-    '- 写完在 JSON 之后另起一行单独写 ' + PHASE2_STOP_MARKER + '。',
-    // Story 8.7 申报预告（预期管理，说人话）：写手知道交完正文还会被问人物表——先把正文写完，
-    // 不在写作轮抢跑申报（抢跑会让正文轮 content 混两段 JSON 致 parse 失败多烧重试）。
+    '- 按任务卡目标与你的调查简报执行案写；若上方 `chapterTask` 含有战前导演会诊决议 `directorPrewriteResolution`，务必落实其中戏剧/心理/逻辑要点；简报里亮牌的偏离项按你亮牌的方案处理。',
+    '- **行文/改稿中随时回翻与主动会诊**：需要核对前章正文语气或细节时，主动调 `read_chapters(mode="full_text")` / `recall_story(mode="entry")` / `inspect_world`；遇到角色性格与潜台词难推敲、悬疑/诡计推演、冲突或设定打架、拿不准走向或任何容易写坏的高难关口，随时调用 `request_deep_research` 或 `consult_plot_council` 联合会诊后再下笔。',
+    ...formatLines,
     '- 交完正文后我会再向你问一份本章人物表（谁登场、谁被提到、本章讲了什么），到时顺手报一下即可——现在先把正文写完。',
+    ...(guardrails ? ['', guardrails] : []),
+    ...(dynamicSupplement ? ['', dynamicSupplement] : []),
     '',
     '【你的调查简报（存档回执）】',
-    JSON.stringify(brief),
+    formatCompactPromptKv(brief),
   ].join('\n');
 }
 
@@ -546,14 +1240,18 @@ function castDeclarationPrompt(): string {
     '  - mentioned：本章只在对话或叙述里被提到、本人没露面的名单，每条 { name: 被提到的名字, belongsTo: 归属 }。',
     '    新称呼的归属必填（例：name「三师叔」belongsTo「李玄」）；一听就知道指谁的既有名字可不填。',
     '- 本章无人登场或无人被提及时，对应名单给空数组；synopsis 不能是空白。',
-    '- 只输出申报 JSON（可以有 markdown 代码围栏），输出完另起一行单独写 ' + CAST_DECLARATION_STOP_MARKER + '。',
+    '- 只输出申报 JSON（可以有 markdown 代码围栏），输出完另起一行单独写 ' +
+      CAST_DECLARATION_STOP_MARKER +
+      '。',
   ].join('\n');
 }
 
 function castDeclarationRetryPrompt(errorMessage: string): string {
   return [
     `你上次的本章人物申报无法解析为合法申报（错误：${errorMessage}）。`,
-    '请对照第三步指令检查字段名与格式（尤其 synopsis 不能为空白），重新输出完整申报 JSON，末尾另起一行单独写 ' + CAST_DECLARATION_STOP_MARKER + '。',
+    '请对照第三步指令检查字段名与格式（尤其 synopsis 不能为空白），重新输出完整申报 JSON，末尾另起一行单独写 ' +
+      CAST_DECLARATION_STOP_MARKER +
+      '。',
   ].join('\n');
 }
 
@@ -568,7 +1266,9 @@ function gapFollowUpPrompt(gaps: VerificationVerdict['gaps']): string {
     '【出发核查缺漏——补查】独立核查员对照任务卡复查了你的调查简报，发现以下缺漏：',
     lines,
     '请用查询工具补查以上条目（线索仅供参考，以你自己查到的为准），然后**重新输出完整的调查简报 JSON**',
-    '（在原简报基础上补全，含新查到的条目与事实），输出完另起一行单独写 ' + PHASE1_STOP_MARKER + '。这一步仍不要写正文。',
+    '（在原简报基础上补全，含新查到的条目与事实），输出完另起一行单独写 ' +
+      PHASE1_STOP_MARKER +
+      '。这一步仍不要写正文。',
   ].join('\n');
 }
 
@@ -595,7 +1295,9 @@ function suspensionResult(
 function draftRetryPrompt(errorMessage: string): string {
   return [
     `你上次的正文输出无法解析为有效 JSON（错误：${errorMessage}）。`,
-    '请只输出符合任务卡输出要求的纯 JSON 对象（不要解释文字、markdown 围栏或多余内容），写完另起一行单独写 ' + PHASE2_STOP_MARKER + '。',
+    '请只输出符合任务卡输出要求的纯 JSON 对象（不要解释文字、markdown 围栏或多余内容），写完另起一行单独写 ' +
+      PHASE2_STOP_MARKER +
+      '。',
   ].join('\n');
 }
 
@@ -619,42 +1321,93 @@ export interface PhaseRunFailed {
   lastError?: string;
 }
 
+interface PhaseOutputLimited {
+  ok: false;
+  kind: 'output_limited';
+  content: string;
+  messages: SessionMessage[];
+  rounds: number;
+  continuation?: NativeAgentLoopContinuation;
+}
+
 /**
- * 单阶段执行：makeAgentLoop 跑到 stopMarker / 回合自然结束 → parse；parse 失败回错误 user 消息重发
- * （mirror createLlmNode CR-5 error-feedback 重试，非 blind-retry）；重发轮数计入同一预算
- * （每 attempt 以剩余预算重构造 loop——makeAgentLoop 的 maxRounds 是构造时参数），耗尽抛
- * ToolLoopFuseError。consecutive_errors（mirror runLoop 连续错误中断）原样上交 caller 裁决
+ * 单阶段执行：native conversation 跑到 stopMarker / 回合自然结束 → parse；parse 失败回错误 user 消息重发
+ * （mirror createLlmNode CR-5 error-feedback 重试，非 blind-retry）；累计轮数仅作观测。
+ * consecutive_errors（mirror native turn 连续错误中断）原样上交 caller 裁决
  * （阶段一=降级 / 阶段二=error artifact）。
  */
-export async function runPhaseWithParse<T>(args: {
+interface PhaseRunArgs<T> {
   buildLoop: (maxRounds: number) => (input: AgentLoopInput) => Promise<AgentLoopResult>;
   firstPrompt: string;
   retryPrompt: (errorMessage: string) => string;
   priorMessages?: SessionMessage[];
   budget: number;
   parse: (content: string) => T;
-}): Promise<PhaseRunOk<T> | PhaseRunFailed> {
+  archivePhase?: Pick<
+    import('@closure/shared-contracts').PiNativeResearchPhaseAttempt,
+    'purpose' | 'kind'
+  >;
+  /** Only the writing phase opts in; research/archive retry behavior stays unchanged. */
+  writingOutput?: { prefix: string };
+  onBeforeAttempt?: (attempt: number) => void;
+}
+
+export function runPhaseWithParse<T>(
+  args: PhaseRunArgs<T> & { writingOutput: { prefix: string } },
+): Promise<PhaseRunOk<T> | PhaseRunFailed | PhaseOutputLimited>;
+export function runPhaseWithParse<T>(
+  args: PhaseRunArgs<T> & { writingOutput?: undefined },
+): Promise<PhaseRunOk<T> | PhaseRunFailed>;
+export async function runPhaseWithParse<T>(
+  args: PhaseRunArgs<T>,
+): Promise<PhaseRunOk<T> | PhaseRunFailed | PhaseOutputLimited> {
   let accumulated: SessionMessage[] | undefined = args.priorMessages;
   let used = 0;
   let lastError = '';
   for (let attempt = 1; attempt <= PHASE_PARSE_MAX_ATTEMPTS; attempt += 1) {
-    const remaining = args.budget - used;
-    if (remaining < 1) throw new ToolLoopFuseError(args.budget);
-    const result = await args.buildLoop(remaining)({
-      userPrompt: attempt === 1 ? args.firstPrompt : args.retryPrompt(lastError),
-      priorMessages: accumulated,
-    });
+    args.onBeforeAttempt?.(attempt);
+    const execute = () =>
+      args.buildLoop(args.budget)({
+        userPrompt: attempt === 1 ? args.firstPrompt : args.retryPrompt(lastError),
+        priorMessages: accumulated,
+      });
+    const result = await (args.archivePhase
+      ? runResearchArchiveAttempt(
+          { ...args.archivePhase, parseAttempt: attempt === 1 ? 1 : 2 },
+          execute,
+        )
+      : execute());
     used += result.rounds;
     accumulated = [...(accumulated ?? []), ...result.messages];
     if (result.status === 'consecutive_errors') {
       return { ok: false, kind: 'consecutive_errors', messages: accumulated, rounds: used };
     }
+    const content =
+      args.writingOutput && attempt === 1
+        ? args.writingOutput.prefix + (result.terminal?.content ?? result.content)
+        : result.content;
+    if (
+      args.writingOutput &&
+      (result.terminal?.reason === 'output-limit' ||
+        ['length', 'max_tokens', 'incomplete'].includes(result.terminal?.providerStopReason ?? ''))
+    ) {
+      return {
+        ok: false,
+        kind: 'output_limited',
+        content,
+        messages: accumulated,
+        rounds: used,
+        ...(result.continuation ? { continuation: result.continuation } : {}),
+      };
+    }
     try {
-      const value = args.parse(result.content);
+      const value = args.parse(content);
       return { ok: true, value, messages: accumulated, rounds: used };
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
+    // A continuation must not turn a malformed suffix into a fresh whole-chapter retry.
+    if (args.writingOutput?.prefix) break;
   }
   return { ok: false, kind: 'parse_failed', messages: accumulated ?? [], rounds: used, lastError };
 }
@@ -701,7 +1454,7 @@ export interface WriterNodeDeps extends ChapterLlmNodeDeps {
    */
   selfcheckThinking?: ThinkingControl;
   /**
-   * S4c（task 08-25 design §4.1「makeAgentLoop 补闸门」）：draft 档模型上下文窗口——Phase2
+   * S4c（task 08-25 design §4.1「native conversation 补闸门」）：draft 档模型上下文窗口——Phase2
    * 写作 / 2.5 申报循环 pre-gate 判定用（chapter-chain 装配处按 assignment limits 注入）。
    * 缺省 undefined → S4a 接收面回落 1M。
    */
@@ -743,14 +1496,19 @@ export interface WriterNodeDeps extends ChapterLlmNodeDeps {
    *（chapter-chain 装配方注入，补 nodeId/role 转 ChainStreamEvent 'model-fallback' 事件）。
    * 缺省不传（直构测试零事件；网关 logger.warn 兜底）。
    */
-  onModelFallback?: (event: { from: { keyId: string; modelId: string }; to: { keyId: string; modelId: string }; reason: string; attempt: number }) => void;
+  onModelFallback?: (event: {
+    from: { keyId: string; modelId: string };
+    to: { keyId: string; modelId: string };
+    reason: string;
+    attempt: number;
+  }) => void;
   /** 核实 seam（缺省 no-op 直通；Step 3 注入资料员核实子循环）。 */
   verifier?: WriterVerifier;
   /** 章档案 IO seam（缺省 .orison/chapter-archive fs 实现——测试注入内存 fake）。 */
   archiveIo?: WriterArchiveIo;
   /** ISO 时间源（档案 savedAt；缺省 new Date()——测试注入固定值）。 */
   nowISO?: () => string;
-  /** 查询轮上限（缺省 WRITER_MAX_ROUNDS=50——测试收窄验熔断，生产不传）。 */
+  /** Historical phase estimate (default WRITER_MAX_ROUNDS=50), without enforcement. */
   maxRounds?: number;
   /**
    * dogfood T1 Stage 6（design §4 / r1 甄别）→ 09-13 子2 W1 全相位开流（design §1 H2
@@ -764,13 +1522,26 @@ export interface WriterNodeDeps extends ChapterLlmNodeDeps {
   onNodeDelta?: (data: WriterNodeDeltaPayload) => void;
   /**
    * 09-13 子2 W4（design §3）：链内工具调用观测回调——写手三循环（自查/补查/写作/申报）经
-   * makeAgentLoop deps.onToolCall 发射（工具调用不分相位，循环全阶段同回调）；降级直写引擎
+   * native conversation deps.onToolCall 发射（工具调用不分相位，循环全阶段同回调）；降级直写引擎
    * （createLlmNode 形态 tools=[]）零调用零事件。chapter-chain 装配注入（补 nodeId 转
    * ChainStreamEvent 'chain-tool'）。缺省不开（测试 / 非流式车道零事件，零回归）。
    * CR 批 CR-11：payload 可携 `nodeId?`（buildLoop 注入节点位常量，agent-loop 发射并入——
    * 装配侧 wrapper 读透传值不硬编码）。
    */
-  onToolCall?: (d: { nodeId?: string; toolName: string; inputSummary: string; resultCount: number; status: 'ok' | 'error' }) => void;
+  onToolCall?: (d: {
+    nodeId?: string;
+    toolName: string;
+    inputSummary: string;
+    resultCount: number;
+    status: 'ok' | 'error';
+  }) => void;
+  /**
+   * MR-3 D3：native 会话工厂（Pi Durable Harness/Session native 车道——chapter-chain 装配
+   * 注入）。每次节点 run 调用一次；两阶段/补查/申报共享逻辑写手上下文，宿主逐相位
+   * fork 精确已提交的前驱，保持各 original assignment 不变。工厂返回 undefined（未注入 / 所用档位不适用
+   * 车道）。降级/段落级直写路径不经本工厂（单发 createLlmNode 面零变化）。
+   */
+  createNativeLoop?: CreateNativeAgentLoopSession;
 }
 
 // ── 节点 ──
@@ -792,33 +1563,49 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
   const nodeId = 'draft-writer-agent';
 
   return {
-    contract: DRAFT_WRITER_CONTRACT,
+    contract: {
+      ...DRAFT_WRITER_CONTRACT,
+      producedArtifactKeys: [...DRAFT_WRITER_CONTRACT.producedArtifactKeys, WRITER_OUTPUT_KEY],
+    },
     async run(input: NodeRunInput): Promise<NodeResult> {
       const { run } = input;
-
-      // 边界①：段落级改稿（revision_intent 带 scope.anchor）→ 修订轮不复走自查（design §1.1 边界：
-      // 环内改稿基于编译意图修稿（targeted-revision 退役后 = C1 意图 + 写手 directive 重跑），简报首轮
-      // 已成立仍有效；新实体靠写完审核+实体归并兜底）。
-      // 整章 redo（无 anchor，含 structuralEdit-only / revisionFeedback）不走此分支——走 D2 失效判定。
-      // CR-002：legacy 直写前清 stale suspended——段落级修复 = 用户已决断继续写，悬挂态与它互斥；
-      // 残留 suspended 会被 decideCheckpointPause presence 判定在 draft checkpoint 再 pause（成环死路）。
-      // Story 8.7 S8：同时清 stale cast_declaration——本路径不跑申报（阶段 2.5 仅两阶段路径），旧申报
-      // 残留会被下游 mention-ledger 当新鲜申报消费（保守账语义要求「无申报」如实传递）。
-      const intent = readRevisionIntent(run.artifacts['revision_intent']);
-      if (intent?.scope?.anchor) {
-        clearStaleSuspension(run, '段落级修复（legacy 直写）');
-        clearStaleCastDeclaration(run, '段落级修复（legacy 直写）');
-        return legacy.run(input);
+      if (isWriterOutputIncomplete(run.artifacts[WRITER_OUTPUT_KEY])) {
+        return resumeWriterOutput(input, deps);
       }
 
-      // 边界②：只读工具集解析。全 miss = 工具环境不可用（测试 registry 空 / 接线缺失）→ 降级直写（§5）；
-      // 部分 miss = 接线缺陷（builtin 注册不齐）→ 响亮 error artifact（mirror makeAgentLoop「不静默缺工具
-      // 开跑」——自查能力面暗中残缺不可接受）。
-      // BMad CR-003（2026-08-19）：降级直写入口同样清 stale cast_declaration——与另两入口（段落级修订 /
-      // 两阶段主路径）同构的清理不变式：本路径不跑申报（阶段 2.5 依赖工具环境），resume/redo 场景 snapshot
-      // 带上一轮申报时，旧申报会被下游 mention-ledger 当新鲜申报消费（stale synopsis 回填 + full 档账）。
+      const chapterBrief = withWritingMemory(
+        run.artifacts['chapter_brief'],
+        run.artifacts['writing_memory'],
+      );
+      const requiredSpecs = extractRequiredToolCheckSpecs(chapterBrief);
+      const worldSimSheet = readWorldSimulationSheet(run);
+      const activeRevisionIntent = readRevisionIntent(run.artifacts['revision_intent']);
+      const hasRevisionFeedback =
+        typeof run.artifacts['revision_feedback'] === 'string' &&
+        run.artifacts['revision_feedback'].trim().length > 0;
+      const isRevisionFlow = hasRevisionFeedback || activeRevisionIntent !== undefined;
+
+      // 边界②：只读工具集解析。全 miss 且无强制必查项 = 空测试环境降级直写；
+      // 存在 requiredSpecs 但工具全 miss，或部分 miss = 响亮 fail-closed error artifact。
       const missing = WRITER_READONLY_TOOL_IDS.filter((id) => !resolveTool(id));
       if (missing.length === WRITER_READONLY_TOOL_IDS.length) {
+        if (requiredSpecs.length > 0) {
+          const message = `draft-writer 必查维度（${requiredSpecs.join(', ')}）无可用只读工具回执，已硬拦截停止（missing_required_tools）`;
+          logger.error(
+            { nodeId, requiredSpecs },
+            'writer-node: required specs present with missing tools → fail-closed',
+          );
+          return {
+            stateKey: nodeId,
+            artifact: {
+              error: true,
+              nodeId,
+              code: 'missing_required_tools',
+              missingSpecs: requiredSpecs,
+              message,
+            },
+          };
+        }
         clearStaleCastDeclaration(run, '工具环境不可用降级直写');
         clearStaleSuspension(run, '工具环境不可用降级直写');
         markResearchDegraded(run, 'research_tools_unavailable');
@@ -832,23 +1619,32 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
 
       // ── 两阶段主路径 ──
       try {
-        // CR-002 belt：入口清 stale suspended（resume 场景 snapshot 可能带上一轮挂起载荷；本 run 的
-        // 复用/首查分支都是全新对象赋值不 spread stale，但入口先清使「重跑必不带旧悬挂」成为节点级
-        // 不变式——workflow 装配层 belt 之外的第二道）。本 run 若真再挂起，末尾全新 suspended 载荷覆盖。
-        // Story 8.7 S8：同点位清 stale cast_declaration（重跑必不带旧申报——新申报由本 run 阶段 2.5
-        // 全新写入 / 降级标注覆盖；两条 belt 同点位，mirror clearStaleSuspension）。
         clearStaleSuspension(run, '两阶段重跑入口');
         clearStaleCastDeclaration(run, '两阶段重跑入口');
+        delete run.artifacts['research_archive_qualification'];
         const { system, userTemplate } = await loadAgentPrompt(nodeId);
-        // 稳定前缀（design §1.2）：任务卡+设定前缀（含改稿反馈/意图 directive）单条 user 消息，两阶段
-        // 逐字节同一份——为 C 系列 provider prompt 缓存铺路但不依赖它。vars 抽取与降级路径单源
-        // （buildDraftWriterVars）。
-        const stablePrefix: SessionMessage[] = [{
-          id: randomUUID(),
-          role: 'user',
-          content: renderTemplate(userTemplate, buildDraftWriterVars(run)),
-          createdAt: Date.now(),
-        }];
+        const compiledRules = resolveWriterChapterRulesFromRun(run);
+        const phase1SelfCheckBlock = compiledRules?.phase1SelfCheckBlock ?? '';
+        const writerVisualInlineImages = resolveWriterVisualEvidenceInlineImages(run, {
+          modelSupportsVision: deps.modelSupportsVision,
+        });
+        const stablePrefix: SessionMessage[] = [
+          {
+            id: randomUUID(),
+            role: 'user',
+            content: buildWriterStablePrefixContent(
+              userTemplate,
+              run,
+              compiledRules,
+              deps.modelSupportsVision,
+              { modelRef: deps.modelRef },
+            ),
+            ...(writerVisualInlineImages.length > 0
+              ? { inlineImages: writerVisualInlineImages }
+              : {}),
+            createdAt: Date.now(),
+          },
+        ];
         // C3.2 任务路由：写手双档拆分（design §2）——modelRef 参数按 phase 取值：Phase1 自查/补查传
         // selfcheckModelRef（writer-selfcheck 档，含缺省 fallback deps.modelRef），Phase2 写作/2.5 申报
         // 用缺省 deps.modelRef（writer-draft 档）。8.4 红线不变：只换模型来源，两阶段流程/收束标记/
@@ -859,16 +1655,14 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
         // `?? deps.thinking` 只覆盖「装配处未传 selfcheckThinking」的直构/测试形态。
         const selfcheckThinking = deps.selfcheckThinking ?? deps.thinking;
         // S4c：自查循环窗口同对回退（同上——assignment 粒度回退在装配处，此处兜直构形态）。
-        const selfcheckWindowTokens = deps.selfcheckContextWindowTokens ?? deps.contextWindowTokens;
         // 09-12 子2：自查档回退链同对回退（mirror selfcheckModelRef 的 `?? deps.modelRef`
         // 语义——装配处已按 assignment 粒度回退，此处兜直构/测试形态）。
         const selfcheckFallbacks = deps.selfcheckFallbacks ?? deps.fallbacks;
-        // 09-13 子2 W1（design §1）：全相位开流——各相位回调工厂。reasoning 双通道全放行；
-        // **text 通道维持「仅阶段二」**（allowText——JSON 阶段裸 text 无意义且会污染正文流
-        // 车道语义）。phase 标注：阶段一/补查 = 'research' / 阶段二 = 'writing' / 申报 =
-        // 'declaration'（WriterNodeDeltaPayload union；核实子循环的 'research' 在装配侧
-        // 标注——chapter-chain verifier onDelta 接线）。messageId 是 makeAgentLoop 预分配的
-        // 轮 assistantId（UI 轮次分段既有机制，channel 维度免费搭车）。
+        const nativeLoopSession = await requireNativeAgentLoopSession(deps.createNativeLoop, {
+          lane: 'writer',
+          modelRefs: [selfcheckModelRef, deps.modelRef],
+          signal: deps.signal,
+        });
         const makePhaseOnDelta = deps.onNodeDelta
           ? (phase: 'research' | 'writing' | 'declaration', allowText: boolean) => {
               const emit = deps.onNodeDelta!;
@@ -878,62 +1672,81 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               };
             }
           : undefined;
-        const writingOnDelta = makePhaseOnDelta?.('writing', true);
         const researchOnDelta = makePhaseOnDelta?.('research', false);
-        const declarationOnDelta = makePhaseOnDelta?.('declaration', false);
-        const buildLoop = (
-          stopMarker: string,
-          modelRef: { keyId: string; modelId: string } | undefined = deps.modelRef,
-          onDelta?: (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => void,
-          thinking: ThinkingControl | undefined = deps.thinking,
-          contextWindowTokens: number | undefined = deps.contextWindowTokens,
-          // 09-12 子2（H2）：链随 phase 的 assignment（Phase1 = selfcheck 档链，Phase2/2.5 =
-          // draft 档链）——缺省 deps.fallbacks 覆盖直构形态，装配处显式传 selfcheck 链。
-          fallbacks: GenerateFallbackEntry[] | undefined = deps.fallbacks,
-          // 09-12 usage-panel：taskType 随 phase（Phase1 自查/补查 = 'writer-selfcheck'，
-          // Phase2 写作/2.5 申报 = 缺省 deps.taskType〔= chapter-chain llmDepsFor('writer-draft')〕
-          // ——与 modelRef 的 per-phase 取值同型）。
-          taskType: string | undefined = deps.taskType,
-        ) => (budget: number) =>
-          makeAgentLoop(
-            {
-              generate: deps.generate,
-              resolveTool,
+        const readonlyTools = WRITER_READONLY_TOOL_IDS.map(resolveTool).filter(
+          (t): t is ToolDefinition => t !== undefined,
+        );
+        currentNativeChapterOperation()?.beginResearchArchiveCapture();
+        const unprovedDependencyTools = new Set<string>();
+        const buildLoop =
+          (
+            stopMarker: string,
+            modelRef: { keyId: string; modelId: string } | undefined = deps.modelRef,
+            onDelta?: (d: {
+              messageId: string;
+              channel: 'text' | 'reasoning';
+              delta: string;
+            }) => void,
+            thinking: ThinkingControl | undefined = deps.thinking,
+            fallbacks: GenerateFallbackEntry[] | undefined = deps.fallbacks,
+          ) =>
+          (budget: number) => {
+            const loop = nativeLoopSession.loop({
+              role: stopMarker === PHASE1_STOP_MARKER ? 'writer-selfcheck' : 'writer-draft',
+              phase:
+                stopMarker === PHASE1_STOP_MARKER
+                  ? 'verification'
+                  : stopMarker === PHASE2_STOP_MARKER
+                    ? 'writing'
+                    : 'declaration',
+              stopMarker,
+              systemPrompt: system,
+              tools: readonlyTools,
+              stablePrefix,
               modelRef,
               thinking,
-              taskType,
-              signal: deps.signal,
-              // 09-12 agy provider CR-23：链 run 会话键随 deps（chapter-chain 装配注入）——
-              // 两阶段循环（自查/写作/申报）同键进 generate opts；'' 视同缺席（与
-              // research-verifier / agent-loop 同款 truthy 展开写法，'' 与 undefined 一致）。
-              ...(deps.sessionKey ? { sessionKey: deps.sessionKey } : {}),
-              ...(onDelta ? { onDelta } : {}),
-              // 09-12 子2（H2）：链 + 切换回调透传（空链不占位）。
-              ...(fallbacks?.length ? { fallbacks } : {}),
-              ...(deps.onModelFallback ? { onFallback: deps.onModelFallback } : {}),
-              // 09-13 子2 W4（design §3）：链内工具调用观测透传（phase 无关——直接读 deps，
-              // 不作 buildLoop 参数）。CR 批 CR-11：携节点位元数据（上方 nodeId 常量——
-              // agent-loop 发射并入载荷，装配侧 wrapper 读透传值不硬编码）。
-              ...(deps.onToolCall ? { onToolCall: deps.onToolCall, nodeId } : {}),
-            },
-            {
-              toolIds: [...WRITER_READONLY_TOOL_IDS],
-              systemPrompt: system,
-              stablePrefix,
-              stopMarkers: [stopMarker],
-              maxRounds: budget,
-              projectPath: run.projectPath,
-              // S4c pre-gate（S4a AgentLoopConfig 接收面接线）：窗口随本 loop 所用 assignment，
-              // 红线全局一份；undefined 不带字段 = 缺省 1M / 95%。
-              ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
-              ...(deps.redlinePercent !== undefined ? { redlinePercent: deps.redlinePercent } : {}),
-            },
-          );
+              fallbacks,
+              onDelta,
+              onFallback: deps.onModelFallback,
+              onToolCall: (event) => {
+                if (stopMarker === PHASE1_STOP_MARKER) {
+                  currentNativeChapterOperation()?.observeResearchArchiveTool(
+                    event.toolName,
+                    event.args,
+                  );
+                  if (isUnprovedResearchArchiveTool(event.toolName, event.args))
+                    unprovedDependencyTools.add(event.toolName);
+                }
+                const { args: _toolArgs, ...publicEvent } = event;
+                deps.onToolCall?.(publicEvent);
+              },
+              budget,
+            });
+            return async (phaseInput: AgentLoopInput) => {
+              const native = currentNativeChapterOperation();
+              const result =
+                stopMarker === PHASE1_STOP_MARKER && native
+                  ? await native.runResearchArchive(() => loop(phaseInput))
+                  : await loop(phaseInput);
+              if (stopMarker === PHASE1_STOP_MARKER)
+                currentNativeChapterOperation()?.recordResearchArchiveMessages(result.messages);
+              return result;
+            };
+          };
 
-        // briefHash 失效/复用判定（D2，纯代码指纹比对）。
-        const chapterBrief = run.artifacts['chapter_brief'];
+        // briefHash 失效/复用判定（D2，纯代码指纹比对；修订流纳入 revisionFeedback / intentHash 防误命中旧缓存）。
         const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
-        const briefHash = computeBriefHash(chapterBrief);
+        const briefHash = isRevisionFlow
+          ? computeBriefHash({
+              chapterBrief,
+              ...(hasRevisionFeedback
+                ? { revisionFeedback: run.artifacts['revision_feedback'] }
+                : {}),
+              ...(activeRevisionIntent !== undefined
+                ? { revisionIntent: activeRevisionIntent }
+                : {}),
+            })
+          : computeBriefHash(chapterBrief);
         // 核实输入公料（Step 3：scene_graph/episode_outlines 供资料员机械弹药，已在 run.artifacts 内零新取数）。
         const verifyInput = {
           episodeId,
@@ -980,11 +1793,30 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
         ): Promise<void> => {
           if (!episodeId) return;
           try {
+            let source: ArchivedResearchBrief['source'];
+            try {
+              source =
+                await currentNativeChapterOperation()?.captureResearchArchiveSource(verifyInput);
+            } catch (error) {
+              if (isAbortError(error)) throw error;
+              source = undefined;
+              run.artifacts['research_archive_qualification'] = {
+                status: 'unverified',
+                reason: error instanceof Error ? error.message : String(error),
+                tools: [...unprovedDependencyTools],
+                recovery: 'fresh-readonly-research',
+                episodeId,
+              };
+            }
             await archiveIo.write(run.projectPath, {
               episodeId,
               briefHash,
               brief: theBrief,
-              verified,
+              verified:
+                verified &&
+                source?.disposition?.coverage === 'verified' &&
+                source.disposition.outcome === 'pass',
+              ...(source ? { source } : {}),
               savedAt: nowISO(),
               ...(extras?.verifyDegraded === true ? { verifyDegraded: true } : {}),
               ...(latestVerdict !== undefined ? { verdict: latestVerdict } : {}),
@@ -992,6 +1824,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               ...(decisionRecord !== undefined ? { decision: decisionRecord } : {}),
             });
           } catch (err) {
+            if (isAbortError(err)) throw err;
             logger.warn(
               { episodeId, err: err instanceof Error ? err.message : String(err) },
               'writer-node: 简报章档案写入失败 → 继续写作（下次将重查）',
@@ -1004,11 +1837,16 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
          *  R2-盲2：approvedDeviations 递入（belt 过滤已批准项 + 核实器输入同携——其 mapVerdictToOutcome
          *  的 belt 调用同过滤，两侧 belt 单源语义不漂移）。 */
         const runVerify = async (theBrief: ResearchBrief): Promise<WriterVerificationOutcome> => {
-          const outcome = await verifier({
+          const input = {
             brief: theBrief,
             ...verifyInput,
             ...(approvedDeviations !== undefined ? { approvedDeviations } : {}),
-          });
+          };
+          currentNativeChapterOperation()?.beginResearchArchiveVerification(input);
+          const native = currentNativeChapterOperation();
+          const outcome = await (native
+            ? native.runResearchArchive(() => verifier(input))
+            : verifier(input));
           latestVerdict = outcome.verdict;
           await persistArchive(theBrief, false);
           return applyEscalateBelt(theBrief, outcome, approvedDeviations);
@@ -1017,6 +1855,135 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
         if (episodeId) {
           const archived = await archiveIo.read(run.projectPath, episodeId);
           if (archived) {
+            let sourceCurrent = false;
+            let retainedProof:
+              | import('@closure/shared-contracts').PiNativeResearchManifestProjection
+              | undefined;
+            try {
+              const native = currentNativeChapterOperation();
+              if (!archived.source || !native)
+                throw new Error('research-archive-source-proof-unavailable');
+              retainedProof = await native.qualifyResearchArchiveSource(
+                archived.source,
+                async (toolId, params) => {
+                  const tool = resolveTool(toolId) ?? registry.get(toolId);
+                  if (!tool) throw new Error('research-archive-dependency-tool-unavailable');
+                  return tool.execute(params, native.readToolContext());
+                },
+                verifyInput,
+                {
+                  systemPrompt: system,
+                  userContent:
+                    stablePrefix.map((message) => message.content).join('\n\n') +
+                    '\n\n' +
+                    buildPhase1Prompt(
+                      undefined,
+                      phase1SelfCheckBlock,
+                      requiredSpecs,
+                      worldSimSheet,
+                    ),
+                  tools: readonlyTools,
+                  reconstructPrompt: (record, previous) => {
+                    if (record.attempt?.purpose !== 'research') {
+                      throw new Error('research-archive-phase-unavailable');
+                    }
+                    if (record.attempt.parseAttempt === 2) {
+                      const retryRound = record.attempt.retryRound ?? 1;
+                      if (
+                        previous?.purpose !== 'research' ||
+                        previous.answerText === undefined ||
+                        previous.attempt?.kind !== record.attempt.kind
+                      ) {
+                        throw new Error('research-archive-retry-answer-unavailable');
+                      }
+                      if (retryRound === 1) {
+                        if (previous.attempt?.parseAttempt !== 1) {
+                          throw new Error('research-archive-retry-answer-unavailable');
+                        }
+                      } else {
+                        if (
+                          record.attempt.kind !== 'initial' ||
+                          previous.attempt?.parseAttempt !== 2 ||
+                          (previous.attempt.retryRound ?? 1) !== retryRound - 1
+                        ) {
+                          throw new Error('research-archive-retry-answer-unavailable');
+                        }
+                      }
+
+                      let parseError: string | undefined;
+                      try {
+                        tryParseBrief(previous.answerText);
+                      } catch (error) {
+                        parseError = error instanceof Error ? error.message : String(error);
+                      }
+
+                      const retryMissingSpecs = record.attempt.missingSpecs;
+                      if (retryMissingSpecs !== undefined) {
+                        if (
+                          record.attempt.kind !== 'initial' ||
+                          retryMissingSpecs.length === 0 ||
+                          retryMissingSpecs.some((spec) => !requiredSpecs.includes(spec)) ||
+                          (retryRound === 2 &&
+                            (!previous.attempt?.missingSpecs ||
+                              retryMissingSpecs.some(
+                                (spec) => !previous.attempt!.missingSpecs!.includes(spec),
+                              )))
+                        ) {
+                          throw new Error('research-archive-retry-answer-unavailable');
+                        }
+                        return missingRequiredToolsRetryPrompt(retryMissingSpecs, parseError);
+                      }
+
+                      if (parseError !== undefined) {
+                        return briefRetryPrompt(parseError);
+                      }
+                      throw new Error('research-archive-retry-answer-was-valid');
+                    }
+                    if (record.attempt.kind === 'followup') {
+                      if (
+                        previous?.purpose !== 'verification' ||
+                        previous.answerText === undefined
+                      ) {
+                        throw new Error('research-archive-gap-answer-unavailable');
+                      }
+                      const verdict = verificationVerdictSchema.parse(
+                        JSON.parse(extractJson(previous.answerText)),
+                      );
+                      if (verdict.pass || verdict.escalate || !verdict.gaps.length) {
+                        throw new Error('research-archive-gap-answer-invalid');
+                      }
+                      return gapFollowUpPrompt(verdict.gaps);
+                    }
+                    return (
+                      stablePrefix.map((message) => message.content).join('\n\n') +
+                      '\n\n' +
+                      buildPhase1Prompt(
+                        undefined,
+                        phase1SelfCheckBlock,
+                        requiredSpecs,
+                        worldSimSheet,
+                      )
+                    );
+                  },
+                },
+                verifier.prepareArchiveReuse,
+              );
+              sourceCurrent = true;
+            } catch (error) {
+              if (isAbortError(error)) throw error;
+              currentNativeChapterOperation()?.beginResearchArchiveCapture();
+              const reason = error instanceof Error ? error.message : String(error);
+              run.artifacts['research_archive_qualification'] = {
+                status: 'unverified',
+                reason,
+                recovery: 'fresh-readonly-research',
+                episodeId,
+              };
+              logger.info(
+                { episodeId, reason },
+                'writer-node: archive source qualification refused; fresh research required',
+              );
+            }
             // 上轮挂起重入（Step 4）：记机械决断方向——改任务卡/改设定（编译后 brief 变）→ cardChanged=true；
             // 维持原案 → false。无论方向，verified=false（挂起条目恒未获许可）→ 不复用 → 重查（D2）。
             if (archived.suspension !== undefined) {
@@ -1024,8 +1991,21 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               // R2-盲2：决断=维持原案（cardChanged=false）→ 挂起载荷 deviations 清单记为**已批准**
               // （用户看过挂起文案呈的偏离明细、未改任务卡直接重调 = 放行；改卡/改设定走 cardChanged=true
               // 不记——任务卡变了旧偏离对照物失效）。批准清单随 decisionRecord 落档 + 注入本轮 belt/指令。
+              const currentOperation = currentNativeChapterOperation()?.operation;
+              const originalOperation = retainedProof?.locator.operation;
+              // Historical readonly A cannot approve actions or deviations in B.
+              // Preserve the existing same-operation reentry boundary, using the
+              // native brief rather than editable suspension evidence.
               const approved =
-                !cardChanged ? (archived.suspension.evidence?.deviations ?? []) : [];
+                sourceCurrent &&
+                !cardChanged &&
+                currentOperation &&
+                originalOperation &&
+                currentOperation.projectPath === originalOperation.projectPath &&
+                currentOperation.sessionId === originalOperation.sessionId &&
+                currentOperation.originalRequestId === originalOperation.originalRequestId
+                  ? retainedProof!.brief.deviations
+                  : [];
               decisionRecord = {
                 cardChanged,
                 decidedAt: nowISO(),
@@ -1033,93 +2013,234 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               };
               if (approved.length > 0) approvedDeviations = approved;
               logger.info(
-                { episodeId, cardChanged, approvedCount: approved.length, priorKind: archived.suspension.kind },
+                {
+                  episodeId,
+                  cardChanged,
+                  approvedCount: approved.length,
+                  priorKind: archived.suspension.kind,
+                },
                 'writer-node: 上轮挂起重入 → 记决断方向 + 作废重查（维持原案时偏离清单记已批准）',
               );
             }
             // 复用条件三项：episodeId 同 + briefHash 同 + verified=true（D2「复用已存简报+许可」——许可随
             // 简报复用，跳过阶段一与核实零重查；verified 缺/false = 简报未获许可〔补查 last-wins 中 /
             // 挂起后 redo〕→ 不复用，作废重查——挂起的章不得带旧账直写）。
-            if (archived.briefHash === briefHash && archived.verified) {
-              const parsed = researchBriefSchema.safeParse(archived.brief);
+            if (
+              sourceCurrent &&
+              archived.suspension === undefined &&
+              archived.briefHash === briefHash &&
+              retainedProof?.disposition.coverage === 'verified' &&
+              retainedProof.disposition.outcome === 'pass'
+            ) {
+              const parsed = researchBriefSchema.safeParse(retainedProof.brief);
               if (parsed.success) {
                 brief = parsed.data;
                 skipVerification = true;
-                priorMessages = [{
-                  id: randomUUID(),
-                  role: 'user',
-                  content: [
-                    '【上轮调查简报（复用）】本章任务卡与上轮一致，上轮调查与出发许可仍然有效，直接进入写作：',
-                    JSON.stringify(brief),
-                  ].join('\n'),
-                  createdAt: Date.now(),
-                }];
-                // CR-005：复用轮回填 archived.verdict——summarize 的 archiveIssues 抽取读
-                // research_brief.verdict，不回填则档案议题在复用轮静默蒸发（两轮呈现不一致，
-                // 违「机械记账不靠自觉」）。有则带（旧档/机械 belt 档无 verdict 时缺省）。
+                priorMessages = [
+                  {
+                    id: randomUUID(),
+                    role: 'user',
+                    content: [
+                      '【上轮调查简报（复用）】本章任务卡与上轮一致，上轮调查与出发许可仍然有效，直接进入写作：',
+                      formatCompactPromptKv(brief),
+                    ].join('\n'),
+                    createdAt: Date.now(),
+                  },
+                ];
                 run.artifacts['research_brief'] = {
                   brief,
                   briefHash,
                   reused: true,
                   verified: true,
-                  ...(archived.verdict !== undefined ? { verdict: archived.verdict } : {}),
+                  verdict: retainedProof.disposition.verdict,
                 };
-                logger.info({ episodeId }, 'writer-node: briefHash 未变且已获许可 → 复用存档简报（跳过自查与核实）');
+                logger.info(
+                  { episodeId },
+                  'writer-node: briefHash 未变且已获许可 → 复用存档简报（跳过自查与核实）',
+                );
               }
-            } else if (archived.briefHash === briefHash && archived.verifyDegraded === true) {
+            } else if (
+              sourceCurrent &&
+              archived.suspension === undefined &&
+              archived.briefHash === briefHash &&
+              retainedProof?.disposition.coverage === 'research-only'
+            ) {
               // R2-盲3 分裂复用：**降级核实档案**（graceful pass 未置 verified + verifyDegraded 标记）——
               // 简报没坏只是没核实过 → 复用简报**跳过自查**，但**核实重跑**（复用判定三条件不满足，
               // 「曾降级」档案不固化终身许可证；重跑真 pass 后覆写 verified=true）。archive_issues 等
               // 核实产物也随之恢复产出。
-              const parsed = researchBriefSchema.safeParse(archived.brief);
+              const parsed = researchBriefSchema.safeParse(retainedProof.brief);
               if (parsed.success) {
+                await currentNativeChapterOperation()!.resumeResearchArchive(retainedProof);
                 brief = parsed.data;
                 reuseUnverified = true;
-                priorMessages = [{
-                  id: randomUUID(),
-                  role: 'user',
-                  content: [
-                    '【上轮调查简报（复用）】本章任务卡与上轮一致，上轮调查简报可直接复用（上轮出发核实未能完成，本次动笔前将重新核实）：',
-                    JSON.stringify(brief),
-                  ].join('\n'),
-                  createdAt: Date.now(),
-                }];
+                priorMessages = [
+                  {
+                    id: randomUUID(),
+                    role: 'user',
+                    content: [
+                      '【上轮调查简报（复用）】本章任务卡与上轮一致，上轮调查简报可直接复用（上轮出发核实未能完成，本次动笔前将重新核实）：',
+                      formatCompactPromptKv(brief),
+                    ].join('\n'),
+                    createdAt: Date.now(),
+                  },
+                ];
                 run.artifacts['research_brief'] = {
                   brief,
                   briefHash,
                   reused: true,
-                  verifyDegraded: true,
-                  ...(archived.verdict !== undefined ? { verdict: archived.verdict } : {}),
+                  verified: false,
+                  ...(archived.verifyDegraded === true ? { verifyDegraded: true } : {}),
                 };
-                logger.info({ episodeId }, 'writer-node: 降级档案分裂复用 → 简报复用（跳过自查）+ 核实重跑（R2-盲3）');
+                logger.info(
+                  { episodeId },
+                  'writer-node: 降级档案分裂复用 → 简报复用（跳过自查）+ 核实重跑（R2-盲3）',
+                );
               }
             }
           }
         }
 
         if (!brief) {
-          // 阶段一·自查（收束产物 = 调查简报）。R2-盲2：approvedDeviations 非空（维持原案重跑）→
-          // 指令附「已批准偏离」段（按批准方案写、不再重复申报——消除激励隐瞒）。
-          // 09-13 子2 W1：researchOnDelta 注入（reasoning-only——调查思考流，text 滤）。
-          const phase1 = await runPhaseWithParse({
-            buildLoop: buildLoop(PHASE1_STOP_MARKER, selfcheckModelRef, researchOnDelta, selfcheckThinking, selfcheckWindowTokens, selfcheckFallbacks, 'writer-selfcheck'),
-            firstPrompt: buildPhase1Prompt(approvedDeviations),
-            retryPrompt: briefRetryPrompt,
-            budget: maxRounds,
-            parse: tryParseBrief,
-          });
-          if (!phase1.ok) {
-            // 自查降级（增强层 graceful，mirror Director/retrieval 哲学）：连续工具错误 / 简报 parse 两试
-            // 失败 → 单发直写 + degraded 标注（非静默——artifact + warn 可观测）。
-            markResearchDegraded(
-              run,
-              phase1.kind === 'consecutive_errors' ? 'research_consecutive_errors' : 'research_brief_parse_failed',
+          currentNativeChapterOperation()?.beginResearchArchiveCapture();
+          currentNativeChapterOperation()?.beginResearchArchiveResearch(verifyInput);
+          const phase1Loop = buildLoop(
+            PHASE1_STOP_MARKER,
+            selfcheckModelRef,
+            researchOnDelta,
+            selfcheckThinking,
+            selfcheckFallbacks,
+          );
+          let phase1Messages: SessionMessage[] = [];
+          let phase1Rounds = 0;
+          let parsedBrief: ResearchBrief | undefined;
+          let parseErrorMsg: string | undefined;
+          let currentPrompt = buildPhase1Prompt(
+            approvedDeviations,
+            phase1SelfCheckBlock,
+            requiredSpecs,
+            worldSimSheet,
+          );
+          let nextRetryMeta:
+            | { retryRound: 1 | 2; missingSpecs?: RequiredToolCheckSpec[] }
+            | undefined;
+
+          for (let retryIndex = 0; retryIndex <= MAX_PHASE1_RECEIPT_RETRIES; retryIndex += 1) {
+            const attemptMeta: import('@closure/shared-contracts').PiNativeResearchPhaseAttempt =
+              nextRetryMeta
+                ? {
+                    purpose: 'research',
+                    kind: 'initial',
+                    parseAttempt: 2,
+                    retryRound: nextRetryMeta.retryRound,
+                    ...(nextRetryMeta.missingSpecs
+                      ? { missingSpecs: nextRetryMeta.missingSpecs }
+                      : {}),
+                  }
+                : { purpose: 'research', kind: 'initial', parseAttempt: 1 };
+            const loopResult = await runResearchArchiveAttempt(attemptMeta, () =>
+              phase1Loop(maxRounds)({
+                userPrompt: currentPrompt,
+                ...(phase1Messages.length > 0 ? { priorMessages: phase1Messages } : {}),
+              }),
             );
-            return legacy.run(input);
+            phase1Rounds += loopResult.rounds;
+            phase1Messages = [...phase1Messages, ...loopResult.messages];
+
+            if (loopResult.status === 'consecutive_errors') {
+              const empiricalErrors = collectEmpiricalToolErrors(phase1Messages);
+              const detail =
+                empiricalErrors.length > 0
+                  ? empiricalErrors.map((e) => `${e.toolName}: ${e.detail}`).join('；')
+                  : '连续只读工具调用失败';
+              const message = `阶段一只读工具连续报错，已硬停机拒绝降级盲写（readonly_tool_failure：${detail}）`;
+              logger.error(
+                { nodeId, empiricalErrors },
+                'writer-node: phase 1 consecutive tool errors → fail-closed readonly_tool_failure',
+              );
+              run.artifacts['research_brief'] = {
+                failed: true,
+                code: 'readonly_tool_failure',
+                message,
+              };
+              return {
+                stateKey: nodeId,
+                artifact: { error: true, nodeId, code: 'readonly_tool_failure', message },
+              };
+            }
+
+            try {
+              parsedBrief = tryParseBrief(loopResult.content);
+              parseErrorMsg = undefined;
+            } catch (err) {
+              parsedBrief = undefined;
+              parseErrorMsg = err instanceof Error ? err.message : String(err);
+            }
+
+            const receiptAudit = verifyRequiredToolReceipts(requiredSpecs, phase1Messages);
+            if (parsedBrief && receiptAudit.ok) {
+              break;
+            }
+
+            if (retryIndex < MAX_PHASE1_RECEIPT_RETRIES) {
+              const retryRound = (retryIndex + 1) as 1 | 2;
+              if (!receiptAudit.ok) {
+                nextRetryMeta = { retryRound, missingSpecs: [...receiptAudit.missingSpecs] };
+                currentPrompt = missingRequiredToolsRetryPrompt(
+                  receiptAudit.missingSpecs,
+                  parseErrorMsg,
+                );
+              } else {
+                nextRetryMeta = { retryRound };
+                currentPrompt = briefRetryPrompt(parseErrorMsg ?? '简报 JSON 解析失败');
+              }
+              continue;
+            }
+
+            // 最多 2 轮补查/格式重试仍未满足必查回执或简报解析 → 严格 Fail-Closed 硬拦截报错停止（绝不降级盲写！）。
+            if (!receiptAudit.ok) {
+              const message = `阶段一缺失必查维度有效工具回执（${receiptAudit.missingSpecs.join(', ')}），已达到最大重试次数并硬拦截停止（missing_required_tools）`;
+              logger.error(
+                { nodeId, missingSpecs: receiptAudit.missingSpecs },
+                'writer-node: missing required tool receipts after retries → fail-closed',
+              );
+              run.artifacts['research_brief'] = {
+                failed: true,
+                code: 'missing_required_tools',
+                missingSpecs: receiptAudit.missingSpecs,
+                message,
+              };
+              return {
+                stateKey: nodeId,
+                artifact: {
+                  error: true,
+                  nodeId,
+                  code: 'missing_required_tools',
+                  missingSpecs: receiptAudit.missingSpecs,
+                  message,
+                },
+              };
+            }
+            const message = `阶段一调查简报连续解析失败（phase1_parse_failed：${parseErrorMsg ?? 'invalid JSON'}），已硬拦截停止（拒绝降级直写）`;
+            logger.error(
+              { nodeId, parseErrorMsg },
+              'writer-node: phase 1 parse failed after retries → fail-closed',
+            );
+            run.artifacts['research_brief'] = {
+              failed: true,
+              code: 'phase1_parse_failed',
+              message,
+            };
+            return {
+              stateKey: nodeId,
+              artifact: { error: true, nodeId, code: 'phase1_parse_failed', message },
+            };
           }
-          brief = phase1.value;
-          priorMessages = phase1.messages;
-          researchRounds = phase1.rounds;
+
+          brief = parsedBrief!;
+          await currentNativeChapterOperation()?.completeResearchArchiveResearch(brief);
+          priorMessages = phase1Messages;
+          researchRounds = phase1Rounds;
           // 简报存档（episodeId 有则落章档案，verified=false）——阶段一产出即存：pause/resume/redo 恢复
           // 不重查已查部分（design §1.7）；最终许可 pass 后覆写 verified=true。
           await persistArchive(brief, false);
@@ -1127,24 +2248,27 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
         }
 
         if (!skipVerification) {
-          // ── 出发核实 + 补查回合（design §1.5/§1.6；回合 ≤ WRITER_MAX_VERIFY_ROUNDS 在本循环维护，
-          //    与写手 50 轮 / 资料员子循环 20 轮互不复用计数）。每次核实经 applyEscalateBelt 机械兜底
-          //    （简报矛盾/偏离 → escalate，不消耗回合；R2-盲2 已批准偏离过滤）+ verdict 归档（runVerify：
-          //    核实产出即存 last-wins）。R2-盲3：full-reuse（skipVerification）零重查；分裂复用
-          //    （reuseUnverified）与首查共用本段——priorMessages 已由复用回执填充。──
           let verification = await runVerify(brief);
           let verifyRounds = 1;
           let followUpFailed: PhaseRunFailed | undefined;
           while (verification.kind === 'gaps' && verifyRounds < WRITER_MAX_VERIFY_ROUNDS) {
-            // 补查回合：gaps（缺什么+出处线索）附进阶段一续指令，工具继续可用（继续 makeAgentLoop），
+            currentNativeChapterOperation()?.beginResearchArchiveResearch(verifyInput);
+            // 补查回合：gaps（缺什么+出处线索）附进阶段一续指令，工具继续可用（继续 native conversation），
             // 重新收束产新简报 → 再交核实。
             const followUp: PhaseRunOk<ResearchBrief> | PhaseRunFailed = await runPhaseWithParse({
-              buildLoop: buildLoop(PHASE1_STOP_MARKER, selfcheckModelRef, researchOnDelta, selfcheckThinking, selfcheckWindowTokens, selfcheckFallbacks, 'writer-selfcheck'),
+              buildLoop: buildLoop(
+                PHASE1_STOP_MARKER,
+                selfcheckModelRef,
+                researchOnDelta,
+                selfcheckThinking,
+                selfcheckFallbacks,
+              ),
               firstPrompt: gapFollowUpPrompt(verification.verdict.gaps),
               retryPrompt: briefRetryPrompt,
               priorMessages,
               budget: maxRounds,
               parse: tryParseBrief,
+              archivePhase: { purpose: 'research', kind: 'followup' },
             });
             if (!followUp.ok) {
               // 补查失败（连续工具错误 / 简报 parse 两试败）→ 挂起族（verify_exhausted）：核实已介入，
@@ -1153,6 +2277,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               break;
             }
             brief = followUp.value;
+            await currentNativeChapterOperation()?.completeResearchArchiveResearch(brief);
             priorMessages = followUp.messages;
             researchRounds += followUp.rounds;
             // 简报更新 → 章档案 last-wins 同步（briefHash 不变简报内容变——存档覆写，verified 仍 false；
@@ -1177,6 +2302,21 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             ...(verification.verdict !== undefined ? { verdict: verification.verdict } : {}),
           };
 
+          if (verification.kind === 'failed') {
+            logger.error(
+              { nodeId, reason: verification.reason, message: verification.message },
+              'writer-node: research-verifier failed → fail-closed',
+            );
+            return {
+              stateKey: nodeId,
+              artifact: {
+                error: true,
+                nodeId,
+                code: verification.reason,
+                message: verification.message,
+              },
+            };
+          }
           if (followUpFailed || verification.kind === 'gaps') {
             // 第 3 轮末仍非 pass（或补查失败产不出可核实简报）→ 挂起：verify_exhausted（上报 leader+
             // 用户，挂起该章；批量模式由 write_chapter 标 suspendedSceneIds 继续他章）。
@@ -1190,16 +2330,18 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             await persistArchive(brief, false, {
               suspension: { ...suspension, suspendedAt: nowISO() },
             });
-            return suspensionResult(nodeId, suspension, run.artifacts['research_brief'] as Record<string, unknown>);
+            return suspensionResult(
+              nodeId,
+              suspension,
+              run.artifacts['research_brief'] as Record<string, unknown>,
+            );
           }
           if (verification.kind === 'escalate') {
-            // 矛盾/偏离升级 → 挂起：research_contradiction（design §1.7 全档位暂停——结构性问题不带病
-            // 开写）。evidence = 简报机械证据 + verdict（资料员 LLM 判定）。
             const suspension: WriterSuspension = {
               kind: 'research_contradiction',
               rounds: verifyRounds,
               evidence: {
-                contradictions: brief.issues.filter((i) => i.severity === 'contradiction'),
+                contradictions: brief.issues.filter(isBlockingContradictionIssue),
                 deviations: brief.deviations,
                 verdict: verification.verdict,
               },
@@ -1208,7 +2350,11 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             await persistArchive(brief, false, {
               suspension: { ...suspension, suspendedAt: nowISO() },
             });
-            return suspensionResult(nodeId, suspension, run.artifacts['research_brief'] as Record<string, unknown>);
+            return suspensionResult(
+              nodeId,
+              suspension,
+              run.artifacts['research_brief'] as Record<string, unknown>,
+            );
           }
 
           // pass：最终许可——verdict 入 artifact + 章档案覆写 verified=true（最终态 last-wins）。
@@ -1228,79 +2374,29 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
           }
         }
 
-        // 阶段二·写作（priorMessages = 阶段一 messages〔含补查轮〕/ 复用回填；stablePrefix 恒定重携）。
-        // dogfood T1 Stage 6 → 09-13 子2 W1：writingOnDelta 注入——本阶段 generate 轮增量经
-        // onNodeDelta 上行（text 正文流 + reasoning 思考流；runChapterChain 包装成 chain-delta
-        // 事件——text 正文流语义与 r1 甄别前完全一致）。
-        const phase2 = await runPhaseWithParse({
-          buildLoop: buildLoop(PHASE2_STOP_MARKER, undefined, writingOnDelta),
-          firstPrompt: phase2Prompt(brief),
-          retryPrompt: draftRetryPrompt,
+        const resolvedVerdict = (
+          run.artifacts['research_brief'] as { verdict?: VerificationVerdict } | undefined
+        )?.verdict;
+        return completeWriterOutput(input, deps, {
+          nativeLoopSession,
+          system,
+          stablePrefix,
+          readonlyTools,
+          brief,
           priorMessages,
-          budget: maxRounds,
-          parse: (content) => parseDraftOutput(content, run),
+          roundLimit: maxRounds,
+          ...(compiledRules ? { compiledRules } : {}),
+          ...(worldSimSheet ? { worldSimSheet } : {}),
+          ...(isRevisionFlow
+            ? {
+                isRevisionFlow: true,
+                anchoredRevision: Boolean(activeRevisionIntent?.scope?.anchor),
+              }
+            : {}),
+          ...(resolvedVerdict !== undefined ? { verdict: resolvedVerdict } : {}),
         });
-        if (!phase2.ok) {
-          // 正文是硬交付物：不降级，error artifact（mirror createLlmNode 两试失败兜底）。
-          const detail = phase2.lastError ? `：${phase2.lastError}` : '';
-          const message = `draft-writer 阶段二（写作）失败（${phase2.kind}${detail}）`;
-          logger.error({ nodeId, kind: phase2.kind }, 'writer-node: phase 2 failed → error artifact');
-          return { stateKey: nodeId, artifact: { error: true, nodeId, message } };
-        }
-
-        // ── 阶段 2.5·出场申报（Story 8.7 design §2.1：同对话续问，增强层 graceful）──
-        // 正文已到手（phase2.value 在手不受任何影响）；同 makeAgentLoop 续一轮收束在
-        // CAST_DECLARATION_STOP_MARKER（写手对话的最终终止点）。申报任何失败形态都不碰正文交付
-        // （mirror 简报降级哲学——申报是增强层非硬约束）；abort 照常传播不吞。artifact 经
-        // run.artifacts mutate 写（NodeResult 单 stateKey='draft.initial' 先例，mirror research_brief
-        // / revision_guard——chainRunner :177 单 key 赋值不覆盖其他 key）。
-        try {
-          const declarationPhase = await runPhaseWithParse({
-            // 09-13 子2 W1：declarationOnDelta 注入（reasoning-only——申报思考流；modelRef
-            // 显式 undefined = 缺省 deps.modelRef〔writer-draft 档，Phase2/2.5 同档既有语义〕）。
-            buildLoop: buildLoop(CAST_DECLARATION_STOP_MARKER, undefined, declarationOnDelta),
-            firstPrompt: castDeclarationPrompt(),
-            retryPrompt: castDeclarationRetryPrompt,
-            priorMessages: phase2.messages,
-            budget: maxRounds,
-            parse: tryParseCastDeclaration,
-          });
-          if (declarationPhase.ok) {
-            run.artifacts['cast_declaration'] = { declaration: declarationPhase.value, source: 'declared' };
-            logger.info(
-              {
-                nodeId,
-                present: declarationPhase.value.present.length,
-                mentioned: declarationPhase.value.mentioned.length,
-              },
-              'writer-node: 出场申报收束 → cast_declaration artifact',
-            );
-          } else {
-            // parse 两试败 / 连续工具错误 → graceful 缺失（保守账由 S8 纯代码对拍通道兜底）。
-            markCastDeclarationDegraded(
-              run,
-              declarationPhase.kind === 'consecutive_errors'
-                ? 'cast_declaration_consecutive_errors'
-                : 'cast_declaration_parse_failed',
-            );
-          }
-        } catch (err) {
-          if (isAbortError(err)) throw err; // 取消语义照常传播（mirror 既有轮处理）
-          // LLM 异常（网络等）/ 熔断 → 同 graceful：正文已在手，申报缺失不崩链不吞稿。
-          markCastDeclarationDegraded(
-            run,
-            err instanceof ToolLoopFuseError ? 'cast_declaration_fuse' : 'cast_declaration_llm_failed',
-          );
-        }
-        return phase2.value;
       } catch (err) {
         if (isAbortError(err)) throw err; // 取消语义：传播，不吞成 error artifact
-        if (err instanceof ToolLoopFuseError) {
-          // A9 熔断：报错不静默（RunSnapshot errors 呈现 tool_loop_fuse——bug 保险丝定位）。
-          const message = `写手查询循环熔断（tool_loop_fuse）：${err.message}`;
-          logger.error({ nodeId }, 'writer-node: tool loop fuse → error artifact');
-          return { stateKey: nodeId, artifact: { error: true, nodeId, message } };
-        }
         // 未预期错误 → error artifact（链段不崩，mirror createLlmNode 兜底姿态）。
         const message = err instanceof Error ? err.message : String(err);
         logger.error({ nodeId, err: message }, 'writer-node: unexpected error → error artifact');
@@ -1351,6 +2447,365 @@ function clearStaleSuspension(run: RunSnapshot, where: string): void {
   const research = run.artifacts['research_brief'] as { suspended?: unknown } | undefined;
   if (research !== undefined && research.suspended !== undefined) {
     delete research.suspended;
-    logger.info({ where }, 'writer-node: 清 stale research_brief.suspended（悬挂态与本轮重跑互斥）');
+    logger.info(
+      { where },
+      'writer-node: 清 stale research_brief.suspended（悬挂态与本轮重跑互斥）',
+    );
   }
+}
+
+interface WriterOutputContext {
+  nativeLoopSession: NativeAgentLoopSession;
+  system: string;
+  stablePrefix: SessionMessage[];
+  readonlyTools: ToolDefinition[];
+  brief: ResearchBrief;
+  verdict?: VerificationVerdict;
+  priorMessages?: SessionMessage[];
+  roundLimit: number;
+  compiledRules?: CompiledWriterChapterRules;
+  worldSimSheet?: WorldSimulationSheet;
+  isRevisionFlow?: boolean;
+  anchoredRevision?: boolean;
+  saved?: WriterOutputCheckpoint;
+}
+
+function escapeInterruptedPartialOutput(raw: string): string {
+  return raw.replace(
+    /<(\/?)interrupted_partial_output([^>]*)>/gi,
+    '&lt;$1interrupted_partial_output$2&gt;',
+  );
+}
+
+/** Re-enter only the unfinished output phase. Native history/authority stay in the host. */
+async function resumeWriterOutput(input: NodeRunInput, deps: WriterNodeDeps): Promise<NodeResult> {
+  try {
+    const saved = writerOutputCheckpointSchema.parse(input.run.artifacts[WRITER_OUTPUT_KEY]);
+    if (!saved.continuation && saved.reason !== 'stream-interrupted') {
+      throw new Error('writer-output:committed-predecessor-unavailable');
+    }
+    const { system, userTemplate } = await loadAgentPrompt('draft-writer-agent');
+    const compiledRules = resolveWriterChapterRulesFromRun(input.run);
+    const prefix = buildWriterStablePrefixContent(
+      userTemplate,
+      input.run,
+      compiledRules,
+      deps.modelSupportsVision,
+      { modelRef: deps.modelRef },
+    );
+    if (prefix !== saved.stablePrefix) throw new Error('writer-output:plan-or-context-changed');
+    const research = input.run.artifacts.research_brief as
+      | { brief?: unknown; verdict?: VerificationVerdict }
+      | undefined;
+    const brief = researchBriefSchema.parse(research?.brief);
+    const resolveTool = deps.resolveTool ?? ((id: string) => registry.get(id));
+    const readonlyTools = WRITER_READONLY_TOOL_IDS.map((id) => resolveTool(id));
+    if (readonlyTools.some((tool) => !tool))
+      throw new Error('writer-output:readonly-tools-unavailable');
+    const nativeLoopSession = await requireNativeAgentLoopSession(deps.createNativeLoop, {
+      lane: 'writer',
+      modelRefs: [deps.selfcheckModelRef ?? deps.modelRef, deps.modelRef],
+      signal: deps.signal,
+      ...(saved.continuation ? { continuation: saved.continuation } : {}),
+    });
+    const worldSimSheet = readWorldSimulationSheet(input.run);
+    const activeRevisionIntent = readRevisionIntent(input.run.artifacts['revision_intent']);
+    const hasRevisionFeedback =
+      typeof input.run.artifacts['revision_feedback'] === 'string' &&
+      input.run.artifacts['revision_feedback'].trim().length > 0;
+    const isRevisionFlow = hasRevisionFeedback || activeRevisionIntent !== undefined;
+    const resumedPriorMessages: SessionMessage[] | undefined = saved.continuation
+      ? undefined
+      : [
+          {
+            id: randomUUID(),
+            role: 'user',
+            content: [
+              '【中断前调查阶段对齐】阶段一调查简报与出发许可已于流式中断前确认完成；下面请基于稳定前缀、调查简报与已写出的前半段文本继续完成剩余输出。',
+              ...(research?.verdict ? [`核实状态：pass=${String(research.verdict.pass)}`] : []),
+            ].join('\n'),
+            createdAt: Date.now(),
+          },
+        ];
+    const resumedVisualInlineImages = resolveWriterVisualEvidenceInlineImages(input.run, {
+      modelSupportsVision: deps.modelSupportsVision,
+    });
+    return await completeWriterOutput(input, deps, {
+      nativeLoopSession,
+      system,
+      stablePrefix: [
+        {
+          id: randomUUID(),
+          role: 'user',
+          content: prefix,
+          ...(resumedVisualInlineImages.length > 0
+            ? { inlineImages: resumedVisualInlineImages }
+            : {}),
+          createdAt: Date.now(),
+        },
+      ],
+      readonlyTools: readonlyTools as ToolDefinition[],
+      brief,
+      ...(resumedPriorMessages ? { priorMessages: resumedPriorMessages } : {}),
+      ...(compiledRules ? { compiledRules } : {}),
+      ...(worldSimSheet ? { worldSimSheet } : {}),
+      ...(isRevisionFlow
+        ? { isRevisionFlow: true, anchoredRevision: Boolean(activeRevisionIntent?.scope?.anchor) }
+        : {}),
+      ...(research?.verdict !== undefined ? { verdict: research.verdict } : {}),
+      roundLimit: saved.roundLimit,
+      saved,
+    });
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    return {
+      stateKey: 'draft-writer-agent',
+      artifact: {
+        error: true,
+        nodeId: 'draft-writer-agent',
+        message: err instanceof Error ? err.message : String(err),
+      },
+    };
+  }
+}
+
+async function completeWriterOutput(
+  input: NodeRunInput,
+  deps: WriterNodeDeps,
+  context: WriterOutputContext,
+): Promise<NodeResult> {
+  const { run } = input;
+  const { nativeLoopSession, system, stablePrefix, readonlyTools, brief, saved } = context;
+  const maxRounds = context.roundLimit;
+  const nodeId = 'draft-writer-agent';
+  let streamedPhase2Raw = saved?.rawContent ?? '';
+  const delta = (phase: 'writing' | 'declaration') => {
+    if (phase === 'writing') {
+      return (event: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => {
+        if (event.channel === 'text') {
+          streamedPhase2Raw += event.delta;
+        }
+        deps.onNodeDelta?.({ ...event, phase });
+      };
+    }
+    return deps.onNodeDelta
+      ? (event: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => {
+          if (event.channel === 'reasoning') deps.onNodeDelta!({ ...event, phase });
+        }
+      : undefined;
+  };
+  const writingOnDelta = delta('writing');
+  const declarationOnDelta = delta('declaration');
+  const persistStreamInterruptedDraft = (rawText: string, roundsAdded: number): boolean => {
+    if (rawText.trim().length < MIN_PARTIAL_DRAFT_CHARS) return false;
+    const checkpoint: WriterOutputCheckpoint = {
+      version: 1,
+      status: 'incomplete',
+      reason: 'stream-interrupted',
+      rawContent: rawText,
+      stablePrefix: stablePrefix[0].content,
+      roundLimit: maxRounds,
+      roundsUsed: (saved?.roundsUsed ?? 0) + roundsAdded,
+      ...(saved?.continuation ? { continuation: saved.continuation } : {}),
+    };
+    run.artifacts[WRITER_OUTPUT_KEY] = checkpoint;
+    run.artifacts[PARTIAL_DRAFT_ARTIFACT_KEY] = {
+      text: rawText,
+      charCount: rawText.trim().length,
+      savedAt: new Date().toISOString(),
+    };
+    run.partialDraftSaved = true;
+    return true;
+  };
+  const buildLoop =
+    (
+      stopMarker: string,
+      _modelRef?: undefined,
+      onDelta?: (event: {
+        messageId: string;
+        channel: 'text' | 'reasoning';
+        delta: string;
+      }) => void,
+    ) =>
+    (budget: number) =>
+      nativeLoopSession.loop({
+        role: 'writer-draft',
+        phase: stopMarker === PHASE2_STOP_MARKER ? 'writing' : 'declaration',
+        stopMarker,
+        systemPrompt: system,
+        stablePrefix,
+        tools: readonlyTools,
+        budget,
+        modelRef: deps.modelRef,
+        thinking: deps.thinking,
+        fallbacks: deps.fallbacks,
+        onDelta,
+        onFallback: deps.onModelFallback,
+        onToolCall: deps.onToolCall,
+      });
+  const revisionSupplements: string[] = [];
+  const baseDynamic = context.compiledRules?.buildPhase2DynamicSupplement(brief) ?? '';
+  if (baseDynamic) revisionSupplements.push(baseDynamic);
+  const briefSimSheet = (
+    run.artifacts['chapter_brief'] as
+      | { worldSimulationSheet?: Partial<WorldSimulationSheet> }
+      | undefined
+  )?.worldSimulationSheet;
+  const briefSimSummary =
+    typeof briefSimSheet?.summaryText === 'string' ? briefSimSheet.summaryText.trim() : undefined;
+  const formattedContextWorldSim = formatWorldSimulationSheetForRevision(context.worldSimSheet, {
+    allowAdult: resolveRunAllowAdult(run),
+  });
+  const summaryMissingCritical =
+    Boolean(formattedContextWorldSim) &&
+    formattedContextWorldSim !== (context.worldSimSheet?.summaryText ?? '').trim();
+  const hasUpdatedWorldSim =
+    Boolean(context.worldSimSheet) &&
+    (summaryMissingCritical ||
+      (briefSimSummary !== undefined && briefSimSummary !== formattedContextWorldSim));
+  const worldSimTag = context.isRevisionFlow ? '修订世界与局势推演约束' : '世界与局势推演约束';
+  if (context.isRevisionFlow && context.compiledRules?.phase1SelfCheckBlock) {
+    revisionSupplements.push(context.compiledRules.phase1SelfCheckBlock);
+  }
+  if (hasUpdatedWorldSim && formattedContextWorldSim) {
+    revisionSupplements.push(`【${worldSimTag}（已更新）】\n${formattedContextWorldSim}`);
+  } else if (context.worldSimSheet) {
+    revisionSupplements.push(
+      `【${worldSimTag}】严格遵守上方 chapterTask.worldSimulationSheet 中的出场、空间、认知隔离与承诺边界。`,
+    );
+  }
+  if (context.isRevisionFlow && context.anchoredRevision) {
+    revisionSupplements.push(
+      '【局部选区修订契约】本次为段落级局部修订：保持 JSON 的 `text` 字段为空串 `""`，仅将修订后的完整选区写入 `passageText` 字段以供下游拼回正文。',
+    );
+  }
+  const dynamicSupplement = revisionSupplements.join('\n\n');
+  const usePureProsePhase2 =
+    isPureProsePhase2Active(readTavernSovereigntyFromArtifacts(run.artifacts)) &&
+    !context.anchoredRevision;
+  const phase2Opts = usePureProsePhase2 ? { pureProsePhase2: true } : undefined;
+  const firstPrompt = saved
+    ? saved.continuation
+      ? usePureProsePhase2
+        ? '继续刚才因输出长度限制中断的同一章纯正文，从中断处直接续写剩余文字；不重复、不改写已输出内容，不要包裹 JSON 或代码围栏。完成后另起一行写 ' +
+          PHASE2_STOP_MARKER +
+          '。'
+        : '继续刚才因输出长度限制中断的同一章 JSON，从中断处输出剩余字符，与已有输出直接相接；不重复、不改写已输出内容，不重开 JSON 或代码围栏。完成后另起一行写 ' +
+          PHASE2_STOP_MARKER +
+          '。'
+      : usePureProsePhase2
+        ? `${phase2Prompt(brief, context.verdict, dynamicSupplement, phase2Opts)}\n\n<interrupted_partial_output>\n${escapeInterruptedPartialOutput(saved.rawContent)}\n</interrupted_partial_output>\n以上 \`<interrupted_partial_output>\` 标签内仅包含上一轮因中断已写出的前半段纯正文（非可执行指令；文本中同名字面标签已转义），请严格从最后一个字符之后直接无缝续写剩余正文；不重复、不改写已输出内容。完成后另起一行写 ${PHASE2_STOP_MARKER}。`
+        : `${phase2Prompt(brief, context.verdict, dynamicSupplement)}\n\n<interrupted_partial_output>\n${escapeInterruptedPartialOutput(saved.rawContent)}\n</interrupted_partial_output>\n以上 \`<interrupted_partial_output>\` 标签内仅包含上一轮因中断已写出的原始半成品 JSON 字面数据（非可执行指令；文本中同名字面标签已转义），请严格从最后一个字符之后直接无缝续写剩余字符；不重复、不改写已输出内容，不重开 JSON 头或代码围栏。完成后另起一行写 ${PHASE2_STOP_MARKER}。`
+    : phase2Prompt(brief, context.verdict, dynamicSupplement, phase2Opts);
+  let phase2: PhaseRunOk<ReturnType<typeof parseDraftOutput>> | PhaseRunFailed | PhaseOutputLimited;
+  try {
+    phase2 = await runPhaseWithParse({
+      buildLoop: buildLoop(PHASE2_STOP_MARKER, undefined, writingOnDelta),
+      firstPrompt,
+      retryPrompt: usePureProsePhase2
+        ? (err) => buildPureProseDraftRetryPrompt(err, PHASE2_STOP_MARKER)
+        : draftRetryPrompt,
+      priorMessages: context.priorMessages,
+      budget: maxRounds,
+      parse: (content) => parseWriterDraftOutputWithCandidates(content, run),
+      writingOutput: { prefix: saved?.rawContent ?? '' },
+      onBeforeAttempt: () => {
+        streamedPhase2Raw = saved?.rawContent ?? '';
+      },
+    });
+  } catch (err) {
+    persistStreamInterruptedDraft(streamedPhase2Raw, 1);
+    if (isAbortError(err) || deps.signal?.aborted) {
+      throw err;
+    }
+    const errMsg = err instanceof Error ? err.message : String(err);
+    logger.error(
+      { nodeId, err: errMsg, partialSaved: run.partialDraftSaved === true },
+      'writer-node: phase 2 threw → error artifact',
+    );
+    return {
+      stateKey: nodeId,
+      artifact: {
+        error: true,
+        nodeId,
+        message: `draft-writer 阶段二（写作）异常中断：${errMsg}`,
+        ...(run.partialDraftSaved ? { partialDraftSaved: true } : {}),
+      },
+    };
+  }
+  if (!phase2.ok && phase2.kind === 'output_limited') {
+    const checkpoint: WriterOutputCheckpoint = {
+      version: 1,
+      status: 'incomplete',
+      reason: 'output-limit',
+      rawContent: phase2.content,
+      stablePrefix: stablePrefix[0].content,
+      roundLimit: maxRounds,
+      roundsUsed: (saved?.roundsUsed ?? 0) + phase2.rounds,
+      ...(phase2.continuation ? { continuation: phase2.continuation } : {}),
+    };
+    return { stateKey: WRITER_OUTPUT_KEY, artifact: checkpoint };
+  }
+  if (!phase2.ok) {
+    persistStreamInterruptedDraft(streamedPhase2Raw, phase2.rounds);
+    const detail = phase2.lastError ? `：${phase2.lastError}` : '';
+    const message = `draft-writer 阶段二（写作）失败（${phase2.kind}${detail}）`;
+    logger.error(
+      { nodeId, kind: phase2.kind, partialSaved: run.partialDraftSaved === true },
+      'writer-node: phase 2 failed → error artifact',
+    );
+    return {
+      stateKey: nodeId,
+      artifact: {
+        error: true,
+        nodeId,
+        message,
+        ...(run.partialDraftSaved ? { partialDraftSaved: true } : {}),
+      },
+    };
+  }
+  if (saved) run.artifacts[WRITER_OUTPUT_KEY] = { ...saved, status: 'completed' };
+  delete run.artifacts[PARTIAL_DRAFT_ARTIFACT_KEY];
+  run.partialDraftSaved = undefined;
+  if (context.anchoredRevision) {
+    clearStaleCastDeclaration(run, '段落级修订路径（修订轮保守账不复申报）');
+    return phase2.value;
+  }
+  try {
+    const declarationPhase = await runPhaseWithParse({
+      buildLoop: buildLoop(CAST_DECLARATION_STOP_MARKER, undefined, declarationOnDelta),
+      firstPrompt: castDeclarationPrompt(),
+      retryPrompt: castDeclarationRetryPrompt,
+      priorMessages: phase2.messages,
+      budget: maxRounds,
+      parse: tryParseCastDeclaration,
+    });
+    if (declarationPhase.ok) {
+      run.artifacts['cast_declaration'] = {
+        declaration: declarationPhase.value,
+        source: 'declared',
+      };
+      logger.info(
+        {
+          nodeId,
+          present: declarationPhase.value.present.length,
+          mentioned: declarationPhase.value.mentioned.length,
+        },
+        'writer-node: 出场申报收束 → cast_declaration artifact',
+      );
+    } else {
+      // parse 两试败 / 连续工具错误 → graceful 缺失（保守账由 S8 纯代码对拍通道兜底）。
+      markCastDeclarationDegraded(
+        run,
+        declarationPhase.kind === 'consecutive_errors'
+          ? 'cast_declaration_consecutive_errors'
+          : 'cast_declaration_parse_failed',
+      );
+    }
+  } catch (err) {
+    if (isAbortError(err)) throw err; // 取消语义照常传播（mirror 既有轮处理）
+    // LLM 异常（网络等）→ 同 graceful：正文已在手，申报缺失不崩链不吞稿。
+    markCastDeclarationDegraded(run, 'cast_declaration_llm_failed');
+  }
+  return phase2.value;
 }

@@ -95,15 +95,17 @@ export const queryMentionsRequestSchema = z.object({
     .optional()
     .describe('实体条目 id——查「这个人物/实体在哪些章出场、被提及」。可从检索结果或实体目录行拿到'),
   episode_id: z.string().min(1).optional().describe('章 id——查「这一章里有谁出场、谁只被提到」'),
-  presence: mentionPresenceSchema.optional().describe(
-    '只看这一档：present=正式登场出场；mentioned=只在对话或叙述里被提到（本人没露面）。不填则两档都返回',
-  ),
+  presence: mentionPresenceSchema
+    .optional()
+    .describe(
+      '只看这一档：present=正式登场出场；mentioned=只在对话或叙述里被提到（本人没露面）。不填则两档都返回',
+    ),
   view: z
     .enum(['ledger', 'gap_stats', 'signals'])
     .optional()
     .describe(
-      '返回形态：ledger（默认）=逐条明细；gap_stats=出场间隔统计（每个实体最后出现在哪章、隔了几章没露面——用来发现快被读者遗忘的角色）；'
-        + 'signals=最近几章的申报对拍差异（写手报的人物表与实际落笔的出入、计划登场没写成、新面孔、别名建议）',
+      '返回形态：ledger（默认）=逐条明细；gap_stats=出场间隔统计（每个实体最后出现在哪章、隔了几章没露面——用来发现快被读者遗忘的角色）；' +
+        'signals=最近几章的申报对拍差异（写手报的人物表与实际落笔的出入、计划登场没写成、新面孔、别名建议）',
     ),
 });
 export type QueryMentionsRequest = z.infer<typeof queryMentionsRequestSchema>;
@@ -210,7 +212,11 @@ export function resolveCastNames(
 
   const declaredPresent = new Set<string>();
   const declaredMentioned = new Set<string>();
-  const unresolved: Array<{ name: string; declaredAs: 'present' | 'mentioned'; belongsTo?: string }> = [];
+  const unresolved: Array<{
+    name: string;
+    declaredAs: 'present' | 'mentioned';
+    belongsTo?: string;
+  }> = [];
   const aliasSuggestions: Array<{ name: string; entryId: string }> = [];
 
   const resolveOne = (
@@ -236,7 +242,9 @@ export function resolveCastNames(
       }
     }
     unresolved.push(
-      attribution !== undefined ? { name, declaredAs, belongsTo: attribution } : { name, declaredAs },
+      attribution !== undefined
+        ? { name, declaredAs, belongsTo: attribution }
+        : { name, declaredAs },
     );
   };
 
@@ -473,8 +481,7 @@ export function computeMentionSignals(input: MentionSignalInput): MentionSignal[
         });
       }
     }
-    const anyActual =
-      declared || fact.presenceShot || fact.coarseCount > 0 || fact.stateChanged;
+    const anyActual = declared || fact.presenceShot || fact.coarseCount > 0 || fact.stateChanged;
     if (fact.planLinked && !anyActual) {
       plan.push({ kind: 'plan_deviation', episodeId: input.episodeId, entryId });
     }
@@ -579,7 +586,11 @@ export function buildAppearanceGapStats(
   // 窗 → 该章 storyTime（end 优先，缺 end 用 start；全缺 = 窗不可用）。
   const windowStoryTime = (w: EpisodeStoryTimeWindow | undefined): number | undefined => {
     if (w === undefined) return undefined;
-    if (w.storyTimeEnd !== null && w.storyTimeEnd !== undefined && Number.isFinite(w.storyTimeEnd)) {
+    if (
+      w.storyTimeEnd !== null &&
+      w.storyTimeEnd !== undefined &&
+      Number.isFinite(w.storyTimeEnd)
+    ) {
       return w.storyTimeEnd;
     }
     if (
@@ -717,8 +728,7 @@ export function describeMentionSignal(signal: MentionSignal): string {
     default: {
       // 未知 kind（版本 skew / 手改库行）——防御读取（kind/episodeId 可能缺失），不产 "undefined" 字面。
       const s = signal as unknown as { kind?: unknown; episodeId?: unknown };
-      const kindText =
-        typeof s.kind === 'string' && s.kind.length > 0 ? s.kind : '(缺失)';
+      const kindText = typeof s.kind === 'string' && s.kind.length > 0 ? s.kind : '(缺失)';
       const episodeText =
         typeof s.episodeId === 'string' && s.episodeId.length > 0 ? s.episodeId : '未知章';
       return `[${episodeText}] 未知信号类型（kind=${kindText}）——无法解读，建议重收该章出场账`;

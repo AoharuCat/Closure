@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { describe, test, expect, afterAll } from 'vitest';
 import type { Page } from '@playwright/test';
 import {
   parseSelector,
@@ -37,7 +37,8 @@ interface MockOptions {
   checked?: boolean;
   /** When set, the named locator method rejects (to exercise error handling). */
   reject?: 'click' | 'fill' | 'innerText' | 'waitFor' | 'isChecked';
-}function makeMockWindow(opts: MockOptions = {}): { win: Page; calls: RecordedCall[] } {
+}
+function makeMockWindow(opts: MockOptions = {}): { win: Page; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
 
   const maybeReject = (name: string, fn: () => Promise<unknown>): Promise<unknown> => {
@@ -47,7 +48,8 @@ interface MockOptions {
 
   // A self-returning mock locator so `.locator(...).locator(...)` chains work.
   const mockLoc = {
-    click: (o?: unknown) => maybeReject('click', async () => calls.push({ fn: 'loc.click', args: [o] })),
+    click: (o?: unknown) =>
+      maybeReject('click', async () => calls.push({ fn: 'loc.click', args: [o] })),
     fill: (t: unknown, o?: unknown) =>
       maybeReject('fill', async () => calls.push({ fn: 'loc.fill', args: [t, o] })),
     innerText: (o?: unknown) =>
@@ -55,7 +57,8 @@ interface MockOptions {
         calls.push({ fn: 'loc.innerText', args: [o] });
         return opts.innerText ?? 'mock-text';
       }),
-    waitFor: (o?: unknown) => maybeReject('waitFor', async () => calls.push({ fn: 'loc.waitFor', args: [o] })),
+    waitFor: (o?: unknown) =>
+      maybeReject('waitFor', async () => calls.push({ fn: 'loc.waitFor', args: [o] })),
     isChecked: (o?: unknown) =>
       maybeReject('isChecked', async () => {
         calls.push({ fn: 'loc.isChecked', args: [o] });
@@ -100,13 +103,18 @@ interface MockOptions {
       if (src.includes('querySelector')) return Promise.resolve(opts.onKeyPage ?? false);
       return Promise.resolve(undefined);
     },
-    keyboard: { press: (k: unknown) => Promise.resolve(calls.push({ fn: 'keyboard.press', args: [k] })) },
+    keyboard: {
+      press: (k: unknown) => Promise.resolve(calls.push({ fn: 'keyboard.press', args: [k] })),
+    },
   };
 
   return { win: win as unknown as Page, calls };
 }
 
-function makeCtx(win: Page, screenshotFn?: DriveContext['screenshotFn']): { ctx: DriveContext; dir: string } {
+function makeCtx(
+  win: Page,
+  screenshotFn?: DriveContext['screenshotFn'],
+): { ctx: DriveContext; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), 'e2e-drive-'));
   const ctx: DriveContext = { window: win, artifactsDir: dir, screenshotFn };
   return { ctx, dir };
@@ -120,7 +128,7 @@ function callsOf(calls: RecordedCall[], fn: string): RecordedCall[] {
 // parseSelector (pure)
 // ===========================================================================
 
-test.describe('parseSelector (pure)', () => {
+describe('parseSelector (pure)', () => {
   test('data:<attr>=<value> -> data descriptor', () => {
     expect(parseSelector('data:node-id=scene-1')).toEqual({
       kind: 'data',
@@ -130,7 +138,11 @@ test.describe('parseSelector (pure)', () => {
   });
 
   test('data: with a value containing "=" keeps it in the value', () => {
-    expect(parseSelector('data:edge-id=a=b')).toEqual({ kind: 'data', attr: 'edge-id', value: 'a=b' });
+    expect(parseSelector('data:edge-id=a=b')).toEqual({
+      kind: 'data',
+      attr: 'edge-id',
+      value: 'a=b',
+    });
   });
 
   test('text:<text> -> text descriptor', () => {
@@ -138,7 +150,10 @@ test.describe('parseSelector (pure)', () => {
   });
 
   test('bare CSS selector -> css descriptor', () => {
-    expect(parseSelector('.agent-input-textarea')).toEqual({ kind: 'css', selector: '.agent-input-textarea' });
+    expect(parseSelector('.agent-input-textarea')).toEqual({
+      kind: 'css',
+      selector: '.agent-input-textarea',
+    });
   });
 
   test('data: without "=" falls back to css', () => {
@@ -154,11 +169,13 @@ test.describe('parseSelector (pure)', () => {
 // locatorFor / locatorFromBody (mock window)
 // ===========================================================================
 
-test.describe('locatorFor / locatorFromBody', () => {
+describe('locatorFor / locatorFromBody', () => {
   test('data descriptor -> [data-attr="value"] css', () => {
     const { win, calls } = makeMockWindow();
     locatorFor(win, 'data:node-id=scene-1');
-    expect(callsOf(calls, 'locator')).toEqual([{ fn: 'locator', args: ['[data-node-id="scene-1"]', undefined] }]);
+    expect(callsOf(calls, 'locator')).toEqual([
+      { fn: 'locator', args: ['[data-node-id="scene-1"]', undefined] },
+    ]);
   });
 
   test('text descriptor -> getByText', () => {
@@ -198,7 +215,7 @@ test.describe('locatorFor / locatorFromBody', () => {
 // timeoutFromBody / isLikelyKeyField / navButtonCssFor (pure)
 // ===========================================================================
 
-test.describe('timeoutFromBody (pure)', () => {
+describe('timeoutFromBody (pure)', () => {
   test('returns a positive number', () => {
     expect(timeoutFromBody({ timeout: 5000 })).toBe(5000);
   });
@@ -216,7 +233,7 @@ test.describe('timeoutFromBody (pure)', () => {
   });
 });
 
-test.describe('isLikelyKeyField (pure)', () => {
+describe('isLikelyKeyField (pure)', () => {
   test('refuses api-key-ish selectors', () => {
     expect(isLikelyKeyField('.form-field-input[type="password"]')).toBe(true);
     expect(isLikelyKeyField('data:field=apiKey')).toBe(true);
@@ -234,7 +251,7 @@ test.describe('isLikelyKeyField (pure)', () => {
   });
 });
 
-test.describe('navButtonCssFor (pure)', () => {
+describe('navButtonCssFor (pure)', () => {
   test('returns css targeting the icon ligature for known pages', () => {
     expect(navButtonCssFor('structure')).toBe(
       '.icon-rail-btn:has(span.material-symbols-outlined:text-is("account_tree"))',
@@ -263,11 +280,17 @@ test.describe('navButtonCssFor (pure)', () => {
 // dispatchRoute - handlers (mock window)
 // ===========================================================================
 
-test.describe('dispatchRoute: POST /click', () => {
+describe('dispatchRoute: POST /click', () => {
   test('clicks by selector (data:)', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/click', new URLSearchParams(), { selector: 'data:node-id=scene-1' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/click',
+      new URLSearchParams(),
+      { selector: 'data:node-id=scene-1' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'locator')[0].args[0]).toBe('[data-node-id="scene-1"]');
     expect(callsOf(calls, 'loc.click')).toHaveLength(1);
@@ -292,16 +315,28 @@ test.describe('dispatchRoute: POST /click', () => {
   test('click rejection -> {ok:false,error} (server never crashes)', async () => {
     const { win } = makeMockWindow({ reject: 'click' });
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/click', new URLSearchParams(), { selector: '.x' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/click',
+      new URLSearchParams(),
+      { selector: '.x' },
+      ctx,
+    );
     expect(res).toEqual({ ok: false, error: 'click boom' });
   });
 });
 
-test.describe('dispatchRoute: POST /type', () => {
+describe('dispatchRoute: POST /type', () => {
   test('fills the located input', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/type', new URLSearchParams(), { selector: '.x', text: 'hello' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/type',
+      new URLSearchParams(),
+      { selector: '.x', text: 'hello' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'loc.fill')[0].args[0]).toBe('hello');
   });
@@ -309,19 +344,31 @@ test.describe('dispatchRoute: POST /type', () => {
   test('missing text -> {ok:false}', async () => {
     const { win } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/type', new URLSearchParams(), { selector: '.x' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/type',
+      new URLSearchParams(),
+      { selector: '.x' },
+      ctx,
+    );
     expect(res.ok).toBe(false);
   });
 });
 
-test.describe('dispatchRoute: POST /snapshot', () => {
+describe('dispatchRoute: POST /snapshot', () => {
   test('screenshots + returns screenshotPath + a11y domText', async () => {
     const { win } = makeMockWindow({ a11y: 'object' });
     const screenshotCalls: string[] = [];
     const { ctx, dir } = makeCtx(win, async (_w, step) => {
       screenshotCalls.push(step);
     });
-    const res = await dispatchRoute('POST', '/snapshot', new URLSearchParams(), { step: 'plan' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/snapshot',
+      new URLSearchParams(),
+      { step: 'plan' },
+      ctx,
+    );
     expect(res.ok).toBe(true);
     expect(screenshotCalls).toEqual(['plan']);
     expect(res.screenshotPath).toBe(join(dir, 'plan.png'));
@@ -368,7 +415,7 @@ test.describe('dispatchRoute: POST /snapshot', () => {
   });
 });
 
-test.describe('dispatchRoute: GET /read', () => {
+describe('dispatchRoute: GET /read', () => {
   test('returns the element innerText', async () => {
     const { win } = makeMockWindow({ innerText: 'scene text' });
     const { ctx } = makeCtx(win);
@@ -395,11 +442,17 @@ test.describe('dispatchRoute: GET /read', () => {
   });
 });
 
-test.describe('dispatchRoute: POST /send-agent-message', () => {
+describe('dispatchRoute: POST /send-agent-message', () => {
   test('fills the AgentInput textarea + clicks send', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/send-agent-message', new URLSearchParams(), { text: '写辉夜姬' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/send-agent-message',
+      new URLSearchParams(),
+      { text: '写辉夜姬' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     const locatorCalls = callsOf(calls, 'locator').map((c) => c.args[0]);
     expect(locatorCalls).toEqual(['.agent-input-textarea', '.agent-input-btn']);
@@ -415,7 +468,7 @@ test.describe('dispatchRoute: POST /send-agent-message', () => {
   });
 });
 
-test.describe('dispatchRoute: POST /accept-patch', () => {
+describe('dispatchRoute: POST /accept-patch', () => {
   test('no field -> just clicks apply', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
@@ -429,7 +482,13 @@ test.describe('dispatchRoute: POST /accept-patch', () => {
   test('field unchecked -> toggles checkbox then applies', async () => {
     const { win, calls } = makeMockWindow({ checked: false });
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/accept-patch', new URLSearchParams(), { field: '场景图谱' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/accept-patch',
+      new URLSearchParams(),
+      { field: '场景图谱' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'loc.isChecked')).toHaveLength(1);
     expect(callsOf(calls, 'loc.click')).toHaveLength(2); // checkbox + apply
@@ -438,7 +497,13 @@ test.describe('dispatchRoute: POST /accept-patch', () => {
   test('field already checked -> only applies (no toggle)', async () => {
     const { win, calls } = makeMockWindow({ checked: true });
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/accept-patch', new URLSearchParams(), { field: '场景图谱' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/accept-patch',
+      new URLSearchParams(),
+      { field: '场景图谱' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'loc.isChecked')).toHaveLength(1);
     expect(callsOf(calls, 'loc.click')).toHaveLength(1); // apply only
@@ -447,17 +512,29 @@ test.describe('dispatchRoute: POST /accept-patch', () => {
   test('field row not found (isChecked rejects) -> still applies', async () => {
     const { win, calls } = makeMockWindow({ reject: 'isChecked' });
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/accept-patch', new URLSearchParams(), { field: 'x' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/accept-patch',
+      new URLSearchParams(),
+      { field: 'x' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'loc.click')).toHaveLength(1); // apply still fires
   });
 });
 
-test.describe('dispatchRoute: POST /wait', () => {
+describe('dispatchRoute: POST /wait', () => {
   test('waits for a selector (first + visible)', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/wait', new URLSearchParams(), { selector: '.x' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/wait',
+      new URLSearchParams(),
+      { selector: '.x' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'loc.first')).toHaveLength(1);
     expect(callsOf(calls, 'loc.waitFor')).toHaveLength(1);
@@ -473,11 +550,17 @@ test.describe('dispatchRoute: POST /wait', () => {
   });
 });
 
-test.describe('dispatchRoute: POST /switch-page', () => {
+describe('dispatchRoute: POST /switch-page', () => {
   test('clicks the structure nav button', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/switch-page', new URLSearchParams(), { page: 'structure' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/switch-page',
+      new URLSearchParams(),
+      { page: 'structure' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'locator')[0].args[0]).toBe(
       '.icon-rail-btn:has(span.material-symbols-outlined:text-is("account_tree"))',
@@ -487,7 +570,13 @@ test.describe('dispatchRoute: POST /switch-page', () => {
   test('unknown page -> {ok:false} listing known pages', async () => {
     const { win } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/switch-page', new URLSearchParams(), { page: 'nope' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/switch-page',
+      new URLSearchParams(),
+      { page: 'nope' },
+      ctx,
+    );
     expect(res.ok).toBe(false);
     expect(res.error).toContain('unknown page');
     expect(res.error).toContain('structure');
@@ -501,11 +590,17 @@ test.describe('dispatchRoute: POST /switch-page', () => {
   });
 });
 
-test.describe('dispatchRoute: POST /press-key', () => {
+describe('dispatchRoute: POST /press-key', () => {
   test('presses the key', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/press-key', new URLSearchParams(), { key: 'Enter' }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/press-key',
+      new URLSearchParams(),
+      { key: 'Enter' },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     expect(callsOf(calls, 'keyboard.press')[0].args[0]).toBe('Enter');
   });
@@ -518,12 +613,18 @@ test.describe('dispatchRoute: POST /press-key', () => {
   });
 });
 
-test.describe('dispatchRoute: POST /set-input-files', () => {
+describe('dispatchRoute: POST /set-input-files', () => {
   test('sets files on the located input', async () => {
     const { win, calls } = makeMockWindow();
     const { ctx } = makeCtx(win);
     const files = ['D:/a/novel.txt', 'D:/a/other.epub'];
-    const res = await dispatchRoute('POST', '/set-input-files', new URLSearchParams(), { selector: '.materials-fileinput', files }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/set-input-files',
+      new URLSearchParams(),
+      { selector: '.materials-fileinput', files },
+      ctx,
+    );
     expect(res).toEqual({ ok: true });
     const c = callsOf(calls, 'loc.setInputFiles')[0];
     expect(c.args[0]).toEqual(files);
@@ -532,21 +633,39 @@ test.describe('dispatchRoute: POST /set-input-files', () => {
   test('missing/empty files -> {ok:false}', async () => {
     const { win } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const empty = await dispatchRoute('POST', '/set-input-files', new URLSearchParams(), { selector: '.a', files: [] }, ctx);
+    const empty = await dispatchRoute(
+      'POST',
+      '/set-input-files',
+      new URLSearchParams(),
+      { selector: '.a', files: [] },
+      ctx,
+    );
     expect(empty.ok).toBe(false);
-    const missing = await dispatchRoute('POST', '/set-input-files', new URLSearchParams(), { selector: '.a' }, ctx);
+    const missing = await dispatchRoute(
+      'POST',
+      '/set-input-files',
+      new URLSearchParams(),
+      { selector: '.a' },
+      ctx,
+    );
     expect(missing.ok).toBe(false);
   });
 
   test('non-string file entry -> {ok:false}', async () => {
     const { win } = makeMockWindow();
     const { ctx } = makeCtx(win);
-    const res = await dispatchRoute('POST', '/set-input-files', new URLSearchParams(), { selector: '.a', files: ['ok', ''] }, ctx);
+    const res = await dispatchRoute(
+      'POST',
+      '/set-input-files',
+      new URLSearchParams(),
+      { selector: '.a', files: ['ok', ''] },
+      ctx,
+    );
     expect(res.ok).toBe(false);
   });
 });
 
-test.describe('dispatchRoute: POST /close + unknown routes', () => {
+describe('dispatchRoute: POST /close + unknown routes', () => {
   test('POST /close -> {ok:true,closing:true}', async () => {
     const { win } = makeMockWindow();
     const { ctx } = makeCtx(win);
@@ -567,7 +686,7 @@ test.describe('dispatchRoute: POST /close + unknown routes', () => {
 // cleanup
 // ===========================================================================
 
-test.afterAll(() => {
+afterAll(() => {
   // tmp dirs are OS-managed; no per-test cleanup needed (mkdtempSync creates
   // unique dirs). This is a placeholder so the suite reads symmetrically.
   void rmSync(join(tmpdir(), 'e2e-drive-cleanup-marker'), { force: true });

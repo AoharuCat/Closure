@@ -7,7 +7,8 @@
  * gitFirstNode.test.ts 用真 isomorphic-git 钉（CR-28）。electron 只 mock ipcMain
  * （registerProjectFileIpc 唯一用到的 electron 面）。
  */
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import os from 'node:os';
 import { rmBestEffort } from './rmBestEffort';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,16 +19,25 @@ const { handle, initRepo } = vi.hoisted(() => ({
 }));
 
 vi.mock('electron', () => ({ ipcMain: { handle } }));
-vi.mock('../main/ipc/gitIpc', () => ({ initRepo }));
+vi.mock('../main/ipc/gitIpc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/gitIpc')>()),
+  initRepo,
+}));
 
 import { registerProjectFileIpc } from '../main/ipc/projectFileIpc';
 import { initProjectsRoot } from '../main/ipc/pathGuard';
 
 // 尾段必须是 Closure（initProjectsRoot 语义：documents 参数 + '/Closure'），
-// mirror createDirectoryGuard.test.ts 的根构造。
-const TEST_ROOT = path.join(process.cwd(), 'test-tmp-create-git-init', 'Closure');
+// 使用 os.tmpdir() + afterEach rmBestEffort 杜绝在仓库工作树遗留 test-tmp-create-git-init。
+let testBase = '';
+let TEST_ROOT = '';
 
-/** handler 首参是 ipc event（unused），测试传 {} 占位（mirror fieldSyncIpc.test 调用形）。 */
+const mainFrame = { isDestroyed: () => false };
+const mainEvent = {
+  sender: { id: 1, mainFrame, isDestroyed: () => false },
+  senderFrame: mainFrame,
+};
+
 function createHandler(): (event: unknown, parentDir: string, name: string) => Promise<string> {
   const call = handle.mock.calls.find((c) => c[0] === 'project:create-directory');
   if (!call) throw new Error('project:create-directory handler not registered');
@@ -39,24 +49,39 @@ describe('project:create-directory → initRepo 接线（新项目自动开版�
     handle.mockReset();
     initRepo.mockReset();
     initRepo.mockResolvedValue({ initialized: true });
-    rmBestEffort(TEST_ROOT);
-    initProjectsRoot(path.dirname(TEST_ROOT));
+    testBase = mkdtempSync(path.join(os.tmpdir(), 'closure-create-git-init-'));
+    TEST_ROOT = path.join(testBase, 'Closure');
+    mkdirSync(TEST_ROOT, { recursive: true });
+    initProjectsRoot(testBase);
   });
 
   afterEach(() => {
-    rmBestEffort(TEST_ROOT);
+    if (testBase) {
+      rmBestEffort(testBase);
+      testBase = '';
+    }
   });
 
   it('新项目目录创建后对它调 initRepo（版本管理从创建起开启）', async () => {
     registerProjectFileIpc();
     const handler = createHandler();
 
-    const projectDir = await handler({}, TEST_ROOT, '新小说');
+    const projectDir = await handler(mainEvent, TEST_ROOT, '新小说');
 
     expect(projectDir).toBe(path.join(TEST_ROOT, '新小说'));
     expect(existsSync(projectDir)).toBe(true);
     expect(initRepo).toHaveBeenCalledTimes(1);
     expect(initRepo).toHaveBeenCalledWith(projectDir);
+    const gitignorePath = path.join(projectDir, '.gitignore');
+    expect(existsSync(gitignorePath)).toBe(true);
+    const gitignoreContent = readFileSync(gitignorePath, 'utf-8');
+    expect(gitignoreContent).toContain('.orison/');
+    expect(gitignoreContent).toContain('.closure/');
+    expect(gitignoreContent).toContain('*.tmp');
+    expect(gitignoreContent).toContain('*.corrupt-*');
+    expect(gitignoreContent).toContain('*.pre-nwm-*');
+    expect(gitignoreContent).toContain('.env');
+    expect(gitignoreContent).toContain('.env.*');
   });
 
   it('initRepo 失败不阻塞项目创建（返回路径不抛——版本管理失败不该让新建项目失败）', async () => {
@@ -64,7 +89,7 @@ describe('project:create-directory → initRepo 接线（新项目自动开版�
     registerProjectFileIpc();
     const handler = createHandler();
 
-    const projectDir = await handler({}, TEST_ROOT, '另一本');
+    const projectDir = await handler(mainEvent, TEST_ROOT, '另一本');
 
     expect(projectDir).toBe(path.join(TEST_ROOT, '另一本'));
     expect(existsSync(projectDir)).toBe(true);
@@ -75,7 +100,7 @@ describe('project:create-directory → initRepo 接线（新项目自动开版�
     registerProjectFileIpc();
     const handler = createHandler();
 
-    await handler({}, TEST_ROOT, '已有目录');
+    await handler(mainEvent, TEST_ROOT, '已有目录');
 
     expect(initRepo).toHaveBeenCalledWith(path.join(TEST_ROOT, '已有目录'));
   });

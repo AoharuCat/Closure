@@ -56,7 +56,9 @@ describe('skill tool native loading', () => {
       workflowMode: 'prompt',
       assets: { references: [], scripts: [], assets: [] },
     }));
-    const ctx = makeCtx({ skillExecutor: { loadSkill, executeSkillByName: vi.fn(), runSubagent: vi.fn() } as any });
+    const ctx = makeCtx({
+      skillExecutor: { loadSkill, executeSkillByName: vi.fn(), runSubagent: vi.fn() } as any,
+    });
 
     await expect(skillTool.execute({ name: 'story', input: 'go' }, ctx)).resolves.toBeTruthy();
   });

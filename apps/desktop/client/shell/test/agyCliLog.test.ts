@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { classifyCliError, createAntigravityCliDriver } from '@orison/model-protocols';
+import { classifyCliError } from '@closure/model-protocols';
+import {
+  applyCliLine,
+  createCliTurnAccumulator,
+  finishCliTurn,
+} from '../../../../../packages/model-protocols/src/antigravityCli/events';
 
 import {
   agyCliLogDirFor,
@@ -12,7 +17,6 @@ import {
   isEmptyTurnFailure,
   observeAgyCliAgentState,
 } from '../main/ipc/agyCliLog';
-import { cliTestModel, cliTestRequest, fakeDriverEnv } from './agyDriverHarness';
 import { rmBestEffort } from './rmBestEffort';
 
 // ── R9：agy CLI 日志观测（定位 + agent 三态 + 落一行）──
@@ -69,8 +73,10 @@ describe('classifyAgyCliLog（三态归类，纯函数）', () => {
     expect(classifyAgyCliLog('').state).toBe('unknown');
     expect(classifyAgyCliLog('some unrelated log line\nanother').state).toBe('unknown');
     // 只命中一条判据行（进程刚起步 / 日志截断）→ 不判加载成功。
-    expect(classifyAgyCliLog('conversation_manager.go:451] Starting new conversation (agent=true)').state)
-      .toBe('unknown');
+    expect(
+      classifyAgyCliLog('conversation_manager.go:451] Starting new conversation (agent=true)')
+        .state,
+    ).toBe('unknown');
   });
 
   it('宽行号：行号漂移不破锚（09-12 :32 → 09-19 :188 形态）', () => {
@@ -276,7 +282,12 @@ describe('observeAgyCliAgentState（读一次 + 落一行）', () => {
       },
     };
     expect(() =>
-      observeAgyCliAgentState({ homeRoot, sessionId: 'sess-1', reason: 'session-open', sink: throwing }),
+      observeAgyCliAgentState({
+        homeRoot,
+        sessionId: 'sess-1',
+        reason: 'session-open',
+        sink: throwing,
+      }),
     ).not.toThrow();
   });
 
@@ -317,34 +328,33 @@ describe('isEmptyTurnFailure（空回合失败族判据，观测面专用）', (
     expect(isEmptyTurnFailure(err)).toBe(false);
   });
 
-  it('空 SUCCESS 终态（真 driver 产出 EMPTY 错误）→ true（文案交叉校验）', async () => {
+  it('空 SUCCESS 终态（finishCliTurn 产出 EMPTY 错误）→ true（文案交叉校验）', () => {
     // 治前形态是「拿手抄的 EMPTY 原文喂 classifyCliError」——协议层改文案用例照绿
-    //（零守门）。这里跑真 driver（fake spawn，零真进程），断言的 err 是 finishCliTurn →
-    // classifyCliError 真实产物：events.ts 文案漂移 = 本例红。
-    const env = fakeDriverEnv((proc) => {
-      proc.responder = () => proc.emitEvent({ type: 'result', status: 'SUCCESS', response: '' });
-    });
-    const driver = createAntigravityCliDriver(env.deps);
-    try {
-      const err = await driver.generateText(cliTestModel(), cliTestRequest()).then(
-        () => { throw new Error('expected the EMPTY turn to reject'); },
-        (e: unknown) => e,
-      );
-      expect(err).toBeInstanceOf(Error);
-      expect((err as { status?: number }).status).toBe(502);
-      expect(isEmptyTurnFailure(err)).toBe(true);
-      // 空 SUCCESS 的整 turn 一次重试（driver 内建）后仍空 → 两代进程各一次 spawn。
-      expect(env.spawns.length).toBe(2);
-    } finally {
-      driver.dispose();
-    }
+    //（零守门）。这里走真实 events.ts 累加器（createCliTurnAccumulator → applyCliLine →
+    // finishCliTurn → classifyCliError）：events.ts 文案漂移 = 本例红。
+    const { acc } = applyCliLine(
+      createCliTurnAccumulator(),
+      JSON.stringify({ type: 'result', status: 'SUCCESS', response: '' }),
+    );
+    const outcome = finishCliTurn(acc);
+    expect(outcome.kind).toBe('error');
+    if (outcome.kind !== 'error')
+      throw new Error('expected the EMPTY turn to produce error outcome');
+    const err = classifyCliError(outcome.message, '');
+    expect(err).toBeInstanceOf(Error);
+    expect((err as { status?: number }).status).toBe(502);
+    expect(isEmptyTurnFailure(err)).toBe(true);
   });
 
   it('非空回合族（abort / timeout / quota / 一般错误 / 非 Error）→ false', () => {
     const abort = new Error('aborted');
     abort.name = 'AbortError';
     expect(isEmptyTurnFailure(abort)).toBe(false);
-    expect(isEmptyTurnFailure(new Error('agy bridge turn exceeded 1800000ms (bridge print-timeout + grace outer belt)'))).toBe(false);
+    expect(
+      isEmptyTurnFailure(
+        new Error('agy bridge turn exceeded 1800000ms (bridge print-timeout + grace outer belt)'),
+      ),
+    ).toBe(false);
     expect(isEmptyTurnFailure(classifyCliError('quota exceeded for this model', ''))).toBe(false);
     expect(isEmptyTurnFailure(new Error('quota exceeded'))).toBe(false);
     expect(isEmptyTurnFailure(undefined)).toBe(false);

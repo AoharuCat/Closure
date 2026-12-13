@@ -15,8 +15,11 @@
  * mirror agentPanelManualCompact.test：mock IPC 边界，slice/组件真实跑；en locale 真实 i18n。
  */
 import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  (window as any).closureDesktop = {};
+});
 
 import { AgentPanel } from '../src/features/agent-panel/AgentPanel';
 import { useAppStore } from '../src/shared/store/appStore';
@@ -73,7 +76,35 @@ beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   __clearAgentEventTracks();
-  (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+  const bridge = window.closureDesktop as any;
+  for (const key of Object.keys(bridge)) delete bridge[key];
+  ((bridge as any).agent = {
+    ...((bridge as any).agent ?? {}),
+    ...{
+      abortAgentRun: vi.fn(),
+      streamAgentMessage: vi.fn(),
+      listAgentBgTasks: vi.fn(async () => ({ tasks: [] })),
+      listAgentSessions: vi.fn(async () => ({ sessions: [] })),
+    },
+  }),
+    ((bridge as any).chapter = {
+      ...((bridge as any).chapter ?? {}),
+      ...{ resumeChapterChain: vi.fn() },
+    }),
+    ((bridge as any).research = {
+      ...((bridge as any).research ?? {}),
+      ...{ activityList: vi.fn(async () => ({ activities: [] })) },
+    }),
+    ((bridge as any).workbench = {
+      ...((bridge as any).workbench ?? {}),
+      ...{
+        readNativeWorkbench: vi.fn(async () => undefined),
+        readNativeWorkbenchTarget: vi.fn(async () => undefined),
+        listNativeWorkbenchMessages: vi.fn(async () => ({ messages: [] })),
+        browseNativeWorkbenchDrafts: vi.fn(async () => ({ drafts: [] })),
+      },
+    }),
+    bridge;
 });
 
 afterEach(() => {
@@ -81,40 +112,90 @@ afterEach(() => {
   __clearAgentEventTracks();
 });
 
-const chapterReviewNotices = () => document.querySelectorAll('[data-review-pending-kind="chapter-review"]');
+const chapterReviewNotices = () =>
+  document.querySelectorAll('[data-review-pending-kind="chapter-review"]');
 
 describe('AgentPanel 后台链待审卡（CR-7）', () => {
-  it('后台 paused 链（非视图会话）→ 轻量卡渲染；跳转 = 写作页 + 选链 + 进审阅', async () => {
+  it('never revives a background paused chain as a review jump or automatic execution', () => {
     rememberSessionProject('chain-stub', 'I:/echo/project');
-    seedStore({
-      chainRunBySession: {
-        'chain-stub': { ...RUN_BASE, sessionId: 'chain-stub', status: 'paused' },
+    const chains = { 'chain-stub': { ...RUN_BASE, sessionId: 'chain-stub', status: 'paused' } };
+    const raw = {
+      'chain-stub': {
+        type: 'chapter_review',
+        stage: 'final',
+        draftContent: 'Unapplied background draft',
       },
+    };
+    seedStore({
+      chainRunBySession: chains,
+      pausedReviewBySession: raw,
+      writingView: 'manuscript',
+      writingChapterId: 'ch1',
     });
     render(<AgentPanel />);
-
-    expect(chapterReviewNotices()).toHaveLength(1);
-    await userEvent.click(screen.getByRole('button', { name: 'Open Writing page' }));
-
-    const s = useAppStore.getState();
-    expect(s.activePage).toBe('writing');
-    expect(s.selectedChainSessionId).toBe('chain-stub');
-    expect(s.writingPhase).toBe('review');
+    expect(chapterReviewNotices()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Open Writing page' })).toBeNull();
+    const state = useAppStore.getState();
+    expect(state.activePage).toBe('overview');
+    expect(state.selectedChainSessionId).toBeNull();
+    expect(state.writingPhase).toBe('run');
+    expect(state.writingView).toBe('manuscript');
+    expect(state.writingChapterId).toBe('ch1');
+    expect(state.chainRunBySession).toBe(chains);
+    expect(state.pausedReviewBySession).toBe(raw);
+    expect((window as any).closureDesktop.chapter.resumeChapterChain).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.agent.streamAgentMessage).not.toHaveBeenCalled();
   });
 
-  it('去重：视图会话自身的 paused 链只出既有卡一张（sid = agentSessionId 不进后台列表）', () => {
+  it('keeps original current-session checkpoint and native history without executable review cards', () => {
     rememberSessionProject('session-1', 'I:/echo/project');
+    const raw = {
+      'session-1': {
+        type: 'chapter_review',
+        stage: 'final',
+        draftContent: 'Original final draft',
+        resumeOptions: ['accept', 'redo', 'abort'],
+      },
+    };
+    const messages = [
+      {
+        id: 'saved-tool',
+        nativeEntryId: 'actual-saved-entry',
+        role: 'tool',
+        content: '',
+        createdAt: 1,
+        toolResults: [
+          { toolName: 'write_chapter', output: 'Old paused result', metadata: raw['session-1'] },
+        ],
+      },
+    ];
     seedStore({
-      chainRunBySession: {
-        'session-1': { ...RUN_BASE, sessionId: 'session-1', status: 'paused' },
-      },
-      pausedReviewBySession: {
-        'session-1': { type: 'chapter_review', stage: 'final', draftContent: '终稿。', resumeOptions: ['accept', 'redo', 'abort'] },
-      },
+      chainRunBySession: { 'session-1': { ...RUN_BASE, sessionId: 'session-1', status: 'paused' } },
+      pausedReviewBySession: raw,
+      agentMessages: messages,
     });
     render(<AgentPanel />);
+    expect(chapterReviewNotices()).toHaveLength(0);
+    expect(document.querySelector('.chapter-review-panel')).toBeNull();
+    expect(useAppStore.getState().pausedReviewBySession).toBe(raw);
+    expect(useAppStore.getState().agentMessages).toBe(messages);
+  });
 
-    expect(chapterReviewNotices()).toHaveLength(1);
+  it('keeps actual ask_author questions available despite legacy review payloads', () => {
+    const question = {
+      questionId: 'author-question',
+      question: 'Which ending should remain?',
+      createdAt: 1,
+    };
+    seedStore({
+      pendingQuestionsBySession: { 'session-1': [question] },
+      pausedReviewBySession: { 'session-1': { type: 'chapter_review', draftContent: 'Old draft' } },
+    });
+    render(<AgentPanel />);
+    expect(screen.getByText(question.question)).toBeInTheDocument();
+    expect(document.querySelector('.agent-question-card-textarea')).not.toBeNull();
+    expect(chapterReviewNotices()).toHaveLength(0);
+    expect(useAppStore.getState().pendingQuestionsBySession['session-1']?.[0]).toBe(question);
   });
 
   it('项目过滤 + 状态过滤：他项目 paused 链 / 本项目 running 链 → 不渲染', () => {

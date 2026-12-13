@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -19,7 +20,10 @@ function sleep(ms: number): Promise<void> {
 }
 
 /** 受控 outcome：测试桩 start 返回它，测试在时机成熟时 resolve 终态。 */
-function deferredOutcome(): { promise: Promise<BgTaskOutcome>; resolve: (outcome: BgTaskOutcome) => void } {
+function deferredOutcome(): {
+  promise: Promise<BgTaskOutcome>;
+  resolve: (outcome: BgTaskOutcome) => void;
+} {
   let resolve!: (outcome: BgTaskOutcome) => void;
   const promise = new Promise<BgTaskOutcome>((res) => {
     resolve = res;
@@ -42,9 +46,9 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
   });
 
   function diskRecords(): Array<Record<string, unknown>> {
-    return JSON.parse(readFileSync(path.join(projectPath, '.orison', 'bg-tasks.json'), 'utf-8')) as Array<
-      Record<string, unknown>
-    >;
+    return JSON.parse(
+      readFileSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'bg-tasks.json'), 'utf-8'),
+    ) as Array<Record<string, unknown>>;
   }
 
   it('dispatchBg 立返句柄：running 行先落盘；终态回写 result + 磁盘镜像', async () => {
@@ -63,7 +67,11 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
 
     // 立返（<1s 契约的记账面）：taskId 形态 + running 同步可见。
     expect(handle.taskId).toMatch(/^bg_/);
-    expect(handle).toMatchObject({ childSessionId: 'child-1', role: 'researcher', status: 'running' });
+    expect(handle).toMatchObject({
+      childSessionId: 'child-1',
+      role: 'researcher',
+      status: 'running',
+    });
     expect(registry.get(handle.taskId)?.status).toBe('running');
 
     // 运行中先写 running 行（design §4.2——崩溃后 reconcile 才有据可标 interrupted）。
@@ -83,7 +91,9 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('容量帽 MAX_BG_PER_PROJECT：第 4 个响亮拒绝（BgCapacityError），一个终态后放行', async () => {
-    const { getBgTaskRegistry, BgCapacityError, MAX_BG_PER_PROJECT } = await import('../src/runtime/bgTasks');
+    const { getBgTaskRegistry, BgCapacityError, MAX_BG_PER_PROJECT } = await import(
+      '../src/runtime/bgTasks'
+    );
     expect(MAX_BG_PER_PROJECT).toBe(3);
     const registry = getBgTaskRegistry();
     const outcomes = [deferredOutcome(), deferredOutcome(), deferredOutcome()];
@@ -118,7 +128,9 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     // 一个终态 → 放行。
     outcomes[0].resolve({ status: 'completed', content: 'ok' });
     await vi.waitFor(() => {
-      expect(registry.listByProject(projectPath).filter((r) => r.status === 'running')).toHaveLength(2);
+      expect(
+        registry.listByProject(projectPath).filter((r) => r.status === 'running'),
+      ).toHaveLength(2);
     });
     const handle = registry.dispatchBg({
       parentSessionId: 'leader-1',
@@ -181,9 +193,30 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     const a1 = hanging();
     const a2 = hanging();
     const b1 = hanging();
-    registry.dispatchBg({ parentSessionId: 'A', projectPath, role: 'r', prompt: 'x', notify: 'toast', start: a1.start });
-    registry.dispatchBg({ parentSessionId: 'A', projectPath, role: 'r', prompt: 'x', notify: 'toast', start: a2.start });
-    registry.dispatchBg({ parentSessionId: 'B', projectPath, role: 'r', prompt: 'x', notify: 'toast', start: b1.start });
+    registry.dispatchBg({
+      parentSessionId: 'A',
+      projectPath,
+      role: 'r',
+      prompt: 'x',
+      notify: 'toast',
+      start: a1.start,
+    });
+    registry.dispatchBg({
+      parentSessionId: 'A',
+      projectPath,
+      role: 'r',
+      prompt: 'x',
+      notify: 'toast',
+      start: a2.start,
+    });
+    registry.dispatchBg({
+      parentSessionId: 'B',
+      projectPath,
+      role: 'r',
+      prompt: 'x',
+      notify: 'toast',
+      start: b1.start,
+    });
 
     expect(cancelBgTasksForParent('A')).toBe(2);
     a1.resolve({ status: 'aborted' });
@@ -256,7 +289,9 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     }
     kept = registry.listByProject(projectPath);
     expect(kept).toHaveLength(11); // 10 帽内 + 1 running
-    expect(kept.some((r) => r.taskId === runningHandle.taskId && r.status === 'running')).toBe(true);
+    expect(kept.some((r) => r.taskId === runningHandle.taskId && r.status === 'running')).toBe(
+      true,
+    );
     // 未领取的 9 条全数保留（claimed !== true 永不淘汰）。
     expect(allIds.slice(3).every((id) => registry.get(id) !== undefined)).toBe(true);
     // 已领的前 2 条被淘汰（已领池内最老先出），第 3 条（最新已领）保留。
@@ -270,8 +305,10 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     expect(disk.some((r) => r.taskId === runningHandle.taskId)).toBe(true);
   });
 
-  it('看门狗（CR-6）：超时无终态 → settle failed 释放槽位；迟到真终态 last-write-wins 覆写', async () => {
-    const { getBgTaskRegistry, MAX_BG_PER_PROJECT, BG_TASK_TIMEOUT_MS } = await import('../src/runtime/bgTasks');
+  it('看门狗（CR-6 / Round 29）：超时无终态 → settle failed 释放槽位；自 abort 不覆写 failed，未续跑前迟到 completed 仍结算并清空 error', async () => {
+    const { getBgTaskRegistry, MAX_BG_PER_PROJECT, BG_TASK_TIMEOUT_MS } = await import(
+      '../src/runtime/bgTasks'
+    );
     const registry = getBgTaskRegistry();
     vi.useFakeTimers();
     try {
@@ -290,7 +327,7 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
       // 推进到看门狗线：强制 settle failed（槽位释放——容量帽检查放行新任务）。
       await vi.advanceTimersByTimeAsync(BG_TASK_TIMEOUT_MS + 1);
       expect(registry.get(handle.taskId)?.status).toBe('failed');
-      expect(registry.get(handle.taskId)?.error).toContain('超时');
+      expect(registry.get(handle.taskId)?.error).toContain('看门狗强制结算');
       // 槽位已释放：再派 MAX_BG_PER_PROJECT 个不撞帽。
       for (let i = 0; i < MAX_BG_PER_PROJECT; i++) {
         expect(() =>
@@ -300,15 +337,50 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
             role: 'r',
             prompt: '新任务',
             notify: 'toast',
-            start: () => ({ childSessionId: `child-wd-new-${i}`, outcome: Promise.resolve({ status: 'completed' as const }) }),
+            start: () => ({
+              childSessionId: `child-wd-new-${i}`,
+              outcome: Promise.resolve({ status: 'completed' as const }),
+            }),
           }),
         ).not.toThrow();
       }
+      await vi.advanceTimersByTimeAsync(0);
 
-      // 迟到真终态（看门狗 abort 后 runLoop 收敛 aborted）→ last-write-wins 如实覆写。
+      // 看门狗自身 abort 导致的迟到 aborted 绝不覆写 failed→aborted，确保 Leader 可正常续跑。
       d.resolve({ status: 'aborted' });
       await vi.advanceTimersByTimeAsync(0);
-      expect(registry.get(handle.taskId)?.status).toBe('aborted');
+      expect(registry.get(handle.taskId)?.status).toBe('failed');
+      expect(registry.get(handle.taskId)?.error).toContain('超时');
+      const resumedOutcome = deferredOutcome();
+      const resumed = registry.resumeBg({
+        taskId: handle.taskId,
+        projectPath,
+        initiatedBy: 'leader',
+        start: () => ({ childSessionId: 'child-wd', outcome: resumedOutcome.promise }),
+      });
+      expect(resumed.ok).toBe(true);
+      resumedOutcome.resolve({ status: 'completed', content: '续跑完成' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(registry.get(handle.taskId)?.status).toBe('completed');
+      expect(registry.get(handle.taskId)?.error).toBeUndefined();
+
+      // 未发生 resume 前迟到真 completed 仍可补录并清空旧看门狗 error。
+      const dLate = deferredOutcome();
+      const hLate = registry.dispatchBg({
+        parentSessionId: 'leader-1',
+        projectPath,
+        role: 'late-runner',
+        prompt: '迟到完成任务',
+        notify: 'silent',
+        start: () => ({ childSessionId: 'child-wd-late', outcome: dLate.promise }),
+      });
+      await vi.advanceTimersByTimeAsync(BG_TASK_TIMEOUT_MS + 1);
+      expect(registry.get(hLate.taskId)?.status).toBe('failed');
+      dLate.resolve({ status: 'completed', content: '迟到真成果' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(registry.get(hLate.taskId)?.status).toBe('completed');
+      expect(registry.get(hLate.taskId)?.result?.content).toBe('迟到真成果');
+      expect(registry.get(hLate.taskId)?.error).toBeUndefined();
     } finally {
       vi.useRealTimers();
     }
@@ -374,7 +446,10 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     expect(interrupted[0]).toMatchObject({ taskId: 'bg_old-running', status: 'interrupted' });
     expect(interrupted[0].error).toContain('应用重启');
     expect(registry.get('bg_old-running')?.status).toBe('interrupted');
-    expect(registry.get('bg_old-done')).toMatchObject({ status: 'completed', result: { content: '历史结果' } });
+    expect(registry.get('bg_old-done')).toMatchObject({
+      status: 'completed',
+      result: { content: '历史结果' },
+    });
     // 磁盘回写同步翻转。
     expect(diskRecords().find((r) => r.taskId === 'bg_old-running')?.status).toBe('interrupted');
 
@@ -382,9 +457,15 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     expect(registry.reconcileInterrupted(projectPath)).toHaveLength(0);
 
     // 读失败（损坏文件）→ 不回写不动文件（CR-008：瞬时不可读不热覆写丢账）。
-    writeFileSync(path.join(projectPath, '.orison', 'bg-tasks.json'), '{broken', 'utf-8');
+    writeFileSync(
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'bg-tasks.json'),
+      '{broken',
+      'utf-8',
+    );
     expect(registry.reconcileInterrupted(projectPath)).toHaveLength(0);
-    expect(readFileSync(path.join(projectPath, '.orison', 'bg-tasks.json'), 'utf-8')).toBe('{broken');
+    expect(
+      readFileSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'bg-tasks.json'), 'utf-8'),
+    ).toBe('{broken');
   });
 
   it('markClaimed：completed 可领（幂等）；running/未知类型化错误', async () => {
@@ -404,9 +485,15 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
       expect(registry.get(doneHandle.taskId)?.status).toBe('completed');
     });
 
-    expect(registry.markClaimed(doneHandle.taskId)).toMatchObject({ ok: true, alreadyClaimed: false });
+    expect(registry.markClaimed(doneHandle.taskId)).toMatchObject({
+      ok: true,
+      alreadyClaimed: false,
+    });
     // 幂等：重复领取不报错（bg_task_result 重复查询面友好）。
-    expect(registry.markClaimed(doneHandle.taskId)).toMatchObject({ ok: true, alreadyClaimed: true });
+    expect(registry.markClaimed(doneHandle.taskId)).toMatchObject({
+      ok: true,
+      alreadyClaimed: true,
+    });
     expect(registry.get(doneHandle.taskId)?.claimed).toBe(true);
 
     expect(registry.markClaimed('bg_unknown')).toEqual({ ok: false, reason: 'not-found' });
@@ -420,14 +507,17 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
       notify: 'toast',
       start: () => ({ childSessionId: 'child-2', outcome: runningOutcome.promise }),
     });
-    expect(registry.markClaimed(runningHandle.taskId)).toEqual({ ok: false, reason: 'not-completed' });
+    expect(registry.markClaimed(runningHandle.taskId)).toEqual({
+      ok: false,
+      reason: 'not-completed',
+    });
   });
 
   it('落盘三态 graceful：无文件 [] / 损坏 null / 坏条目单独丢', async () => {
     const { loadBgTaskRecords } = await import('../src/runtime/bgTasks');
     const { mkdirSync } = await import('node:fs');
-    const filePath = path.join(projectPath, '.orison', 'bg-tasks.json');
-    mkdirSync(path.join(projectPath, '.orison'), { recursive: true });
+    const filePath = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'bg-tasks.json');
+    mkdirSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
 
     // 无文件 → []（合法「从未派发」）。
     expect(loadBgTaskRecords(projectPath)).toEqual([]);
@@ -440,7 +530,18 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     writeFileSync(
       filePath,
       JSON.stringify([
-        { taskId: 'bg_good', parentSessionId: 'p', childSessionId: 'c', role: 'r', projectPath, promptDigest: 'd', status: 'completed', startedAt: 1, updatedAt: 2, notify: 'toast' },
+        {
+          taskId: 'bg_good',
+          parentSessionId: 'p',
+          childSessionId: 'c',
+          role: 'r',
+          projectPath,
+          promptDigest: 'd',
+          status: 'completed',
+          startedAt: 1,
+          updatedAt: 2,
+          notify: 'toast',
+        },
         { totally: 'malformed' },
       ]),
       'utf-8',
@@ -454,6 +555,8 @@ describe('bgTasks registry（09-21-subagent-bg-decouple W1）', () => {
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const registry = getBgTaskRegistry();
     expect(registry.listByProject(projectPath)).toEqual([]);
-    expect(existsSync(path.join(projectPath, '.orison', 'bg-tasks.json'))).toBe(false);
+    expect(existsSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'bg-tasks.json'))).toBe(
+      false,
+    );
   });
 });

@@ -36,32 +36,56 @@ export interface CatalogFilter {
   entryType?: string;
   status?: string;
   visibility?: string;
+  /** 是否放行成人轨条目；默认 Fail-Closed（`false` 仅返回 `rating_scope = 'general'` 且排除 `r18` 设定路径）。 */
+  allowAdult?: boolean;
   offset: number;
   limit: number;
 }
 
-/**
- * 目录面排除（Story 8.3 design §2.2 复审缺漏 #2）：章正文 chunk 行
- * （source_kind='chapter'，一章可产数百-数千段行）与章摘要行
- * （'chapter_summary'）不是实体——不排除会把实体目录淹没（total 虚高 + 翻页全段行 +
- * get_entry 把段当实体档案）。**排除式**（NOT IN）而非列举式：未来新「段类」来源
- * 自动排除，实体类新增自动入目录。检索面（searchClosure/query_story）不受影响——
- * 它们不按 source_kind 过滤，正文段落照样可查（query_story 消费），只是不进实体目录。
- * Story 10.1 Wave C：加 `'material'`（材料 chunk 行——外部材料段，非项目实体，同理
- * 排除；材料检索走 query_story 混合检索天然含它）。
- */
 const CATALOG_EXCLUDED_SOURCE_KINDS = ['chapter', 'chapter_summary', 'material'] as const;
 
-function catalogConditions(projectId: string, filter: CatalogFilter): {
+function hasRatingScopeColumn(db: ReturnType<typeof getDb>): boolean {
+  try {
+    const cols = db.prepare('PRAGMA table_info(closure_entry)').all() as Array<{ name?: string }>;
+    return cols.some((c) => c.name === 'rating_scope');
+  } catch {
+    return false;
+  }
+}
+
+function appendDualTrackReadConditions(
+  db: ReturnType<typeof getDb>,
+  conditions: string[],
+  allowAdult?: boolean,
+): void {
+  if (allowAdult === true) return;
+  if (hasRatingScopeColumn(db)) {
+    conditions.push("COALESCE(rating_scope, 'general') = 'general'");
+  }
+  conditions.push("LOWER(entry_id) NOT LIKE '%:r18/%'");
+  conditions.push("LOWER(entry_id) NOT LIKE '%:r18'");
+  conditions.push("LOWER(entry_id) NOT LIKE '%/r18/%'");
+  conditions.push("LOWER(entry_id) NOT LIKE '%/r18'");
+  conditions.push("LOWER(entry_id) NOT LIKE 'r18/%'");
+  conditions.push("LOWER(entry_id) != 'r18'");
+  conditions.push("LOWER(name) NOT LIKE '%[adult_only]%'");
+  conditions.push("LOWER(name) NOT LIKE '%adult_only%'");
+  conditions.push("LOWER(name) NOT LIKE '%internal_unlocked%'");
+  conditions.push("LOWER(name) NOT LIKE '%尺度轨%r18%'");
+}
+
+function catalogConditions(
+  db: ReturnType<typeof getDb>,
+  projectId: string,
+  filter: CatalogFilter,
+): {
   where: string;
   params: unknown[];
 } {
   const placeholders = CATALOG_EXCLUDED_SOURCE_KINDS.map(() => '?').join(', ');
-  const conditions = [
-    'project_id = ?',
-    `source_kind NOT IN (${placeholders})`,
-  ];
+  const conditions = ['project_id = ?', `source_kind NOT IN (${placeholders})`];
   const params: unknown[] = [projectId, ...CATALOG_EXCLUDED_SOURCE_KINDS];
+  appendDualTrackReadConditions(db, conditions, filter.allowAdult);
   if (filter.entryType !== undefined) {
     conditions.push('entry_type = ?');
     params.push(filter.entryType);
@@ -88,7 +112,7 @@ export function listCatalogEntries(
   filter: CatalogFilter,
 ): { total: number; rows: CatalogEntryRow[] } {
   const db = getDb();
-  const { where, params } = catalogConditions(projectId, filter);
+  const { where, params } = catalogConditions(db, projectId, filter);
 
   const total = (
     db.prepare(`SELECT COUNT(*) AS n FROM closure_entry WHERE ${where}`).get(...params) as {
@@ -117,6 +141,34 @@ export function listCatalogEntries(
   };
 }
 
+/** 查询当前项目在 `closure_entry` 中标记为 `adult_only`、`r18` 路径或成人名标的条目 ID 集合（纯读）。 */
+export function listAdultCatalogEntryIds(projectId: string): Set<string> {
+  const db = getDb();
+  const adultPredicates = [
+    "LOWER(entry_id) LIKE '%:r18/%'",
+    "LOWER(entry_id) LIKE '%:r18'",
+    "LOWER(entry_id) LIKE '%/r18/%'",
+    "LOWER(entry_id) LIKE '%/r18'",
+    "LOWER(entry_id) LIKE 'r18/%'",
+    "LOWER(entry_id) = 'r18'",
+    "LOWER(name) LIKE '%[adult_only]%'",
+    "LOWER(name) LIKE '%adult_only%'",
+    "LOWER(name) LIKE '%internal_unlocked%'",
+    "LOWER(name) LIKE '%尺度轨%r18%'",
+  ];
+  if (hasRatingScopeColumn(db)) {
+    adultPredicates.unshift("rating_scope = 'adult_only'");
+  }
+  const rows = db
+    .prepare(
+      `SELECT entry_id FROM closure_entry WHERE project_id = ? AND (${adultPredicates.join(' OR ')})`,
+    )
+    .all(projectId) as AnyRow[];
+  return new Set(
+    rows.map((r) => r.entry_id as string).filter((id) => typeof id === 'string' && id.length > 0),
+  );
+}
+
 /**
  * 单条目下钻全文（get_entry）。`project_id` 双条件 belt：entry_id 是全局 PK，但 2.7 起卡类
  * entry_id 用 raw card.id 存在跨项目碰撞 latent 风险——双条件确保只读本项目的行（碰撞行
@@ -124,17 +176,22 @@ export function listCatalogEntries(
  * 不是实体档案，排除后对 chunk entry_id 自然 miss（handler 出友好文案；正文核对走
  * chapter_read + 段级出处）。
  *
- * @returns 条目详情；不存在（他项目 id / 未入索引 / 章源段行）→ undefined（handler 出友好 miss）。
+ * @returns 条目详情；不存在（他项目 id / 未入索引 / 章源段行 / 成人轨受限）→ undefined（handler 出友好 miss）。
  */
-export function getCatalogEntry(projectId: string, entryId: string): CatalogEntryDetail | undefined {
+export function getCatalogEntry(
+  projectId: string,
+  entryId: string,
+  options?: { allowAdult?: boolean },
+): CatalogEntryDetail | undefined {
   const db = getDb();
   const placeholders = CATALOG_EXCLUDED_SOURCE_KINDS.map(() => '?').join(', ');
+  const conditions = ['project_id = ?', 'entry_id = ?', `source_kind NOT IN (${placeholders})`];
+  appendDualTrackReadConditions(db, conditions, options?.allowAdult);
   const row = db
     .prepare(
       `SELECT entry_id, entry_type, name, summary_text, body_text, status, visibility
        FROM closure_entry
-       WHERE project_id = ? AND entry_id = ?
-         AND source_kind NOT IN (${placeholders})`,
+       WHERE ${conditions.join(' AND ')}`,
     )
     .get(projectId, entryId, ...CATALOG_EXCLUDED_SOURCE_KINDS) as AnyRow | undefined;
   if (row === undefined) return undefined;

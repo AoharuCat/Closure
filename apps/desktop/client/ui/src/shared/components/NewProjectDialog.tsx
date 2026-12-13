@@ -1,15 +1,42 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PostWriteDepthAxis } from '@closure/shared-contracts';
 import { useAppStore } from '../store/appStore';
 import { useI18n } from '../i18n/useI18n';
 import { useToastStore } from '../store/toastStore';
-import { useDialogA11y } from '../hooks/useDialogA11y';
-import { useOverlayDismiss } from '../hooks/useOverlayDismiss';
 import { ensureProjectRegistration } from '../api/projects';
-
-// Story 8.6 R8：结构 pattern 表单行退役（epics.md:755 定案）——创建期不再让作者盲选结构模板，
-// 选型移入冷启动对话（story-planner 三型推荐 + 作者确认；derivePatternGuide 链零动）。
-// 2026-08-20 dogfood：项目类型行同退役（默认恒为小说；'script' 仍是 schema 合法历史值，老项目展示用）。
-// creative_brief 只 seed rawRequirement（项目名兜底，真灵感待对话补——leader 第一问入档）。
+import { resolveProjectCoverUrl } from '../utils/projectCoverUrl';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Field,
+  FluentIcon,
+  Input,
+  MessageBar,
+  MessageBarActions,
+  MessageBarBody,
+  MessageBarTitle,
+  useId,
+} from './fluent';
+import { useDialogMotion } from './settings/useDialogMotion';
+import { Collapsible } from './Collapsible';
+import { SegmentedControl } from './SegmentedControl';
+import { useModalStackRegistration } from '../store/modalStackStore';
+import {
+  evaluateEnhancedReadiness,
+  requestEnhancedGenerationFocus,
+} from '../../features/model-settings/rolesModel';
+import {
+  buildNewProjectCreativePreferences,
+  NewProjectWorkingStyleFields,
+  RECOMMENDED_POST_WRITE_DEPTH,
+  type WorkingStylePresetKey,
+} from './NewProjectWorkingStyleFields';
 
 type Props = {
   onClose: () => void;
@@ -18,74 +45,152 @@ type Props = {
 export function NewProjectDialog({ onClose }: Props) {
   const openProject = useAppStore((s) => s.openProject);
   const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
+  const initProjectContentModeConfig = useAppStore((s) => s.initProjectContentModeConfig);
+  const modelConfig = useAppStore((s) => s.modelConfig);
+  const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const showToast = useToastStore((s) => s.showToast);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogA11y(dialogRef, onClose);
-  const overlayDismiss = useOverlayDismiss(onClose);
+
+  const enhancedReadiness = useMemo(() => evaluateEnhancedReadiness(modelConfig), [modelConfig]);
 
   const [name, setName] = useState('');
   const type = 'novel' as const;
   const [parentDir, setParentDir] = useState('');
+  const [contentMode, setContentMode] = useState<'all_ages' | 'r18'>('all_ages');
+  const [r18Confirmed, setR18Confirmed] = useState(false);
+  const [workingStylePreset, setWorkingStylePreset] = useState<WorkingStylePresetKey>('backbone');
+  const [postWriteDepth, setPostWriteDepth] = useState<PostWriteDepthAxis>(
+    RECOMMENDED_POST_WRITE_DEPTH.backbone,
+  );
+  const [postWriteDepthManuallySet, setPostWriteDepthManuallySet] = useState(false);
   const [coverSrc, setCoverSrc] = useState<string | null>(null);
+  const coverPreviewUrl = useMemo(() => resolveProjectCoverUrl(null, coverSrc), [coverSrc]);
   const [creating, setCreating] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const coverLabelId = useId('new-project-cover-label');
+  const motion = useDialogMotion();
+  useModalStackRegistration('new-project-dialog', true, 'dialog', () => {
+    if (!creating) onClose();
+  });
+
+  useEffect(() => {
+    nameInputRef.current?.focus();
+  }, []);
 
   const handlePickDir = async () => {
-    const dir = await window.orisonDesktop?.pickProjectDirectory();
+    const dir = await window.closureDesktop?.project?.pickProjectDirectory();
     if (dir) setParentDir(dir);
   };
 
   const handlePickCover = async () => {
-    const file = await window.orisonDesktop?.pickCoverImage();
+    const file = await window.closureDesktop?.project?.pickCoverImage();
     if (file) setCoverSrc(file);
   };
 
   const handleRemoveCover = () => setCoverSrc(null);
 
-  const canCreate = name.trim();
+  const handleWorkingStyleChange = (nextPreset: WorkingStylePresetKey) => {
+    setWorkingStylePreset(nextPreset);
+    if (!postWriteDepthManuallySet) {
+      setPostWriteDepth(RECOMMENDED_POST_WRITE_DEPTH[nextPreset]);
+    }
+  };
+
+  const handlePostWriteDepthChange = (nextDepth: PostWriteDepthAxis) => {
+    setPostWriteDepth(nextDepth);
+    setPostWriteDepthManuallySet(true);
+  };
+
+  const canCreate = Boolean(name.trim()) && (contentMode !== 'r18' || r18Confirmed);
 
   const handleCreate = async () => {
     if (!canCreate || creating) return;
     setCreating(true);
     try {
-      const projectDir = await window.orisonDesktop.createProjectDirectory(parentDir, name.trim());
+      // Round 13 P1 #1 / Round 17 BLOCKER-1 & P1-1: Safely close & unbind ANY active
+      // project (ordinary or 00000 showcase sandbox) ONLY at commit time (never on dialog
+      // open, so Cancel/Escape keeps the user inside the current project) before issuing
+      // new-project directory/cover/meta write IPCs.
+      if (useAppStore.getState().currentProject) {
+        const closed = await useAppStore.getState().closeProject();
+        if (!closed.closed) {
+          if (closed.error || closed.failed.length > 0) {
+            const reason =
+              closed.error ??
+              closed.failed.map((path) => path.split(/[\\/]/).pop() ?? path).join(', ');
+            showToast(`${t('topbar.saveFailed')} — ${reason}`, 'error');
+          }
+          setCreating(false);
+          return;
+        }
+      }
+
+      const projectDir = await window.closureDesktop.project.createProjectDirectory(
+        parentDir,
+        name.trim(),
+      );
 
       let coverImage: string | undefined;
       if (coverSrc) {
-        coverImage = await window.orisonDesktop.copyCoverImage(coverSrc, projectDir);
+        coverImage = await window.closureDesktop.project.copyCoverImage(coverSrc, projectDir);
       }
 
       let projectId: string | undefined;
       try {
         projectId = await ensureProjectRegistration({
-          project: { name: name.trim(), type, path: projectDir, coverImage }
+          project: { name: name.trim(), type, path: projectDir, coverImage },
         });
       } catch {
         projectId = undefined;
       }
 
+      const creativePreferences = buildNewProjectCreativePreferences(
+        workingStylePreset,
+        postWriteDepth,
+        postWriteDepthManuallySet,
+      );
       const meta = {
         name: name.trim(),
         type,
         coverImage: coverImage ?? null,
         projectId: projectId ?? null,
-        // project:save-meta handler 把 creativeBrief seed 进 project.yaml.creative_brief
-        // （仅创建时，不覆盖既有 brief）。rawRequirement 用项目名兜底（最小落盘）——真灵感
-        // 待冷启动对话补（leader 第一问 → creative_brief_update）。
-        creativeBrief: { rawRequirement: name.trim() }
+        creativeBrief: { rawRequirement: name.trim() },
+        ...(creativePreferences ? { creativePreferences } : {}),
+        ...(contentMode === 'r18'
+          ? {
+              projectContentRating: 'r18' as const,
+              contentRating: {
+                sex: 'S4' as const,
+                violence: 'V2' as const,
+                r18: true,
+                origin: 'manual' as const,
+              },
+              tags: ['R18'],
+            }
+          : {}),
       };
       // CR-008：save-meta 失败返回 {ok:false,error}（不抛错），此处检查以保留错误可见性。
-      const saveResult = await window.orisonDesktop.saveProjectMeta(projectDir, meta);
+      const saveResult = await window.closureDesktop.project.saveProjectMeta(projectDir, meta);
       if (!saveResult.ok) {
         throw new Error(saveResult.error);
       }
 
-      const result = await openProject({ projectId, name: name.trim(), path: projectDir, type, coverImage });
+      // Wave 3A：初始化写作规则尺度档位（all_ages -> public_serialized；r18 -> adult_native_r18）
+      await initProjectContentModeConfig(projectDir, contentMode);
+
+      const result = await openProject({
+        projectId,
+        name: name.trim(),
+        path: projectDir,
+        type,
+        coverImage,
+      });
       if (!result.opened) {
         if (result.error || result.failed.length > 0) {
-          const reason = result.error
-            ?? result.failed.map((path) => path.split(/[\\/]/).pop() ?? path).join(', ');
+          const reason =
+            result.error ??
+            result.failed.map((path) => path.split(/[\\/]/).pop() ?? path).join(', ');
           showToast(`${t('topbar.saveFailed')} — ${reason}`, 'error');
         }
         setCreating(false);
@@ -103,86 +208,228 @@ export function NewProjectDialog({ onClose }: Props) {
   };
 
   return (
-    <div className="topbar-new-dialog-overlay" role="dialog" aria-modal="true" {...overlayDismiss}>
-      <div className="settings-dialog settings-dialog-fit" ref={dialogRef} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-        <div className="settings-dialog-header">
-          <h2 className="settings-dialog-title">{t('projects.newProject')}</h2>
-          <button type="button" className="settings-dialog-close" onClick={onClose} aria-label="Close">
-            <span className="material-symbols-outlined">close</span>
-          </button>
-        </div>
-
-        <div className="settings-dialog-body">
-          {/* 项目名称 */}
-          <div className="form-field-row">
-            <span className="form-field-label">{t('projects.projectName')}</span>
-            <input
-              className="auth-input"
-              type="text"
-              placeholder={t('projects.projectName')}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-              autoFocus
-            />
-          </div>
-
-          {/* 存储位置 */}
-          <div className="form-field-row">
-            <span className="form-field-label">{t('projects.location')}</span>
-            <div className="new-project-dir-row">
-              <input
-                className="auth-input new-project-dir-input"
-                type="text"
-                readOnly
-                value={parentDir}
-                placeholder={t('projects.locationPlaceholder')}
+    <Dialog
+      open
+      onOpenChange={(_, data) => {
+        if (!data.open && !creating) onClose();
+      }}
+      {...motion.dialog}
+    >
+      <DialogSurface
+        className={`closure-global-dialog closure-global-dialog--md closure-project-dialog new-project-dialog${contentMode === 'r18' ? ' new-project-dialog--r18' : ''}`}
+        {...motion.surface}
+      >
+        <DialogBody>
+          <DialogTitle
+            action={
+              <Button
+                appearance="subtle"
+                className="closure-dialog-close-btn"
+                icon={<FluentIcon name="close" />}
+                aria-label={t('common.cancel')}
+                onClick={onClose}
+                disabled={creating}
               />
-              <button type="button" className="new-project-dir-btn" onClick={handlePickDir}>
-                <span className="material-symbols-outlined">folder_open</span>
-              </button>
+            }
+          >
+            {t('projects.newProject')}
+          </DialogTitle>
+          <DialogContent className="closure-project-dialog-content new-project-fields">
+            <p className="closure-dialog-description">{t('projects.newProjectHint')}</p>
+
+            <div className="new-project-top-grid">
+              <Field label={t('projects.projectName')} required>
+                <Input
+                  ref={nameInputRef}
+                  placeholder={t('projects.projectName')}
+                  value={name}
+                  onChange={(_, data) => setName(data.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleCreate();
+                  }}
+                  autoFocus
+                />
+              </Field>
+
+              <Field label={t('projects.location')}>
+                <div className="new-project-dir-row">
+                  <Input
+                    className="new-project-dir-input"
+                    readOnly
+                    value={parentDir}
+                    title={parentDir || t('projects.locationDefaultTitle')}
+                    placeholder={t('projects.locationDefaultPlaceholder')}
+                  />
+                  <Button
+                    icon={<FluentIcon name="openFolder" />}
+                    aria-label={t('projects.location')}
+                    onClick={() => void handlePickDir()}
+                    disabled={creating}
+                  />
+                </div>
+              </Field>
             </div>
-          </div>
 
-          {/* 封面图（可选） */}
-          <div className="form-field-row">
-            <span className="form-field-label">
-              {t('projects.coverImage')}
-              <span className="form-field-hint" style={{ marginLeft: '0.4rem', marginTop: 0 }}>
-                {t('projects.optional')}
-              </span>
-            </span>
-            {coverSrc ? (
-              <div className="new-project-cover-preview">
-                <img src={`orison-file:///${coverSrc}`} alt="Cover" className="new-project-cover-img" />
-                <button type="button" className="new-project-cover-remove" onClick={handleRemoveCover} aria-label="Remove">
-                  <span className="material-symbols-outlined">close</span>
-                </button>
+            <Field
+              label={t('overviewSetup.newProjectContentModeLabel')}
+              hint={t('overviewSetup.newProjectContentModeHint')}
+            >
+              <div className="new-project-working-style new-project-content-mode">
+                <SegmentedControl<'all_ages' | 'r18'>
+                  variant="pill"
+                  size="md"
+                  className="new-project-working-style-seg"
+                  optionClassName="new-project-working-style-btn"
+                  activeOptionClassName="is-active"
+                  aria-label={t('overviewSetup.newProjectContentModeLabel')}
+                  disabled={creating}
+                  value={contentMode}
+                  onChange={(nextMode) => {
+                    setContentMode(nextMode);
+                    if (nextMode === 'all_ages') setR18Confirmed(false);
+                  }}
+                  options={[
+                    { value: 'all_ages', label: t('overviewSetup.newProjectModeAllAges') },
+                    { value: 'r18', label: t('overviewSetup.newProjectModeR18') },
+                  ]}
+                />
+                <p className="new-project-working-style-desc">
+                  {t(
+                    contentMode === 'r18'
+                      ? 'overviewSetup.newProjectModeR18Desc'
+                      : 'overviewSetup.newProjectModeAllAgesDesc',
+                  )}
+                </p>
+                {contentMode === 'r18' ? (
+                  <div className="new-project-r18-stack">
+                    <Checkbox
+                      checked={r18Confirmed}
+                      disabled={creating}
+                      required
+                      data-testid="new-project-r18-age-confirm"
+                      label={t('overviewSetup.newProjectR18AgeConfirm')}
+                      onChange={(_, data) => setR18Confirmed(Boolean(data.checked))}
+                    />
+                    {!enhancedReadiness.r18ReadyForAdultMode ? (
+                      <MessageBar
+                        layout="multiline"
+                        intent="warning"
+                        className="new-project-r18-bar"
+                        data-testid="new-project-r18-enhanced-guide"
+                      >
+                        <MessageBarBody>
+                          <MessageBarTitle>
+                            {t('modelRoles.r18ReadinessBannerTitle')}
+                          </MessageBarTitle>
+                          {t('modelRoles.r18ReadinessMissingDesc')}
+                        </MessageBarBody>
+                        <MessageBarActions>
+                          <Button
+                            type="button"
+                            size="small"
+                            appearance="secondary"
+                            data-testid="new-project-r18-jump-btn"
+                            disabled={creating}
+                            onClick={() => {
+                              onClose();
+                              requestEnhancedGenerationFocus();
+                              openSettingsSection('agent');
+                            }}
+                          >
+                            {t('modelRoles.r18ReadinessJumpAction')}
+                          </Button>
+                        </MessageBarActions>
+                      </MessageBar>
+                    ) : null}
+                    <Collapsible
+                      className="new-project-scale-details closure-disclosure"
+                      headerClassName="new-project-scale-summary closure-disclosure__trigger"
+                      bodyClassName="closure-disclosure__body"
+                      chevron="start"
+                      chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
+                      header={
+                        <span className="closure-disclosure__label">
+                          <FluentIcon name="info" />
+                          <span>{t('modelRoles.r18ScaleComparisonToggle')}</span>
+                        </span>
+                      }
+                    >
+                      <p
+                        data-testid="new-project-scale-comparison-note"
+                        className="new-project-scale-note"
+                      >
+                        <strong>{t('modelRoles.r18ScaleComparisonTitle')}</strong>
+                        {' · '}
+                        {t('modelRoles.r18ScaleComparisonDesc')}
+                      </p>
+                    </Collapsible>
+                  </div>
+                ) : null}
               </div>
-            ) : (
-              <button type="button" className="new-project-cover-pick" onClick={handlePickCover}>
-                <span className="material-symbols-outlined">add_photo_alternate</span>
-                <span>{t('projects.pickCover')}</span>
-              </button>
-            )}
-          </div>
+            </Field>
 
-          {/* 操作按钮 */}
-          <div className="topbar-new-dialog-actions">
-            <button
-              type="button"
-              className="auth-submit"
-              onClick={handleCreate}
+            <NewProjectWorkingStyleFields
+              workingStylePreset={workingStylePreset}
+              postWriteDepth={postWriteDepth}
+              disabled={creating}
+              onWorkingStyleChange={handleWorkingStyleChange}
+              onPostWriteDepthChange={handlePostWriteDepthChange}
+              t={t}
+            />
+
+            <div className="new-project-cover-row" role="group" aria-labelledby={coverLabelId}>
+              <div className="new-project-cover-info">
+                <div id={coverLabelId} className="new-project-cover-label">
+                  <span>{t('projects.coverImage')}</span>
+                  <span className="new-project-cover-optional">{t('projects.optional')}</span>
+                </div>
+                <p className="new-project-cover-hint">{t('projects.coverHint')}</p>
+              </div>
+              {coverSrc ? (
+                <div className="new-project-cover-preview">
+                  {coverPreviewUrl ? (
+                    <img
+                      src={coverPreviewUrl}
+                      alt={t('projects.coverImage')}
+                      className="new-project-cover-img"
+                    />
+                  ) : null}
+                  <Button
+                    appearance="subtle"
+                    className="new-project-cover-remove"
+                    icon={<FluentIcon name="close" />}
+                    onClick={handleRemoveCover}
+                    disabled={creating}
+                    aria-label={t('common.delete')}
+                  />
+                </div>
+              ) : (
+                <Button
+                  appearance="subtle"
+                  className="new-project-cover-pick"
+                  icon={<FluentIcon name="add" />}
+                  onClick={() => void handlePickCover()}
+                  disabled={creating}
+                >
+                  {t('projects.pickCover')}
+                </Button>
+              )}
+            </div>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={onClose} disabled={creating}>
+              {t('projects.cancel')}
+            </Button>
+            <Button
+              appearance="primary"
+              onClick={() => void handleCreate()}
               disabled={!canCreate || creating}
             >
               {creating ? t('auth.pleaseWait') : t('projects.create')}
-            </button>
-            <button type="button" className="projects-cancel" onClick={onClose}>
-              {t('projects.cancel')}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

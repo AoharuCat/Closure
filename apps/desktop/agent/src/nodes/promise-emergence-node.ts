@@ -1,6 +1,9 @@
+import { currentChainNodeScope } from '../runtime/chainNodeScope';
+import { createHash } from 'node:crypto';
+import { groundedBeatSourceHint, type GroundedBeatSourceHint } from '@closure/shared-contracts';
+import { canonicalJsonString } from '../gateway/canonical';
+import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import {
-  detectPerspectiveGap,
-  projectPerspective,
   promiseActionSchema,
   selectScenesForEpisode,
   reduceSubject,
@@ -13,19 +16,23 @@ import {
   type ReusableAgentNodeContract,
   type SceneGraph,
   type WorldPatch,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { detectPerspectiveGap, projectPerspective } from '@closure/shared-contracts/agent-tools';
 import { CHAIN_ARTIFACT_ITEMS_CAP } from './chain-node-artifact';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
-import { createLlmNode, type LlmNodeDeps } from './llm-node';
+import { createLlmNode, isAbortError, type LlmNodeDeps } from './llm-node';
 import { extractJson } from './extract-json';
+import { artifactAsRecord, resolveEpisodeId, scalarOf } from './nodeArtifactHelpers';
 import { fetchWorldPatchesViaTool } from './world-state-query';
 import { registry } from '../tool/registry';
+import { executeChainToolCall } from '../gateway';
+import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { logger } from '../logger';
 
 // ── Story 6.5 Promise 涌现登记节点（design §3 / ADR-3 / ADR-14 / conclusions §3.7）──
 //
 // 挂 chapter-chain 的 `world-merge-node` 后、`story-sync-agent` 前（revision 闭环外，跑一次）。读全轴
-// patches（认知轴 + 关系轴）+ draft.initial 正文（grounding 裁判权威）+ 既有 Promise（避重复登记）→
+// patches（认知轴 + 关系轴）+ 按既有终稿标记选择的正文（无匹配标记回退 draft.initial）+ 既有 Promise（避重复登记）→
 // LLM 判定「哪些 gap 是 Promise + 跨轴 fact join + 命名叙事工具 + 本章推进」→ 经 promise_ledger_update
 // builtin 写 promise_registry。
 //
@@ -34,7 +41,7 @@ import { logger } from '../logger';
 //   `projectPerspective` + `detectPerspectiveGap`（cognition.ts 复用）→ 产 per-axis PerspectiveGap[]。
 //   **不跨轴 join**（跨轴归 LLM 段）。纯代码只报 `*_vs_*` 方向，**不命名叙事工具**（dramatic_irony 与
 //   suspense 纯结构重叠不可纯代码区分）。
-// - **段 2 LLM**（createLlmNode，promise-emergence-agent.yaml）：读 per-axis gaps + draft.initial 正文 +
+// - **段 2 LLM**（createLlmNode，promise-emergence-agent.yaml）：读 per-axis gaps + 同一终稿选择正文 +
 //   既有 Promise 列表 + scene_graph → 语义判断（全归 LLM）：① 哪些 gap 是 Promise（plant→payoff 读者债）；
 //   ② 跨轴 fact join（同 subject + 同 fact 主题 = 既有 Promise 新 beat；否则新 Promise 赋 factKey）；
 //   ③ 命名叙事工具（伏笔/戏剧反讽/悬念/误导 → category tags）；④ 本章推进判定（plant / advance / setback /
@@ -54,9 +61,7 @@ import { logger } from '../logger';
 //   promise-landing 维（落地检查）。本节点产 promise_emergence artifact（登记摘要），下游消费 promise_registry
 //   （经 promise_ledger_update 写入 creative field）。
 
-// ════════════════════════════════════════════════════════════════════════════
 // 段 1 纯代码：per-axis perspective gap 检测（cognition.ts 复用，无 LLM/无语义）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 单条 per-axis perspective gap（段 1 纯代码产，喂 LLM 段）。
@@ -187,9 +192,7 @@ export function detectAxisPerspectiveGaps(patches: readonly WorldPatch[]): AxisG
   return gaps;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // 段 2 LLM 输出解析（robust，mirror parseAxisExtraction 哲学：坏条目丢弃不全丢）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 解析 LLM 涌现登记输出为 PromiseAction[]（robust：root JSON.parse 失败抛→触发重试；逐条 safeParse 丢坏保留好）。
@@ -234,9 +237,17 @@ export function parsePromiseEmergenceOutput(content: string): PromiseAction[] {
   return actions;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // builtin 工具调用 helper（mirror world-state-query fetchWorldPatchesViaTool 的 registry 模式）
-// ════════════════════════════════════════════════════════════════════════════
+
+function isMissingNativeChainReadContextError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg === 'read-context-chain-cancellation-unavailable' ||
+    msg === 'read-context-chain-unavailable' ||
+    msg === 'read-context-chain-original-unavailable' ||
+    msg === 'read-context-world-session-unavailable'
+  );
+}
 
 /**
  * 经 query_promise builtin 取既有 Promise 列表（避重复登记）。graceful：工具未注册/失败 → undefined。
@@ -244,15 +255,22 @@ export function parsePromiseEmergenceOutput(content: string): PromiseAction[] {
  * @returns  { promises, beats }（空 registry 也返空数组非 undefined——供 LLM 判「无既有 Promise」）；
  *           undefined = 工具未注册 / 调用失败 / metadata 缺失（caller 降级，LLM 段收空列表 + warning）。
  */
-async function fetchExistingPromises(
-  projectPath: string,
-): Promise<{ promises: PromiseEntry[]; beats: PromiseBeat[] } | undefined> {
+async function fetchExistingPromises(projectPath: string): Promise<
+  | {
+      promises: PromiseEntry[];
+      beats: PromiseBeat[];
+      arrangements?: import('@closure/shared-contracts').PromiseArrangement[];
+    }
+  | undefined
+> {
   const tool = registry.get('query_promise');
   if (!tool) return undefined;
   try {
-    const result = await tool.execute(
-      {},
-      {
+    const result = await executeChainToolCall({
+      tool,
+      toolId: 'query_promise',
+      params: {},
+      ctx: {
         projectPath,
         // query_promise handler 仅用 projectDir（resolveProjectId），sessionId 走 toolExecution 通道不读；
         // 节点无 sessionId（chain node 不持 session 引用），传空串 placeholder（handler 忽略，mirror
@@ -260,10 +278,20 @@ async function fetchExistingPromises(
         sessionId: '',
         abort: new AbortController().signal,
       },
-    );
-    const meta = result.metadata as { promises?: PromiseEntry[]; beats?: PromiseBeat[] } | undefined;
+    });
+    const meta = result.metadata as
+      | {
+          promises?: PromiseEntry[];
+          beats?: PromiseBeat[];
+          arrangements?: import('@closure/shared-contracts').PromiseArrangement[];
+        }
+      | undefined;
     if (!meta || !Array.isArray(meta.promises) || !Array.isArray(meta.beats)) return undefined;
-    return { promises: meta.promises, beats: meta.beats };
+    return {
+      promises: meta.promises,
+      beats: meta.beats,
+      ...(Array.isArray(meta.arrangements) ? { arrangements: meta.arrangements } : {}),
+    };
   } catch (err) {
     logger.warn(
       { projectPath, err: err instanceof Error ? err.message : String(err) },
@@ -271,6 +299,27 @@ async function fetchExistingPromises(
     );
     return undefined;
   }
+}
+
+export interface FulfilledPromiseRecord {
+  promiseId: string;
+  status: 'fulfilled';
+  resolvedChapter: string;
+  payoffBeatId?: string;
+  /** WS-2 P0：若对应伏笔台存在本章/本场 arrangement，则关联记录其 arrangementId。 */
+  arrangementId?: string;
+}
+
+/** WS-2 P0：E4 伏笔兑现同步产出的可关联 arrangementId 的 occurrence 候选记录。 */
+export interface PromiseEmergenceOccurrence {
+  id: string;
+  promiseId: string;
+  arrangementId?: string;
+  kind: 'payoff';
+  episodeId: string;
+  sceneRef?: string;
+  grounding: string;
+  note?: string;
 }
 
 /**
@@ -289,6 +338,10 @@ export interface PromiseEmergenceArtifact {
    * 全量计数看 actionsProduced（落盘不受 cap 影响 builtin 已携全量）。
    */
   actions?: PromiseAction[];
+  /** P2-4：经正文 grounding 验证的 payoff 节拍兑现记录（status='fulfilled' + resolvedChapter）。 */
+  fulfilledPromises?: FulfilledPromiseRecord[];
+  /** WS-2 P0：兑现时同步产出的可关联 arrangementId 的 occurrence 记录。 */
+  occurrences?: PromiseEmergenceOccurrence[];
   /** 登记跳过原因（无 gap / 无 patches / LLM 失败 / 无 action 时填，CR-E3 graceful）。 */
   skipped?: string;
   /** A1：actions 是否已自动落盘到 promise_registry creative field（autoApply 模式，mirror 6.6 world-state 自动写）。 */
@@ -316,6 +369,10 @@ export interface PromiseEmergenceArtifact {
 async function writePromiseActions(
   actions: PromiseActionInput[],
   projectPath: string,
+  groundingSource?: GroundedBeatSourceHint,
+  signal?: AbortSignal,
+  fulfilledPromises?: FulfilledPromiseRecord[],
+  occurrences?: PromiseEmergenceOccurrence[],
 ): Promise<{ applied?: boolean; fieldPatch?: unknown; error?: string } | undefined> {
   const tool = registry.get('promise_ledger_update');
   if (!tool) {
@@ -325,15 +382,24 @@ async function writePromiseActions(
     return { error: 'promise_ledger_update tool not registered' };
   }
   try {
-    const result = await tool.execute(
+    const result = await executeChainToolCall({
+      tool,
+      toolId: 'promise_ledger_update',
       // A1：autoApply=true → handler 直接 onFieldEdited(source:'agent') 落盘 promise_registry（绕开 PatchReview）。
-      { actions, autoApply: true },
-      {
-        projectPath,
-        sessionId: '',
-        abort: new AbortController().signal,
+      params: {
+        actions,
+        autoApply: true,
+        ...(fulfilledPromises && fulfilledPromises.length > 0 ? { fulfilledPromises } : {}),
+        ...(occurrences && occurrences.length > 0 ? { occurrences } : {}),
+        ...(groundingSource ? { groundingSource } : {}),
       },
-    );
+      ctx: {
+        projectPath,
+        sessionId: currentChainNodeScope()?.parentSessionId ?? '',
+        abort: signal ?? new AbortController().signal,
+      },
+      grant: { workflowId: 'chapter-chain', stage: 'promise-emergence' },
+    });
     const meta = result.metadata as { applied?: boolean } | undefined;
     return { applied: meta?.applied === true, fieldPatch: result.metadata };
   } catch (err) {
@@ -346,9 +412,7 @@ async function writePromiseActions(
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // promise-emergence-node 节点（段 1 纯代码 → 段 2 LLM → 写入 builtin）
-// ════════════════════════════════════════════════════════════════════════════
 
 const PROMISE_EMERGENCE_CONTRACT: ReusableAgentNodeContract = {
   nodeId: 'promise-emergence-node',
@@ -362,28 +426,6 @@ const PROMISE_EMERGENCE_CONTRACT: ReusableAgentNodeContract = {
   // 经 promise_ledger_update builtin 写 promise_registry creative field（field_patch envelope）。
   sideEffects: ['persist_artifact'],
 };
-
-/** 安全取 artifact record（过滤非对象/数组）。mirror world-extractor-node artifactAsRecord。 */
-function artifactAsRecord(run: RunSnapshot, key: string): Record<string, unknown> | undefined {
-  const raw = run.artifacts[key];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  return raw as Record<string, unknown>;
-}
-
-function scalarOf(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  return String(value);
-}
-
-/** 从 chapter_brief_input artifact 解析 episodeId（mirror world-extractor-node resolveEpisodeId）。 */
-function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return undefined;
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
-  }
-  return undefined;
-}
 
 /**
  * 构造 Promise 涌现登记节点（段 1 纯代码 → 段 2 LLM → 写入 builtin）。
@@ -408,7 +450,13 @@ function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
 export function createPromiseEmergenceNode(deps: LlmNodeDeps): AgentNode {
   // 段 1 输出 stash（outer run 设置，inner buildPrompt 读取）。链段顺序驱动，无并发 race。
   let stashedGaps: AxisGap[] = [];
-  let stashedExisting: { promises: PromiseEntry[]; beats: PromiseBeat[] } | undefined;
+  let stashedExisting:
+    | {
+        promises: PromiseEntry[];
+        beats: PromiseBeat[];
+        arrangements?: import('@closure/shared-contracts').PromiseArrangement[];
+      }
+    | undefined;
 
   const innerNode = createLlmNode(
     {
@@ -421,12 +469,12 @@ export function createPromiseEmergenceNode(deps: LlmNodeDeps): AgentNode {
         const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
         return {
           // 段 1 检测到的 gaps（纯代码产，含 subjectId/axis/factPath/divergences/views 值）。
-          perspectiveGaps: JSON.stringify(stashedGaps),
-          draftText: scalarOf(draft?.text),
+          perspectiveGaps: formatCompactPromptKv(stashedGaps),
+          draftText: chapterFinalSourceText(run.artifacts, scalarOf(draft?.text)) ?? '',
           // 既有 Promise（避重复登记，跨轴 join 锚——同 factKey 的既有 Promise 加 beat 非新建）。
-          existingPromises: JSON.stringify(stashedExisting ?? { promises: [], beats: [] }),
+          existingPromises: formatCompactPromptKv(stashedExisting ?? { promises: [], beats: [] }),
           // 本章场（beat sceneRef 挂 Scene.id，LLM 选目标场）。
-          sceneGraph: JSON.stringify(selectScenesForEpisode(sceneGraph, episodeId)),
+          sceneGraph: formatCompactPromptKv(selectScenesForEpisode(sceneGraph, episodeId)),
           episodeId: episodeId ?? '（未提供）',
         };
       },
@@ -445,19 +493,24 @@ export function createPromiseEmergenceNode(deps: LlmNodeDeps): AgentNode {
       const { run } = input;
 
       // ── 段 1 纯代码：取 patches + 检测 gaps ──
-      const patches = await fetchWorldPatchesViaTool(run.projectPath);
-      if (!patches || patches.length === 0) {
+      const draft = artifactAsRecord(run, 'draft.initial');
+      const text = chapterFinalSourceText(run.artifacts, scalarOf(draft?.text));
+      if (!text?.trim()) return emptyEmergenceArtifact(0, 'no final prose available');
+      let patches: WorldPatch[] | undefined;
+      try {
+        patches = await fetchWorldPatchesViaTool(run.projectPath);
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        if (!isMissingNativeChainReadContextError(err)) throw err;
         logger.warn(
-          { projectPath: run.projectPath },
-          'promise-emergence-node: no world-state patches (query_world_slice unavailable/empty) → skip emergence',
+          { projectPath: run.projectPath, err: err instanceof Error ? err.message : String(err) },
+          'promise-emergence-node: missing native chain read context for fetchWorldPatchesViaTool → graceful undefined (world patches skipped)',
         );
-        return emptyEmergenceArtifact(0, 'no world-state patches (query_world_slice unavailable or empty)');
+        patches = undefined;
       }
-      const gaps = detectAxisPerspectiveGaps(patches);
-      if (gaps.length === 0) {
-        // 无 gap = 本章无 perspective 分歧（无信息差读者债涌现）——非失败，graceful 跳过。
-        return emptyEmergenceArtifact(0, 'no perspective gaps detected (no within-axis objective/reader divergence)');
-      }
+      // Absence of a perspective gap does not rule out a textual setup/cue.
+      // The model receives the actual final prose even for an empty world slice.
+      const gaps = detectAxisPerspectiveGaps(patches ?? []);
       stashedGaps = gaps;
 
       // ── 取既有 Promise（避重复登记）──
@@ -470,32 +523,146 @@ export function createPromiseEmergenceNode(deps: LlmNodeDeps): AgentNode {
         typeof innerResult.artifact === 'object' &&
         (innerResult.artifact as { error?: boolean }).error === true
       ) {
-        // createLlmNode 兜底 error artifact（LLM 初试+重试均失败）→ CR-E3 graceful 转空 emergence。
         logger.warn(
           { nodeId: 'promise-emergence-node' },
           'promise-emergence-node: LLM failed after retries → graceful empty emergence (chain continues)',
         );
         return emptyEmergenceArtifact(gaps.length, 'LLM emergence failed after retries');
       }
-      const rawArtifact = innerResult.artifact as { __raw?: boolean; actions?: PromiseAction[] } | undefined;
-      const actions = rawArtifact?.actions ?? [];
+      const rawArtifact = innerResult.artifact as
+        | { __raw?: boolean; actions?: PromiseAction[] }
+        | undefined;
+      // Preserve the native accepted textual-grounding path. These legacy beats
+      // are references only: actual progress consumes accepted world annotations.
+      // Automatic discovery cannot delete subjects or author arrangements/control.
+      const actions = (rawArtifact?.actions ?? []).filter(
+        (action) =>
+          action.type === 'add_promise' ||
+          action.type === 'add_beat' ||
+          action.type === 'update_beat',
+      );
       if (actions.length === 0) {
         // LLM 判定本章 gaps 均不构成 Promise（或产物全被 safeParse 丢）——非失败，graceful 跳过写盘。
-        return emptyEmergenceArtifact(gaps.length, 'LLM produced no valid Promise actions (gaps not judged as Promise)');
+        return emptyEmergenceArtifact(
+          gaps.length,
+          'LLM produced no valid Promise actions (gaps not judged as Promise)',
+        );
       }
-
-      // ── 写入：经 promise_ledger_update builtin（autoApply=true，A1 自动落盘 creative field）──
-      const writeResult = await writePromiseActions(actions, run.projectPath);
 
       const artifact: PromiseEmergenceArtifact = {
         gapsDetected: gaps.length,
         actionsProduced: actions.length,
       };
-      // 09-13 子2 W3：原始 actions 随 artifact 携带（产出快照 items 投影源；additive）。
-      // CR 批 CR-4：artifact 侧封顶 CHAIN_ARTIFACT_ITEMS_CAP（与产出快照投影 cap 同常数）——
-      // LLM 超额产出无界进 run.artifacts 会膨胀 persist 的 chainSnapshot。**落盘不受影响**
-      //（上方 writePromiseActions 已携全量写 promise_registry）；全量计数经 actionsProduced
-      // 注明（投影 total 读它——截断可观测「N/total」）。
+      const resolvedChapter = resolveEpisodeId(run.artifacts['chapter_brief_input']) ?? 'unknown';
+      const normalizedProse = text.replace(/\s+/g, '');
+      const autoFulfillDisabledIds = new Set<string>();
+      for (const existingPromise of stashedExisting?.promises ?? []) {
+        if (existingPromise.autoFulfill === false || existingPromise.status === 'abandoned') {
+          autoFulfillDisabledIds.add(existingPromise.id);
+        }
+      }
+      for (const action of actions) {
+        if (action.type === 'add_promise' && action.promise.autoFulfill === false) {
+          autoFulfillDisabledIds.add(action.promise.id);
+        }
+      }
+      const existingArrangements = (() => {
+        if (
+          Array.isArray(stashedExisting?.arrangements) &&
+          stashedExisting.arrangements.length > 0
+        ) {
+          return stashedExisting.arrangements;
+        }
+        const reg = run.artifacts['promise_registry'] as
+          | { arrangements?: import('@closure/shared-contracts').PromiseArrangement[] }
+          | undefined;
+        return Array.isArray(reg?.arrangements) ? reg.arrangements : [];
+      })();
+      const fulfilledByPromise = new Map<string, FulfilledPromiseRecord>();
+      const occurrences: PromiseEmergenceOccurrence[] = [];
+      for (const action of actions) {
+        let promiseId: string | undefined;
+        let grounding: string | undefined;
+        let payoffBeatId: string | undefined;
+        let sceneRef: string | undefined;
+        let note: string | undefined;
+        if (action.type === 'add_beat' && action.beat.kind === 'payoff') {
+          promiseId = action.beat.promiseId;
+          grounding = action.beat.grounding;
+          payoffBeatId = action.beat.id;
+          sceneRef = action.beat.sceneRef;
+          note = action.beat.note;
+        } else if (action.type === 'add_promise' && action.firstBeat?.kind === 'payoff') {
+          promiseId = action.promise.id;
+          grounding = action.firstBeat.grounding;
+          payoffBeatId = action.firstBeat.id;
+          sceneRef = action.firstBeat.sceneRef;
+          note = action.firstBeat.note;
+        } else if (action.type === 'update_beat' && action.patch.kind === 'payoff') {
+          const existingBeat = stashedExisting?.beats.find((b) => b.id === action.beatId);
+          promiseId = existingBeat?.promiseId;
+          grounding = action.patch.grounding ?? existingBeat?.grounding;
+          payoffBeatId = action.beatId;
+          sceneRef = existingBeat?.sceneRef;
+          note = action.patch.note ?? existingBeat?.note;
+        }
+        const normalizedGrounding = (grounding ?? '').replace(/\s+/g, '');
+        if (!promiseId || !normalizedGrounding || autoFulfillDisabledIds.has(promiseId)) continue;
+        if (!normalizedProse.includes(normalizedGrounding)) continue;
+        const matchedArrangement =
+          existingArrangements.find(
+            (arr) =>
+              arr.promiseId === promiseId &&
+              arr.episodeId === resolvedChapter &&
+              (sceneRef ? arr.sceneRef === sceneRef || !arr.sceneRef : true),
+          ) ??
+          existingArrangements.find(
+            (arr) =>
+              arr.promiseId === promiseId &&
+              arr.kind === 'payoff' &&
+              arr.episodeId === resolvedChapter,
+          ) ??
+          existingArrangements.find((arr) => arr.promiseId === promiseId && arr.kind === 'payoff');
+        if (!fulfilledByPromise.has(promiseId)) {
+          fulfilledByPromise.set(promiseId, {
+            promiseId,
+            status: 'fulfilled',
+            resolvedChapter,
+            ...(payoffBeatId ? { payoffBeatId } : {}),
+            ...(matchedArrangement ? { arrangementId: matchedArrangement.id } : {}),
+          });
+          occurrences.push({
+            id: `occ:${promiseId}:${resolvedChapter}:${payoffBeatId ?? sceneRef ?? 'payoff'}`,
+            promiseId,
+            ...(matchedArrangement ? { arrangementId: matchedArrangement.id } : {}),
+            kind: 'payoff',
+            episodeId: resolvedChapter,
+            ...(sceneRef ? { sceneRef } : {}),
+            grounding: grounding!.trim(),
+            ...(note ? { note } : {}),
+          });
+        }
+      }
+      const fulfilledPromises = [...fulfilledByPromise.values()];
+      if (fulfilledPromises.length > 0) {
+        artifact.fulfilledPromises = fulfilledPromises;
+      }
+      if (occurrences.length > 0) {
+        artifact.occurrences = occurrences;
+      }
+
+      // ── 写入：经 promise_ledger_update builtin（autoApply=true，A1 自动落盘 creative field）──
+      // 先计算 fulfilledByPromise 再调用 writePromiseActions，确保 status='fulfilled' 与 resolvedChapter 一并落盘。
+      const writeResult = await writePromiseActions(
+        actions,
+        run.projectPath,
+        groundedBeatSourceHint(run.artifacts, (value) =>
+          createHash('sha256').update(canonicalJsonString(value)).digest('hex'),
+        ),
+        deps.signal,
+        fulfilledPromises,
+        occurrences,
+      );
       if (actions.length > 0) {
         artifact.actions = actions.slice(0, CHAIN_ARTIFACT_ITEMS_CAP);
       }

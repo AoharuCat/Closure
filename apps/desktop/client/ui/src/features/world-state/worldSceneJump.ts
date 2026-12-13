@@ -64,10 +64,10 @@ function readSceneEpisodeLink(sceneGraph: unknown, sceneId: string): SceneEpisod
       }
     }
     const po = node.presentationOrder;
-    const chapter = po && typeof po === 'object' ? (po as Record<string, unknown>).chapter : undefined;
-    const fallbackChapterOrdinal = typeof chapter === 'number' && Number.isFinite(chapter)
-      ? chapter
-      : null;
+    const chapter =
+      po && typeof po === 'object' ? (po as Record<string, unknown>).chapter : undefined;
+    const fallbackChapterOrdinal =
+      typeof chapter === 'number' && Number.isFinite(chapter) ? chapter : null;
     return { episodeIds, fallbackChapterOrdinal };
   }
   return null;

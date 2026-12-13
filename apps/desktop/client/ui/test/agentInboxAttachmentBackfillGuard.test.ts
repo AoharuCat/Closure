@@ -13,7 +13,7 @@ const apiMocks = vi.hoisted(() => ({
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionParticipationGear: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   truncateAgentSession: vi.fn(),
   listAgentSessions: vi.fn(async () => ({ sessions: [] })),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
@@ -21,7 +21,10 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock('../src/shared/api/agent', () => apiMocks);
 
-import { createAgentSessionSlice, type AgentSessionSlice } from '../src/shared/store/agentSessionSlice';
+import {
+  createAgentSessionSlice,
+  type AgentSessionSlice,
+} from '../src/shared/store/agentSessionSlice';
 
 type TestState = AgentSessionSlice & {
   currentProject: { path?: string } | null;
@@ -44,7 +47,9 @@ const PROJECT_PATH = 'I:/echo/project';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => { resolve = res; });
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
   return { promise, resolve };
 }
 
@@ -66,26 +71,34 @@ function seedState() {
 
 function installBridge(overrides: Record<string, any> = {}): Record<string, any> {
   const bridge: Record<string, any> = {
-    resolveInboxAttachment: vi.fn(async () => ({
-      ok: true,
-      contentHash: 'sha256:abc',
-      mtime: 1_700_000_000_000,
-      preview: '北境设定预览',
-      derivedPath: 'inbox/大纲.md',
-      reused: false,
-    })),
-    storeAttachmentDescription: vi.fn(async () => ({ ok: true, contentHash: 'sha256:x' })),
-    generateText: vi.fn(async () => ({ model: 'm', text: '一份北境世界观设定大纲' })),
-    readFile: vi.fn(async () => '第一章 北境的风……（正文）'),
     ...overrides,
+    fs: {
+      ...(overrides?.fs ?? {}),
+      resolveInboxAttachment: vi.fn(async () => ({
+        ok: true,
+        contentHash: 'sha256:abc',
+        mtime: 1_700_000_000_000,
+        preview: '北境设定预览',
+        derivedPath: 'inbox/大纲.md',
+        reused: false,
+      })),
+      storeAttachmentDescription: vi.fn(async () => ({ ok: true, contentHash: 'sha256:x' })),
+      readFile: vi.fn(async () => '第一章 北境的风……（正文）'),
+    },
+    models: {
+      ...(overrides?.models ?? {}),
+      generateText: vi.fn(async () => ({ model: 'm', text: '一份北境世界观设定大纲' })),
+    },
   };
-  (window as any).orisonDesktop = bridge;
+  (window as any).closureDesktop = bridge;
   return bridge;
 }
 
 async function flushAsync(times = 6) {
   for (let i = 0; i < times; i++) {
-    await new Promise((r) => { setTimeout(r, 0); });
+    await new Promise((r) => {
+      setTimeout(r, 0);
+    });
   }
 }
 
@@ -106,7 +119,7 @@ describe('AC6e 已发送三态：send 消费的附件不被回填', () => {
 
   it('backfill in flight when the message is sent → attachment consumed, description dropped, sidecar untouched', async () => {
     const gate = deferred<{ model: string; text: string }>();
-    const bridge = installBridge({ generateText: vi.fn(() => gate.promise) });
+    const bridge = installBridge({ models: { generateText: vi.fn(() => gate.promise) } });
 
     await useTestStore.getState().attachInboxMaterial('inbox/大纲.md', '大纲.md');
     const pending = useTestStore.getState().pendingAttachments;
@@ -126,7 +139,7 @@ describe('AC6e 已发送三态：send 消费的附件不被回填', () => {
 
     // 已发送 → 不回填、不写 sidecar（守卫 = 附件已不在 pendingAttachments）。
     expect(useTestStore.getState().pendingAttachments).toHaveLength(0);
-    expect(bridge.storeAttachmentDescription).not.toHaveBeenCalled();
+    expect(bridge.fs.storeAttachmentDescription).not.toHaveBeenCalled();
   });
 
   it('attachment still pending → backfill lands on the attachment and sidecar write follows', async () => {
@@ -140,7 +153,7 @@ describe('AC6e 已发送三态：send 消费的附件不被回填', () => {
     expect(typeof att.describedAt).toBe('number');
     // CR-013：写回 sidecar 带 capturedMtime（= resolve 返回的 mtime，即附件 fileMtime）——
     // shell 比对现盘更新即拒（TOCTOU 守卫）。
-    expect(bridge.storeAttachmentDescription).toHaveBeenCalledWith({
+    expect(bridge.fs.storeAttachmentDescription).toHaveBeenCalledWith({
       projectPath: PROJECT_PATH,
       filePath: 'inbox/大纲.md',
       description: '一份北境世界观设定大纲',
@@ -151,6 +164,7 @@ describe('AC6e 已发送三态：send 消费的附件不被回填', () => {
 
 function waitForEmpty() {
   return vi.waitFor(() => {
-    if (useTestStore.getState().pendingAttachments.length !== 0) throw new Error('not consumed yet');
+    if (useTestStore.getState().pendingAttachments.length !== 0)
+      throw new Error('not consumed yet');
   });
 }

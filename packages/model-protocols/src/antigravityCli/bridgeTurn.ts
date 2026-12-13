@@ -1,24 +1,35 @@
-import { createHash } from 'node:crypto';
 import path from 'node:path';
-import type {
-  GenerationLane,
-  GenerationMessage,
-  GenerationUsage,
-  ThinkingControl,
-} from '@orison/shared-contracts';
+import {
+  isPlainRecord,
+  type GenerationLane,
+  type GenerationMessage,
+  type CliGenerationMessage,
+  type GenerationUsage,
+  type ThinkingControl,
+} from '@closure/shared-contracts';
 import type { GenerationDelta } from '../types';
-import { ProtocolHttpError, ProtocolTimeoutError } from '../errors';
-import { buildCliArgs, BRIDGE_PRINT_TIMEOUT, BRIDGE_PRINT_TIMEOUT_GRACE_MS } from './args';
-// 09-19 CLI 内置工具白名单 W2/W5：桥 spawn 恒挂声明式 agent（agent 文件不声明 `tools`
-// + system prompt 通道）——激活值取布局常量单源，禁止字面量散落（agents.ts 布局节隔离
+import { ProtocolHttpError, ProtocolSchemaError, ProtocolContextOverflowError } from '../errors';
+import { buildCliArgs } from './args';
+// 09-19 CLI 内置工具白名单 W2/W5 → 2026-09-25 W2 Gate A：桥 spawn 恒挂声明式 agent
+// （agent 文件写 `tools: []` 空表——模型侧内置工具面清零（W1 1.2.11 行为级实证）+
+// system prompt 通道）——激活值取布局常量单源，禁止字面量散落（agents.ts 布局节隔离
 // 注释）；W5 起 BRIDGE_MCP_SERVER_NAME 单源也在 agents.ts（桥 agent 正文插值用），本模块
 // 转发导出。
-import { AGY_MCP_DISPATCHER_TOOL_NAME, BRIDGE_MCP_SERVER_NAME, CLOSURE_BRIDGE_AGENT_LAYOUT } from './agents';
+import {
+  AGY_MCP_DISPATCHER_TOOL_NAME,
+  BRIDGE_MCP_SERVER_NAME,
+  CLOSURE_BRIDGE_AGENT_LAYOUT,
+  CLOSURE_TEXT_AGENT_LAYOUT,
+  CLOSURE_TEXT_AGENT,
+  renderAgentMarkdown,
+} from './agents';
 import {
   buildStdinLine,
   buildTurnSegments,
+  composeTurnText,
   composeMessageSegment,
   type InstructionBlockOptions,
+  CLI_OUTPUT_DIRECTIVE,
 } from './compose';
 import {
   addCliUsage,
@@ -31,6 +42,8 @@ import {
 } from './events';
 import { diffMirror, hashSegment, hashSegments } from './mirror';
 import { classifyCliError, mapCliUsage } from './driver';
+import { nativeAgyAgent, nativeAgyEnvironment, nativeAgySegments } from './nativeProtocol';
+import type { AgyInputImageDescriptor } from './inputMedia';
 import {
   isMcpPermissionSubject,
   parsePermissionSoftDenyMessageSubject,
@@ -49,9 +62,9 @@ import {
 //
 // 桥 turn = 一个「桥 turn」内 agy 自主多步循环（工具经 MCP server novel-writing 在 agy
 // 侧闭环），Closure 只见 turn 边界。本模块 owns：
-//   - 池键后缀 `｜bridge｜face:<hash>`（D9——桥/纯文本/面变更天然分进程，绝不可共进程：
-//     假宿 env 会污染纯文本 turn）；
-//   - BRIDGE_PRINT_TIMEOUT 30m 独立档（write_chapter 内嵌整链 >> dialogue 3m）；
+//   - 池键后缀 `｜bridge`（G5 W2 去面 hash：桥/纯文本分进程的隔离语义保留，面不再入键
+//     ——面变更经 registry face_update 管道帧零重启换面，动态面不再换进程）；
+//   - Generation timing is observational; no internal elapsed-time stop.
 //   - 假宿准备编排（E1：spec.env USERPROFILE/HOME + homeDir + prepareHome 闭包——四件套
 //     + 桥声明式 agent 文件写入实现经 AgyBridgeCore 注入，本模块零 fs）；
 //   - 工具步相位记录（E2：events toolStepStarted/Result/Error → BridgeToolStepRecord）
@@ -63,7 +76,9 @@ import {
 //     turn 未结束时写入的 stdin 行并当作下一轮（f8 §3/§6 处置 B）；
 //   - 权限软拒族 matcher（W0 §2 三形态 + R6 主体分派：流事件 tool_info.error 主信号 +
 //     stderr 兜底① + denied_actions 兜底②；'mcp' 主体 → soft-denied、其它主体 →
-//     builtin-tool-denied——主语判据单源在 permissionSoftDeny.ts）。
+//     builtin-tool-denied——主语判据单源在 permissionSoftDeny.ts）；
+//   - 停摆检测 + 单次轻推（W4/F-505）：turn 以纯「合规确认」收场且零桥调用（谓词单源
+//     detectComplianceStall）→ 同会话注入续跑指令恰一次（与 sendback 互斥让位）。
 //
 // cycle 骨架 mirror driver.runTurnOnSession（belt/abort/settle/CR-2/CR-3/CR-8 守卫同构）；
 // 语义差异：工具步消费（非 warn）、打回二段、软拒累积、print-timeout 档。两侧 CR 守卫
@@ -106,9 +121,12 @@ export { BRIDGE_MCP_SERVER_NAME };
  * 桥工具族，改道而非禁令）。禁「必须拒绝/绝不使用」类与 present_result 协议撞车的拒绝
  * 式措辞——兜底句只描述机制并改道，不下禁令。证据：task 09-19-agy-toolface-fix-batch
  * research/f8-builtin-tool-stream-signal.md §4/§5。
+ *
+ * W3 确认后续推指令（2026-09-25，F-505 停摆形态）：尾追加「收到纠正或确认纪律后必须继续
+ * 执行任务本身」句——face-agnostic、零工具名（与既有负断言组零碰撞；SF-1 落点表：该句
+ * 是三段增量中唯一允许进 DIRECTIVE 的），agent 正文同族句**双站点**，核心句两处同文。
  */
-export const BRIDGE_OUTPUT_DIRECTIVE =
-  `请完成最后一条消息所述的任务。写作域需求（写作、改稿、读文件、查资料、检索等）一律使用 MCP 服务器 ${BRIDGE_MCP_SERVER_NAME} 提供的工具（按各工具说明调用）；章节正文、改稿结果这类作品内容一律由对应桥工具产出并写进作品；对话回复只用于讨论、说明、方案、评审意见、回答用户提问这类呈现性回复。若你的可用工具中出现命令执行、浏览器、网页搜索等内置工具：本会话以无头模式运行，内置工具无法获得权限授权，调用会被权限系统自动拒绝并导致整轮空回合；你的写作工具只有 MCP 服务器 ${BRIDGE_MCP_SERVER_NAME} 提供的工具族，请只用它们完成写作任务。`;
+export const BRIDGE_OUTPUT_DIRECTIVE = `请完成最后一条消息所述的任务。写作域需求（写作、改稿、读文件、查资料、检索等）一律使用 MCP 服务器 ${BRIDGE_MCP_SERVER_NAME} 提供的工具（按各工具说明调用）；章节正文、改稿结果这类作品内容一律由对应桥工具产出并写进作品；对话回复只用于讨论、说明、方案、评审意见、回答用户提问这类呈现性回复。若你的可用工具中出现命令执行、浏览器、网页搜索等内置工具：本会话以无头模式运行，内置工具无法获得权限授权，调用会被权限系统自动拒绝并导致整轮空回合；你的写作工具只有 MCP 服务器 ${BRIDGE_MCP_SERVER_NAME} 提供的工具族，请只用它们完成写作任务。收到纠正或确认纪律后，必须继续执行最后一条用户消息所述的任务本身；确认本身不是任务，不得以确认收尾。`;
 
 /**
  * present_result 打回提示（同会话 stdin 增量行）。与 agent loop.ts 的 runLoop 打回文案
@@ -132,8 +150,22 @@ export const BRIDGE_SENDBACK_MESSAGE =
  * 点名本会话工具族（server 名插值单源）+ 给出改道路径；**不下禁令式措辞**（「必须拒绝 /
  * 绝不使用」类会与 present_result 协议段撞车——CR-1 既有教训，见 BRIDGE_OUTPUT_DIRECTIVE 注）。
  */
-export const BRIDGE_BUILTIN_TOOL_CORRECTION_MESSAGE =
-  `你刚才调用的内置工具不属于本会话的工具族：本会话的工具只有 MCP 服务器 ${BRIDGE_MCP_SERVER_NAME} 提供的 novel-writing 桥工具族（读文件、检索、列目录等需求都在其中，请按各工具说明调用）。无头模式下内置工具无法获得权限授权，调用会被权限系统拒绝并导致本回合没有产出；请改走 novel-writing 工具族，或直接用纯文本作答。`;
+export const BRIDGE_BUILTIN_TOOL_CORRECTION_MESSAGE = `你刚才调用的内置工具不属于本会话的工具族：本会话的工具只有 MCP 服务器 ${BRIDGE_MCP_SERVER_NAME} 提供的 novel-writing 桥工具族（读文件、检索、列目录等需求都在其中，请按各工具说明调用）。无头模式下内置工具无法获得权限授权，调用会被权限系统拒绝并导致本回合没有产出；请改走 novel-writing 工具族，或直接用纯文本作答。`;
+
+/**
+ * 停摆轻推行（W4/F-505：同会话 stdin 增量行——turn 以纯「合规确认」收场、真任务被吞时
+ * 注入，**per-turn ≤1** 且与 sendback 互斥让位——谓词单源 detectComplianceStall）。
+ * 结构 mirror sendback 块（独立第三 cycle，非 cycle 内缝）。
+ *
+ * 背景（实证）：F-505 真机形态——纠正/指引消息被模型吸收为完成宣告（「收到，纪律已锁定，
+ * 不再调任何内置工具」）后正常结束回合，用户真任务未执行。轻推指令**自带出口**：若任务
+ * 确已完成，模型正常呈现结果即收——假阳性时一轮代价封顶。
+ *
+ * 措辞纪律：与族内既有注入同风格（BRIDGE_OUTPUT_DIRECTIVE 兜底句 / 打回 / 纠正行），
+ * 点名出路不下禁令。
+ */
+export const BRIDGE_STALL_NUDGE_MESSAGE =
+  '已确认纪律。请继续执行最后一条用户消息所述的任务本身并产出结果；若任务确已完成，请正常呈现结果。';
 
 // ── 权限软拒族 matcher（R6 单点收口：三信号各取**主体名**，按主体分派——F13 泛化 + F9 反向）──
 //
@@ -179,6 +211,47 @@ function hasBuiltinDeniedAction(actions: readonly string[] | undefined): boolean
   return actions?.some((action) => !isMcpPermissionSubject(action)) ?? false;
 }
 
+// ── W4 停摆检测（F-505：合规确认收场吞任务）──
+//
+// 机械**事件序列谓词**（creative-vs-mechanical 边界）：终文本形态 × 零调用是机械事实，
+// 不做语义真假判断；误命中代价 = 一次多余轻推（≤1 封顶 + 轻推指令自带出口）。
+
+/** 确认引导词（词表两组之①）。无锚——按「全文任意位置出现」语义匹配与命名（旧名 *LEAD_RE 暗示句首锚、实为无锚，防后续收紧者误判——CR-9 订正）。 */
+const COMPLIANCE_ACK_RE = /(收到|明白|好的|了解|知道了)/;
+/**
+ * 工具语境复合词（词表两组之②）。SF-5：②禁裸词「不会/不再」——「好的……不会大改」类
+ * 合法对话回合零工具命中即假阳性，复合词形（不再调/不会使用级）才计。CR-2：`不再调|不会调`
+ * 两交替项带负向前瞻 `(?!整)`——「不会调整/不再调整大纲结构」类合法回复是截断词，不计。
+ */
+const COMPLIANCE_TOOL_CONTEXT_RE =
+  /(纪律|锁定|禁用|遵守|不再调(?!整)|不会调(?!整)|不再使用|不会使用)/;
+/** 合规确认长度上限（trim 后计——空白填充不逃逸上限，CR-9）：合规确认天然短促，防长正文误命中。 */
+export const BRIDGE_STALL_TEXT_MAX_LENGTH = 160;
+
+export interface ComplianceStallInput {
+  /** turn 终文本（result.response 权威值——sendback/纠正后的最终轮）。 */
+  text: string;
+  /** 本 turn 桥面工具调用数（MCP 派发 started 计数、跨 cycle 累积；ask_author 计入 ⇒ 挂起链零误报）。 */
+  bridgeToolCalls: number;
+  /** 本 turn 是否发生 sendback 打回（让位子句——plan/discuss 档打回先行，停推不发）。 */
+  sentBack: boolean;
+}
+
+/**
+ * 停摆判定（design §4.1）：确认引导词 ∧ 工具语境复合词 同现 ∧ 长度 ≤ 上限 ∧ 零桥调用
+ * ∧ 未发生 sendback。**不含** R7 纠正注入条件——纠正被吸收后合规收尾正是 F-505 目标
+ * 场景，必须仍触发（内置步不计入 bridgeToolCalls，谓词对它天然敞开）。
+ */
+export function detectComplianceStall(input: ComplianceStallInput): boolean {
+  return (
+    input.text.trim().length <= BRIDGE_STALL_TEXT_MAX_LENGTH &&
+    COMPLIANCE_ACK_RE.test(input.text) &&
+    COMPLIANCE_TOOL_CONTEXT_RE.test(input.text) &&
+    input.bridgeToolCalls === 0 &&
+    !input.sentBack
+  );
+}
+
 // ── 类型 ──
 
 /** 桥会话工具面条目（tools.json 内容原形；inputSchema = wire request.tools 的 JSON Schema 1:1）。 */
@@ -189,10 +262,14 @@ export interface BridgeToolFaceEntry {
 }
 
 /** 桥会话权限档（与 agent toolPolicy.SessionPermissionMode 同值字面量联合——跨包同 root）。 */
-export type BridgePermissionMode = 'readonly' | 'suggest' | 'auto';
+export type BridgePermissionMode = 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
 
 /** 假宿四件套 + 桥 agent 文件写入载荷（shell writeHomePayload 消费；含 marker 所需 sessionId）。 */
 export interface BridgeHomePayload {
+  textOnly?: boolean;
+  nativeControlled?: boolean;
+  authenticationDirectory?: string;
+  inputImageControl?: boolean;
   homeDir: string;
   sessionId: string;
   serverName: string;
@@ -200,7 +277,8 @@ export interface BridgeHomePayload {
   token: string;
   tools: BridgeToolFaceEntry[];
   /**
-   * 桥声明式 agent.md 全文（09-19 白名单 W2：agent 文件不声明 `tools` + system prompt
+   * 桥声明式 agent.md 全文（09-19 白名单 W2 → 2026-09-25 W2 Gate A：agent 文件写
+   * `tools: []` 空表——模型侧内置工具面清零（W1 1.2.11 行为级实证）+ system prompt
    * 通道）。内容
    * 单源 = 协议层 agents.ts（shell 装配处经 renderAgentMarkdown(CLOSURE_BRIDGE_AGENT)
    * 填充内核 bridgeAgentMarkdown）——本模块只透传（协议层不管 fs，shell 不管内容）。
@@ -258,6 +336,9 @@ export interface BridgeToolStepRecord {
  *     权限软拒。证据：research/f8-builtin-tool-stream-signal.md §1（判据行形态）/§5.4（内置步
  *     可成功也可被拒——本相位只报告「离开了桥工具族」，不断言失败）；
  *   - `sendback` / `sendback-missed`：present_result 打回决策 / 二次未调接受（§5.3）；
+ *   - `stall-nudged`：停摆轻推已注入且轻推轮成功收尾（W4/F-505——turn 以纯「合规确认」收场
+ *     且零桥调用时同会话注入续跑指令恰一次；**轻推 cycle 成功返回后发射，失败路径不发**——
+ *     宿主 warn 已留痕，CR-1；救援动作非拒绝，UI 呈现走 neutral）；
  *   - `soft-denied`：**MCP 主体**软拒三形态任一信号首次命中（每 turn 至多一次——重复信号
  *     不重发）；
  *   - `builtin-tool-denied`：**内置工具主体**权限软拒（R6/F13）——模型离开桥工具族且该调用
@@ -275,27 +356,41 @@ export type AgyBridgePhaseEvent =
   | { kind: 'builtin-tool-denied'; toolName?: string; stepIndex?: number }
   | { kind: 'sendback' }
   | { kind: 'sendback-missed' }
-  | { kind: 'soft-denied' };
+  | { kind: 'soft-denied' }
+  | { kind: 'stall-nudged' };
 
 export interface BridgeTurnInput {
+  textOnly?: boolean;
+  nativeControlled?: boolean;
+  authenticationDirectory?: string;
+  inputMedia?: { readonly token: string; readonly images: readonly AgyInputImageDescriptor[] };
+  /** Main-private epoch capability, never taken from DTO or inherited env. */
+  nativeMediaEndpoint?: {
+    readonly url: string;
+    readonly bindInput: (seed: string) => void;
+    readonly waitUntilReady: () => Promise<void>;
+  };
+  outputSchema?: Record<string, unknown>;
   cliExecutable: string;
   keyId: string;
   modelId: string;
   thinking?: ThinkingControl;
   system: string;
-  messages: GenerationMessage[];
+  messages: (GenerationMessage | CliGenerationMessage)[];
   /** 逻辑会话键（lane 装配侧；池键派生用）。 */
   sessionKey: string;
   /** 桥会话身份（假宿归属 `<homeRoot>/<sessionId>` + 注册表键）。 */
   sessionId: string;
   projectDir: string;
   permissionMode: BridgePermissionMode;
-  /** 本桥会话工具面（tools.json 内容 + face hash 池键派生）。 */
+  /** 本桥会话工具面（tools.json 内容——spawn 冷启动面；turn 间面变更走 registry 推帧）。 */
   face: BridgeToolFaceEntry[];
   /** plan/discuss 档传 true（present_result 收尾强制）；normal/auto 传 false。 */
   requirePresentResult: boolean;
   lane?: GenerationLane;
   onDelta?: (d: GenerationDelta) => void;
+  onUsage?: (usage: GenerationUsage, eventId: string) => void;
+  onVisibleRound?: (eventId: string) => void;
   /** 运行期相位事件（W4 executor → UI；缺省不发——协议层自身零 UI 依赖）。 */
   onPhase?: (event: AgyBridgePhaseEvent) => void;
   signal?: AbortSignal;
@@ -304,6 +399,8 @@ export interface BridgeTurnInput {
 export interface BridgeTurnResult {
   text: string;
   usage: GenerationUsage | undefined;
+  usageComplete?: boolean;
+  conversationId?: string;
   /** 全部工具步相位记录（含打回重跑段）。 */
   toolSteps: BridgeToolStepRecord[];
   presentResultCalled: boolean;
@@ -312,6 +409,8 @@ export interface BridgeTurnResult {
   sentBack: boolean;
   /** 打回后仍未调 present_result → 接受结果 + 警告（不无限打回）。 */
   secondPassMissedPresentResult: boolean;
+  /** 是否发生停摆轻推（W4/F-505：纯合规确认收场 → 单次续跑指令）。照 sentBack 先例 = 结果面/测试判据，executor 不读。 */
+  stallNudged: boolean;
   /** **MCP 主体**软拒三形态任一信号命中（W0 §2；内置工具主体走 builtin-tool-denied 相位）。 */
   mcpSoftDenied: boolean;
   /** 桥面工具调用次数（MCP 派发 started 计数——「零调用」判据）。 */
@@ -320,13 +419,14 @@ export interface BridgeTurnResult {
 
 // ── 池键 / 假宿路径派生（纯函数）──
 
-export function bridgeFaceHash(face: BridgeToolFaceEntry[]): string {
-  return createHash('sha256').update(JSON.stringify(face), 'utf8').digest('hex').slice(0, 12);
-}
-
-/** D9 池键后缀：`<sessionKey>｜bridge｜face:<hash>`——桥/纯文本/面变更分进程。 */
-export function bridgePoolSessionKey(sessionKey: string, face: BridgeToolFaceEntry[]): string {
-  return `${sessionKey}｜bridge｜face:${bridgeFaceHash(face)}`;
+/**
+ * D9 池键后缀：`<sessionKey>｜bridge`——桥/纯文本车道分进程（假宿 env 会污染纯文本
+ * turn，隔离语义不变）。G5 W2（2026-09-26）去面 hash 分量：面从「进程身份」降为进程内
+ * 可变态——面变更经 shell registry `face_update` 管道帧到达既有 mcpServer（零重启换面），
+ * 不再派生新键新进程。
+ */
+export function bridgePoolSessionKey(sessionKey: string): string {
+  return `${sessionKey}｜bridge`;
 }
 
 /** 假宿目录派生（sessionId 净化为安全段；空/点段拒绝——防路径注入）。 */
@@ -364,8 +464,12 @@ function parseMcpDispatch(
  * 判据两个触发点同源：ACTIVE 步（toolStepStarted）与 ERROR 步（toolStepError）——实测两形态
  * 都出现（R6 判据行 ACTIVE 恒有属 11/11 样本、历史样本面不足，故不得依赖 ACTIVE 先到）。
  */
-function isBuiltinToolStep(toolName: string | undefined, info: CliToolStepInfo | undefined): boolean {
-  if (toolName === AGY_MCP_DISPATCHER_TOOL_NAME || info?.name === AGY_MCP_DISPATCHER_TOOL_NAME) return false;
+function isBuiltinToolStep(
+  toolName: string | undefined,
+  info: CliToolStepInfo | undefined,
+): boolean {
+  if (toolName === AGY_MCP_DISPATCHER_TOOL_NAME || info?.name === AGY_MCP_DISPATCHER_TOOL_NAME)
+    return false;
   return parseMcpDispatch(info) === undefined;
 }
 
@@ -375,13 +479,24 @@ interface PresentResultState {
 }
 
 function notePresentResult(record: BridgeToolStepRecord, present: PresentResultState): void {
-  if (record.mcp?.serverName !== BRIDGE_MCP_SERVER_NAME || record.mcp.toolName !== 'present_result') return;
+  if (record.mcp?.serverName !== BRIDGE_MCP_SERVER_NAME || record.mcp.toolName !== 'present_result')
+    return;
   present.called = true;
   const args = record.mcp.arguments;
-  if (args !== null && typeof args === 'object' && !Array.isArray(args)) {
-    const awaiting = (args as Record<string, unknown>).awaiting_intent_confirmation;
+  if (isPlainRecord(args)) {
+    const awaiting = args.awaiting_intent_confirmation;
     if (typeof awaiting === 'boolean') present.awaiting = awaiting;
   }
+}
+
+/**
+ * 桥面工具调用计数（MCP 派发 started 步、跨 cycle 累积——turn 级口径）。停摆谓词的
+ * 「零调用」判据与 BridgeTurnResult.bridgeToolCalls 结果面共用本单源（勿在两处各写过滤）。
+ */
+function countBridgeToolCalls(state: BridgeCycleState): number {
+  return state.toolSteps.filter(
+    (s) => s.phase === 'started' && s.mcp?.serverName === BRIDGE_MCP_SERVER_NAME,
+  ).length;
 }
 
 // ── DI seam（mirror installAgentImagePartsCore；wiring 测试钉死漏装配）──
@@ -432,6 +547,41 @@ function stderrExcerpt(buffer: string): string {
   return buffer.length > STDERR_EXCERPT_LIMIT ? buffer.slice(-STDERR_EXCERPT_LIMIT) : buffer;
 }
 
+function nativeFailure(error: Error, message: string, status: string): Error {
+  // Provider error envelopes can echo request bodies. Retain classification,
+  // while native receipts/logs contain only a finite diagnostic vocabulary.
+  const reason =
+    error instanceof ProtocolContextOverflowError
+      ? 'context-overflow'
+      : error instanceof ProtocolHttpError && error.status === 401
+        ? 'authentication'
+        : error instanceof ProtocolHttpError && error.status === 429
+          ? 'quota'
+          : error instanceof ProtocolHttpError && error.status === 412
+            ? 'permission'
+            : /invalid.?argument|invalid argument/i.test(message)
+              ? 'invalid-argument'
+              : /unsupported.{0,40}image|image.{0,40}(?:unsupported|invalid)|mime.?type/i.test(
+                    message,
+                  )
+                ? 'image-input-rejected'
+                : /schema|missing required (?:field|parameter)|undeclared parameter/i.test(message)
+                  ? 'tool-schema'
+                  : /unavailable|overloaded|503/i.test(message)
+                    ? 'unavailable'
+                    : error instanceof ProtocolSchemaError
+                      ? 'model-configuration'
+                      : 'unclassified';
+  const terminal = ['ERROR', 'EMPTY', 'WAITING', 'RUNNING', 'INVALID', 'UNKNOWN'].includes(status)
+    ? status
+    : 'UNKNOWN';
+  const safe = `antigravity-cli provider failure (status=${terminal}, reason=${reason})`;
+  if (error instanceof ProtocolContextOverflowError)
+    return new ProtocolContextOverflowError(safe, error.status);
+  if (error instanceof ProtocolHttpError) return new ProtocolHttpError(safe, error.status);
+  return new ProtocolSchemaError(safe);
+}
+
 interface BridgeCycleState {
   toolSteps: BridgeToolStepRecord[];
   mcpSoftDenied: boolean;
@@ -452,6 +602,8 @@ interface BridgeCycleRun {
   text: string;
   usage: CliUsageCounters;
   sawUsage: boolean;
+  usageComplete?: boolean;
+  conversationId?: string;
 }
 
 /**
@@ -465,11 +617,17 @@ async function runBridgeCycle(
   hashes: string[],
   opts: {
     onDelta: ((d: GenerationDelta) => void) | undefined;
+    onUsage?: (usage: GenerationUsage, eventId: string) => void;
+    onVisibleRound?: (eventId: string) => void;
     onPhase: ((event: AgyBridgePhaseEvent) => void) | undefined;
     signal: AbortSignal | undefined;
     warn: (message: string) => void;
     info: ((message: string) => void) | undefined;
-    setTimer: AgyPoolDeps['setTimer'];
+    /** R5-C A1（2026-09-27）：侧信道留痕的会话标签（调用方传 sessionKey——日志可归因）。 */
+    sessionLabel: string;
+    nativeControlled?: boolean;
+    structured?: boolean;
+    beforeInput?: () => Promise<void>;
   },
   state: BridgeCycleState,
   present: PresentResultState,
@@ -478,10 +636,36 @@ async function runBridgeCycle(
   if (decision.kind === 'diverge') {
     await session.restart();
   }
-  const tailSegments = decision.kind === 'append'
-    ? segments.slice(decision.prefixLength)
-    : segments;
+  const tailSegments =
+    decision.kind === 'append' ? segments.slice(decision.prefixLength) : segments;
   const stdinLine = buildStdinLine(tailSegments.join('\n\n'));
+
+  // ── R5-C A1（task 09-27-r5-c-session-continuity / F-508，2026-09-27）：turn 级侧信道留痕 ──
+  //
+  // 每 cycle 一行 info——根因裁决的永久资产（无论四分支裁决归哪支，无此留痕则「模型实际
+  // 见到什么」永远只能猜——2026-09-27 调查教训：桥假宿被清扫后盘上无证）。关键变量：
+  // - tailBytes/tailSegments = 分支 4 指纹（扁平尾段注意力掩埋——重工具阶段后的 turn 尾段
+  //   可达数百 KB）；
+  // - lastSegRole/lastSegHash8 = 「最新 user 消息是否在尾段」的对账锚（探针复现时比对）。
+  // 段角色由 composeMessageSegment 的【用户】/【助手】/【工具结果】前缀判读（日志专用，
+  // 不进控制流）；instruction 段（首段）无此前缀。
+  {
+    const lastSeg = segments[segments.length - 1] ?? '';
+    const lastSegRole = lastSeg.startsWith('【用户】')
+      ? 'user'
+      : lastSeg.startsWith('【助手】')
+        ? 'assistant'
+        : lastSeg.startsWith('【工具结果')
+          ? 'tool'
+          : 'instruction-or-empty';
+    opts.info?.(
+      `[agy-bridge] turn segments: label=${opts.sessionLabel} decision=${decision.kind}` +
+        ` fullSegments=${segments.length} tailSegments=${tailSegments.length}` +
+        ` tailBytes=${Buffer.byteLength(stdinLine, 'utf8')}` +
+        ` lastSegRole=${lastSegRole} lastSegChars=${lastSeg.length}` +
+        ` lastSegHash8=${hashes[hashes.length - 1]?.slice(0, 8) ?? 'none'}`,
+    );
+  }
 
   let acc = createCliTurnAccumulator();
   let stderrBuf = '';
@@ -495,13 +679,8 @@ async function runBridgeCycle(
     // 封顶——纠正后仍走内置工具按既有收场路径走，不二次注入）。状态只在 lineTap 同步段内
     // 推进——不存在「注入在途时 settle」的判定窗口。
     let correctionState: 'idle' | 'injected' | 'returned' = 'idle';
-    // CR-2 同源守卫：belt 声明先于一切可能同步触发的注册（setExitObserver 已死同步回调）。
-    // （声明后到赋值前存在 belt?.clear() 读取路径——prefer-const 误报，豁免）
-    // eslint-disable-next-line prefer-const
-    let belt: { clear(): void } | undefined;
-
+    const reportedProgress = new Set<string>();
     const cleanup = (): void => {
-      belt?.clear();
       if (onAbort !== undefined && opts.signal !== undefined) {
         opts.signal.removeEventListener('abort', onAbort);
       }
@@ -528,7 +707,10 @@ async function runBridgeCycle(
     // builtin-tool-denied 相位去重通知（R6——同上，只发第一次）。工具名/步号**只在主信号
     // （ERROR 步）路径有值**：stderr 通知不带步上下文；denied_actions 是终态字段、与具体步
     // 无对应关系——两条兜底路的相位都不带名/不带步号（缺席即键 ABSENT，非 undefined 键）。
-    const noteBuiltinDenied = (toolName: string | undefined, stepIndex: number | undefined): void => {
+    const noteBuiltinDenied = (
+      toolName: string | undefined,
+      stepIndex: number | undefined,
+    ): void => {
       if (state.builtinDenyNoticed) return;
       state.builtinDenyNoticed = true;
       opts.onPhase?.({
@@ -541,9 +723,24 @@ async function runBridgeCycle(
     // ──注入行与既有打回（sendback）同构：同会话 stdin 增量行；镜像记账同批完成（否则
     // 下一 cycle 的「已发」比对错位）。
     const injectCorrection = (toolName: string | undefined): void => {
+      if (opts.nativeControlled && opts.structured && toolName === 'finish') return;
+      if (opts.nativeControlled) {
+        settle(() => {
+          session.invalidate('native-tool-isolation-violation');
+          reject(
+            new ProtocolSchemaError(
+              `native CLI invoked an unqualified built-in tool: ${toolName ?? 'unknown'}`,
+            ),
+          );
+        });
+        return;
+      }
       if (correctionState !== 'idle') return;
       correctionState = 'injected';
-      const segment = composeMessageSegment({ role: 'user', content: BRIDGE_BUILTIN_TOOL_CORRECTION_MESSAGE });
+      const segment = composeMessageSegment({
+        role: 'user',
+        content: BRIDGE_BUILTIN_TOOL_CORRECTION_MESSAGE,
+      });
       const nextHashes = [...hashes, hashSegment(segment)];
       opts.info?.(
         `[agy-bridge] built-in tool step${toolName !== undefined ? ` (${toolName})` : ''} — injecting one corrective line and continuing this turn`,
@@ -578,10 +775,12 @@ async function runBridgeCycle(
           settle(() => {
             rejected = true;
             session.invalidate('correction-write-failed');
-            reject(new ProtocolHttpError(
-              `antigravity-cli bridge corrective stdin write failed: ${detail}`,
-              502,
-            ));
+            reject(
+              new ProtocolHttpError(
+                `antigravity-cli bridge corrective stdin write failed: ${detail}`,
+                502,
+              ),
+            );
           });
           if (!rejected) {
             opts.warn(
@@ -608,7 +807,28 @@ async function runBridgeCycle(
           if (hasBuiltinDeniedAction(acc.result?.deniedActions) && state.builtinStepSeen) {
             noteBuiltinDenied(undefined, undefined);
           }
-          resolve({ text: outcome.text, usage: outcome.usage, sawUsage: outcome.sawStepUsage });
+          let text = outcome.text;
+          if (opts.structured) {
+            const value = acc.result?.structuredOutput;
+            if (
+              value === null ||
+              typeof value !== 'object' ||
+              Array.isArray(value) ||
+              !('closureResult' in value)
+            ) {
+              reject(new ProtocolSchemaError('cli-native-structured-result-missing'));
+              return;
+            }
+            text = JSON.stringify((value as { closureResult: unknown }).closureResult);
+          }
+          resolve({
+            text,
+            usage: outcome.usage,
+            sawUsage: outcome.sawStepUsage,
+            // Pinned CLI title requests are not included in response totals.
+            usageComplete: false,
+            ...(acc.result?.conversationId ? { conversationId: acc.result.conversationId } : {}),
+          });
           return;
         }
         case 'canceled':
@@ -617,138 +837,239 @@ async function runBridgeCycle(
           return;
         case 'error': {
           const err = classifyCliError(outcome.message, stderrExcerpt(stderrBuf));
+          if (opts.nativeControlled)
+            opts.info?.(
+              `[agy-bridge] native terminal failure: label=${opts.sessionLabel}` +
+                ` field=${acc.result?.error?.trim() ? 'error' : acc.result?.response?.trim() ? 'response' : 'missing'}` +
+                ` messageChars=${outcome.message.length} usageObserved=${acc.sawStepUsage}`,
+            );
           if (/^(WAITING|RUNNING|INVALID)$/.test(outcome.status)) {
             session.invalidate(`turn-status-${outcome.status}`);
           }
-          reject(err);
+          reject(opts.nativeControlled ? nativeFailure(err, outcome.message, outcome.status) : err);
           return;
         }
         case 'no-result':
-          reject(new ProtocolHttpError(
-            'antigravity-cli bridge stream ended without a result event',
-            502,
-            stderrExcerpt(stderrBuf),
-          ));
+          reject(
+            new ProtocolHttpError(
+              'antigravity-cli bridge stream ended without a result event',
+              502,
+              stderrExcerpt(stderrBuf),
+            ),
+          );
           return;
       }
     };
 
+    let usageSequence = 0;
+    const nativeDoneEvents = new Map<number, string>();
     session.setLineTap((line) => {
-      const applied = applyCliLine(acc, line);
-      acc = applied.acc;
-      const effect = applied.effect;
-      if (effect?.textDelta !== undefined && opts.onDelta !== undefined) {
-        // CR-8：消费者 throw 不逃逸成流桥内未捕获异常；终帧正文以 result.response 为权威。
-        try {
-          opts.onDelta({ type: 'text', delta: effect.textDelta });
-        } catch (err) {
-          opts.warn(
-            `[agy-bridge] onDelta consumer threw (ignored; final text comes from the result event): ${err instanceof Error ? err.message : String(err)}`,
-          );
-        }
-      }
-      if (effect?.toolStepStarted !== undefined) {
-        const started = effect.toolStepStarted;
-        const mcp = parseMcpDispatch(started.toolInfo);
-        pushToolRecord({
-          phase: 'started',
-          stepIndex: started.stepIndex,
-          ...(started.toolName !== undefined ? { toolName: started.toolName } : {}),
-          mcp,
-          ...(started.toolInfo !== undefined ? { info: started.toolInfo } : {}),
-        });
-        // 桥面工具相位（仅 novel-writing 派发步——agy 内置工具步无 Closure 侧执行记录）。
-        if (mcp?.serverName === BRIDGE_MCP_SERVER_NAME) {
-          opts.onPhase?.({ kind: 'tool-started', toolName: mcp.toolName, stepIndex: started.stepIndex });
-        } else if (isBuiltinToolStep(started.toolName, started.toolInfo)) {
-          // 内置工具步（非 MCP 派发）= 模型离开桥工具族的协议退化信号（R5/F8 观测面）。
-          // ⚠️ 不得放宽上方 tool-started 过滤来承接它——内置工具不是桥件，混进桥相位会让 UI
-          // 显示「正在调用 <内置工具名>」而该调用无 Closure 侧记录、且多半被 headless 权限软拒。
-          // 工具名两跳（tool_name → tool_info.name）已由 events.readToolStepName 做过，此处只用
-          // 结果；两跳俱缺的裸步不发（无名步无「可辨识」信息；实测 11/11 内置工具步恒有名，
-          // research §5.3）。「其它 MCP 服务器」的派发步两相位皆不发（非桥件、也非内置工具）；
-          // 派发器（call_mcp_tool）的退化步同理——判据见 isBuiltinToolStep（CR-8）。
-          state.builtinStepSeen = true;
-          if (started.toolName !== undefined) {
-            opts.onPhase?.({ kind: 'builtin-tool-started', toolName: started.toolName, stepIndex: started.stepIndex });
+      if (settled) return;
+      try {
+        let visibleId: string | undefined;
+        if (opts.nativeControlled) {
+          let frame: Record<string, unknown> | undefined;
+          try {
+            frame = JSON.parse(line);
+          } catch {
+            /* Non-JSON logs are not protocol events. */
           }
-          // R7 纠正续跑：无名裸步照注入（相位面因无可辨识信息不发，但功能面判据是「非 MCP
-          // 派发」——裸步同样是离开桥工具族的步）。
-          injectCorrection(started.toolName);
-        }
-      }
-      if (effect?.toolStepResult !== undefined) {
-        pushToolRecord({
-          phase: 'result',
-          stepIndex: effect.toolStepResult.stepIndex,
-          ...(effect.toolStepResult.toolName !== undefined ? { toolName: effect.toolStepResult.toolName } : {}),
-          mcp: parseMcpDispatch(effect.toolStepResult.toolInfo),
-          info: effect.toolStepResult.toolInfo,
-        });
-        // DONE 步同计旁证（队长裁决 2026-09-19）：置位统一走 isBuiltinToolStep 单源，DONE
-        // 路径不另写判据。名字兜底（CR-8）使它对 DONE 帧同样安全——MCP 的 DONE 帧名字是
-        // 派发器（且 DONE 帧不携 parameters，纯参数判据会误中），不算内置；内置工具的
-        // DONE 帧照算。R8 真机形态「同 turn 内既有成功的桥件调用又有成功的内置工具调用」
-        // 缺此计入会漏发本该发的 deny 通知；计入也不放大误报——兜底门另要求 denied_actions
-        // 确有非 mcp 项，DONE-only 且无 deny 项的回合依然静默。
-        if (isBuiltinToolStep(effect.toolStepResult.toolName, effect.toolStepResult.toolInfo)) {
-          state.builtinStepSeen = true;
-        }
-      }
-      if (effect?.toolStepError !== undefined) {
-        // 软拒主信号按**主体**分派（R6/F13 泛化）：'mcp' → MCP 预授权诊断；其它主体 →
-        // 内置工具权限软拒（模型离开了桥工具族且该调用被拦下）。
-        const denySubject = parseSoftDenySubjectFromToolInfo(effect.toolStepError.toolInfo);
-        if (denySubject !== undefined) {
-          if (isMcpPermissionSubject(denySubject)) {
-            // 主信号：流事件 tool_info.error（W0 §2 matcher 定谳——结构化最稳）。
-            state.mcpSoftDenied = true;
-            noteSoftDenied();
-          } else {
-            noteBuiltinDenied(effect.toolStepError.toolName, effect.toolStepError.stepIndex);
+          const kind = frame?.event ?? frame?.type;
+          const event =
+            frame?.event === 'step_update'
+              ? (frame.step_update as Record<string, unknown> | undefined)
+              : frame;
+          const index = event?.step_index;
+          const phase =
+            kind === 'init'
+              ? 'process-init'
+              : kind === 'result'
+                ? 'terminal'
+                : kind === 'step_update' &&
+                    ['agent_response', 'tool'].includes(String(event?.step_type)) &&
+                    ['ACTIVE', 'DONE', 'ERROR'].includes(String(event?.state))
+                  ? `${event?.step_type}-${event?.state}`
+                  : undefined;
+          if (phase && reportedProgress.size < 512) {
+            const step =
+              typeof index === 'number' && Number.isSafeInteger(index) && index >= 0
+                ? index
+                : 'none';
+            const key = `${phase}:${step}`;
+            if (!reportedProgress.has(key)) {
+              reportedProgress.add(key);
+              opts.info?.(
+                `[agy-bridge] native progress: label=${opts.sessionLabel} phase=${phase} step=${step}`,
+              );
+            }
+          }
+          if (kind === 'step_update' && event?.state === 'DONE') {
+            const index = event.step_index;
+            if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) {
+              settle(() => reject(new Error('cli-native-step-id-missing')));
+              session.invalidate('native-step-id-missing');
+              return;
+            }
+            const encoded = JSON.stringify(event);
+            const prior = nativeDoneEvents.get(index);
+            if (prior !== undefined) {
+              if (prior !== encoded) {
+                settle(() => reject(new Error('cli-native-step-conflict')));
+                session.invalidate('native-step-conflict');
+              }
+              return;
+            }
+            nativeDoneEvents.set(index, encoded);
+            if (event.step_type === 'agent_response') visibleId = `agent-response:${index}`;
           }
         }
-        // R7 纠正续跑第二触发点：只到达 ERROR 步（无前置 ACTIVE）的内置工具步——判据
-        // isBuiltinToolStep 与 ACTIVE 路径同源，不依赖 ACTIVE 行先到（实测 11/11 有 ACTIVE，
-        // 但历史样本面不足，不得把「ACTIVE 恒在」写成前提）。注入口自身按 correctionState
-        // 去重——封顶是 **per-cycle** 口径（design §7 F-3）：同 cycle 内两触发路径至多一次；
-        // 打回二轮是新 cycle、独立配额，单 turn 上界 = 1 首行 + 2 纠正 + 1 打回。
-        if (isBuiltinToolStep(effect.toolStepError.toolName, effect.toolStepError.toolInfo)) {
-          state.builtinStepSeen = true;
-          injectCorrection(effect.toolStepError.toolName);
+        const previousUsage = acc.stepUsageSum;
+        const applied = applyCliLine(acc, line);
+        acc = applied.acc;
+        if (opts.nativeControlled && acc.sawStepUsage && acc.stepUsageSum !== previousUsage) {
+          opts.onUsage?.(mapCliUsage(acc.stepUsageSum), `step-usage:${++usageSequence}`);
         }
-        pushToolRecord({
-          phase: 'error',
-          stepIndex: effect.toolStepError.stepIndex,
-          ...(effect.toolStepError.toolName !== undefined ? { toolName: effect.toolStepError.toolName } : {}),
-          mcp: parseMcpDispatch(effect.toolStepError.toolInfo),
-          ...(effect.toolStepError.toolInfo !== undefined ? { info: effect.toolStepError.toolInfo } : {}),
-        });
-      }
-      if (effect?.init !== undefined) {
-        const parts = [
-          effect.init.model !== undefined ? `model=${effect.init.model}` : undefined,
-          effect.init.permissionMode !== undefined ? `permission_mode=${effect.init.permissionMode}` : undefined,
-          effect.init.toolsCount !== undefined ? `tools=${effect.init.toolsCount}` : undefined,
-        ].filter((p): p is string => p !== undefined);
-        opts.info?.(`[agy-bridge] process init: ${parts.join(' ')}`);
-      }
-      if (effect?.unknownEvent !== undefined && !warnedUnknownEvents.has(effect.unknownEvent.type)) {
-        warnedUnknownEvents.add(effect.unknownEvent.type);
-        opts.warn(`[agy-bridge] unknown stream event type '${effect.unknownEvent.type}' ignored`);
-      }
-      if (acc.result !== undefined) {
-        // R7：纠正行在途 → 本轮的 result 不作终态（延后 settle 只认纠正后那一轮的 result）。
-        // ⚠️ 延后必须发生在 `settle` **之前**——settle 的 cleanup 会卸下 line tap，纠正轮的
-        // 事件就再也读不到了（延后本身不是「保留 tap」而是「本轮的 result 不做终态」）。
-        // 前置那轮聚合器复位：其正文与 step usage 属即将作废的回合，不混进续跑轮产出（语义
-        // 对齐打回二轮各 cycle 独立聚合，见 BRIDGE_SENDBACK_MESSAGE 注）。
-        if (correctionState === 'injected') {
-          correctionState = 'returned';
-          acc = createCliTurnAccumulator();
-          return;
+        if (visibleId) {
+          opts.onVisibleRound?.(visibleId);
         }
-        settle(finishOutcome);
+        if (settled || opts.signal?.aborted) return;
+        const effect = applied.effect;
+        if (!opts.structured && effect?.textDelta !== undefined && opts.onDelta !== undefined) {
+          // CR-8：消费者 throw 不逃逸成流桥内未捕获异常；终帧正文以 result.response 为权威。
+          try {
+            opts.onDelta({ type: 'text', delta: effect.textDelta });
+          } catch (err) {
+            opts.warn(
+              `[agy-bridge] onDelta consumer threw (ignored; final text comes from the result event): ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        }
+        if (effect?.toolStepStarted !== undefined) {
+          const started = effect.toolStepStarted;
+          const mcp = parseMcpDispatch(started.toolInfo);
+          pushToolRecord({
+            phase: 'started',
+            stepIndex: started.stepIndex,
+            ...(started.toolName !== undefined ? { toolName: started.toolName } : {}),
+            mcp,
+            ...(started.toolInfo !== undefined ? { info: started.toolInfo } : {}),
+          });
+          // 桥面工具相位（仅 novel-writing 派发步——agy 内置工具步无 Closure 侧执行记录）。
+          if (mcp?.serverName === BRIDGE_MCP_SERVER_NAME) {
+            opts.onPhase?.({
+              kind: 'tool-started',
+              toolName: mcp.toolName,
+              stepIndex: started.stepIndex,
+            });
+          } else if (isBuiltinToolStep(started.toolName, started.toolInfo)) {
+            // 内置工具步（非 MCP 派发）= 模型离开桥工具族的协议退化信号（R5/F8 观测面）。
+            // ⚠️ 不得放宽上方 tool-started 过滤来承接它——内置工具不是桥件，混进桥相位会让 UI
+            // 显示「正在调用 <内置工具名>」而该调用无 Closure 侧记录、且多半被 headless 权限软拒。
+            // 工具名两跳（tool_name → tool_info.name）已由 events.readToolStepName 做过，此处只用
+            // 结果；两跳俱缺的裸步不发（无名步无「可辨识」信息；实测 11/11 内置工具步恒有名，
+            // research §5.3）。「其它 MCP 服务器」的派发步两相位皆不发（非桥件、也非内置工具）；
+            // 派发器（call_mcp_tool）的退化步同理——判据见 isBuiltinToolStep（CR-8）。
+            state.builtinStepSeen = true;
+            if (started.toolName !== undefined) {
+              opts.onPhase?.({
+                kind: 'builtin-tool-started',
+                toolName: started.toolName,
+                stepIndex: started.stepIndex,
+              });
+            }
+            // R7 纠正续跑：无名裸步照注入（相位面因无可辨识信息不发，但功能面判据是「非 MCP
+            // 派发」——裸步同样是离开桥工具族的步）。
+            injectCorrection(started.toolName);
+          }
+        }
+        if (effect?.toolStepResult !== undefined) {
+          pushToolRecord({
+            phase: 'result',
+            stepIndex: effect.toolStepResult.stepIndex,
+            ...(effect.toolStepResult.toolName !== undefined
+              ? { toolName: effect.toolStepResult.toolName }
+              : {}),
+            mcp: parseMcpDispatch(effect.toolStepResult.toolInfo),
+            info: effect.toolStepResult.toolInfo,
+          });
+          // DONE 步同计旁证（队长裁决 2026-09-19）：置位统一走 isBuiltinToolStep 单源，DONE
+          // 路径不另写判据。名字兜底（CR-8）使它对 DONE 帧同样安全——MCP 的 DONE 帧名字是
+          // 派发器（且 DONE 帧不携 parameters，纯参数判据会误中），不算内置；内置工具的
+          // DONE 帧照算。R8 真机形态「同 turn 内既有成功的桥件调用又有成功的内置工具调用」
+          // 缺此计入会漏发本该发的 deny 通知；计入也不放大误报——兜底门另要求 denied_actions
+          // 确有非 mcp 项，DONE-only 且无 deny 项的回合依然静默。
+          if (isBuiltinToolStep(effect.toolStepResult.toolName, effect.toolStepResult.toolInfo)) {
+            state.builtinStepSeen = true;
+          }
+        }
+        if (effect?.toolStepError !== undefined) {
+          // 软拒主信号按**主体**分派（R6/F13 泛化）：'mcp' → MCP 预授权诊断；其它主体 →
+          // 内置工具权限软拒（模型离开了桥工具族且该调用被拦下）。
+          const denySubject = parseSoftDenySubjectFromToolInfo(effect.toolStepError.toolInfo);
+          if (denySubject !== undefined) {
+            if (isMcpPermissionSubject(denySubject)) {
+              // 主信号：流事件 tool_info.error（W0 §2 matcher 定谳——结构化最稳）。
+              state.mcpSoftDenied = true;
+              noteSoftDenied();
+            } else {
+              noteBuiltinDenied(effect.toolStepError.toolName, effect.toolStepError.stepIndex);
+            }
+          }
+          // R7 纠正续跑第二触发点：只到达 ERROR 步（无前置 ACTIVE）的内置工具步——判据
+          // isBuiltinToolStep 与 ACTIVE 路径同源，不依赖 ACTIVE 行先到（实测 11/11 有 ACTIVE，
+          // 但历史样本面不足，不得把「ACTIVE 恒在」写成前提）。注入口自身按 correctionState
+          // 去重——封顶是 **per-cycle** 口径（design §7 F-3）：同 cycle 内两触发路径至多一次；
+          // 打回二轮是新 cycle、独立配额，单 turn 上界 = 1 首行 + 2 纠正 + 1 打回 + 1 停推
+          //（打回与停推互斥让位——停推谓词含 sentBack === false，两者实际 ≤1 发生）。
+          if (isBuiltinToolStep(effect.toolStepError.toolName, effect.toolStepError.toolInfo)) {
+            state.builtinStepSeen = true;
+            injectCorrection(effect.toolStepError.toolName);
+          }
+          pushToolRecord({
+            phase: 'error',
+            stepIndex: effect.toolStepError.stepIndex,
+            ...(effect.toolStepError.toolName !== undefined
+              ? { toolName: effect.toolStepError.toolName }
+              : {}),
+            mcp: parseMcpDispatch(effect.toolStepError.toolInfo),
+            ...(effect.toolStepError.toolInfo !== undefined
+              ? { info: effect.toolStepError.toolInfo }
+              : {}),
+          });
+        }
+        if (effect?.init !== undefined) {
+          const parts = [
+            effect.init.model !== undefined ? `model=${effect.init.model}` : undefined,
+            effect.init.permissionMode !== undefined
+              ? `permission_mode=${effect.init.permissionMode}`
+              : undefined,
+            effect.init.toolsCount !== undefined ? `tools=${effect.init.toolsCount}` : undefined,
+          ].filter((p): p is string => p !== undefined);
+          opts.info?.(`[agy-bridge] process init: ${parts.join(' ')}`);
+        }
+        if (
+          effect?.unknownEvent !== undefined &&
+          !warnedUnknownEvents.has(effect.unknownEvent.type)
+        ) {
+          warnedUnknownEvents.add(effect.unknownEvent.type);
+          opts.warn(`[agy-bridge] unknown stream event type '${effect.unknownEvent.type}' ignored`);
+        }
+        if (acc.result !== undefined) {
+          // R7：纠正行在途 → 本轮的 result 不作终态（延后 settle 只认纠正后那一轮的 result）。
+          // ⚠️ 延后必须发生在 `settle` **之前**——settle 的 cleanup 会卸下 line tap，纠正轮的
+          // 事件就再也读不到了（延后本身不是「保留 tap」而是「本轮的 result 不做终态」）。
+          // 前置那轮聚合器复位：其正文与 step usage 属即将作废的回合，不混进续跑轮产出（语义
+          // 对齐打回二轮各 cycle 独立聚合，见 BRIDGE_SENDBACK_MESSAGE 注）。
+          if (correctionState === 'injected') {
+            correctionState = 'returned';
+            acc = createCliTurnAccumulator();
+            return;
+          }
+          settle(finishOutcome);
+        }
+      } catch (error) {
+        settle(() => reject(error));
+        session.invalidate('native-event-callback-failed');
       }
     });
     session.setStderrTap((chunk) => {
@@ -769,22 +1090,17 @@ async function runBridgeCycle(
       }
     });
     session.setExitObserver((code) => {
-      settle(() => reject(new ProtocolHttpError(
-        `antigravity-cli bridge process exited (code ${code ?? 'null'}) before the turn result`,
-        502,
-        stderrExcerpt(stderrBuf),
-      )));
+      settle(() =>
+        reject(
+          new ProtocolHttpError(
+            `antigravity-cli bridge process exited (code ${code ?? 'null'}) before the turn result`,
+            502,
+            stderrExcerpt(stderrBuf),
+          ),
+        ),
+      );
     });
     if (settled) return; // 已退进程的退出观察同步抢跑（CR-2 路径）
-    // 外层兜底 kill = 桥档 print-timeout(30m) + 5m 宽限（design §5.5 桥档 grace——与
-    // 纯文本 60s 分档；settle 先于 invalidate）。
-    const outerBeltMs = BRIDGE_PRINT_TIMEOUT.ms + BRIDGE_PRINT_TIMEOUT_GRACE_MS;
-    belt = opts.setTimer(() => {
-      settle(() => reject(new ProtocolTimeoutError(
-        `agy bridge turn exceeded ${outerBeltMs}ms (bridge print-timeout + grace outer belt)`,
-      )));
-      session.invalidate('outer-belt-timeout');
-    }, outerBeltMs);
     if (opts.signal !== undefined) {
       onAbort = () => {
         settle(() => reject(createCliAbortError()));
@@ -796,15 +1112,19 @@ async function runBridgeCycle(
       }
       opts.signal.addEventListener('abort', onAbort, { once: true });
     }
-    // CR-3：写行在 belt/abort 武装之后发起；写失败作废会话 + 502。
+    // CR-3：写行在 abort 武装之后发起；写失败作废会话 + 502。
     void (async () => {
       try {
+        await opts.beforeInput?.();
+        if (settled || opts.signal?.aborted) return;
         await session.writeLine(stdinLine);
       } catch (err) {
         settle(() => {
           session.invalidate('stdin-write-failed');
           const detail = err instanceof Error ? err.message : String(err);
-          reject(new ProtocolHttpError(`antigravity-cli bridge stdin write failed: ${detail}`, 502));
+          reject(
+            new ProtocolHttpError(`antigravity-cli bridge stdin write failed: ${detail}`, 502),
+          );
         });
         return;
       }
@@ -816,37 +1136,78 @@ async function runBridgeCycle(
 // ── 桥 turn 主入口 ──
 
 export async function runAgyBridgeTurn(input: BridgeTurnInput): Promise<BridgeTurnResult> {
+  if (input.nativeMediaEndpoint && !input.nativeControlled)
+    throw new Error('cli-native-media-endpoint-unqualified');
   const c = requireCore();
   const activePool = pool;
   if (activePool === undefined) {
     // requireCore 已保证 core 在位 → pool 必在位；防御式断言（类型收窄）。
     throw new Error('agy bridge session pool missing despite installed core');
   }
-  const { pipeName, token } = await c.openBridgeSession({
-    sessionId: input.sessionId,
-    projectDir: input.projectDir,
-    permissionMode: input.permissionMode,
-    face: input.face,
-  });
+  const { pipeName, token } =
+    input.textOnly && !input.inputMedia?.images.length
+      ? { pipeName: '', token: '' }
+      : await c.openBridgeSession({
+          sessionId: input.sessionId,
+          projectDir: input.projectDir,
+          permissionMode: input.permissionMode,
+          face: input.face,
+        });
   const homeDir = bridgeHomeDirFor(c.homeRoot, input.sessionId);
-  const instructionOpts: InstructionBlockOptions = { outputDirective: BRIDGE_OUTPUT_DIRECTIVE };
-  const segments = buildTurnSegments(input.system, input.messages, instructionOpts);
+  const instructionOpts: InstructionBlockOptions = {
+    outputDirective: input.textOnly ? CLI_OUTPUT_DIRECTIVE : BRIDGE_OUTPUT_DIRECTIVE,
+  };
+  const segments = input.nativeControlled
+    ? nativeAgySegments(
+        input.system,
+        input.messages,
+        input.outputSchema !== undefined,
+        input.inputMedia,
+      )
+    : buildTurnSegments(input.system, input.messages, instructionOpts);
+  input.nativeMediaEndpoint?.bindInput(composeTurnText(segments));
   const hashes = hashSegments(segments);
+  const agentMarkdown = input.nativeControlled
+    ? nativeAgyAgent(
+        input.textOnly === true,
+        input.outputSchema !== undefined,
+        Boolean(input.inputMedia?.images.length),
+      )
+    : input.textOnly
+      ? renderAgentMarkdown(CLOSURE_TEXT_AGENT)
+      : c.bridgeAgentMarkdown;
   const spec: CliSpawnSpec = {
     executable: input.cliExecutable,
-    args: buildCliArgs({
-      model: input.modelId,
-      lane: input.lane,
-      thinking: input.thinking,
-      printTimeout: BRIDGE_PRINT_TIMEOUT,
-      // 09-19 白名单 W2：桥车道恒挂声明式 agent（agent 文件不声明 `tools` + system
-      // prompt 通道）。
-      // 恒挂无「未启用」态——假宿 agent 文件系本方每会话必写（prepareBridgeHome 落盘）；
-      // MCP 继承与 --agent 正交（研究报告 §5 P5/P6 实证），桥预授权机制不变。
-      agentName: CLOSURE_BRIDGE_AGENT_LAYOUT.agentName,
-    }),
+    args: [
+      ...buildCliArgs({
+        model: input.modelId,
+        lane: input.lane,
+        thinking: input.thinking,
+        // 09-19 白名单 W2 → 2026-09-25 W2 Gate A：桥车道恒挂声明式 agent（agent 文件写
+        // `tools: []` 空表——模型侧内置工具面清零，W1 1.2.11 行为级实证 + system prompt 通道）。
+        // 恒挂无「未启用」态——假宿 agent 文件系本方每会话必写（prepareBridgeHome 落盘）；
+        // MCP 继承与 --agent 正交（研究报告 §5 P5/P6 实证），桥预授权机制不变。
+        agentName: input.textOnly
+          ? CLOSURE_TEXT_AGENT_LAYOUT.agentName
+          : CLOSURE_BRIDGE_AGENT_LAYOUT.agentName,
+      }),
+      ...(input.outputSchema === undefined
+        ? []
+        : [
+            '--json-schema',
+            JSON.stringify({
+              type: 'object',
+              properties: { closureResult: input.outputSchema },
+              required: ['closureResult'],
+              additionalProperties: false,
+            }),
+          ]),
+    ],
     // β 通道 env 双变量（W0 §10 双设实证；Go os.UserHomeDir 读 USERPROFILE，HOME 兜底）。
-    env: { USERPROFILE: homeDir, HOME: homeDir },
+    env: input.nativeControlled
+      ? nativeAgyEnvironment(homeDir, process.env, input.nativeMediaEndpoint?.url)
+      : { USERPROFILE: homeDir, HOME: homeDir },
+    ...(input.nativeControlled ? { replaceEnv: true } : {}),
     homeDir,
     // CR-10：假宿归属 = 桥 sessionId——两 sessionId sanitize 到同段时池侧 typed 拒绝
     //（引用计数跳过 prepareHome 的窗口里绝不可静默读错首会话 mcp_config）。
@@ -859,20 +1220,38 @@ export async function runAgyBridgeTurn(input: BridgeTurnInput): Promise<BridgeTu
         pipeName,
         token,
         tools: input.face,
-        agentMarkdown: c.bridgeAgentMarkdown,
+        agentMarkdown,
+        ...(input.textOnly ? { textOnly: true } : {}),
+        ...(input.nativeControlled ? { nativeControlled: true } : {}),
+        ...(input.inputMedia?.images.length ? { inputImageControl: true } : {}),
+        ...(input.nativeControlled && input.authenticationDirectory
+          ? { authenticationDirectory: input.authenticationDirectory }
+          : {}),
       }),
   };
 
   const runCycles = async (session: AgyTurnSession): Promise<BridgeTurnResult> => {
-    const state: BridgeCycleState = { toolSteps: [], mcpSoftDenied: false, softDenyNoticed: false, builtinDenyNoticed: false, builtinStepSeen: false };
+    const state: BridgeCycleState = {
+      toolSteps: [],
+      mcpSoftDenied: false,
+      softDenyNoticed: false,
+      builtinDenyNoticed: false,
+      builtinStepSeen: false,
+    };
     const present: PresentResultState = { called: false, awaiting: undefined };
     const cycleOpts = {
       onDelta: input.onDelta,
+      onUsage: input.onUsage,
+      onVisibleRound: input.onVisibleRound,
       onPhase: input.onPhase,
       signal: input.signal,
       warn: c.warn,
       info: c.info,
-      setTimer: c.poolDeps.setTimer,
+      // R5-C A1：侧信道留痕标签（sendback/nudge 二轮经展开继承同标签）。
+      sessionLabel: input.sessionKey,
+      nativeControlled: input.nativeControlled,
+      structured: input.outputSchema !== undefined,
+      beforeInput: input.nativeMediaEndpoint?.waitUntilReady,
     };
 
     let last = await runBridgeCycle(session, segments, hashes, cycleOpts, state, present);
@@ -881,13 +1260,18 @@ export async function runAgyBridgeTurn(input: BridgeTurnInput): Promise<BridgeTu
 
     let sentBack = false;
     let secondMiss = false;
-    if (input.requirePresentResult && !present.called) {
+    if (!input.nativeControlled && input.requirePresentResult && !present.called) {
       // §5.3：turn 结束（SUCCESS 且产出正文——失败路径已在上方 reject）未调 present_result
       // → 同会话写一行打回提示，模型重跑；至多一次，二次未调接受 + 警告。
       sentBack = true;
-      c.warn('[agy-bridge] present_result not called before stopping — sending back once via same-session stdin line');
+      c.warn(
+        '[agy-bridge] present_result not called before stopping — sending back once via same-session stdin line',
+      );
       input.onPhase?.({ kind: 'sendback' });
-      const sendbackSegment = composeMessageSegment({ role: 'user', content: BRIDGE_SENDBACK_MESSAGE });
+      const sendbackSegment = composeMessageSegment({
+        role: 'user',
+        content: BRIDGE_SENDBACK_MESSAGE,
+      });
       const allSegments = [...segments, sendbackSegment];
       const allHashes = [...hashes, hashSegment(sendbackSegment)];
       // CR-5：二轮（打回重跑）不再发 delta——首轮已流出的正文不得在 UI 占位重放双份；
@@ -902,7 +1286,8 @@ export async function runAgyBridgeTurn(input: BridgeTurnInput): Promise<BridgeTu
       } catch (err) {
         // CR-5：打回重跑失败（quota/timeout 等运行失败）不得把有效首轮答案变硬失败——
         // 接受首轮结果 + 警告。abort 族照常上抛：用户中断不是可吞失败。
-        const abortLike = (err instanceof Error && err.name === 'AbortError') || input.signal?.aborted === true;
+        const abortLike =
+          (err instanceof Error && err.name === 'AbortError') || input.signal?.aborted === true;
         if (abortLike) throw err;
         c.warn(
           `[agy-bridge] sendback retry failed (${err instanceof Error ? err.message : String(err)}) — accepting first-pass result`,
@@ -910,28 +1295,111 @@ export async function runAgyBridgeTurn(input: BridgeTurnInput): Promise<BridgeTu
       }
       if (!present.called) {
         secondMiss = true;
-        c.warn('[agy-bridge] present_result still not called after sendback — accepting result with warning (no infinite resend)');
+        c.warn(
+          '[agy-bridge] present_result still not called after sendback — accepting result with warning (no infinite resend)',
+        );
         input.onPhase?.({ kind: 'sendback-missed' });
+      }
+    }
+
+    // ── W4 停摆检测 + 单次轻推（F-505，design §4.2）──
+    //
+    // turn 以纯「合规确认」收场（词表两组同现 + ≤160 字符）且零桥调用、未发生 sendback
+    // → 同会话注入续跑指令恰一次。互斥由谓词的 sentBack === false 让位子句实现（sendback
+    // 实际条件 = requirePresentResult && !present.called，与工具调用数无关——plan/discuss
+    // 档打回对一切未调收尾先行；normal/auto 档 sendback 恒不触发，停推独占）。让位**不含**
+    // R7 纠正注入（cycle 内缝，独立配额）：纠正被吸收后合规收尾正是 F-505 目标场景。
+    let stallNudged = false;
+    if (
+      !input.nativeControlled &&
+      detectComplianceStall({
+        text: last.text,
+        bridgeToolCalls: countBridgeToolCalls(state),
+        sentBack,
+      })
+    ) {
+      stallNudged = true;
+      c.warn(
+        '[agy-bridge] compliance-only ending detected (final task likely swallowed) — nudging once via same-session stdin line',
+      );
+      const nudgeSegment = composeMessageSegment({
+        role: 'user',
+        content: BRIDGE_STALL_NUDGE_MESSAGE,
+      });
+      const allSegments = [...segments, nudgeSegment];
+      const allHashes = [...hashes, hashSegment(nudgeSegment)];
+      // CR-5 同款：轻推轮不发 delta——首轮已流出的正文不得在 UI 占位重放双份；终文以本轮
+      // result.response 为权威。
+      const nudgeOpts = { ...cycleOpts, onDelta: undefined };
+      try {
+        last = await runBridgeCycle(session, allSegments, allHashes, nudgeOpts, state, present);
+        // 相位在轻推 cycle 成功返回后发射（CR-1）：注入尝试前发射会使配额/超时/写失败场景的
+        // UI 通知与 W5 日志成为虚假记录；失败路径不发（c.warn 已落宿主日志，零 UI 通知属
+        // 有界代价）。
+        input.onPhase?.({ kind: 'stall-nudged' });
+        if (last.sawUsage) {
+          usageSum = addCliUsage(usageSum, last.usage);
+          sawUsage = true;
+        }
+      } catch (err) {
+        // CR-5 同款：轻推轮失败（quota/timeout 等运行失败）不得把有效首轮答案变硬失败——
+        // 接受首轮结果 + 警告。abort 族照常上抛：用户中断不是可吞失败。
+        const abortLike =
+          (err instanceof Error && err.name === 'AbortError') || input.signal?.aborted === true;
+        if (abortLike) throw err;
+        c.warn(
+          `[agy-bridge] stall nudge retry failed (${err instanceof Error ? err.message : String(err)}) — accepting first-pass result`,
+        );
       }
     }
 
     return {
       text: last.text,
       usage: sawUsage ? mapCliUsage(usageSum) : undefined,
+      ...(input.nativeControlled ? { usageComplete: last.usageComplete === true } : {}),
+      ...(last.conversationId ? { conversationId: last.conversationId } : {}),
       toolSteps: state.toolSteps,
       presentResultCalled: present.called,
       presentResultAwaiting: present.awaiting,
       sentBack,
       secondPassMissedPresentResult: secondMiss,
+      stallNudged,
       mcpSoftDenied: state.mcpSoftDenied,
-      bridgeToolCalls: state.toolSteps.filter(
-        (s) => s.phase === 'started' && s.mcp?.serverName === BRIDGE_MCP_SERVER_NAME,
-      ).length,
+      bridgeToolCalls: countBridgeToolCalls(state),
     };
   };
 
+  // G5 W2 补口（check 发现 1）：turn 前 best-effort 重写 home 载荷——tools.json 恒新鲜至
+  // 当 turn 面。动机：mirror 分歧触发的原位 restart（session.restart 复用在世假宿，prepareHome
+  // refs≥1 跳过）会让新 mcpServer 从首 spawn 的旧 tools.json 冷启动，face_update 推帧随旧进程
+  // 丢失 → record.face 已新而模型见旧面（闸1 兜底不腐坏，但新面独有件不可见至下次换面）。
+  // 每 turn 重写即闭死此窗（连同 projectDir 理论重建路径的 F3 陈旧窗）；失败仅 warn 继续
+  // ——面新鲜性的主机制仍是推帧 + spawn 时 prepareHome，本写是兜底加固非关键路径。
+  if (!input.nativeControlled)
+    try {
+      await c.writeHomePayload({
+        homeDir,
+        sessionId: input.sessionId,
+        serverName: BRIDGE_MCP_SERVER_NAME,
+        pipeName,
+        token,
+        tools: input.face,
+        agentMarkdown,
+        ...(input.textOnly ? { textOnly: true } : {}),
+      });
+    } catch (err) {
+      c.warn(
+        `[agy-bridge] pre-turn home payload rewrite failed (tools.json may be stale until next spawn): ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+  if (input.nativeControlled) return activePool.runOneshot(spec, input.signal, runCycles);
   return activePool.runTurn(
-    { sessionKey: bridgePoolSessionKey(input.sessionKey, input.face), keyId: input.keyId, modelId: input.modelId },
+    {
+      sessionKey: bridgePoolSessionKey(input.sessionKey),
+      keyId: input.keyId,
+      modelId: input.modelId,
+    },
     spec,
     input.signal,
     runCycles,

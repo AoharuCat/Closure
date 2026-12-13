@@ -56,7 +56,12 @@ type VolumeBandStripProps = BandVisualProps & {
  * TIMELINE_GEOMETRY.volumeBandHeight——08-26 批 5 #42：卷名 2 行 wrap 时 band 随
  * 内容长高，不再恒高压扁）。
  */
-export function VolumeBandStrip({ bands, phases, unassignedText, cornerLabel }: VolumeBandStripProps) {
+export function VolumeBandStrip({
+  bands,
+  phases,
+  unassignedText,
+  cornerLabel,
+}: VolumeBandStripProps) {
   const style: CSSProperties = {
     minHeight: TIMELINE_GEOMETRY.volumeBandHeight,
   };
@@ -69,7 +74,10 @@ export function VolumeBandStrip({ bands, phases, unassignedText, cornerLabel }: 
         <div
           key={`${band.phaseId ?? 'unassigned'}-${band.fromCol}`}
           className={`volume-band ${bandColorClass(band, phases)}`}
-          style={{ gridColumn: `${band.fromCol + 2} / span ${band.toCol - band.fromCol + 1}`, gridRow: 1 }}
+          style={{
+            gridColumn: `${band.fromCol + 2} / span ${band.toCol - band.fromCol + 1}`,
+            gridRow: 1,
+          }}
           data-band-phase={band.phaseId ?? 'unassigned'}
           title={bandTitle(band, unassignedText)}
         >

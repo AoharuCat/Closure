@@ -2,18 +2,21 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { GenerationCallRecord } from '@orison/model-protocols';
+import type { GenerationCallRecord } from '@closure/model-protocols';
+import { WORKSPACE_DIRECTORY_NAME } from '../../../../../packages/shared-contracts/src/contracts/workspace-paths';
 
 // 09-12 usage-panel W1：closure_llm_log repository round-trip——成功/失败/NULL taskType/
 // 缺 counter（NULL token）行 → 三窗汇总（usageByKeyModelSince）+ byKeyModel + byTask +
 // recent 断言（NULL-safe SUM；缺 total 行不得由 input+output 合成）；prune 只删过期；
 // clear 清全表。mirror mentionLedgerRepository.test.ts 形态。
 
-// Point the SQLite registry at a throwaway home so the real ~/.orison db is
+// Point the SQLite registry at a throwaway home so the real user registry is
 // never touched (mirror mentionLedgerRepository.test.ts / closureSchema.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-llm-usage-ledger');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-llm-usage-ledger',
+);
 
-// home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
+// home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真实用户目录零触碰。
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
   const withHome = { ...actual, homedir: () => TEST_HOME };
@@ -26,6 +29,19 @@ vi.mock('electron', () => ({
   },
 }));
 
+// Fee-ledger migration exercises the real registry/SQLite path. The unrelated
+// GraphRAG schema owner pulls a large runtime graph into collection; its schema
+// is outside this suite's assertions (this is not a GraphRAG migration check).
+vi.mock('../main/graphRag/generationRepository', () => ({ initSdkNwmGenerationSchema: () => {} }));
+vi.mock('../main/db/vectorIntegration', () => ({ initVectorProjection: () => {} }));
+// This fixture contains only fee rows, so material identity derivation must
+// never run. Keep the real migration and refuse an accidental material path.
+vi.mock('../main/ipc/toolHandlers/materialIngest', () => ({
+  materialIdFor: () => {
+    throw new Error('fee fixture unexpectedly contains project materials');
+  },
+}));
+
 import { closeDb, getDb } from '../main/db/index';
 import {
   clearLedger,
@@ -34,6 +50,7 @@ import {
   recentUsageLogs,
   usageByKeyModelSince,
   usageByTaskSince,
+  usageBillableByKeyModelSince,
 } from '../main/db/llmUsageLedgerRepository';
 
 // better-sqlite3 ABI gate (mirror mentionLedgerRepository.test.ts): skip the SQL
@@ -77,14 +94,21 @@ function rec(over: Partial<GenerationCallRecord> = {}): GenerationCallRecord {
 describe.skipIf(!sqliteUsable)('llmUsageLedgerRepository (09-12 usage-panel W1)', () => {
   beforeAll(() => {
     clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'data'), { recursive: true });
     getDb();
   });
   afterAll(clean);
 
   it('insert + recentUsageLogs：成功/失败/NULL 缺席列 round-trip + 布尔/NULL 映射 + 倒序', () => {
     clearLedger();
-    insertUsageLog(rec({ ts: NOW - 2_000, taskType: 'writer-draft', lane: 'background', sessionKey: 'chain:a:w' }));
+    insertUsageLog(
+      rec({
+        ts: NOW - 2_000,
+        taskType: 'writer-draft',
+        lane: 'background',
+        sessionKey: 'chain:a:w',
+      }),
+    );
     insertUsageLog(
       rec({
         ts: NOW - 1_000,
@@ -97,7 +121,17 @@ describe.skipIf(!sqliteUsable)('llmUsageLedgerRepository (09-12 usage-panel W1)'
         totalTokens: undefined,
       }),
     );
-    insertUsageLog(rec({ ts: NOW, protocol: 'antigravity-cli', keyId: 'agy', stream: true, firstDeltaMs: 850, thinkingTokens: 28, cacheReadTokens: 49043 }));
+    insertUsageLog(
+      rec({
+        ts: NOW,
+        protocol: 'antigravity-cli',
+        keyId: 'agy',
+        stream: true,
+        firstDeltaMs: 850,
+        thinkingTokens: 28,
+        cacheReadTokens: 49043,
+      }),
+    );
 
     const rows = recentUsageLogs(10);
     expect(rows).toHaveLength(3);
@@ -128,12 +162,47 @@ describe.skipIf(!sqliteUsable)('llmUsageLedgerRepository (09-12 usage-panel W1)'
 
   it('usageByKeyModelSince：(key, model, protocol) 行组 + 窗口边界 + failedCalls', () => {
     clearLedger();
-    insertUsageLog(rec({ keyId: 'k1', modelId: 'model-a', inputTokens: 100, outputTokens: 50, totalTokens: 150 }));
-    insertUsageLog(rec({ keyId: 'k1', modelId: 'model-a', success: false, errorKind: 'server', inputTokens: undefined, outputTokens: undefined, totalTokens: undefined }));
+    insertUsageLog(
+      rec({
+        keyId: 'k1',
+        modelId: 'model-a',
+        inputTokens: 100,
+        outputTokens: 50,
+        totalTokens: 150,
+      }),
+    );
+    insertUsageLog(
+      rec({
+        keyId: 'k1',
+        modelId: 'model-a',
+        success: false,
+        errorKind: 'server',
+        inputTokens: undefined,
+        outputTokens: undefined,
+        totalTokens: undefined,
+      }),
+    );
     // 同 modelId 异 key：独立行组（¥ 计价需 per-key 单价——design §3）。
-    insertUsageLog(rec({ keyId: 'k2', modelId: 'model-a', protocol: 'anthropic-compatible', inputTokens: 7, outputTokens: 3, totalTokens: 10 }));
+    insertUsageLog(
+      rec({
+        keyId: 'k2',
+        modelId: 'model-a',
+        protocol: 'anthropic-compatible',
+        inputTokens: 7,
+        outputTokens: 3,
+        totalTokens: 10,
+      }),
+    );
     // 窗外行（sinceMs 边界排除）。
-    insertUsageLog(rec({ ts: NOW - 10_000, keyId: 'k1', modelId: 'model-old', inputTokens: 999, totalTokens: 999 }));
+    insertUsageLog(
+      rec({
+        ts: NOW - 10_000,
+        keyId: 'k1',
+        modelId: 'model-old',
+        inputTokens: 999,
+        totalTokens: 999,
+      }),
+    );
 
     const groups = usageByKeyModelSince(NOW - 1_000);
     expect(groups).toHaveLength(2);
@@ -179,7 +248,9 @@ describe.skipIf(!sqliteUsable)('llmUsageLedgerRepository (09-12 usage-panel W1)'
   it('CR-18：缺 total 行不得由 input+output 合成（SUM 跳 NULL；CR-2 全 NULL 行组透传 null 非 0）', () => {
     clearLedger();
     // input 10 + output 5 但 total 未上报——聚合 totalTokens 必须 null（不合成 15、不归 0）。
-    insertUsageLog(rec({ inputTokens: 10, outputTokens: 5, totalTokens: undefined, thinkingTokens: undefined }));
+    insertUsageLog(
+      rec({ inputTokens: 10, outputTokens: 5, totalTokens: undefined, thinkingTokens: undefined }),
+    );
     const [group] = usageByKeyModelSince(0);
     expect(group!.inputTokens).toBe(10);
     expect(group!.outputTokens).toBe(5);
@@ -220,6 +291,66 @@ describe.skipIf(!sqliteUsable)('llmUsageLedgerRepository (09-12 usage-panel W1)'
     expect(clearLedger()).toBe(0); // 幂等
   });
 
+  it('billable counters preserve unknown/zero, measurement and physical attempt idempotency', () => {
+    clearLedger();
+    const attempt = rec({
+      callId: 'logical',
+      budgetAttemptId: 'attempt-1',
+      success: false,
+      billableUsage: { measurement: 'actual', requests: 0, decisions: 2, inputTokens: 7 },
+    });
+    insertUsageLog(attempt);
+    insertUsageLog(attempt); // Same observation delivery must not add spend/calls.
+    insertUsageLog(
+      rec({
+        callId: 'logical',
+        budgetAttemptId: 'attempt-2',
+        billableUsage: { measurement: 'actual' },
+      }),
+    );
+    insertUsageLog(
+      rec({
+        callId: 'logical',
+        budgetAttemptId: 'attempt-3',
+        billableUsage: { measurement: 'estimated', decisions: 5 },
+      }),
+    );
+    insertUsageLog(rec({ callId: 'logical' }));
+    insertUsageLog(rec({ callId: 'logical' })); // Logical id alone never deduplicates attempts.
+    const recent = recentUsageLogs(10);
+    expect(recent).toHaveLength(5);
+    expect(recent.find((row) => row.budgetAttemptId === 'attempt-1')).toMatchObject({
+      success: false,
+      billableUsage: { measurement: 'actual', requests: 0, decisions: 2, inputTokens: 7 },
+    });
+    expect(recent[0]).not.toHaveProperty('billableUsage');
+    expect(recent.find((row) => row.budgetAttemptId === 'attempt-2')!.billableUsage).toEqual({
+      measurement: 'actual',
+    });
+    const groups = usageBillableByKeyModelSince(0);
+    expect(groups).toHaveLength(3);
+    expect(groups.find((group) => group.measurement === 'actual')).toMatchObject({
+      calls: 2,
+      counts: { requests: 0, decisions: 2, inputTokens: 7 },
+      missingUnits: expect.arrayContaining(['requests', 'decisions', 'input-tokens']),
+    });
+    expect(groups.find((group) => group.measurement === 'estimated')).toMatchObject({
+      calls: 1,
+      counts: { decisions: 5 },
+    });
+    expect(groups.find((group) => group.measurement === null)).toMatchObject({
+      calls: 2,
+      counts: {},
+    });
+  });
+
+  it('invalid billable metadata is rejected at the sink boundary without creating a partial row', () => {
+    clearLedger();
+    insertUsageLog(rec({ billableUsage: { measurement: 'actual', requests: -1 } }));
+    insertUsageLog(rec({ budgetAttemptId: '' }));
+    expect(recentUsageLogs(10)).toEqual([]);
+  });
+
   it('insertUsageLog never-throws：表被外部 drop 后 warn 不上抛', () => {
     getDb().exec('DROP TABLE closure_llm_log');
     expect(() => insertUsageLog(rec({}))).not.toThrow();
@@ -230,16 +361,20 @@ describe.skipIf(!sqliteUsable)('llmUsageLedgerRepository (09-12 usage-panel W1)'
 // 旧行迁移幸存三列 NULL + 新行三列 round-trip + 迁移幂等（内省守卫——无守卫的裸 ALTER
 // 在二次启动必抛 duplicate column）。新列读面走 SQL 直读（recentUsageLogs 的列清单属
 // W4 M3 三触点面，W1 不动）。
-describe.skipIf(!sqliteUsable)('closure_llm_log C3.1 三列迁移（call_id/session_id/image_count）', () => {
-  beforeAll(() => {
-    clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
-    // 模拟 09-12 旧库：无三新列的旧形态表 + 一条旧行。raw Database 直开，先 close 释放
-    // 句柄（WAL/Windows 文件锁纪律）再交 getDb() 走 initSchema 迁移路径。
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Database = require('better-sqlite3');
-    const raw = new Database(path.join(TEST_HOME, '.orison', 'data', 'projects.db'));
-    raw.exec(`
+describe.skipIf(!sqliteUsable)(
+  'closure_llm_log C3.1 三列迁移（call_id/session_id/image_count）',
+  () => {
+    beforeAll(() => {
+      clean();
+      mkdirSync(path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'data'), { recursive: true });
+      // 模拟 09-12 旧库：无三新列的旧形态表 + 一条旧行。raw Database 直开，先 close 释放
+      // 句柄（WAL/Windows 文件锁纪律）再交 getDb() 走 initSchema 迁移路径。
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Database = require('better-sqlite3');
+      const raw = new Database(
+        path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'data', 'projects.db'),
+      );
+      raw.exec(`
       CREATE TABLE closure_llm_log (
         id            INTEGER PRIMARY KEY AUTOINCREMENT,
         ts            INTEGER NOT NULL,
@@ -262,50 +397,109 @@ describe.skipIf(!sqliteUsable)('closure_llm_log C3.1 三列迁移（call_id/sess
         first_delta_ms INTEGER
       );
     `);
-    raw.prepare(
-      `INSERT INTO closure_llm_log (ts, protocol, key_id, model_id, task_type, stream, success, input_tokens, total_tokens, latency_ms)
+      raw
+        .prepare(
+          `INSERT INTO closure_llm_log (ts, protocol, key_id, model_id, task_type, stream, success, input_tokens, total_tokens, latency_ms)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(NOW, 'openai-compatible', 'legacy', 'model-legacy', 'writer-draft', 0, 1, 11, 17, 90);
-    raw.close();
-    getDb(); // CREATE IF NOT EXISTS no-op → 内省 ALTER 三列
-  });
-  afterAll(clean);
+        )
+        .run(NOW, 'openai-compatible', 'legacy', 'model-legacy', 'writer-draft', 0, 1, 11, 17, 90);
+      raw.close();
+      getDb(); // CREATE IF NOT EXISTS no-op → 内省 ALTER 三列
+    });
+    afterAll(clean);
 
-  it('旧行迁移幸存 + 三新列 NULL（零回填，缺席 ≠ 0）', () => {
-    const rows = recentUsageLogs(10);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.keyId).toBe('legacy');
-    expect(rows[0]!.taskType).toBe('writer-draft');
-    expect(rows[0]!.inputTokens).toBe(11);
-    const migrated = getDb()
-      .prepare('SELECT call_id, session_id, image_count FROM closure_llm_log WHERE key_id = ?')
-      .get('legacy') as { call_id: string | null; session_id: string | null; image_count: number | null };
-    expect(migrated.call_id).toBeNull();
-    expect(migrated.session_id).toBeNull();
-    expect(migrated.image_count).toBeNull();
-  });
+    it('旧行迁移幸存 + 三新列 NULL（零回填，缺席 ≠ 0）', () => {
+      const rows = recentUsageLogs(10);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.keyId).toBe('legacy');
+      expect(rows[0]!.taskType).toBe('writer-draft');
+      expect(rows[0]!.inputTokens).toBe(11);
+      const migrated = getDb()
+        .prepare('SELECT call_id, session_id, image_count FROM closure_llm_log WHERE key_id = ?')
+        .get('legacy') as {
+        call_id: string | null;
+        session_id: string | null;
+        image_count: number | null;
+      };
+      expect(migrated.call_id).toBeNull();
+      expect(migrated.session_id).toBeNull();
+      expect(migrated.image_count).toBeNull();
+      const billing = getDb()
+        .prepare(`SELECT budget_attempt_id, billable_measurement,
+      billable_input_tokens, billable_output_tokens, billable_thinking_tokens,
+      billable_cache_read_tokens, billable_requests, billable_decisions
+      FROM closure_llm_log WHERE key_id = 'legacy'`)
+        .get() as Record<string, unknown>;
+      expect(Object.values(billing)).toEqual(Array(8).fill(null));
+      expect(rows[0]).not.toHaveProperty('billableUsage');
+    });
 
-  it('新行三列 round-trip：INSERT 落列 → SQL 读回；ABSENT 字段落 NULL 非 0', () => {
-    clearLedger();
-    insertUsageLog(rec({ keyId: 'k-new', callId: 'call-1', sessionId: 'sess-1' }));
-    insertUsageLog(rec({ keyId: 'k-img', callId: 'call-2', imageCount: 3 }));
-    insertUsageLog(rec({ keyId: 'k-bare' })); // 三新字段全 ABSENT
+    it('新行三列 round-trip：INSERT 落列 → SQL 读回；ABSENT 字段落 NULL 非 0', () => {
+      clearLedger();
+      insertUsageLog(rec({ keyId: 'k-new', callId: 'call-1', sessionId: 'sess-1' }));
+      insertUsageLog(rec({ keyId: 'k-img', callId: 'call-2', imageCount: 3 }));
+      insertUsageLog(rec({ keyId: 'k-bare' })); // 三新字段全 ABSENT
 
-    const rows = getDb()
-      .prepare(
-        `SELECT key_id AS keyId, call_id AS callId, session_id AS sessionId, image_count AS imageCount
+      const rows = getDb()
+        .prepare(
+          `SELECT key_id AS keyId, call_id AS callId, session_id AS sessionId, image_count AS imageCount
            FROM closure_llm_log ORDER BY id`,
-      )
-      .all() as Array<{ keyId: string; callId: string | null; sessionId: string | null; imageCount: number | null }>;
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({ keyId: 'k-new', callId: 'call-1', sessionId: 'sess-1', imageCount: null });
-    expect(rows[1]).toMatchObject({ keyId: 'k-img', callId: 'call-2', sessionId: null, imageCount: 3 });
-    expect(rows[2]).toMatchObject({ keyId: 'k-bare', callId: null, sessionId: null, imageCount: null });
-  });
+        )
+        .all() as Array<{
+        keyId: string;
+        callId: string | null;
+        sessionId: string | null;
+        imageCount: number | null;
+      }>;
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatchObject({
+        keyId: 'k-new',
+        callId: 'call-1',
+        sessionId: 'sess-1',
+        imageCount: null,
+      });
+      expect(rows[1]).toMatchObject({
+        keyId: 'k-img',
+        callId: 'call-2',
+        sessionId: null,
+        imageCount: 3,
+      });
+      expect(rows[2]).toMatchObject({
+        keyId: 'k-bare',
+        callId: null,
+        sessionId: null,
+        imageCount: null,
+      });
+    });
 
-  it('迁移幂等：closeDb → getDb 二次启动不重复 ALTER（内省守卫）且数据幸存', () => {
-    closeDb();
-    expect(() => getDb()).not.toThrow();
-    expect(recentUsageLogs(10).map((r) => r.keyId).sort()).toEqual(['k-bare', 'k-img', 'k-new']);
-  });
-});
+    it('迁移幂等：closeDb → getDb 二次启动不重复 ALTER（内省守卫）且数据幸存', () => {
+      closeDb();
+      expect(() => getDb()).not.toThrow();
+      expect(
+        recentUsageLogs(10)
+          .map((r) => r.keyId)
+          .sort(),
+      ).toEqual(['k-bare', 'k-img', 'k-new']);
+    });
+
+    it('upgraded database persists new disjoint billing counters across reopen without legacy token fabrication', () => {
+      insertUsageLog(
+        rec({
+          keyId: 'billing',
+          budgetAttemptId: 'upgrade-attempt',
+          inputTokens: undefined,
+          outputTokens: undefined,
+          totalTokens: undefined,
+          billableUsage: { measurement: 'actual', decisions: 9, requests: 0 },
+        }),
+      );
+      closeDb();
+      getDb();
+      const row = recentUsageLogs(1)[0]!;
+      expect(row.billableUsage).toEqual({ measurement: 'actual', decisions: 9, requests: 0 });
+      expect(row.budgetAttemptId).toBe('upgrade-attempt');
+      expect(row.inputTokens).toBeNull();
+      expect(row.totalTokens).toBeNull();
+    });
+  },
+);

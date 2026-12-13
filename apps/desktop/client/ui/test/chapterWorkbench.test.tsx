@@ -12,24 +12,64 @@
  * (never repo-root npx vitest — jsdom env lost — testing-discipline)
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sceneGraphSchema, episodeOutlinesSchema, type SceneGraph } from '@orison/shared-contracts';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  sceneGraphSchema,
+  episodeOutlinesSchema,
+  type SceneGraph,
+} from '@closure/shared-contracts';
 import { ChapterWorkbench } from '../src/features/structure/ChapterWorkbench';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { sharedColumnTracks, TIMELINE_GEOMETRY } from '../src/features/structure/timelineGeometry';
-import { episodeTrackCountOf, PENDING_CHAPTER_SENTINEL, WORKBENCH_GEOMETRY } from '../src/features/structure/workbenchLayout';
+import {
+  episodeTrackCountOf,
+  PENDING_CHAPTER_SENTINEL,
+  WORKBENCH_GEOMETRY,
+} from '../src/features/structure/workbenchLayout';
 import { MAX_SETTLE_ROUNDS } from '../src/features/structure/workbenchPacking';
 import { useAppStore } from '../src/shared/store/appStore';
 
-// 文件级单 spy（vitest 4 `vi.spyOn` 对已挂 mock 直接复用 × zustand 快照血缘传播
-// ——task 08-29-vitest4-ui-migration design §3.1 范式）：updateField 恒挂一次
-// （passthrough——写入须真实落库供读回断言），计数由 beforeEach mockClear 按测清；
-// 测试体内不再 spyOn / mockRestore。（console / 原型 spy 不走 zustand 快照血缘，
-// 维持 describe 级挂/还原形态。）
-const updateSpy = vi.spyOn(useAppStore.getState(), 'updateField');
+// 文件级单 spy：scene_graph 写通道已迁移至 saveSceneGraph / stageSceneGraph /
+// saveSceneGraphChapterInsertion，测试通过统一 in-memory shim 落回 creativeFields
+// 并汇总记录到 updateSpy 供读回与写次数断言。
+const initialActions = {
+  updateField: useAppStore.getState().updateField,
+  saveSceneGraph: useAppStore.getState().saveSceneGraph,
+  stageSceneGraph: useAppStore.getState().stageSceneGraph,
+  saveSceneGraphChapterInsertion: useAppStore.getState().saveSceneGraphChapterInsertion,
+};
+const updateSpy = vi.fn((field: string, value: unknown) => {
+  useAppStore.setState((s) => ({
+    creativeFields: { ...s.creativeFields, [field]: value },
+  }));
+});
+function installSceneGraphWriteShims() {
+  useAppStore.setState({
+    updateField: updateSpy as any,
+    saveSceneGraph: async (graph: SceneGraph) => {
+      updateSpy('scene_graph', graph);
+      return true;
+    },
+    stageSceneGraph: (graph: SceneGraph) => {
+      updateSpy('scene_graph', graph);
+      return true;
+    },
+    saveSceneGraphChapterInsertion: async (episodes: unknown, graph: SceneGraph) => {
+      updateSpy('episode_outlines', episodes);
+      updateSpy('scene_graph', graph);
+      return true;
+    },
+  } as any);
+}
+installSceneGraphWriteShims();
 
 beforeEach(() => {
   updateSpy.mockClear();
+  installSceneGraphWriteShims();
+});
+
+afterAll(() => {
+  useAppStore.setState(initialActions as any);
 });
 
 function parseGraph(raw: unknown): SceneGraph {
@@ -58,21 +98,40 @@ function workbenchGraph(): SceneGraph {
     ],
     nodes: [
       {
-        id: 's1', lineTags: ['l_main'], storyTime: 3, role: 'fork-point',
-        presentationOrder: { chapter: 0, pos: 0 }, title: '真相的边缘',
+        id: 's1',
+        lineTags: ['l_main'],
+        storyTime: 3,
+        role: 'fork-point',
+        presentationOrder: { chapter: 0, pos: 0 },
+        title: '真相的边缘',
       },
       {
-        id: 's_cross', lineTags: ['l_main'], storyTime: 1, role: 'core-anchor',
-        presentationOrder: { chapter: 0, pos: 1 }, title: '放学路',
-        presentationSpans: [{ episodeId: 'e0', pos: 1 }, { episodeId: 'e2', pos: 0 }],
+        id: 's_cross',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'core-anchor',
+        presentationOrder: { chapter: 0, pos: 1 },
+        title: '放学路',
+        presentationSpans: [
+          { episodeId: 'e0', pos: 1 },
+          { episodeId: 'e2', pos: 0 },
+        ],
       },
       {
-        id: 's_plain', lineTags: ['l_main'], storyTime: 2, role: 'normal',
-        presentationOrder: { chapter: 1, pos: 0 }, title: '共犯约定',
+        id: 's_plain',
+        lineTags: ['l_main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 1, pos: 0 },
+        title: '共犯约定',
       },
       {
-        id: 's_side', lineTags: ['l_side'], storyTime: 1, role: 'normal',
-        presentationOrder: { chapter: 2, pos: 0 }, title: '副线场景',
+        id: 's_side',
+        lineTags: ['l_side'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 2, pos: 0 },
+        title: '副线场景',
       },
     ],
     edges: [],
@@ -83,7 +142,13 @@ describe('ChapterWorkbench', () => {
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
     } as any);
@@ -92,7 +157,9 @@ describe('ChapterWorkbench', () => {
 
   it('renders chapter headers 第 N 章 (1-based ordinal) + the pending virtual column header', () => {
     const { container } = render(<ChapterWorkbench />);
-    const headers = container.querySelectorAll('.workbench-col-header:not(.workbench-col-header--pending)');
+    const headers = container.querySelectorAll(
+      '.workbench-col-header:not(.workbench-col-header--pending)',
+    );
     expect(headers).toHaveLength(3);
     expect(headers[0]?.getAttribute('data-col-index')).toBe('0');
     // en locale fixture → "Chapter 1"（1-based ordinal；raw index 落 data attr）。
@@ -103,6 +170,24 @@ describe('ChapterWorkbench', () => {
     expect(pendingHeader.getAttribute('data-col-index')).toBe('pending');
   });
 
+  it('F6 §7.4: sparse grid quiet blank — one title-row explanation, per-cell notes retired (slots stay droppable surfaces)', () => {
+    const { container } = render(<ChapterWorkbench />);
+    // 每格重复的「本章暂无场景」淡标注退役（安静空白）。
+    expect(container.querySelectorAll('.workbench-slot-empty-note')).toHaveLength(0);
+    // 解释收拢为标题行一处（§7.4「安静空白 + 一处解释」）。
+    const hints = container.querySelectorAll('.workbench-empty-hint');
+    expect(hints).toHaveLength(1);
+    expect(hints[0]?.textContent).toContain('Blank chapter slot');
+    // 空章格仍是诚实轨道面（data-chapter 在场——drop 准入语义未随标注退役）。
+    const emptySlots = Array.from(
+      container.querySelectorAll('.workbench-slot:not(.workbench-slot--pending)'),
+    ).filter((el) => el.children.length === 0);
+    expect(emptySlots.length).toBeGreaterThan(0);
+    for (const slot of emptySlots) {
+      expect(slot.hasAttribute('data-chapter')).toBe(true);
+    }
+  });
+
   it('batch 7: grid rides the HOST tracks via subgrid — no self template; rows stay self-owned', () => {
     const { container } = render(<ChapterWorkbench />);
     const grid = container.querySelector('.workbench-grid') as HTMLElement;
@@ -111,7 +196,9 @@ describe('ChapterWorkbench', () => {
     expect(grid.style.gridTemplateColumns).toBe('subgrid');
     // 行模板仍本组件自理（批 5 #42 / 批 6 #52 的 minmax 折行面）。
     // 批 5（#42）：卷带行轨道 minmax(22px, auto)；批 6（#52）：章列头行同改 minmax。
-    expect(grid.style.gridTemplateRows).toBe('minmax(22px, auto) minmax(32px, auto) repeat(2, auto)');
+    expect(grid.style.gridTemplateRows).toBe(
+      'minmax(22px, auto) minmax(32px, auto) repeat(2, auto)',
+    );
     // 共享模板的逐列构成锁在单源函数上（timelineGeometry.test 锁字符串本体；
     // 此处只锁常量沿袭：待编排定宽 #46）。
     expect(WORKBENCH_GEOMETRY.pendingColumnWidth).toBe(220);
@@ -126,14 +213,22 @@ describe('ChapterWorkbench', () => {
     expect(s1.querySelector('.workbench-chip-ord')?.textContent).toBe('1');
     expect(s1.getAttribute('data-read-index')).toBe('0');
     expect(s1.getAttribute('data-reordered')).toBe('true');
-    expect(s1.querySelector('.workbench-chip-ord')?.classList.contains('workbench-chip-ord--reorder')).toBe(true);
+    expect(
+      s1.querySelector('.workbench-chip-ord')?.classList.contains('workbench-chip-ord--reorder'),
+    ).toBe(true);
     // 顺叙 chip：s_plain storyTime 2 / readIndex 2。08-27 组1-E 并列豁免语义下
     // 改判 true：它与同层 t1 的 s_side 构成跨层逆序（s_plain 读在前、因果更早的
     // s_side 读在后，反之亦然）——旧「稠密位次巧合一致→false」是位次碰撞假象，
     // 非无位移。（并列豁免本身：同 storyTime 成员互相不再误判。）
-    const sPlain = container.querySelector('.workbench-chip[data-node-id="s_plain"]') as HTMLElement;
+    const sPlain = container.querySelector(
+      '.workbench-chip[data-node-id="s_plain"]',
+    ) as HTMLElement;
     expect(sPlain.getAttribute('data-reordered')).toBe('true');
-    expect(sPlain.querySelector('.workbench-chip-ord')?.classList.contains('workbench-chip-ord--reorder')).toBe(true);
+    expect(
+      sPlain
+        .querySelector('.workbench-chip-ord')
+        ?.classList.contains('workbench-chip-ord--reorder'),
+    ).toBe(true);
   });
 
   it('cross-chapter chip: span 类锚保留；T10 续至徽记退役（宽卡形态本身即表达）', () => {
@@ -175,15 +270,23 @@ describe('ChapterWorkbench', () => {
       nodes: [
         ...workbenchGraph().nodes,
         {
-          id: 's_dangling', lineTags: ['l_side'], storyTime: 9, role: 'normal',
-          presentationOrder: { chapter: 42, pos: 0 }, title: '深夜的访客',
+          id: 's_dangling',
+          lineTags: ['l_side'],
+          storyTime: 9,
+          role: 'normal',
+          presentationOrder: { chapter: 42, pos: 0 },
+          title: '深夜的访客',
         },
       ],
       edges: [],
     });
-    useAppStore.setState({ creativeFields: { scene_graph: g, episode_outlines: EPISODES() } } as any);
+    useAppStore.setState({
+      creativeFields: { scene_graph: g, episode_outlines: EPISODES() },
+    } as any);
     const { container } = render(<ChapterWorkbench />);
-    const pendingChip = container.querySelector('.workbench-chip[data-node-id="s_dangling"]') as HTMLElement;
+    const pendingChip = container.querySelector(
+      '.workbench-chip[data-node-id="s_dangling"]',
+    ) as HTMLElement;
     expect(pendingChip).not.toBeNull();
     expect(pendingChip.classList.contains('workbench-chip--pending')).toBe(true);
     // 收纳在待编排虚拟列（末列，grid column = chapterTrackCount + 2 = 5）。
@@ -217,7 +320,7 @@ describe('ChapterWorkbench', () => {
     expect(plainLeft.classList.contains('workbench-chip-handle--disabled')).toBe(true);
     expect(plainLeft.getAttribute('data-disabled')).toBe('true');
     expect(plainLeft.getAttribute('title')).toBe(
-      "A single-chapter card's left edge doesn't participate (first-chapter stability)"
+      "A single-chapter card's left edge doesn't participate (first-chapter stability)",
     );
     const plainRight = plain.querySelector('[data-resize-edge="right"]') as HTMLElement;
     expect(plainRight.classList.contains('workbench-chip-handle--disabled')).toBe(false);
@@ -232,9 +335,7 @@ describe('ChapterWorkbench', () => {
     expect(sideRight.getAttribute('data-disabled')).toBe('true');
     expect(sideRight.getAttribute('title')).toBe('Right edge is already the last built chapter');
     // 灰片零把手（pending 无章语义）。
-    const grey = container.querySelector(
-      '.workbench-chip--pending .workbench-chip-handle'
-    );
+    const grey = container.querySelector('.workbench-chip--pending .workbench-chip-handle');
     expect(grey).toBeNull();
   });
 
@@ -262,12 +363,20 @@ describe('ChapterWorkbench', () => {
       nodes: [
         ...workbenchGraph().nodes,
         {
-          id: 's_dual', lineTags: ['l_main', 'l_side'], storyTime: 5, role: 'normal',
-          presentationOrder: { chapter: 2, pos: 1 }, title: '多线场景',
+          id: 's_dual',
+          lineTags: ['l_main', 'l_side'],
+          storyTime: 5,
+          role: 'normal',
+          presentationOrder: { chapter: 2, pos: 1 },
+          title: '多线场景',
         },
         {
-          id: 's_dead', lineTags: ['l_main', 'l_ghost'], storyTime: 6, role: 'normal',
-          presentationOrder: { chapter: 2, pos: 2 }, title: '死线单实例',
+          id: 's_dead',
+          lineTags: ['l_main', 'l_ghost'],
+          storyTime: 6,
+          role: 'normal',
+          presentationOrder: { chapter: 2, pos: 2 },
+          title: '死线单实例',
         },
       ],
       edges: [],
@@ -282,7 +391,11 @@ describe('ChapterWorkbench', () => {
     expect(dualChips).toHaveLength(2); // 每线一枚实例（主线行 + 副线行）
     for (const chip of dualChips) {
       expect(chip.getAttribute('data-multiline')).toBe('true');
-      expect(chip.querySelector('.workbench-chip-ord')!.classList.contains('workbench-chip-ord--multiline')).toBe(true);
+      expect(
+        chip
+          .querySelector('.workbench-chip-ord')!
+          .classList.contains('workbench-chip-ord--multiline'),
+      ).toBe(true);
     }
     // 死 lineTag：只渲染 l_main 一枚 → 非多线（计数单源 = valid 线）。
     const deadChips = [
@@ -290,7 +403,11 @@ describe('ChapterWorkbench', () => {
     ] as HTMLElement[];
     expect(deadChips).toHaveLength(1);
     expect(deadChips[0]!.getAttribute('data-multiline')).toBe('false');
-    expect(deadChips[0]!.querySelector('.workbench-chip-ord')!.classList.contains('workbench-chip-ord--multiline')).toBe(false);
+    expect(
+      deadChips[0]!
+        .querySelector('.workbench-chip-ord')!
+        .classList.contains('workbench-chip-ord--multiline'),
+    ).toBe(false);
     // 既有单线场景负断言。
     const plain = container.querySelector('.workbench-chip[data-node-id="s_plain"]') as HTMLElement;
     expect(plain.getAttribute('data-multiline')).toBe('false');
@@ -330,7 +447,13 @@ describe('StructurePage stacking (batch 3 reflow)', () => {
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
     } as any);
   });
@@ -347,7 +470,9 @@ describe('StructurePage stacking (batch 3 reflow)', () => {
     // 单列纵向堆叠：causal 在 canvas 内先于 workbench；46px 保留带在两者之间。
     expect(canvas.contains(causal)).toBe(true);
     expect(canvas.contains(workbench)).toBe(true);
-    expect(causal.compareDocumentPosition(workbench) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      causal.compareDocumentPosition(workbench) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const gap = container.querySelector('[data-skeleton-gap]') as HTMLElement;
     expect(gap).not.toBeNull();
   });
@@ -363,9 +488,12 @@ describe('StructurePage stacking (batch 3 reflow)', () => {
   it('batch 7 single source: host canvas owns ONE inline template === sharedColumnTracks(trackCountOf episodes)', () => {
     const { container } = render(<StructurePage />);
     const canvas = container.querySelector('[data-structure-canvas]') as HTMLElement;
-    // 宿主列模板 = 单源函数直出（fixture 三章 + 待编排 → 轨道基数 4）。
+    // 宿主列模板 = 单源函数直出（fixture 三章 + 待编排 → 轨道基数 4）。W10（design
+    // §15.5）：fixture 全部场景已归章（零待编排）→ 待编排列收窄宽（单源同口径）。
     expect(canvas.style.display).toBe('grid');
-    expect(canvas.style.gridTemplateColumns).toBe(sharedColumnTracks(3));
+    expect(canvas.style.gridTemplateColumns).toBe(
+      sharedColumnTracks(3, WORKBENCH_GEOMETRY.pendingColumnCollapsedWidth),
+    );
     expect(canvas.getAttribute('data-shared-track-count')).toBe('4');
     // 与派生口径一致：episodeTrackCountOf(EPISODES()) = 3。
     expect(episodeTrackCountOf(useAppStore.getState().creativeFields.episode_outlines)).toBe(3);
@@ -373,7 +501,9 @@ describe('StructurePage stacking (batch 3 reflow)', () => {
 
   it('batch 7 lockstep: BOTH inner grids declare subgrid tracks (no self template strings)', () => {
     const { container } = render(<StructurePage />);
-    const causalGrid = container.querySelector('[data-skeleton="causal"] .narrative-timeline-grid') as HTMLElement;
+    const causalGrid = container.querySelector(
+      '[data-skeleton="causal"] .narrative-timeline-grid',
+    ) as HTMLElement;
     const workbenchGrid = container.querySelector('.workbench-grid') as HTMLElement;
     // 两内网格各 subgrid 接轨——纵向参考线在两区连续（design §11 验收）。
     expect(causalGrid.style.gridTemplateColumns).toBe('subgrid');
@@ -400,20 +530,34 @@ describe('lane scene-count parity: causal skeleton lanes vs workbench chips (P3)
             ...workbenchGraph().nodes,
             // 多线节点（l_main + l_side 各计一枚——两侧同口径）。
             {
-              id: 's_multi', lineTags: ['l_main', 'l_side'], storyTime: 2, role: 'normal',
-              presentationOrder: { chapter: 1, pos: 5 }, title: '双线场景',
+              id: 's_multi',
+              lineTags: ['l_main', 'l_side'],
+              storyTime: 2,
+              role: 'normal',
+              presentationOrder: { chapter: 1, pos: 5 },
+              title: '双线场景',
             },
             // dangling（章 42 无对应 episode）→ 工作台进待编排列、因果侧照常出卡。
             {
-              id: 's_dangling', lineTags: ['l_side'], storyTime: 9, role: 'normal',
-              presentationOrder: { chapter: 42, pos: 0 }, title: '深夜的访客',
+              id: 's_dangling',
+              lineTags: ['l_side'],
+              storyTime: 9,
+              role: 'normal',
+              presentationOrder: { chapter: 42, pos: 0 },
+              title: '深夜的访客',
             },
           ],
           edges: [],
         }),
         episode_outlines: EPISODES(),
       },
-      overlayToggles: { validation: false, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
     } as any);
@@ -423,24 +567,24 @@ describe('lane scene-count parity: causal skeleton lanes vs workbench chips (P3)
   it('every lane shows the SAME count text in both zones (scheduled + pending, multi-line per-line)', () => {
     const { container } = render(<StructurePage />);
     for (const lineId of ['l_main', 'l_side']) {
-      const causalCount = container.querySelector(
-        `[data-skeleton="causal"] [data-lane-id="${lineId}"] [data-lane-count]`
-      )?.getAttribute('data-lane-count');
-      const workbenchCount = container.querySelector(
-        `[data-skeleton="workbench"] [data-lane-id="${lineId}"] [data-lane-count]`
-      )?.getAttribute('data-lane-count');
+      const causalCount = container
+        .querySelector(`[data-skeleton="causal"] [data-lane-id="${lineId}"] [data-lane-count]`)
+        ?.getAttribute('data-lane-count');
+      const workbenchCount = container
+        .querySelector(`[data-skeleton="workbench"] [data-lane-id="${lineId}"] [data-lane-count]`)
+        ?.getAttribute('data-lane-count');
       expect(causalCount, `causal lane ${lineId} count text`).toBeTruthy();
       expect(workbenchCount, `workbench lane ${lineId} count text`).toBeTruthy();
       expect(workbenchCount).toBe(causalCount);
     }
     // 具体值锚（数值口径 attr——locale 文案不再是断言锚）：l_main = s1/s_cross/
     // s_plain/s_multi 四枚；l_side = s_side/s_multi/s_dangling 三枚。
-    const mainCount = container.querySelector(
-      '[data-skeleton="workbench"] [data-lane-id="l_main"] [data-lane-count]'
-    )?.getAttribute('data-lane-count');
-    const sideCount = container.querySelector(
-      '[data-skeleton="workbench"] [data-lane-id="l_side"] [data-lane-count]'
-    )?.getAttribute('data-lane-count');
+    const mainCount = container
+      .querySelector('[data-skeleton="workbench"] [data-lane-id="l_main"] [data-lane-count]')
+      ?.getAttribute('data-lane-count');
+    const sideCount = container
+      .querySelector('[data-skeleton="workbench"] [data-lane-id="l_side"] [data-lane-count]')
+      ?.getAttribute('data-lane-count');
     expect(mainCount).toBe('4');
     expect(sideCount).toBe('3');
   });
@@ -452,7 +596,13 @@ describe('batch 8: pinned-right pending column + overflow collapse', () => {
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
     } as any);
@@ -469,8 +619,12 @@ describe('batch 8: pinned-right pending column + overflow collapse', () => {
       nodes: [
         ...workbenchGraph().nodes,
         ...Array.from({ length: count }, (_, i) => ({
-          id: `d${i}`, lineTags: ['l_side'], storyTime: 100 + i, role: 'normal' as const,
-          presentationOrder: { chapter: 42, pos: i }, title: `未编排 ${i}`,
+          id: `d${i}`,
+          lineTags: ['l_side'],
+          storyTime: 100 + i,
+          role: 'normal' as const,
+          presentationOrder: { chapter: 42, pos: i },
+          title: `未编排 ${i}`,
         })),
       ],
       edges: [],
@@ -501,7 +655,7 @@ describe('batch 8: pinned-right pending column + overflow collapse', () => {
     } as any);
     const { container } = render(<ChapterWorkbench />);
     const slot = container.querySelector(
-      '.workbench-slot--pending[data-slot-line="l_side"]'
+      '.workbench-slot--pending[data-slot-line="l_side"]',
     ) as HTMLElement;
     // T8 滚动栈内化：pending-overflow 变体类挂内层 .workbench-pending-stack（滚动
     // 容器内迁——外层 slot 是计数器的非滚动定位锚），宿主级不再携带。
@@ -533,7 +687,7 @@ describe('batch 8: pinned-right pending column + overflow collapse', () => {
     } as any);
     const { container } = render(<ChapterWorkbench />);
     const slot = container.querySelector(
-      '.workbench-slot--pending[data-slot-line="l_side"]'
+      '.workbench-slot--pending[data-slot-line="l_side"]',
     ) as HTMLElement;
     expect(slot.querySelectorAll('.workbench-chip')).toHaveLength(3);
     const stack = slot.querySelector('.workbench-pending-stack') as HTMLElement;
@@ -546,10 +700,12 @@ describe('batch 8: pinned-right pending column + overflow collapse', () => {
 
   it('#63 drag a placed chip back onto the pending slot → chapter becomes the sentinel（撤章归属）', () => {
     const { container } = render(<ChapterWorkbench />);
-    const source = container.querySelector('.workbench-chip[data-node-id="s_plain"]') as HTMLElement;
+    const source = container.querySelector(
+      '.workbench-chip[data-node-id="s_plain"]',
+    ) as HTMLElement;
     expect(source).toBeTruthy();
     const slot = container.querySelector(
-      '.workbench-slot--pending[data-slot-line="l_main"]'
+      '.workbench-slot--pending[data-slot-line="l_main"]',
     ) as HTMLElement;
     expect(slot).toBeTruthy();
     const dt = {
@@ -570,11 +726,13 @@ describe('batch 8: pinned-right pending column + overflow collapse', () => {
     const { container } = render(<StructurePage />);
     // 钉右：因果侧列头与全部泳道镜像格。
     const causalHeader = container.querySelector(
-      '[data-skeleton="causal"] .narrative-timeline-col-header--pending'
+      '[data-skeleton="causal"] .narrative-timeline-col-header--pending',
     ) as HTMLElement;
     expect(causalHeader.classList.contains('structure-pin-right')).toBe(true);
     const stacks = [
-      ...container.querySelectorAll('[data-skeleton="causal"] .narrative-timeline-cell-stack--pending'),
+      ...container.querySelectorAll(
+        '[data-skeleton="causal"] .narrative-timeline-cell-stack--pending',
+      ),
     ] as HTMLElement[];
     expect(stacks.length).toBeGreaterThanOrEqual(2);
     for (const s of stacks) {
@@ -623,7 +781,7 @@ function makeDataTransfer(payload?: unknown): DataTransfer {
 /** 从源 chip 真起手（dragStart 携带 payload），落到目标元素。 */
 function dragChipTo(container: HTMLElement, sourceNodeId: string, targetSel: string): void {
   const chip = container.querySelector(
-    `.workbench-chip[data-node-id="${sourceNodeId}"]:not(.workbench-chip--pending)`
+    `.workbench-chip[data-node-id="${sourceNodeId}"]:not(.workbench-chip--pending)`,
   ) as HTMLElement;
   expect(chip, `source chip ${sourceNodeId}`).toBeTruthy();
   const target = container.querySelector(targetSel) as HTMLElement;
@@ -645,7 +803,13 @@ describe('R1/R6: workbench slot-surface routing (integration)', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -666,7 +830,7 @@ describe('R1/R6: workbench slot-surface routing (integration)', () => {
       expect(updateSpy).toHaveBeenCalledTimes(round + 1);
       const written = updateSpy.mock.calls[round][1] as SceneGraph;
       expect(written.nodes.find((n) => n.id === 's_plain')!.presentationOrder!.chapter).toBe(
-        goingOut ? 2 : 1
+        goingOut ? 2 : 1,
       );
       // 渲染树未被吞：chip 出现在目标槽位里（派生刷新链活着）。
       const destSlot = container.querySelector(slotSel('l_main', goingOut ? 2 : 1)) as HTMLElement;
@@ -702,11 +866,19 @@ describe('R1/R6: workbench slot-surface routing (integration)', () => {
       ],
       nodes: [
         ...workbenchGraph().nodes,
-        { id: 'sd', lineTags: ['l_main'], storyTime: 5, role: 'normal', presentationOrder: { chapter: 0, pos: 1 } },
+        {
+          id: 'sd',
+          lineTags: ['l_main'],
+          storyTime: 5,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 1 },
+        },
       ],
       edges: [],
     });
-    useAppStore.setState({ creativeFields: { scene_graph: pair, episode_outlines: EPISODES() } } as any);
+    useAppStore.setState({
+      creativeFields: { scene_graph: pair, episode_outlines: EPISODES() },
+    } as any);
     const { container } = render(<ChapterWorkbench />);
     // 拖 sd（pos1）落到 s1（pos0）表面 → sd 插到 s1 前。
     dragChipTo(container, 'sd', '.workbench-chip[data-node-id="s1"]');
@@ -714,7 +886,7 @@ describe('R1/R6: workbench slot-surface routing (integration)', () => {
     const written = updateSpy.mock.calls[0][1] as SceneGraph;
     expect(written.nodes.find((n) => n.id === 'sd')!.presentationOrder!.chapter).toBe(0);
     expect(written.nodes.find((n) => n.id === 'sd')!.presentationOrder!.pos).toBeLessThan(
-      written.nodes.find((n) => n.id === 's1')!.presentationOrder!.pos
+      written.nodes.find((n) => n.id === 's1')!.presentationOrder!.pos,
     );
     expect(errorSpy).not.toHaveBeenCalled();
   });
@@ -724,7 +896,9 @@ describe('R1/R6: workbench slot-surface routing (integration)', () => {
       { id: 'e0', index: 0, title: 'C0' },
       { id: 'e2', index: 2, title: 'C2' },
     ]);
-    useAppStore.setState({ creativeFields: { scene_graph: workbenchGraph(), episode_outlines: gapped } } as any);
+    useAppStore.setState({
+      creativeFields: { scene_graph: workbenchGraph(), episode_outlines: gapped },
+    } as any);
     const { container } = render(<ChapterWorkbench />);
     const gapSlot = container.querySelector(slotSel('l_main', 1)) as HTMLElement; // track 存在、episode 缺席
     expect(gapSlot).toBeTruthy();
@@ -754,9 +928,15 @@ describe('R1/R6: workbench slot-surface routing (integration)', () => {
       nodes: [
         ...workbenchGraph().nodes,
         {
-          id: 'w_wide', lineTags: ['l_main'], storyTime: 9, role: 'normal',
+          id: 'w_wide',
+          lineTags: ['l_main'],
+          storyTime: 9,
+          role: 'normal',
           presentationOrder: { chapter: 0, pos: 5 },
-          presentationSpans: [{ episodeId: 'e0', pos: 0 }, { episodeId: 'e2', pos: 0 }],
+          presentationSpans: [
+            { episodeId: 'e0', pos: 0 },
+            { episodeId: 'e2', pos: 0 },
+          ],
         },
       ],
       edges: [],
@@ -765,8 +945,8 @@ describe('R1/R6: workbench slot-surface routing (integration)', () => {
     const { container } = render(<ChapterWorkbench />);
     dragChipTo(container, 'w_wide', slotSel('l_main', 3));
     expect(updateSpy).toHaveBeenCalledTimes(1);
-    const spans = (updateSpy.mock.calls[0][1] as SceneGraph)
-      .nodes.find((n) => n.id === 'w_wide')!
+    const spans = (updateSpy.mock.calls[0][1] as SceneGraph).nodes
+      .find((n) => n.id === 'w_wide')!
       .presentationSpans!.map((s) => s.episodeId);
     // T=3、宽度 3（len=2）→ 钳 maxBuilt−len=2 → 新区间 [2..4]，宽度保持。
     expect(spans).toEqual(['e2', 'e3', 'e4']);
@@ -834,10 +1014,10 @@ function dragChipToX(
   container: HTMLElement,
   sourceNodeId: string,
   target: HTMLElement,
-  clientX: number
+  clientX: number,
 ): void {
   const chip = container.querySelector(
-    `.workbench-chip[data-node-id="${sourceNodeId}"]:not(.workbench-chip--pending)`
+    `.workbench-chip[data-node-id="${sourceNodeId}"]:not(.workbench-chip--pending)`,
   ) as HTMLElement;
   expect(chip, `source chip ${sourceNodeId}`).toBeTruthy();
   expect(target, 'drop target').toBeTruthy();
@@ -867,16 +1047,28 @@ describe('T1 measured column-hit routing (fake rect injection, CR3 G-F9)', () =>
       nodes: [
         ...workbenchGraph().nodes,
         {
-          id: 'w_wide', lineTags: ['l_main'], storyTime: 9, role: 'normal',
+          id: 'w_wide',
+          lineTags: ['l_main'],
+          storyTime: 9,
+          role: 'normal',
           presentationOrder: { chapter: 0, pos: 5 },
-          presentationSpans: [{ episodeId: 'e0', pos: 0 }, { episodeId: 'e2', pos: 0 }],
+          presentationSpans: [
+            { episodeId: 'e0', pos: 0 },
+            { episodeId: 'e2', pos: 0 },
+          ],
         },
       ],
       edges: [],
     });
     useAppStore.setState({
       creativeFields: { scene_graph: wide, episode_outlines: eps5 },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -898,7 +1090,9 @@ describe('T1 measured column-hit routing (fake rect injection, CR3 G-F9)', () =>
     const { container } = render(<ChapterWorkbench />);
     injectColumnRects(container, episodeTrackCountOf(eps5));
     // s_plain（ch1）投到宽卡 chip 表面（宿主槽 = l_main×ch0），实测 x 指向 ch3 列。
-    const wideChip = container.querySelector('.workbench-chip[data-node-id="w_wide"]') as HTMLElement;
+    const wideChip = container.querySelector(
+      '.workbench-chip[data-node-id="w_wide"]',
+    ) as HTMLElement;
     dragChipToX(container, 's_plain', wideChip, xOfCol(3));
     expect(updateSpy).toHaveBeenCalledTimes(1);
     const written = updateSpy.mock.calls[0][1] as SceneGraph;
@@ -913,11 +1107,13 @@ describe('T1 measured column-hit routing (fake rect injection, CR3 G-F9)', () =>
     injectColumnRects(container, episodeTrackCountOf(eps5));
     // 拿起 w_wide 放回自己身上、实测 x 在 ch3（自身 [0..2] 之外）→ 真实平移意图。
     // （面锚口径 host ch0 ∈ 自身区间 → 取消式投放零写入——恰一次写即 T1 生效证明。）
-    const wideChip = container.querySelector('.workbench-chip[data-node-id="w_wide"]') as HTMLElement;
+    const wideChip = container.querySelector(
+      '.workbench-chip[data-node-id="w_wide"]',
+    ) as HTMLElement;
     dragChipToX(container, 'w_wide', wideChip, xOfCol(3));
     expect(updateSpy).toHaveBeenCalledTimes(1);
-    const spans = (updateSpy.mock.calls[0][1] as SceneGraph)
-      .nodes.find((n) => n.id === 'w_wide')!
+    const spans = (updateSpy.mock.calls[0][1] as SceneGraph).nodes
+      .find((n) => n.id === 'w_wide')!
       .presentationSpans!.map((s) => s.episodeId);
     expect(spans).toEqual(['e2', 'e3', 'e4']); // T=3、len=2 → 钳 maxBuilt−len → [2..4]
     expect(errorSpy).not.toHaveBeenCalled();
@@ -930,7 +1126,13 @@ describe('T1 measured column-hit routing (fake rect injection, CR3 G-F9)', () =>
     ]);
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: gapped },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -957,7 +1159,13 @@ describe('R11/T24: workbench col-header add-scene button', () => {
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       focusedLineId: 'l_side',
@@ -967,16 +1175,20 @@ describe('R11/T24: workbench col-header add-scene button', () => {
 
   afterEach(() => cleanup());
 
-  it('章列头钮可见可达：点击后在归属章尾插一枚新场景并选中开抽屉（恰好 1 写）', () => {
+  it('章列头钮可见可达：点击后在归属章尾插一枚新场景并选中开抽屉（恰好 1 写）', async () => {
     const { container } = render(<ChapterWorkbench />);
     const btn = container.querySelector(
-      '.workbench-col-header[data-col-index="1"] [data-action="add-scene"]'
+      '.workbench-col-header[data-col-index="1"] [data-action="add-scene"]',
     ) as HTMLButtonElement;
     expect(btn).toBeTruthy();
-    fireEvent.click(btn);
+    await act(async () => {
+      fireEvent.click(btn);
+    });
     expect(updateSpy).toHaveBeenCalledTimes(1);
     const written = updateSpy.mock.calls[0][1] as SceneGraph;
-    const created = written.nodes.find((n) => !['s1', 's_cross', 's_plain', 's_side'].includes(n.id))!;
+    const created = written.nodes.find(
+      (n) => !['s1', 's_cross', 's_plain', 's_side'].includes(n.id),
+    )!;
     expect(created.presentationOrder!.chapter).toBe(1);
     expect(created.presentationOrder!.pos).toBeGreaterThan(0); // 追加该章尾
     expect(created.lineTags).toEqual(['l_side']); // 默认线=聚焦线
@@ -991,9 +1203,13 @@ describe('R11/T24: workbench col-header add-scene button', () => {
     expect(container.querySelector('.workbench-slot-add')).toBeNull();
     expect(container.querySelector('.workbench-slot [data-action="add-scene"]')).toBeNull();
     // 每真实章列头各一枚（3 章 fixture；同一 .narrative-timeline-col-add 单类）。
-    expect(container.querySelectorAll('.workbench-col-header [data-action="add-scene"]')).toHaveLength(3);
+    expect(
+      container.querySelectorAll('.workbench-col-header [data-action="add-scene"]'),
+    ).toHaveLength(3);
     // 待编排列头不开钮（与因果区 pending 列头同口径）。
-    expect(container.querySelector('.workbench-col-header--pending [data-action="add-scene"]')).toBeNull();
+    expect(
+      container.querySelector('.workbench-col-header--pending [data-action="add-scene"]'),
+    ).toBeNull();
   });
 
   it('gap 章轨不设钮（gap 无列头——「不造头，空轨诚实」同口径；真实章列头钮在场）', () => {
@@ -1001,12 +1217,22 @@ describe('R11/T24: workbench col-header add-scene button', () => {
       { id: 'e0', index: 0, title: 'C0' },
       { id: 'e2', index: 2, title: 'C2' },
     ]);
-    useAppStore.setState({ creativeFields: { ...useAppStore.getState().creativeFields, episode_outlines: gapped } } as any);
+    useAppStore.setState({
+      creativeFields: { ...useAppStore.getState().creativeFields, episode_outlines: gapped },
+    } as any);
     const { container } = render(<ChapterWorkbench />);
     // gap index 1 无列头 → 无钮（写 gap 章 = 静默改判 pending 的空头承诺不开）。
     expect(container.querySelector('.workbench-col-header[data-col-index="1"]')).toBeNull();
-    expect(container.querySelector('.workbench-col-header[data-col-index="0"] [data-action="add-scene"]')).toBeTruthy();
-    expect(container.querySelector('.workbench-col-header[data-col-index="2"] [data-action="add-scene"]')).toBeTruthy();
+    expect(
+      container.querySelector(
+        '.workbench-col-header[data-col-index="0"] [data-action="add-scene"]',
+      ),
+    ).toBeTruthy();
+    expect(
+      container.querySelector(
+        '.workbench-col-header[data-col-index="2"] [data-action="add-scene"]',
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -1026,16 +1252,46 @@ describe('R7: per-line pending counter parity across zones', () => {
           nodes: [
             ...workbenchGraph().nodes,
             // l_main 一枚 dangling；l_side 三枚 dangling（各线计数不同）。
-            { id: 'm_dang', lineTags: ['l_main'], storyTime: 20, role: 'normal', presentationOrder: { chapter: 42, pos: 0 } },
-            { id: 'a1d', lineTags: ['l_side'], storyTime: 21, role: 'normal', presentationOrder: { chapter: 43, pos: 0 } },
-            { id: 'a2d', lineTags: ['l_side'], storyTime: 22, role: 'normal', presentationOrder: { chapter: 44, pos: 0 } },
-            { id: 'a3d', lineTags: ['l_side'], storyTime: 23, role: 'normal', presentationOrder: { chapter: 45, pos: 0 } },
+            {
+              id: 'm_dang',
+              lineTags: ['l_main'],
+              storyTime: 20,
+              role: 'normal',
+              presentationOrder: { chapter: 42, pos: 0 },
+            },
+            {
+              id: 'a1d',
+              lineTags: ['l_side'],
+              storyTime: 21,
+              role: 'normal',
+              presentationOrder: { chapter: 43, pos: 0 },
+            },
+            {
+              id: 'a2d',
+              lineTags: ['l_side'],
+              storyTime: 22,
+              role: 'normal',
+              presentationOrder: { chapter: 44, pos: 0 },
+            },
+            {
+              id: 'a3d',
+              lineTags: ['l_side'],
+              storyTime: 23,
+              role: 'normal',
+              presentationOrder: { chapter: 45, pos: 0 },
+            },
           ],
           edges: [],
         }),
         episode_outlines: EPISODES(),
       },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -1047,29 +1303,32 @@ describe('R7: per-line pending counter parity across zones', () => {
   it.each([
     ['l_main', 1],
     ['l_side', 3],
-  ])('%s 行：两区 counter data-pending-total 均为 %i（位置口径统一由同 class 承载）', (lineId, total) => {
-    const { container } = render(<StructurePage />);
-    const workbenchCounter = container.querySelector(
-      `[data-skeleton="workbench"] ${slotSel(lineId, 'pending')} .lane-pending-counter`
-    ) as HTMLElement | null;
-    // 因果侧行渲染序 = label → 章栈… → pending 栈（同一行的后续兄弟里第一枚）。
-    const causalLabel = container.querySelector(
-      `[data-skeleton="causal"] [data-lane-id="${lineId}"]`
-    ) as HTMLElement | null;
-    expect(causalLabel).toBeTruthy();
-    let cursor: Element | null = causalLabel!.nextElementSibling;
-    let causalCounter: HTMLElement | null = null;
-    while (cursor) {
-      if (cursor.classList.contains('narrative-timeline-cell-stack--pending')) {
-        causalCounter = (cursor.querySelector('.lane-pending-counter') as HTMLElement | null);
-        break;
+  ])(
+    '%s 行：两区 counter data-pending-total 均为 %i（位置口径统一由同 class 承载）',
+    (lineId, total) => {
+      const { container } = render(<StructurePage />);
+      const workbenchCounter = container.querySelector(
+        `[data-skeleton="workbench"] ${slotSel(lineId, 'pending')} .lane-pending-counter`,
+      ) as HTMLElement | null;
+      // 因果侧行渲染序 = label → 章栈… → pending 栈（同一行的后续兄弟里第一枚）。
+      const causalLabel = container.querySelector(
+        `[data-skeleton="causal"] [data-lane-id="${lineId}"]`,
+      ) as HTMLElement | null;
+      expect(causalLabel).toBeTruthy();
+      let cursor: Element | null = causalLabel!.nextElementSibling;
+      let causalCounter: HTMLElement | null = null;
+      while (cursor) {
+        if (cursor.classList.contains('narrative-timeline-cell-stack--pending')) {
+          causalCounter = cursor.querySelector('.lane-pending-counter') as HTMLElement | null;
+          break;
+        }
+        cursor = cursor.nextElementSibling;
       }
-      cursor = cursor.nextElementSibling;
-    }
-    expect(workbenchCounter?.getAttribute('data-pending-total')).toBe(String(total));
-    expect(causalCounter?.getAttribute('data-pending-total')).toBe(String(total));
-    expect(container.querySelector('.pending-overflow-badge')).toBeNull();
-  });
+      expect(workbenchCounter?.getAttribute('data-pending-total')).toBe(String(total));
+      expect(causalCounter?.getAttribute('data-pending-total')).toBe(String(total));
+      expect(container.querySelector('.pending-overflow-badge')).toBeNull();
+    },
+  );
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1084,7 +1343,13 @@ describe('R8/R11: workbench blank + column-header context menu', () => {
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       focusedLineId: null,
@@ -1102,8 +1367,12 @@ describe('R8/R11: workbench blank + column-header context menu', () => {
     fireEvent.contextMenu(container.querySelector(slotSel('l_main', 1))!);
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]');
     expect(menu).not.toBeNull();
-    expect((menu!.querySelector('[data-menu-key="add-scene"]') as HTMLButtonElement).disabled).toBe(false);
-    expect((menu!.querySelector('[data-menu-key="insert-chapter"]') as HTMLButtonElement).disabled).toBe(false);
+    expect((menu!.querySelector('[data-menu-key="add-scene"]') as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(
+      (menu!.querySelector('[data-menu-key="insert-chapter"]') as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it('待编排带右键 → 两项置灰不消失（与因果区 addSceneBlocked 纪律一致）', () => {
@@ -1112,7 +1381,9 @@ describe('R8/R11: workbench blank + column-header context menu', () => {
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]');
     expect(menu).not.toBeNull();
     for (const key of ['add-scene', 'insert-chapter']) {
-      expect((menu!.querySelector(`[data-menu-key="${key}"]`) as HTMLButtonElement).disabled).toBe(true);
+      expect((menu!.querySelector(`[data-menu-key="${key}"]`) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
     }
   });
 
@@ -1121,22 +1392,29 @@ describe('R8/R11: workbench blank + column-header context menu', () => {
       { id: 'e0', index: 0, title: 'C0' },
       { id: 'e2', index: 2, title: 'C2' },
     ]);
-    useAppStore.setState({ creativeFields: { ...useAppStore.getState().creativeFields, episode_outlines: gapped } } as any);
+    useAppStore.setState({
+      creativeFields: { ...useAppStore.getState().creativeFields, episode_outlines: gapped },
+    } as any);
     const { container } = render(<ChapterWorkbench />);
     fireEvent.contextMenu(container.querySelector(slotSel('l_main', 1))!);
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]');
     expect(menu).not.toBeNull();
     for (const key of ['add-scene', 'insert-chapter']) {
-      expect((menu!.querySelector(`[data-menu-key="${key}"]`) as HTMLButtonElement).disabled).toBe(true);
+      expect((menu!.querySelector(`[data-menu-key="${key}"]`) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
     }
   });
 
-  it('元素右键不劫持：chip / 泳道标签上右键 → 无应用菜单（交还浏览器默认）', () => {
+  it('下半区 chip 右键对齐上半区场景菜单；泳道标签右键仍不劫持（交还浏览器默认）', () => {
     const { container } = render(<ChapterWorkbench />);
-    fireEvent.contextMenu(container.querySelector('.workbench-chip[data-node-id="s_plain"]')!);
-    expect(container.querySelector('[data-testid="timeline-ctx-menu"]')).toBeNull();
     fireEvent.contextMenu(container.querySelector('.workbench-lane-label[data-lane-id="l_main"]')!);
     expect(container.querySelector('[data-testid="timeline-ctx-menu"]')).toBeNull();
+    fireEvent.contextMenu(container.querySelector('.workbench-chip[data-node-id="s_plain"]')!);
+    const menu = container.querySelector('[data-testid="timeline-ctx-menu"]');
+    expect(menu).not.toBeNull();
+    expect(menu!.querySelector('[data-menu-key="rename"]')).not.toBeNull();
+    expect(menu!.querySelector('[data-menu-key="delete"]')).not.toBeNull();
   });
 
   it('列头右键 → insert-chapter 双字段落盘：章表 k 位新章 + 旧章右移 + 裸章号场景同步 +1（spans 零触碰）', () => {
@@ -1150,9 +1428,16 @@ describe('R8/R11: workbench blank + column-header context menu', () => {
     expect(updateSpy.mock.calls[0][0]).toBe('episode_outlines');
     expect(updateSpy.mock.calls[1][0]).toBe('scene_graph');
     // 章表终态：4 章，index↔id 漂移正确（新章 ep-1 落 1）。
-    const eps = useAppStore.getState().creativeFields.episode_outlines as ReturnType<typeof EPISODES>;
+    const eps = useAppStore.getState().creativeFields.episode_outlines as ReturnType<
+      typeof EPISODES
+    >;
     expect(new Map(eps.map((e) => [e.index, e.id]))).toEqual(
-      new Map([[0, 'e0'], [1, 'ep-1'], [2, 'e1'], [3, 'e2']])
+      new Map([
+        [0, 'e0'],
+        [1, 'ep-1'],
+        [2, 'e1'],
+        [3, 'e2'],
+      ]),
     );
     // 场景终态：>= 1 的裸章号右移；s_cross spans + po 零触碰；哨兵（无）不适用。
     const g = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
@@ -1161,8 +1446,10 @@ describe('R8/R11: workbench blank + column-header context menu', () => {
     expect(ch('s_cross')).toBe(0);
     expect(ch('s_plain')).toBe(2);
     expect(ch('s_side')).toBe(3);
-    expect(g.nodes.find((n) => n.id === 's_cross')!.presentationSpans)
-      .toEqual([{ episodeId: 'e0', pos: 1 }, { episodeId: 'e2', pos: 0 }]);
+    expect(g.nodes.find((n) => n.id === 's_cross')!.presentationSpans).toEqual([
+      { episodeId: 'e0', pos: 1 },
+      { episodeId: 'e2', pos: 0 },
+    ]);
   });
 });
 
@@ -1176,7 +1463,7 @@ describe('R8/R11: workbench blank + column-header context menu', () => {
 function firePointer(
   el: Element,
   type: 'pointerdown' | 'pointermove' | 'pointerup',
-  init: { clientX?: number } = {}
+  init: { clientX?: number } = {},
 ) {
   const evt = new MouseEvent(type, {
     bubbles: true,
@@ -1199,7 +1486,13 @@ describe('H1 handover: builtColumnSet wiring (resize preview gap gate)', () => {
     ]);
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: gapped },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -1237,7 +1530,13 @@ describe('CR3 G-edge guards: blank data-chapter + ghost drawer', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       focusedLineId: null,
@@ -1248,8 +1547,8 @@ describe('CR3 G-edge guards: blank data-chapter + ghost drawer', () => {
 
   afterEach(() => {
     cleanup();
-    // ghost 用例经 state 缝注入的失效 updateField 还原（文件级 spy 回位，防泄漏到后续 describe）。
-    useAppStore.setState({ updateField: updateSpy } as any);
+    // ghost 用例经 state 缝注入的失效 saveSceneGraph 还原（防泄漏到后续 describe）。
+    installSceneGraphWriteShims();
     errorSpy.mockRestore();
   });
 
@@ -1265,13 +1564,15 @@ describe('CR3 G-edge guards: blank data-chapter + ghost drawer', () => {
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
-  it('ghost drawer 守卫：写通道未落图（updateField 失效注入）→ 不选 ghost、不开抽屉', () => {
+  it('ghost drawer 守卫：写通道未落图（saveSceneGraph 失效注入）→ 不选 ghost、不开抽屉', () => {
     // 范式迁移：共享 spy 禁测试内 mockImplementation（vitest 4 复用语义下会黏住跨测）
     // ——失效注入改走 store state 缝（OutlineEditor describe setState 注入同款），
-    // describe afterEach 还原为文件级 spy。
-    useAppStore.setState({ updateField: () => {} } as any);
+    // describe afterEach 还原为文件级 shim。
+    useAppStore.setState({ saveSceneGraph: async () => false } as any);
     const { container } = render(<ChapterWorkbench />);
-    const btn = container.querySelector('.workbench-col-header[data-col-index="1"] [data-action="add-scene"]') as HTMLButtonElement;
+    const btn = container.querySelector(
+      '.workbench-col-header[data-col-index="1"] [data-action="add-scene"]',
+    ) as HTMLButtonElement;
     fireEvent.click(btn);
     expect(useAppStore.getState().selectedNodeId).toBeNull();
     expect(useAppStore.getState().drawerTitleFocus).not.toBe(true);
@@ -1293,7 +1594,13 @@ describe('T15 live-widen wiring (fake rect injection, parent seam)', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -1312,7 +1619,7 @@ describe('T15 live-widen wiring (fake rect injection, parent seam)', () => {
     // s1：单章卡 ch0（canExtendRight = has(1) 真）。fake 表：col0 [100..220]，
     // col1 [220..340]——预览 [0..1] → width = 340−100 = 240px、margin-left 0。
     const chip = container.querySelector(
-      '.workbench-chip[data-node-id="s1"]:not(.workbench-chip--pending)'
+      '.workbench-chip[data-node-id="s1"]:not(.workbench-chip--pending)',
     ) as HTMLElement;
     const handle = chip.querySelector('[data-resize-edge="right"]') as HTMLElement;
     expect(handle.getAttribute('data-disabled')).toBe('false');
@@ -1359,7 +1666,13 @@ describe('T14: drag admission liveness + ordinal refresh (发现批6)', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -1399,13 +1712,15 @@ describe('T14: drag admission liveness + ordinal refresh (发现批6)', () => {
     // 同一 dataTransfer 上紧随其后的 dragover：全部真实章格照常放行。
     const dt = makeDataTransfer();
     const chip = container.querySelector(
-      '.workbench-chip[data-node-id="s_plain"]:not(.workbench-chip--pending)'
+      '.workbench-chip[data-node-id="s_plain"]:not(.workbench-chip--pending)',
     ) as HTMLElement;
     fireEvent.dragStart(chip, { dataTransfer: dt });
     expect(unfilledSlots(container, dt)).toEqual([]);
     // 换一枚新起手的 chip 同样全放行（无跨手势残留）。
     const dt2 = makeDataTransfer();
-    const sideChip = container.querySelector('.workbench-chip[data-node-id="s_side"]') as HTMLElement;
+    const sideChip = container.querySelector(
+      '.workbench-chip[data-node-id="s_side"]',
+    ) as HTMLElement;
     fireEvent.dragStart(sideChip, { dataTransfer: dt2 });
     expect(unfilledSlots(container, dt2)).toEqual([]);
     expect(errorSpy).not.toHaveBeenCalled();
@@ -1431,7 +1746,9 @@ describe('T14: drag admission liveness + ordinal refresh (发现批6)', () => {
 
   it('章移动后 chip 阅读序号即时刷新（readIndex 派生链渲染面活着）', () => {
     const { container } = render(<ChapterWorkbench />);
-    const before = container.querySelector('.workbench-chip[data-node-id="s_plain"]') as HTMLElement;
+    const before = container.querySelector(
+      '.workbench-chip[data-node-id="s_plain"]',
+    ) as HTMLElement;
     expect(before.getAttribute('data-read-index')).toBe('2'); // (ch1,pos0) 全局第 3 位
     expect(before.querySelector('.workbench-chip-ord')?.textContent).toBe('3');
     // 挪到 ch0（pos 0）：与 s1 平 (0,0) 票按数组序排后 → readIndex 1。
@@ -1459,7 +1776,7 @@ describe('T16b: wide-card displacement translation (integration)', () => {
   /** 九章域（0..8）+ 宽卡 w78 spans [e6..e7]（第 7~8 章，锚列 6）。 */
   function wideNineChapterFixture() {
     const eps9 = parseEpisodes(
-      Array.from({ length: 9 }, (_, i) => ({ id: `e${i}`, index: i, title: `C${i}` }))
+      Array.from({ length: 9 }, (_, i) => ({ id: `e${i}`, index: i, title: `C${i}` })),
     );
     const g = parseGraph({
       lines: [
@@ -1468,16 +1785,29 @@ describe('T16b: wide-card displacement translation (integration)', () => {
       ],
       nodes: [
         {
-          id: 'w78', lineTags: ['l_main'], storyTime: 9, role: 'normal',
-          presentationOrder: { chapter: 6, pos: 0 }, title: '宽卡 7-8',
-          presentationSpans: [{ episodeId: 'e6', pos: 0 }, { episodeId: 'e7', pos: 0 }],
+          id: 'w78',
+          lineTags: ['l_main'],
+          storyTime: 9,
+          role: 'normal',
+          presentationOrder: { chapter: 6, pos: 0 },
+          title: '宽卡 7-8',
+          presentationSpans: [
+            { episodeId: 'e6', pos: 0 },
+            { episodeId: 'e7', pos: 0 },
+          ],
         },
       ],
       edges: [],
     });
     useAppStore.setState({
       creativeFields: { scene_graph: g, episode_outlines: eps9 },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -1499,8 +1829,8 @@ describe('T16b: wide-card displacement translation (integration)', () => {
     const { container } = render(<ChapterWorkbench />);
     dragChipTo(container, 'w78', slotSel('l_main', 7));
     expect(updateSpy).toHaveBeenCalledTimes(1);
-    const spans = (updateSpy.mock.calls[0][1] as SceneGraph)
-      .nodes.find((n) => n.id === 'w78')!
+    const spans = (updateSpy.mock.calls[0][1] as SceneGraph).nodes
+      .find((n) => n.id === 'w78')!
       .presentationSpans!.map((s) => s.episodeId);
     expect(spans).toEqual(['e7', 'e8']); // 宽度保持 + 位移 1
     // 渲染面：chip 挪到新锚列 7 的槽位（派生刷新链活着）。
@@ -1526,8 +1856,8 @@ describe('T16b: wide-card displacement translation (integration)', () => {
     // 第二段：新锚 7 → 6（dragstart 重新记录抓起列 7）。
     dragChipTo(container, 'w78', slotSel('l_main', 6));
     expect(updateSpy).toHaveBeenCalledTimes(2);
-    const spans = (updateSpy.mock.calls[1][1] as SceneGraph)
-      .nodes.find((n) => n.id === 'w78')!
+    const spans = (updateSpy.mock.calls[1][1] as SceneGraph).nodes
+      .find((n) => n.id === 'w78')!
       .presentationSpans!.map((s) => s.episodeId);
     expect(spans).toEqual(['e6', 'e7']); // 数据净零复原
     expect(errorSpy).not.toHaveBeenCalled();
@@ -1554,7 +1884,13 @@ describe('T23: lane skyline packing (integration)', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -1587,16 +1923,20 @@ describe('T23: lane skyline packing (integration)', () => {
     // jsdom 估算帧：无实测高 → 无 inline height（内容自撑——「完全显示」托底）。
     expect(cross.style.height).toBe('');
     // chip 仍渲染为归属槽直接子节点（closest 契约不变）。
-    expect((cross.closest('.workbench-slot') as HTMLElement).getAttribute('data-chapter')).toBe('0');
-    expect((plain.closest('.workbench-slot') as HTMLElement).getAttribute('data-chapter')).toBe('1');
+    expect((cross.closest('.workbench-slot') as HTMLElement).getAttribute('data-chapter')).toBe(
+      '0',
+    );
+    expect((plain.closest('.workbench-slot') as HTMLElement).getAttribute('data-chapter')).toBe(
+      '1',
+    );
     // 线行高：同线全部章槽 inline minHeight = laneH（grid auto 行轨驱动位）。
-    expect(
-      (container.querySelector(slotSel('l_main', 1)) as HTMLElement).style.minHeight
-    ).toBe('58.8px');
+    expect((container.querySelector(slotSel('l_main', 1)) as HTMLElement).style.minHeight).toBe(
+      '58.8px',
+    );
     // l_side 单卡线行 → 40 地板（2.4+26+2.4=30.8 < 40）。
-    expect(
-      (container.querySelector(slotSel('l_side', 2)) as HTMLElement).style.minHeight
-    ).toBe('40px');
+    expect((container.querySelector(slotSel('l_side', 2)) as HTMLElement).style.minHeight).toBe(
+      '40px',
+    );
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
@@ -1628,18 +1968,26 @@ describe('T23: lane skyline packing (integration)', () => {
       nodes: [
         ...workbenchGraph().nodes,
         {
-          id: 's_dangling', lineTags: ['l_side'], storyTime: 9, role: 'normal',
-          presentationOrder: { chapter: 42, pos: 0 }, title: '深夜的访客',
+          id: 's_dangling',
+          lineTags: ['l_side'],
+          storyTime: 9,
+          role: 'normal',
+          presentationOrder: { chapter: 42, pos: 0 },
+          title: '深夜的访客',
         },
       ],
       edges: [],
     });
-    useAppStore.setState({ creativeFields: { scene_graph: g, episode_outlines: EPISODES() } } as any);
+    useAppStore.setState({
+      creativeFields: { scene_graph: g, episode_outlines: EPISODES() },
+    } as any);
     const { container } = render(<ChapterWorkbench />);
     // 延伸带零残留（任何形态）。
     expect(container.querySelector('.workbench-chip-span-band')).toBeNull();
     // 待编排灰片：无 --packed / 零 inline 装填坐标（in-flow 流态不受扰）+ 计数器在场。
-    const pendingChip = container.querySelector('.workbench-chip[data-node-id="s_dangling"]') as HTMLElement;
+    const pendingChip = container.querySelector(
+      '.workbench-chip[data-node-id="s_dangling"]',
+    ) as HTMLElement;
     expect(pendingChip.classList.contains('workbench-chip--pending')).toBe(true);
     expect(pendingChip.classList.contains('workbench-chip--packed')).toBe(false);
     expect(pendingChip.style.top).toBe('');
@@ -1673,7 +2021,13 @@ describe('T23 settle fixed-point regression (hostile scrollHeight mocks)', () =>
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     useAppStore.setState({
       creativeFields: { scene_graph: workbenchGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       currentProject: null,
@@ -1695,14 +2049,14 @@ describe('T23 settle fixed-point regression (hostile scrollHeight mocks)', () =>
    */
   function mockTitleScrollHeight(fn: (el: HTMLElement, readCount: number) => number) {
     const reads = new WeakMap<Element, number>();
-    scrollHeightSpy = vi.spyOn(Element.prototype as unknown as { scrollHeight: number }, 'scrollHeight', 'get').mockImplementation(
-      function (this: HTMLElement) {
+    scrollHeightSpy = vi
+      .spyOn(Element.prototype as unknown as { scrollHeight: number }, 'scrollHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
         if (!this.classList?.contains('workbench-chip-title')) return 0;
         const n = (reads.get(this) ?? 0) + 1;
         reads.set(this, n);
         return fn(this, n);
-      }
-    );
+      });
     return { readsOf: (el: Element) => reads.get(el) ?? 0 };
   }
 
@@ -1746,7 +2100,9 @@ describe('T23 settle fixed-point regression (hostile scrollHeight mocks)', () =>
       threw = true; // React "Maximum update depth exceeded" 会从 render 的 act 抛出
     }
     expect(threw).toBe(false);
-    const cross = container!.querySelector('.workbench-chip[data-node-id="s_cross"]') as HTMLElement;
+    const cross = container!.querySelector(
+      '.workbench-chip[data-node-id="s_cross"]',
+    ) as HTMLElement;
     // 熔断轨迹：第 k 读值 18+2k → need = 24+2k；8 轮 setState 后第 9 轮复核不等 →
     // 熔断停。最终 applied = 第 8 轮值 = 40，读数封顶 9（= MAX_SETTLE_ROUNDS+1）。
     expect(cross.style.height).toBe('40px');
@@ -1754,9 +2110,7 @@ describe('T23 settle fixed-point regression (hostile scrollHeight mocks)', () =>
     expect(reads).toBe(MAX_SETTLE_ROUNDS + 1);
     // 追加 flush：读数不再增长（settle 已停——无 setState 即无 effect 再入）。
     act(() => {});
-    expect(
-      probe.readsOf(cross.querySelector('.workbench-chip-title') as HTMLElement)
-    ).toBe(reads);
+    expect(probe.readsOf(cross.querySelector('.workbench-chip-title') as HTMLElement)).toBe(reads);
     expect(warnSpy).toHaveBeenCalledTimes(1); // 熔断可观测性（一次即够）
     expect(errorSpy).not.toHaveBeenCalled();
   });

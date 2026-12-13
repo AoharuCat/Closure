@@ -1,77 +1,80 @@
 /**
- * 世界状态面板 slice（dogfood R2 #92，task 08-29-world-state-panel S3）。
+ * 世界状态面板 slice（dogfood R2 #92，task 08-29-world-state-panel S3 + Wave 7 M6 系统表）。
  *
  * 三级视图状态机（design v2「视图模型」）：
  *   L1 overview（默认）→ L2 slice（某 storyTime 的世界切片）→ L3 subject（主体脊柱）。
- * 状态 = `{view, viewT, selectedSubjectId, asOfT, axisOn, pathFilter}`（嵌套单字段
- * `worldView`，便于整体持久化/重置）+ 三份数据缓存（overview / sliceDetail /
- * subjectDetail，各带 loading/error + **数据归属 projectId**）。
- *
- * 关键不变式（prd「实时数据交互」+ design「交互质量不变式」）：
- * 1. **交互状态与数据刷新解耦**：`world:changed` 事件只按当前视图重拉受影响数据，
- *    view/viewT/selectedSubjectId/asOfT/axisOn/pathFilter 一律不动（#86）。
- * 2. **视图状态过刷新存活**（#86）：交互态按项目路径键控持久化到 localStorage
- *    （storage.ts 既有 persist 先例；键含归一化项目路径 → 切项目不复活他项目的
- *    视图态，满足 state-management spec「持久化字段 × 项目隔离」纪律——reset 只清
- *    内存，storage 各项目只读自己的键）。数据缓存不持久化（重开时按视图重拉）。
- * 3. **过滤/钻取/as-of/层级切换纯本地零 IPC**：导航 action 只改内存 + 写 storage，
- *    不发任何 IPC；IPC 拉取仅四种时机——进视图（loadWorldDataForView）/ world:changed
- *    事件（可见性门控 + debounce，见下）/ 面板打开补偿（onWorldPanelVisibility）/
- *    手动刷新（force）。
- * 4. 竞态守卫（三闸）：每个 load 在 await 后重检 currentProject（项目切换期间在途
- *    resolve 丢弃，mirror projectSubscription 纪律）+ **请求接管（supersede）**——导航/
- *    事件触发的新请求按 identity 接管在途旧请求：旧请求 resolve 后 seq 对账作废，不
- *    覆盖新请求的数据、不动 loading。旧形态「loading 即丢弃」在快速切换主体/时点时会把
- *    B 的拉取吞进 A 的在途（选中已是 B、数据停在 A → ready 永假、骨架卡死），且两个
- *    在途乱序 resolve 会后写覆盖——supersede 双向根治。同 identity 非 force 的重复调用
- *    仍去重（StrictMode 双挂载零重复 IPC）。+ **数据归属闸（#100+#101）**——缓存携带
- *    落地时的 projectId，非 force 去重只在「归属 = 当前项目 或 归属未知（直种/旧态）」
- *    时生效：归属明确属他项目（reset 尚未跑到的切换窗口）→ 不去重、接管重拉；
- *    projectId 未注册时 load 返回不动（不拉 IPC、不落数据——不渲染假态，待注册后由
- *    既有挂载/事件 effect 重触发）。
- *
- * 事件响应（#2+#107+#201+#17，CR 批）：
- * - **可见性门控**：handleWorldChanged 仅在 `activeSidebarPanel === 'world'`
- *   （panelsSlice 状态，slice 内 get() 读 merged store——不绑组件局部 state）时响应：
- *   面板关闭时写章链逐 slice 事件不再触发全量重拉 IPC 风暴。聚合窗到期时二次门控
- *   （窗内面板切走 → 丢弃本窗不补拉）。
- * - **debounce**：增量类事件（slice-written/amendment）连发合并——首条到达开 150ms
- *   固定聚合窗（trailing），窗内后续事件并入，到期按**并集**重拉一次（窗内任一事件
- *   命中当前 viewT/subjectId 即刷新——只留最后一条会漏掉中间命中事件）。固定窗
- *   （非每条重置）保证持续事件流不会饿死永不触发。
- * - **backfill/reset 立即**：终态类事件不走 debounce——到达即全量重拉一次，同时丢弃
- *   在途聚合窗（全量语义已覆盖增量）。
- * - **打开补偿**：事件可丢（门控/窗口丢弃）的读侧兜底——面板关→开边沿 force 重拉
- *   当前视图数据（onWorldPanelVisibility，App.tsx 按 activeSidebarPanel 接线通知）。
- *
- * 订阅组织（mirror updateSlice.subscribeUpdateEvents）：App 挂载时调
- * subscribeWorldEvents() 一次，模块级桥订阅 app 生命周期常驻；桥缺失（S2 preload
- * 未接线/旧 preload）时静默跳过——面板照常手动刷新，不因缺事件面报错。**注册成功才
- * 置旗标**（#12）：半残桥 onWorldChanged 抛错时旗标保持 false、下次调用可重试（吞错
- * 不炸 App 引导 effect，与桥缺面同策略）。
+ * 状态 = `{view, viewT, selectedSubjectId, asOfT, axisOn, pathFilter, segment,
+ * collapsedSubjectTypes}`（嵌套单字段 `worldView`，便于整体持久化/重置；后两者 W11d 加：
+ * 总览分段「时点 / 主体」+ 主体分组收起态）+ 三份数据缓存（overview / sliceDetail /
+ * subjectDetail，各带 loading/error + **数据归属 projectId**）+ Wave 7 M6 自定义系统表状态面。
  */
 import type { StateCreator } from 'zustand';
 import type {
+  CustomTableRow,
+  CustomWorldTableDef,
+  CustomWorldTableDetail,
+  CustomWorldTableSummary,
+  CustomWorldTablesRadarSummary,
+  MutateCustomWorldTableResult,
   WorldChangedEvent,
+  WorldCustomTableDetailResponse,
+  WorldCustomTableMutateRequest,
   WorldOverview,
   WorldPatchAxis,
+  WorldSimAuditLog,
+  WorldSimAutonomyMode,
+  WorldSimDashboardState,
+  WorldSimV2OverrideItemInput,
+  WorldSimV2OverrideItemResult,
+  WorldSimV2PromoteCharacterInput,
+  WorldSimV2PromoteCharacterResult,
+  WorldSimV2RollbackLastTickResult,
+  WorldSimV2RunManualTickInput,
+  WorldSimV2RunManualTickResult,
+  WorldSimV2SetAutonomyModeResult,
   WorldSliceDetail,
+  WorldSimV2ApplyStarterPackResult,
   WorldSubjectDetail,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import type { SidebarPanel } from './types';
 import { registerProjectReset } from './resetRegistry';
 import { storage } from './storage';
 import { normalizeProjectPathForCompare } from './projectRunBusy';
 import {
+  deleteWorldCustomTable as deleteWorldCustomTableApi,
+  fetchWorldCustomTableDetail,
+  fetchWorldCustomTablesList,
   fetchWorldOverview,
   fetchWorldSliceDetail,
   fetchWorldSubjectDetail,
+  mutateWorldCustomTable as mutateWorldCustomTableApi,
+  upsertWorldCustomTable as upsertWorldCustomTableApi,
 } from '../api/worldState';
+import {
+  applyStarterPack as applyWorldSimStarterPackApi,
+  getDashboardState as fetchWorldSimDashboardState,
+  hasWorldSimV2Bridge,
+  overrideItem as overrideWorldSimItemApi,
+  promoteCharacterToActiveActor as promoteWorldSimActorApi,
+  rollbackLastTick as rollbackWorldSimLastTickApi,
+  runManualTick as runWorldSimManualTickApi,
+  setAutonomyMode as setWorldSimAutonomyModeApi,
+} from '../api/worldSim';
 
 // ── 视图状态机 ──
 
 /** 三级缩放视图（design「视图模型」；L2/L3 渲染在 S5，状态机本 slice 先行就位）。 */
 export type WorldView = 'overview' | 'slice' | 'subject';
+
+/**
+ * 总览分段（W11d，task 09-29 design §16.7）：工具条分段切换「时点 / 主体」。决定 overview
+ * 层显示哪张列表（时点脊柱 / 全高主体分组列表），也是 L2/L3「返回」回到的那张列表。
+ * 导航 action（goWorldSlice/goWorldSubject）不改分段——分段只记「从哪张列表来」。
+ */
+export type WorldSegment = 'time' | 'subject';
+
+/** Wave 7 M6 + Wave 9A：世界状态面板顶层标签页（演进轨迹 / 系统表 / 暗流时钟）。 */
+export type WorldPanelTab = 'state' | 'tables' | 'undercurrent';
 
 /** 五轴全集（镜像 worldPatchAxisSchema；UI 遍历用，避免散落字面量）。 */
 export const WORLD_AXES: readonly WorldPatchAxis[] = [
@@ -85,11 +88,6 @@ export const WORLD_AXES: readonly WorldPatchAxis[] = [
 /** 轴开关（Record 而非 Set——JSON 持久化天然安全，O(1) 判定）。 */
 export type WorldAxisToggles = Record<WorldPatchAxis, boolean>;
 
-/**
- * 视图状态默认值。DRY 单源（mirror structureSlice DEFAULT_OVERLAY_TOGGLES 先例）：
- * registerProjectReset 与 slice 初始值同引此处，加字段不会漂移。asOfT/pathFilter 缺省
- * null = 现在 / 无钻取；axisOn 缺省全开（容忍缺轴是数据层契约：缺轴计 0，非 UI 预设）。
- */
 const DEFAULT_AXIS_ON: WorldAxisToggles = {
   physical: true,
   cognitive: true,
@@ -109,6 +107,10 @@ export type WorldViewState = {
   /** L3 快照键钻取（JSON Pointer path；null = 无钻取）。 */
   pathFilter: string | null;
   axisOn: WorldAxisToggles;
+  /** 总览分段（W11d）：overview 层显示时点脊柱还是主体列表。 */
+  segment: WorldSegment;
+  /** 主体列表里收起的类型分组（W11d：收起态随视图态持久化；值 = subject.type 原串）。 */
+  collapsedSubjectTypes: string[];
 };
 
 const DEFAULT_VIEW_STATE: WorldViewState = {
@@ -118,14 +120,22 @@ const DEFAULT_VIEW_STATE: WorldViewState = {
   asOfT: null,
   pathFilter: null,
   axisOn: { ...DEFAULT_AXIS_ON },
+  segment: 'time',
+  collapsedSubjectTypes: [],
 };
+
+/** 新鲜默认视图态（嵌套 Record / 数组逐次新建——reset/初值不共享可变引用）。 */
+function defaultViewState(): WorldViewState {
+  return { ...DEFAULT_VIEW_STATE, axisOn: { ...DEFAULT_AXIS_ON }, collapsedSubjectTypes: [] };
+}
+
+/** 收起分组持久化上限（防畸形快照灌入超长数组；正常项目类型数个位数）。 */
+const MAX_COLLAPSED_TYPES = 64;
 
 // ── 持久化（视图状态过刷新存活，#86）──
 
 const VIEW_STATE_KEY_PREFIX = 'world_view_state:';
 
-/** 持久化键 = 前缀 + 归一化项目路径（projectRunBusy 单源归一——Windows 斜杠/盘符大小写
- *  漂移不会裂成两个键）。按项目键控 → 项目隔离由键空间保证，见文件头注 2。 */
 function viewStateStorageKey(projectPath: string): string {
   return VIEW_STATE_KEY_PREFIX + normalizeProjectPathForCompare(projectPath);
 }
@@ -135,23 +145,14 @@ function persistViewState(state: WorldViewState, projectPath: string | null | un
   storage.set(viewStateStorageKey(projectPath), state);
 }
 
-/**
- * storage 读回形态守卫（unknown seam 纪律：localStorage 是不可信边界，畸形/旧版快照
- * 不得直灌 state——元素级校验，缺字段回落默认，axisOn 逐轴验 boolean 后与全集合并，
- * 未知键丢弃）。返回 null = 无可用快照。
- *
- * viewT/asOfT 判定用 `Number.isInteger`（#16+#109）：storyTime 契约是
- * `z.number().int()`——非整数（如 1.5）放行会在 IPC 边界炸（schema 校验 reject），
- * 读回即拒、回落 null。
- */
 function coerceSavedViewState(raw: unknown): WorldViewState | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const viewT = typeof r.viewT === 'number' && Number.isInteger(r.viewT) ? r.viewT : null;
-  const selectedSubjectId = typeof r.selectedSubjectId === 'string' && r.selectedSubjectId.length > 0
-    ? r.selectedSubjectId
-    : null;
-  // 层级必需字段丢失 → 回默认层（不出「slice 视图无锚点」这类自相矛盾态）。
+  const selectedSubjectId =
+    typeof r.selectedSubjectId === 'string' && r.selectedSubjectId.length > 0
+      ? r.selectedSubjectId
+      : null;
   let view: WorldView = r.view === 'slice' || r.view === 'subject' ? r.view : 'overview';
   if (view === 'slice' && viewT === null) view = 'overview';
   if (view === 'subject' && selectedSubjectId === null) view = 'overview';
@@ -162,6 +163,21 @@ function coerceSavedViewState(raw: unknown): WorldViewState | null {
       if (typeof saved[axis] === 'boolean') axisOn[axis] = saved[axis] as boolean;
     }
   }
+  const segment: WorldSegment =
+    r.segment === 'time' || r.segment === 'subject'
+      ? r.segment
+      : view === 'subject'
+        ? 'subject'
+        : 'time';
+  const collapsedSubjectTypes: string[] = [];
+  if (Array.isArray(r.collapsedSubjectTypes)) {
+    for (const item of r.collapsedSubjectTypes) {
+      if (typeof item !== 'string' || item.length === 0 || collapsedSubjectTypes.includes(item))
+        continue;
+      collapsedSubjectTypes.push(item);
+      if (collapsedSubjectTypes.length >= MAX_COLLAPSED_TYPES) break;
+    }
+  }
   return {
     view,
     viewT,
@@ -169,35 +185,23 @@ function coerceSavedViewState(raw: unknown): WorldViewState | null {
     asOfT: typeof r.asOfT === 'number' && Number.isInteger(r.asOfT) ? r.asOfT : null,
     pathFilter: typeof r.pathFilter === 'string' && r.pathFilter.length > 0 ? r.pathFilter : null,
     axisOn,
+    segment,
+    collapsedSubjectTypes,
   };
 }
 
 // ── 事件影响判定（design「面板响应」；纯函数便于单测与 Wave 3 复用）──
 
-/**
- * L2 当前时点是否受事件影响：slice-written/amendment 且 sliceT 命中当前 viewT，或
- * backfill/reset 全量（清切面后锚点聚合必变）。amendment 写入也落 slice——design 字面
- * 只列 slice-written/backfill/reset，这里按「amendment 必带 sliceT 命中才重拉」收窄，
- * 不会全量误拉。
- */
 export function worldEventAffectsSlice(event: WorldChangedEvent, viewT: number): boolean {
   if (event.kind === 'backfill' || event.kind === 'reset') return true;
   return event.sliceT === viewT;
 }
 
-/**
- * L3 选中主体是否受事件影响：backfill/reset 全量保守重拉（subjectIds 不填）；否则
- * 看 subjectIds 是否包含选中主体（slice-written/amendment 填）。
- */
 export function worldEventAffectsSubject(event: WorldChangedEvent, subjectId: string): boolean {
   if (event.kind === 'backfill' || event.kind === 'reset') return true;
   return event.subjectIds?.includes(subjectId) ?? false;
 }
 
-/**
- * world:changed 增量事件（slice-written/amendment）的固定聚合窗时长（trailing debounce，
- * #2+#107+#201）。导出供测试对表（窗后断言/跨测排干），勿内联字面量。
- */
 export const WORLD_EVENT_DEBOUNCE_MS = 150;
 
 // ── slice ──
@@ -208,36 +212,52 @@ export type WorldStateSlice = {
   /** 视图态已为哪个项目路径水合过（防重复读 storage；项目切换 reset 清空）。 */
   worldViewHydratedPath: string | null;
 
-  // 三数据缓存（project-scoped，不持久化）。*ProjectId = 数据归属（#100：非 force
-  // 去重判定含归属；null = 无缓存或直种态无归属信息）。
+  // 三数据缓存（project-scoped，不持久化）。
   worldOverview: WorldOverview | null;
   worldOverviewProjectId: string | null;
   worldOverviewLoading: boolean;
   worldOverviewError: string | null;
   worldSliceDetail: WorldSliceDetail | null;
-  /** worldSliceDetail 属于哪个 viewT（判「当前视图数据是否已装」用）。 */
   worldSliceDetailT: number | null;
   worldSliceDetailProjectId: string | null;
   worldSliceDetailLoading: boolean;
   worldSliceDetailError: string | null;
   worldSubjectDetail: WorldSubjectDetail | null;
-  /** worldSubjectDetail 属于哪个主体。 */
   worldSubjectDetailSubjectId: string | null;
-  /**
-   * **vestigial（恒 null，契约 CR #4 后不再被写）**：通道不收 as-of 截断点（载荷 = 全史
-   * patches），as-of 归属 UI 本地折叠。字段保留占位兼容既有 seed/消费面（无读者）。
-   */
   worldSubjectDetailProjectId: string | null;
   worldSubjectDetailLoading: boolean;
   worldSubjectDetailError: string | null;
 
+  // Wave 7 M6：自定义系统表状态与缓存（project-scoped）
+  worldActiveTab: WorldPanelTab;
+  worldCustomTables: CustomWorldTableSummary[];
+  worldCustomTablesRadar: CustomWorldTablesRadarSummary | null;
+  worldCustomTablesProjectId: string | null;
+  worldCustomTablesLoading: boolean;
+  worldCustomTablesError: string | null;
+  selectedCustomTableId: string | null;
+  worldCustomTableDetail: WorldCustomTableDetailResponse;
+  worldCustomTableDetailTableId: string | null;
+  worldCustomTableAsOfT: number | null;
+  worldCustomTableDetailAsOfT: number | null;
+  worldCustomTableDetailProjectId: string | null;
+  worldCustomTableDetailLoading: boolean;
+  worldCustomTableDetailError: string | null;
+  worldCustomTableMutating: boolean;
+  worldCustomTableDryRunResult: MutateCustomWorldTableResult | null;
+
+  // Wave 9A：世界模拟 V2（暗流时钟）状态与缓存（project-scoped，接入 registerProjectReset）
+  worldSimDashboard: WorldSimDashboardState | null;
+  worldSimDashboardProjectPath: string | null;
+  worldSimDashboardLoading: boolean;
+  worldSimDashboardError: string | null;
+  worldSimTickRunning: boolean;
+  worldSimMutating: boolean;
+  worldSimLastBlockedLogs: WorldSimAuditLog[];
+  worldSimHasUnreadUpdates: boolean;
+
   /** 事件订阅已挂（App 引导期一次；桥缺失时保持 false 不重试报错）。 */
   worldEventsSubscribed: boolean;
-  /**
-   * 面板可见性（App.tsx 按 `activeSidebarPanel === 'world'` 接线通知）。只用于关→开
-   * 补偿的边沿检测——事件门控本身读 activeSidebarPanel 单源，不依赖本字段（两者由
-   * 同一接线保持一致）。跨项目切换不重置：activeSidebarPanel 本就不随项目 reset。
-   */
   worldPanelVisible: boolean;
 
   // 导航 actions（纯本地零 IPC——只改内存 + 写 storage）
@@ -247,35 +267,62 @@ export type WorldStateSlice = {
   setWorldAsOf: (t: number | null) => void;
   setWorldPathFilter: (path: string | null) => void;
   toggleWorldAxis: (axis: WorldPatchAxis) => void;
+  setWorldSegment: (segment: WorldSegment) => void;
+  toggleWorldSubjectGroup: (type: string) => void;
+
+  // Wave 7 M6 导航与状态动作
+  setWorldActiveTab: (tab: WorldPanelTab) => void;
+  selectCustomWorldTable: (tableId: string | null) => void;
+  setCustomWorldTableAsOf: (atStoryTime: number | null) => void;
+  clearCustomWorldTableDryRun: () => void;
+
+  // Wave 9A：暗流时钟数据与动作
+  loadWorldSimDashboard: (force?: boolean) => Promise<WorldSimDashboardState | null>;
+  applyWorldSimDashboard: (dashboard: WorldSimDashboardState, projectPath?: string) => void;
+  setAutonomyMode: (mode: WorldSimAutonomyMode) => Promise<WorldSimV2SetAutonomyModeResult>;
+  applyStarterPack: (
+    packId: string,
+    autonomyMode?: WorldSimAutonomyMode,
+  ) => Promise<WorldSimV2ApplyStarterPackResult>;
+  runManualTick: (
+    options?: Omit<WorldSimV2RunManualTickInput, 'projectPath'>,
+  ) => Promise<WorldSimV2RunManualTickResult>;
+  rollbackLastTick: (simTickId?: string) => Promise<WorldSimV2RollbackLastTickResult>;
+  overrideUndercurrentItem: (
+    input: Omit<WorldSimV2OverrideItemInput, 'projectPath'>,
+  ) => Promise<WorldSimV2OverrideItemResult>;
+  promoteActorToActive: (
+    input: Omit<WorldSimV2PromoteCharacterInput, 'projectPath'>,
+  ) => Promise<WorldSimV2PromoteCharacterResult>;
+  clearWorldSimUnreadUpdates: () => void;
 
   // 数据 actions
-  /** 面板挂载/项目切换后调：先水合视图态再按当前视图拉数（幂等，加载中跳过）。 */
   loadWorldDataForView: () => void;
-  /** force = 事件驱动/手动刷新（已装数据也重拉）；在途加载中跳过。 */
   loadWorldOverview: (force?: boolean) => Promise<void>;
   loadWorldSliceDetail: (t: number, force?: boolean) => Promise<void>;
-  /**
-   * `at` 参数已废弃（契约 CR #4，通道不收 as-of——切线折叠 UI 本地重算）；参数位保留
-   * 为既有调用面形参兼容，值被忽略。去重键只看 subjectId。
-   */
   loadWorldSubjectDetail: (subjectId: string, force?: boolean) => Promise<void>;
-  /** 从 storage 水合当前项目的视图态（每项目一次；无快照落默认值）。 */
+  loadWorldCustomTables: (force?: boolean) => Promise<void>;
+  loadWorldCustomTableDetail: (
+    tableId: string,
+    atStoryTime?: number | null,
+    force?: boolean,
+  ) => Promise<void>;
+  upsertWorldCustomTable: (
+    schema: CustomWorldTableDef,
+    rows?: CustomTableRow[],
+  ) => Promise<CustomWorldTableDetail>;
+  mutateWorldCustomTable: (
+    input: Omit<WorldCustomTableMutateRequest, 'projectId'>,
+  ) => Promise<MutateCustomWorldTableResult>;
+  deleteWorldCustomTable: (tableId: string) => Promise<boolean>;
   hydrateWorldViewState: () => void;
-  /** App 引导期挂 world:changed 订阅（mirror subscribeUpdateEvents）。 */
   subscribeWorldEvents: () => void;
-  /** 事件处理（订阅回调入口；独立暴露供测试直调）。 */
   handleWorldChanged: (event: WorldChangedEvent) => void;
-  /**
-   * 面板可见性通知（App.tsx 接线：activeSidebarPanel 变化时调）。关→开边沿 force 重拉
-   * 当前视图数据——面板关闭期间被可见性门控丢弃的 world:changed 事件的读侧补偿
-   * （事件可丢，读侧兜底）。开→关无动作。
-   */
   onWorldPanelVisibility: (visible: boolean) => void;
 };
 
 type Deps = WorldStateSlice & {
   currentProject: { projectId?: string; path: string } | null;
-  /** panelsSlice 状态（事件可见性门控单源；最小组合测试 store 须随附本字段）。 */
   activeSidebarPanel: SidebarPanel;
 };
 
@@ -283,29 +330,60 @@ function errorReason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * 非 force 去重的归属判定（#100+#101）：归属 = 当前项目 或 归属未知（null——直种/旧态
- * 缓存，如测试 seedState）→ 可去重；归属明确属他项目（reset 尚未跑到的切换窗口）→
- * 不去重（接管重拉），防止他项目缓存吞掉当前项目的拉取。
- */
 function ownedByCurrent(cachedProjectId: string | null, projectId: string): boolean {
   return cachedProjectId === null || cachedProjectId === projectId;
 }
 
 export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> = (set, get) => {
-  // 请求接管（supersede）记账（闭包级，随 slice 创建一次，见文件头注 4）：seq 单调递增，
-  // 在途请求被新请求接管后按 seq 作废；inFlight 记当前在途 identity——同 identity 非
-  // force 重复调用去重（零重复 IPC），不同 identity（导航/项目切换）直接接管。
+  let projectEpoch = 0;
   let overviewReqSeq = 0;
   let overviewInFlight: { seq: number; projectId: string } | null = null;
   let sliceReqSeq = 0;
   let sliceInFlight: { seq: number; projectId: string; t: number } | null = null;
   let subjectReqSeq = 0;
   let subjectInFlight: { seq: number; projectId: string; subjectId: string } | null = null;
+  let customListReqSeq = 0;
+  let customListInFlight: { seq: number; projectId: string } | null = null;
+  let customDetailReqSeq = 0;
+  let customDetailInFlight: {
+    seq: number;
+    projectId: string;
+    tableId: string;
+    atStoryTime: number | null;
+  } | null = null;
+  let simDashReqSeq = 0;
+  let simDashInFlight: { seq: number; projectPath: string } | null = null;
+  let customTableUpsertSeq = 0,
+    customTableMutateSeq = 0,
+    customTableDeleteSeq = 0,
+    customTableInFlight = 0;
+  let autonomyModeSeq = 0,
+    starterPackSeq = 0,
+    manualTickSeq = 0,
+    rollbackTickSeq = 0;
+  let overrideItemSeq = 0,
+    promoteActorSeq = 0,
+    simMutatingInFlight = 0;
+  const isTableScope = (epoch: number, projectId: string) =>
+    epoch === projectEpoch && (get() as Deps).currentProject?.projectId === projectId;
+  const isSimScope = (epoch: number, normalizedPath: string) => {
+    if (epoch !== projectEpoch) return false;
+    const curPath = (get() as Deps).currentProject?.path;
+    return Boolean(curPath && normalizeProjectPathForCompare(curPath) === normalizedPath);
+  };
+  const releaseCustomTableBusy = (epoch: number, projectId: string) => {
+    if (epoch !== projectEpoch) return;
+    customTableInFlight = Math.max(0, customTableInFlight - 1);
+    if (customTableInFlight === 0 && isTableScope(epoch, projectId))
+      set({ worldCustomTableMutating: false });
+  };
+  const releaseSimMutatingBusy = (epoch: number, normalizedPath: string) => {
+    if (epoch !== projectEpoch) return;
+    simMutatingInFlight = Math.max(0, simMutatingInFlight - 1);
+    if (simMutatingInFlight === 0 && isSimScope(epoch, normalizedPath))
+      set({ worldSimMutating: false });
+  };
 
-  // world:changed 增量事件聚合窗（#2+#107+#201：可见性门控 + 连发合并，见文件头注）。
-  // 固定窗：首条事件开窗，窗内后续并入不重置——持续事件流不会饿死（每条重置的经典
-  // trailing 会永不触发）。
   let burstEvents: WorldChangedEvent[] | null = null;
   let burstTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -317,34 +395,56 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
     burstEvents = null;
   };
 
+  const refreshCustomTablesIfActive = (force: boolean) => {
+    const s = get();
+    if (s.worldActiveTab !== 'tables') return;
+    if (!window.closureDesktop?.world?.worldCustomTablesList) return;
+    void get().loadWorldCustomTables(force);
+    if (s.selectedCustomTableId !== null) {
+      void get().loadWorldCustomTableDetail(
+        s.selectedCustomTableId,
+        s.worldCustomTableAsOfT,
+        force,
+      );
+    }
+  };
+
+  const refreshUndercurrentIfAvailable = (force: boolean) => {
+    if (!hasWorldSimV2Bridge()) return;
+    const s = get();
+    if (s.worldActiveTab === 'undercurrent' || force || s.worldSimDashboard === null) {
+      void get().loadWorldSimDashboard(force);
+    }
+  };
+
   const fireBurst = () => {
     burstTimer = null;
     const events = burstEvents;
     burstEvents = null;
     if (events === null || events.length === 0) return;
-    // 窗口期内面板可能已切走——执行时二次门控，丢弃本窗（不补拉：重新打开面板由
-    // onWorldPanelVisibility(true) 的 force 补偿兜底）。
     if ((get() as Deps).activeSidebarPanel !== 'world') return;
     const s = get();
-    // L1 + 选择区 chrome：恒重拉（轻查询——listLastPatchFacts 投影，design 权衡）。
     void get().loadWorldOverview(true);
-    // L2/L3：窗内**任一**事件命中当前交互态才重拉（并集判定——只看最后一条会漏中间
-    // 命中事件），且用**当前**交互态（viewT/selected/asOf）作参数——交互状态与数据
-    // 刷新解耦（design 交互质量不变式 1/#86）。
     const viewT = s.worldView.viewT;
     const selectedSubjectId = s.worldView.selectedSubjectId;
-    if (s.worldView.view === 'slice' && viewT !== null
-      && events.some((e) => worldEventAffectsSlice(e, viewT))) {
+    if (
+      s.worldView.view === 'slice' &&
+      viewT !== null &&
+      events.some((e) => worldEventAffectsSlice(e, viewT))
+    ) {
       void get().loadWorldSliceDetail(viewT, true);
     }
-    if (s.worldView.view === 'subject' && selectedSubjectId !== null
-      && events.some((e) => worldEventAffectsSubject(e, selectedSubjectId))) {
-      // as-of 不进请求（契约 CR #4：载荷与切线无关，切线折叠 UI 本地重算）。
+    if (
+      s.worldView.view === 'subject' &&
+      selectedSubjectId !== null &&
+      events.some((e) => worldEventAffectsSubject(e, selectedSubjectId))
+    ) {
       void get().loadWorldSubjectDetail(selectedSubjectId, true);
     }
+    refreshCustomTablesIfActive(true);
+    refreshUndercurrentIfAvailable(true);
   };
 
-  /** 按当前视图拉三通道（打开即拉 force=false 走去重；事件/补偿/手动 force=true 接管重拉）。 */
   const refreshForCurrentView = (force: boolean) => {
     void get().loadWorldOverview(force);
     const s = get();
@@ -354,9 +454,10 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
     if (s.worldView.view === 'subject' && s.worldView.selectedSubjectId !== null) {
       void get().loadWorldSubjectDetail(s.worldView.selectedSubjectId, force);
     }
+    refreshCustomTablesIfActive(force);
+    refreshUndercurrentIfAvailable(force);
   };
 
-  /** 导航/交互 action 的公共落点：改视图态 + 同步持久化（交互态过刷新存活，#86）。 */
   const applyView = (partial: Partial<WorldViewState>) => {
     const projectPath = (get() as Deps).currentProject?.path;
     set((s) => {
@@ -366,14 +467,34 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
     });
   };
 
-  // 项目隔离（state-management spec）：视图态（选中主体/锚定/切线）与三数据缓存全部
-  // project-scoped，切项目一律回默认。storage 不动——按项目键控，他项目只读自己的键，
-  // 无跨项目复活路径（spec 反模式「reset 清内存不清 storage → 重启读回旧值」不成立）。
-  // worldPanelVisible 不重置：它镜像 activeSidebarPanel（panelsSlice 的项目 reset 不清
-  // 它），重置反而会在面板持续可见时制造假边沿。
   registerProjectReset(() => {
+    cancelBurst();
+    projectEpoch += 1;
+    overviewReqSeq += 1;
+    overviewInFlight = null;
+    sliceReqSeq += 1;
+    sliceInFlight = null;
+    subjectReqSeq += 1;
+    subjectInFlight = null;
+    customListReqSeq += 1;
+    customListInFlight = null;
+    customDetailReqSeq += 1;
+    customDetailInFlight = null;
+    simDashReqSeq += 1;
+    simDashInFlight = null;
+    customTableUpsertSeq += 1;
+    customTableMutateSeq += 1;
+    customTableDeleteSeq += 1;
+    customTableInFlight = 0;
+    autonomyModeSeq += 1;
+    starterPackSeq += 1;
+    manualTickSeq += 1;
+    rollbackTickSeq += 1;
+    overrideItemSeq += 1;
+    promoteActorSeq += 1;
+    simMutatingInFlight = 0;
     set({
-      worldView: { ...DEFAULT_VIEW_STATE, axisOn: { ...DEFAULT_AXIS_ON } },
+      worldView: defaultViewState(),
       worldViewHydratedPath: null,
       worldOverview: null,
       worldOverviewProjectId: null,
@@ -389,11 +510,35 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
       worldSubjectDetailProjectId: null,
       worldSubjectDetailLoading: false,
       worldSubjectDetailError: null,
+      worldActiveTab: 'state',
+      worldCustomTables: [],
+      worldCustomTablesRadar: null,
+      worldCustomTablesProjectId: null,
+      worldCustomTablesLoading: false,
+      worldCustomTablesError: null,
+      selectedCustomTableId: null,
+      worldCustomTableDetail: null,
+      worldCustomTableDetailTableId: null,
+      worldCustomTableAsOfT: null,
+      worldCustomTableDetailAsOfT: null,
+      worldCustomTableDetailProjectId: null,
+      worldCustomTableDetailLoading: false,
+      worldCustomTableDetailError: null,
+      worldCustomTableMutating: false,
+      worldCustomTableDryRunResult: null,
+      worldSimDashboard: null,
+      worldSimDashboardProjectPath: null,
+      worldSimDashboardLoading: false,
+      worldSimDashboardError: null,
+      worldSimTickRunning: false,
+      worldSimMutating: false,
+      worldSimLastBlockedLogs: [],
+      worldSimHasUnreadUpdates: false,
     });
   });
 
   return {
-    worldView: { ...DEFAULT_VIEW_STATE, axisOn: { ...DEFAULT_AXIS_ON } },
+    worldView: defaultViewState(),
     worldViewHydratedPath: null,
 
     worldOverview: null,
@@ -411,19 +556,80 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
     worldSubjectDetailLoading: false,
     worldSubjectDetailError: null,
 
+    worldActiveTab: 'state',
+    worldCustomTables: [],
+    worldCustomTablesRadar: null,
+    worldCustomTablesProjectId: null,
+    worldCustomTablesLoading: false,
+    worldCustomTablesError: null,
+    selectedCustomTableId: null,
+    worldCustomTableDetail: null,
+    worldCustomTableDetailTableId: null,
+    worldCustomTableAsOfT: null,
+    worldCustomTableDetailAsOfT: null,
+    worldCustomTableDetailProjectId: null,
+    worldCustomTableDetailLoading: false,
+    worldCustomTableDetailError: null,
+    worldCustomTableMutating: false,
+    worldCustomTableDryRunResult: null,
+
+    worldSimDashboard: null,
+    worldSimDashboardProjectPath: null,
+    worldSimDashboardLoading: false,
+    worldSimDashboardError: null,
+    worldSimTickRunning: false,
+    worldSimMutating: false,
+    worldSimLastBlockedLogs: [],
+    worldSimHasUnreadUpdates: false,
+
     worldEventsSubscribed: false,
     worldPanelVisible: false,
 
-    // 导航语义照 v3 mockup（用户拍板形态）：goSlice/goSubject 清切线与钻取、保留轴开关；
-    // goOverview 只回层级，保留 viewT/selected（原地返回上下文，不销毁）。
     goWorldOverview: () => applyView({ view: 'overview' }),
     goWorldSlice: (t) => applyView({ view: 'slice', viewT: t, asOfT: null, pathFilter: null }),
-    goWorldSubject: (subjectId) => applyView({ view: 'subject', selectedSubjectId: subjectId, asOfT: null, pathFilter: null }),
+    goWorldSubject: (subjectId) =>
+      applyView({ view: 'subject', selectedSubjectId: subjectId, asOfT: null, pathFilter: null }),
     setWorldAsOf: (t) => applyView({ asOfT: t }),
     setWorldPathFilter: (path) => applyView({ pathFilter: path }),
     toggleWorldAxis: (axis) => {
       const cur = get().worldView.axisOn;
       applyView({ axisOn: { ...cur, [axis]: !cur[axis] } });
+    },
+    setWorldSegment: (segment) => applyView({ segment, view: 'overview' }),
+    toggleWorldSubjectGroup: (type) => {
+      const cur = get().worldView.collapsedSubjectTypes ?? [];
+      const next = cur.includes(type)
+        ? cur.filter((x) => x !== type)
+        : [...cur, type].slice(-MAX_COLLAPSED_TYPES);
+      applyView({ collapsedSubjectTypes: next });
+    },
+
+    setWorldActiveTab: (tab) => {
+      set({
+        worldActiveTab: tab,
+        ...(tab === 'undercurrent' ? { worldSimHasUnreadUpdates: false } : {}),
+      });
+    },
+
+    selectCustomWorldTable: (tableId) => {
+      set({
+        selectedCustomTableId: tableId,
+        worldCustomTableAsOfT: null,
+        worldCustomTableDryRunResult: null,
+      });
+    },
+
+    setCustomWorldTableAsOf: (atStoryTime) => {
+      const normalized =
+        typeof atStoryTime === 'number' && Number.isInteger(atStoryTime) ? atStoryTime : null;
+      set({
+        worldCustomTableAsOfT: normalized,
+        worldCustomTableDryRunResult: null,
+      });
+    },
+
+    clearCustomWorldTableDryRun: () => {
+      set({ worldCustomTableDryRunResult: null });
     },
 
     hydrateWorldViewState: () => {
@@ -434,9 +640,8 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
         storage.get<unknown>(viewStateStorageKey(projectPath), null),
       );
       set({
-        // 无快照也标记已水合并落默认值——后续导航 action 直接增量持久化。
         worldViewHydratedPath: projectPath,
-        worldView: saved ?? { ...DEFAULT_VIEW_STATE, axisOn: { ...DEFAULT_AXIS_ON } },
+        worldView: saved ?? defaultViewState(),
       });
     },
 
@@ -447,23 +652,23 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
 
     async loadWorldOverview(force = false) {
       const projectId = (get() as Deps).currentProject?.projectId;
-      // projectId 未注册（#101）：返回不动——不拉 IPC、不落数据不染假态；待注册后由
-      // 既有挂载/事件 effect 重触发。
       if (!projectId) return;
       const s = get();
-      // 非 force 去重含数据归属（#100）：缓存属他项目（reset 未跑到的切换窗口）不去重。
-      if (!force && s.worldOverview !== null && ownedByCurrent(s.worldOverviewProjectId, projectId)) return;
-      // 同 identity（项目）在途去重；他项目在途 → 接管（归属不符不去重）。
+      if (!force && s.worldOverview !== null && ownedByCurrent(s.worldOverviewProjectId, projectId))
+        return;
       if (!force && overviewInFlight !== null && overviewInFlight.projectId === projectId) return;
       const seq = ++overviewReqSeq;
       overviewInFlight = { seq, projectId };
       set({ worldOverviewLoading: true, worldOverviewError: null });
       try {
         const overview = await fetchWorldOverview(projectId);
-        // 接管/项目双闸：await 期间有更新请求接管或项目已切走——本请求作废，不写状态。
         if (seq !== overviewReqSeq) return;
         if ((get() as Deps).currentProject?.projectId !== projectId) return;
-        set({ worldOverview: overview, worldOverviewProjectId: projectId, worldOverviewLoading: false });
+        set({
+          worldOverview: overview,
+          worldOverviewProjectId: projectId,
+          worldOverviewLoading: false,
+        });
       } catch (err) {
         if (seq !== overviewReqSeq) return;
         if ((get() as Deps).currentProject?.projectId !== projectId) return;
@@ -475,13 +680,21 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
 
     async loadWorldSliceDetail(t, force = false) {
       const projectId = (get() as Deps).currentProject?.projectId;
-      if (!projectId) return; // #101：未注册返回不动（同 loadWorldOverview）
+      if (!projectId) return;
       const s = get();
-      if (!force
-        && s.worldSliceDetail !== null
-        && s.worldSliceDetailT === t
-        && ownedByCurrent(s.worldSliceDetailProjectId, projectId)) return;
-      if (!force && sliceInFlight !== null && sliceInFlight.projectId === projectId && sliceInFlight.t === t) {
+      if (
+        !force &&
+        s.worldSliceDetail !== null &&
+        s.worldSliceDetailT === t &&
+        ownedByCurrent(s.worldSliceDetailProjectId, projectId)
+      )
+        return;
+      if (
+        !force &&
+        sliceInFlight !== null &&
+        sliceInFlight.projectId === projectId &&
+        sliceInFlight.t === t
+      ) {
         return;
       }
       const seq = ++sliceReqSeq;
@@ -506,28 +719,24 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
       }
     },
 
-    /**
-     * L3 主体详情拉取。**`at` 参数已废弃（契约 CR #4）**：通道不收 as-of 截断点（载荷 =
-     * 全史 patches，与切线无关——切线回放的快照折叠/issues 全部 UI 本地重算，切线零
-     * IPC）。参数位保留只为既有调用面形参兼容（组件按 `(subjectId, asOfT)` 形态调用），
-     * 值被忽略；去重/接管键只看 subjectId（同主体不同 as-of 不重拉）。
-     */
     async loadWorldSubjectDetail(subjectId, force = false) {
       const projectId = (get() as Deps).currentProject?.projectId;
-      if (!projectId) return; // #101：未注册返回不动（同 loadWorldOverview）
+      if (!projectId) return;
       const s = get();
       if (
-        !force
-        && s.worldSubjectDetail !== null
-        && ownedByCurrent(s.worldSubjectDetailProjectId, projectId)
-        && s.worldSubjectDetailSubjectId === subjectId
-      ) return;
+        !force &&
+        s.worldSubjectDetail !== null &&
+        ownedByCurrent(s.worldSubjectDetailProjectId, projectId) &&
+        s.worldSubjectDetailSubjectId === subjectId
+      )
+        return;
       if (
-        !force
-        && subjectInFlight !== null
-        && subjectInFlight.projectId === projectId
-        && subjectInFlight.subjectId === subjectId
-      ) return;
+        !force &&
+        subjectInFlight !== null &&
+        subjectInFlight.projectId === projectId &&
+        subjectInFlight.subjectId === subjectId
+      )
+        return;
       const seq = ++subjectReqSeq;
       subjectInFlight = { seq, projectId, subjectId };
       set({ worldSubjectDetailLoading: true, worldSubjectDetailError: null });
@@ -550,15 +759,474 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
       }
     },
 
+    async loadWorldCustomTables(force = false) {
+      const projectId = (get() as Deps).currentProject?.projectId;
+      if (!projectId) return;
+      const s = get();
+      if (
+        !force &&
+        s.worldCustomTablesProjectId === projectId &&
+        s.worldCustomTablesRadar !== null
+      ) {
+        return;
+      }
+      if (!force && customListInFlight !== null && customListInFlight.projectId === projectId) {
+        return;
+      }
+      const seq = ++customListReqSeq;
+      customListInFlight = { seq, projectId };
+      set({ worldCustomTablesLoading: true, worldCustomTablesError: null });
+      try {
+        const res = await fetchWorldCustomTablesList(projectId);
+        if (seq !== customListReqSeq) return;
+        if ((get() as Deps).currentProject?.projectId !== projectId) return;
+        const curSelected = get().selectedCustomTableId;
+        const nextSelected =
+          curSelected && res.tables.some((item) => item.tableId === curSelected)
+            ? curSelected
+            : (res.tables[0]?.tableId ?? null);
+        set({
+          worldCustomTables: res.tables,
+          worldCustomTablesRadar: res.radar,
+          worldCustomTablesProjectId: projectId,
+          worldCustomTablesLoading: false,
+          selectedCustomTableId: nextSelected,
+        });
+      } catch (err) {
+        if (seq !== customListReqSeq) return;
+        if ((get() as Deps).currentProject?.projectId !== projectId) return;
+        set({
+          worldCustomTablesLoading: false,
+          worldCustomTablesError: errorReason(err),
+        });
+      } finally {
+        if (customListInFlight?.seq === seq) customListInFlight = null;
+      }
+    },
+
+    async loadWorldCustomTableDetail(tableId, atStoryTime = null, force = false) {
+      const projectId = (get() as Deps).currentProject?.projectId;
+      if (!projectId || !tableId) return;
+      const normalizedAsOf =
+        typeof atStoryTime === 'number' && Number.isInteger(atStoryTime) ? atStoryTime : null;
+      const s = get();
+      if (
+        !force &&
+        s.worldCustomTableDetail !== null &&
+        ownedByCurrent(s.worldCustomTableDetailProjectId, projectId) &&
+        s.worldCustomTableDetailTableId === tableId &&
+        s.worldCustomTableDetailAsOfT === normalizedAsOf
+      ) {
+        return;
+      }
+      if (
+        !force &&
+        customDetailInFlight !== null &&
+        customDetailInFlight.projectId === projectId &&
+        customDetailInFlight.tableId === tableId &&
+        customDetailInFlight.atStoryTime === normalizedAsOf
+      ) {
+        return;
+      }
+      const seq = ++customDetailReqSeq;
+      customDetailInFlight = { seq, projectId, tableId, atStoryTime: normalizedAsOf };
+      set({ worldCustomTableDetailLoading: true, worldCustomTableDetailError: null });
+      try {
+        const detail = await fetchWorldCustomTableDetail(
+          projectId,
+          tableId,
+          normalizedAsOf ?? undefined,
+        );
+        if (seq !== customDetailReqSeq) return;
+        if ((get() as Deps).currentProject?.projectId !== projectId) return;
+        set({
+          worldCustomTableDetail: detail,
+          worldCustomTableDetailTableId: tableId,
+          worldCustomTableDetailAsOfT: normalizedAsOf,
+          worldCustomTableDetailProjectId: projectId,
+          worldCustomTableDetailLoading: false,
+        });
+      } catch (err) {
+        if (seq !== customDetailReqSeq) return;
+        if ((get() as Deps).currentProject?.projectId !== projectId) return;
+        set({
+          worldCustomTableDetailLoading: false,
+          worldCustomTableDetailError: errorReason(err),
+        });
+      } finally {
+        if (customDetailInFlight?.seq === seq) customDetailInFlight = null;
+      }
+    },
+
+    async upsertWorldCustomTable(schema, rows) {
+      const projectId = (get() as Deps).currentProject?.projectId;
+      if (!projectId) throw new Error('no active project');
+      const capturedEpoch = projectEpoch,
+        seq = ++customTableUpsertSeq;
+      customTableInFlight += 1;
+      set({ worldCustomTableMutating: true });
+      try {
+        const detail = await upsertWorldCustomTableApi({ projectId, schema, rows });
+        if (isTableScope(capturedEpoch, projectId) && seq === customTableUpsertSeq) {
+          set({
+            selectedCustomTableId: detail.tableId,
+            worldCustomTableAsOfT: null,
+            worldCustomTableDetail: detail,
+            worldCustomTableDetailTableId: detail.tableId,
+            worldCustomTableDetailAsOfT: null,
+            worldCustomTableDetailProjectId: projectId,
+            worldCustomTableDryRunResult: null,
+          });
+          await get().loadWorldCustomTables(true);
+        }
+        return detail;
+      } finally {
+        releaseCustomTableBusy(capturedEpoch, projectId);
+      }
+    },
+
+    async mutateWorldCustomTable(input) {
+      const projectId = (get() as Deps).currentProject?.projectId;
+      if (!projectId) throw new Error('no active project');
+      const capturedEpoch = projectEpoch,
+        seq = ++customTableMutateSeq;
+      customTableInFlight += 1;
+      set({ worldCustomTableMutating: true });
+      try {
+        const result = await mutateWorldCustomTableApi({ ...input, projectId });
+        if (isTableScope(capturedEpoch, projectId) && seq === customTableMutateSeq) {
+          if (input.dryRun) {
+            set({ worldCustomTableDryRunResult: result });
+          } else if (result.committed) {
+            set({ worldCustomTableDryRunResult: null });
+            await Promise.all([
+              get().loadWorldCustomTables(true),
+              get().loadWorldCustomTableDetail(input.tableId, get().worldCustomTableAsOfT, true),
+            ]);
+          } else {
+            set({ worldCustomTableDryRunResult: result });
+          }
+        }
+        return result;
+      } finally {
+        releaseCustomTableBusy(capturedEpoch, projectId);
+      }
+    },
+
+    async deleteWorldCustomTable(tableId) {
+      const projectId = (get() as Deps).currentProject?.projectId;
+      if (!projectId) throw new Error('no active project');
+      const capturedEpoch = projectEpoch,
+        seq = ++customTableDeleteSeq;
+      customTableInFlight += 1;
+      set({ worldCustomTableMutating: true });
+      try {
+        const res = await deleteWorldCustomTableApi(projectId, tableId);
+        if (res.deleted && isTableScope(capturedEpoch, projectId) && seq === customTableDeleteSeq) {
+          const remaining = get().worldCustomTables.filter((t) => t.tableId !== tableId);
+          const nextSelected =
+            get().selectedCustomTableId === tableId
+              ? (remaining[0]?.tableId ?? null)
+              : get().selectedCustomTableId;
+          set({
+            worldCustomTables: remaining,
+            selectedCustomTableId: nextSelected,
+            worldCustomTableDetail:
+              get().worldCustomTableDetailTableId === tableId ? null : get().worldCustomTableDetail,
+            worldCustomTableDetailTableId:
+              get().worldCustomTableDetailTableId === tableId
+                ? null
+                : get().worldCustomTableDetailTableId,
+            worldCustomTableAsOfT: null,
+            worldCustomTableDryRunResult: null,
+          });
+          await get().loadWorldCustomTables(true);
+        }
+        return res.deleted;
+      } finally {
+        releaseCustomTableBusy(capturedEpoch, projectId);
+      }
+    },
+
+    clearWorldSimUnreadUpdates: () => {
+      if (get().worldSimHasUnreadUpdates) {
+        set({ worldSimHasUnreadUpdates: false });
+      }
+    },
+
+    applyWorldSimDashboard: (dashboard, projectPathOverride) => {
+      const activePath = (get() as Deps).currentProject?.path;
+      const targetPath = projectPathOverride ?? activePath ?? null;
+      if (
+        activePath &&
+        targetPath &&
+        normalizeProjectPathForCompare(activePath) !== normalizeProjectPathForCompare(targetPath)
+      ) {
+        return;
+      }
+      set((s) => ({
+        worldSimDashboard: dashboard,
+        worldSimDashboardProjectPath: targetPath,
+        worldSimDashboardError: null,
+        worldSimHasUnreadUpdates: s.worldActiveTab === 'undercurrent' ? false : true,
+      }));
+    },
+
+    async loadWorldSimDashboard(force = false) {
+      const projectPath = (get() as Deps).currentProject?.path;
+      if (!projectPath) return null;
+      const normalizedPath = normalizeProjectPathForCompare(projectPath);
+      const s = get();
+      if (
+        !force &&
+        s.worldSimDashboard !== null &&
+        s.worldSimDashboardProjectPath !== null &&
+        normalizeProjectPathForCompare(s.worldSimDashboardProjectPath) === normalizedPath
+      ) {
+        return s.worldSimDashboard;
+      }
+      if (
+        !force &&
+        simDashInFlight !== null &&
+        normalizeProjectPathForCompare(simDashInFlight.projectPath) === normalizedPath
+      ) {
+        return s.worldSimDashboard;
+      }
+      const seq = ++simDashReqSeq;
+      simDashInFlight = { seq, projectPath };
+      set({ worldSimDashboardLoading: true, worldSimDashboardError: null });
+      try {
+        const res = await fetchWorldSimDashboardState({ projectPath });
+        if (seq !== simDashReqSeq) return null;
+        const curPath = (get() as Deps).currentProject?.path;
+        if (!curPath || normalizeProjectPathForCompare(curPath) !== normalizedPath) return null;
+        if (res.ok && res.state) {
+          set({
+            worldSimDashboard: res.state,
+            worldSimDashboardProjectPath: projectPath,
+            worldSimDashboardLoading: false,
+            worldSimDashboardError: null,
+          });
+          return res.state;
+        }
+        set({
+          worldSimDashboardLoading: false,
+          worldSimDashboardError: res.error ?? 'failed to load world simulation dashboard',
+        });
+        return null;
+      } catch (err) {
+        if (seq !== simDashReqSeq) return null;
+        const curPath = (get() as Deps).currentProject?.path;
+        if (!curPath || normalizeProjectPathForCompare(curPath) !== normalizedPath) return null;
+        set({
+          worldSimDashboardLoading: false,
+          worldSimDashboardError: errorReason(err),
+        });
+        return null;
+      } finally {
+        if (simDashInFlight?.seq === seq) simDashInFlight = null;
+      }
+    },
+
+    async setAutonomyMode(mode) {
+      const projectPath = (get() as Deps).currentProject?.path;
+      if (!projectPath) return { ok: false, error: 'no active project' };
+      const normalizedPath = normalizeProjectPathForCompare(projectPath);
+      const capturedEpoch = projectEpoch,
+        seq = ++autonomyModeSeq;
+      simMutatingInFlight += 1;
+      set({ worldSimMutating: true, worldSimDashboardError: null });
+      try {
+        const res = await setWorldSimAutonomyModeApi({ projectPath, mode });
+        if (!isSimScope(capturedEpoch, normalizedPath) || seq !== autonomyModeSeq) return res;
+        if (res.ok) {
+          const prev = get().worldSimDashboard;
+          if (prev) {
+            set({
+              worldSimDashboard: {
+                ...prev,
+                configuredAutonomyMode: res.configuredMode ?? mode,
+                effectiveAutonomyMode: res.effectiveMode ?? mode,
+                isLegacySilentFallback: false,
+              },
+            });
+          }
+          void get().loadWorldSimDashboard(true);
+        } else {
+          set({ worldSimDashboardError: res.error ?? null });
+        }
+        return res;
+      } finally {
+        releaseSimMutatingBusy(capturedEpoch, normalizedPath);
+      }
+    },
+
+    async applyStarterPack(packId, autonomyMode) {
+      const projectPath = (get() as Deps).currentProject?.path;
+      if (!projectPath) return { ok: false, error: 'no active project' };
+      const normalizedPath = normalizeProjectPathForCompare(projectPath);
+      const capturedEpoch = projectEpoch,
+        seq = ++starterPackSeq;
+      simMutatingInFlight += 1;
+      set({ worldSimMutating: true, worldSimDashboardError: null });
+      try {
+        const res = await applyWorldSimStarterPackApi({
+          projectPath,
+          packId,
+          ...(autonomyMode ? { autonomyMode } : {}),
+        });
+        if (!isSimScope(capturedEpoch, normalizedPath) || seq !== starterPackSeq) return res;
+        if (res.ok) {
+          if (res.dashboard) {
+            set({
+              worldSimDashboard: res.dashboard,
+              worldSimDashboardProjectPath: projectPath,
+              worldSimDashboardError: null,
+            });
+          } else {
+            await get().loadWorldSimDashboard(true);
+          }
+        } else {
+          set({ worldSimDashboardError: res.error ?? null });
+        }
+        return res;
+      } finally {
+        releaseSimMutatingBusy(capturedEpoch, normalizedPath);
+      }
+    },
+
+    async runManualTick(options) {
+      const projectPath = (get() as Deps).currentProject?.path;
+      if (!projectPath) return { ok: false, error: 'no active project' };
+      if (get().worldSimTickRunning) return { ok: false, error: 'simulation tick already running' };
+      const normalizedPath = normalizeProjectPathForCompare(projectPath);
+      const capturedEpoch = projectEpoch,
+        seq = ++manualTickSeq;
+      set({ worldSimTickRunning: true, worldSimDashboardError: null });
+      try {
+        const res = await runWorldSimManualTickApi({ projectPath, ...(options ?? {}) });
+        if (!isSimScope(capturedEpoch, normalizedPath) || seq !== manualTickSeq) return res;
+        if (res.ok) {
+          set((s) => ({
+            ...(res.dashboard
+              ? { worldSimDashboard: res.dashboard, worldSimDashboardProjectPath: projectPath }
+              : {}),
+            worldSimLastBlockedLogs: res.blockedAuditLogs ?? [],
+            worldSimHasUnreadUpdates: s.worldActiveTab === 'undercurrent' ? false : true,
+          }));
+          if (!res.dashboard) {
+            await get().loadWorldSimDashboard(true);
+            if (!isSimScope(capturedEpoch, normalizedPath) || seq !== manualTickSeq) return res;
+          }
+          if (typeof window.closureDesktop?.world?.worldCustomTablesList === 'function') {
+            void get().loadWorldCustomTables(true);
+          }
+        } else {
+          set({
+            worldSimLastBlockedLogs: res.blockedAuditLogs ?? [],
+            worldSimDashboardError: res.error ?? null,
+          });
+        }
+        return res;
+      } finally {
+        if (isSimScope(capturedEpoch, normalizedPath) && seq === manualTickSeq)
+          set({ worldSimTickRunning: false });
+      }
+    },
+
+    async rollbackLastTick(simTickId) {
+      const projectPath = (get() as Deps).currentProject?.path;
+      if (!projectPath) return { ok: false, error: 'no active project' };
+      const normalizedPath = normalizeProjectPathForCompare(projectPath);
+      const capturedEpoch = projectEpoch,
+        seq = ++rollbackTickSeq;
+      simMutatingInFlight += 1;
+      set({ worldSimMutating: true, worldSimDashboardError: null });
+      try {
+        const res = await rollbackWorldSimLastTickApi({
+          projectPath,
+          ...(simTickId ? { simTickId } : {}),
+        });
+        if (!isSimScope(capturedEpoch, normalizedPath) || seq !== rollbackTickSeq) return res;
+        if (res.ok) {
+          set({
+            ...(res.dashboard
+              ? { worldSimDashboard: res.dashboard, worldSimDashboardProjectPath: projectPath }
+              : {}),
+            worldSimLastBlockedLogs: [],
+          });
+          if (!res.dashboard) {
+            await get().loadWorldSimDashboard(true);
+            if (!isSimScope(capturedEpoch, normalizedPath) || seq !== rollbackTickSeq) return res;
+          }
+          if (typeof window.closureDesktop?.world?.worldCustomTablesList === 'function') {
+            void get().loadWorldCustomTables(true);
+          }
+        } else {
+          set({ worldSimDashboardError: res.error ?? null });
+        }
+        return res;
+      } finally {
+        releaseSimMutatingBusy(capturedEpoch, normalizedPath);
+      }
+    },
+
+    async overrideUndercurrentItem(input) {
+      const projectPath = (get() as Deps).currentProject?.path;
+      if (!projectPath) return { ok: false, error: 'no active project' };
+      const normalizedPath = normalizeProjectPathForCompare(projectPath);
+      const capturedEpoch = projectEpoch,
+        seq = ++overrideItemSeq;
+      simMutatingInFlight += 1;
+      set({ worldSimMutating: true, worldSimDashboardError: null });
+      try {
+        const res = await overrideWorldSimItemApi({ ...input, projectPath });
+        if (!isSimScope(capturedEpoch, normalizedPath) || seq !== overrideItemSeq) return res;
+        if (res.ok) {
+          if (res.dashboard) {
+            set({ worldSimDashboard: res.dashboard, worldSimDashboardProjectPath: projectPath });
+          } else {
+            await get().loadWorldSimDashboard(true);
+          }
+        } else {
+          set({ worldSimDashboardError: res.error ?? null });
+        }
+        return res;
+      } finally {
+        releaseSimMutatingBusy(capturedEpoch, normalizedPath);
+      }
+    },
+
+    async promoteActorToActive(input) {
+      const projectPath = (get() as Deps).currentProject?.path;
+      if (!projectPath) return { ok: false, error: 'no active project' };
+      const normalizedPath = normalizeProjectPathForCompare(projectPath);
+      const capturedEpoch = projectEpoch,
+        seq = ++promoteActorSeq;
+      simMutatingInFlight += 1;
+      set({ worldSimMutating: true, worldSimDashboardError: null });
+      try {
+        const res = await promoteWorldSimActorApi({ ...input, projectPath });
+        if (!isSimScope(capturedEpoch, normalizedPath) || seq !== promoteActorSeq) return res;
+        if (res.ok) {
+          await get().loadWorldSimDashboard(true);
+        } else if (!res.blockedByLock) {
+          set({ worldSimDashboardError: res.error ?? null });
+        }
+        return res;
+      } finally {
+        releaseSimMutatingBusy(capturedEpoch, normalizedPath);
+      }
+    },
+
     subscribeWorldEvents: () => {
       if (get().worldEventsSubscribed) return;
-      const bridge = window.orisonDesktop;
-      if (!bridge?.onWorldChanged) return; // 桥缺面（S2 未接线/旧 preload）——静默，手动刷新兜底
+      const bridge = window.closureDesktop;
+      if (!bridge?.world?.onWorldChanged) return;
       try {
-        bridge.onWorldChanged((event) => {
+        bridge.world.onWorldChanged((event) => {
           get().handleWorldChanged(event);
         });
-        // #12：注册成功才置旗标——半残桥 onWorldChanged 抛错时旗标保持 false，下次可重试。
         set({ worldEventsSubscribed: true });
       } catch {
         // 吞错不炸 App 引导 effect（与桥缺面同策略：读侧手动刷新兜底；下次调用可重试）。
@@ -566,20 +1234,14 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
     },
 
     handleWorldChanged: (event) => {
-      // 可见性门控（#2）：面板不可见不响应——写章链逐 slice 事件的 IPC 风暴由可见性截断；
-      // 关闭期间的数据陈旧由 onWorldPanelVisibility(true) 的 force 补偿兜底。
       if ((get() as Deps).activeSidebarPanel !== 'world') return;
       const projectId = (get() as Deps).currentProject?.projectId;
-      // 他项目的事件（多窗口/后台写）与本面板无关——不过滤会把别的项目数据拉进当前视图。
       if (!projectId || event.projectId !== projectId) return;
       if (event.kind === 'backfill' || event.kind === 'reset') {
-        // 终态类：立即全量重拉一次；在途聚合窗丢弃（全量语义已覆盖增量）。
         cancelBurst();
         refreshForCurrentView(true);
         return;
       }
-      // 增量类（slice-written/amendment）：并入固定 150ms 聚合窗（窗已开则并入不重置），
-      // 到期并集判定重拉（fireBurst）。
       (burstEvents ??= []).push(event);
       if (burstTimer === null) {
         burstTimer = setTimeout(fireBurst, WORLD_EVENT_DEBOUNCE_MS);
@@ -587,12 +1249,9 @@ export const createWorldStateSlice: StateCreator<Deps, [], [], WorldStateSlice> 
     },
 
     onWorldPanelVisibility: (visible) => {
-      // 边沿触发：重复通知（false→false / true→true）无动作。
       if (visible === get().worldPanelVisible) return;
       set({ worldPanelVisible: visible });
-      if (!visible) return; // 开→关无动作（事件门控读 activeSidebarPanel，与此处无关）
-      // 关→开补偿：事件可丢（门控/窗口丢弃）的读侧兜底——force 重拉当前视图数据。
-      // 先水合（幂等）：lazy Suspense 窗口期面板挂载 effect 可能尚未跑，视图态先就位。
+      if (!visible) return;
       get().hydrateWorldViewState();
       refreshForCurrentView(true);
     },

@@ -1,4 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+// Synthetic already-qualified input port; native read authority is tested separately.
+const qualifiedWorld = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock('../src/nodes/world-state-query', () => ({
+  fetchWorldPatchesViaTool: qualifiedWorld.read,
+}));
+import { chapterFinalSourceText } from '../../../../packages/shared-contracts/src/contracts/chapter-final-landing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createPromiseEmergenceNode,
   detectAxisPerspectiveGaps,
@@ -6,7 +12,7 @@ import {
   type AxisGap,
   type PromiseEmergenceArtifact,
 } from '../src/nodes/promise-emergence-node';
-import type { WorldPatch, PromiseAction } from '@orison/shared-contracts';
+import type { WorldPatch, PromiseAction } from '@closure/shared-contracts';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { RunSnapshot } from '../src/contracts/run';
 import { registry } from '../src/tool/registry';
@@ -112,9 +118,7 @@ describe('detectAxisPerspectiveGaps', () => {
   });
 
   it('认知轴单值 value（无分层）→ 无 gap（within-轴 仅一视图无法分歧）', () => {
-    const patches: WorldPatch[] = [
-      cognitivePatch('erina', '/knows/秘密', '真相是X'),
-    ];
+    const patches: WorldPatch[] = [cognitivePatch('erina', '/knows/秘密', '真相是X')];
     const gaps = detectAxisPerspectiveGaps(patches);
     expect(gaps).toEqual([]);
   });
@@ -136,7 +140,10 @@ describe('detectAxisPerspectiveGaps', () => {
     const patches: WorldPatch[] = [
       cognitivePatch('erina', '/believes/国王', { objective: '怀疑', reader_perceived: '效忠' }),
       cognitivePatch('kael', '/suspects/队长', { objective: '忠诚', reader_perceived: '叛徒' }),
-      relationalPatch('erina', '/relationship/国王', { objective: '暴君', reader_perceived: '明君' }),
+      relationalPatch('erina', '/relationship/国王', {
+        objective: '暴君',
+        reader_perceived: '明君',
+      }),
     ];
     const gaps = detectAxisPerspectiveGaps(patches);
     expect(gaps).toHaveLength(3);
@@ -276,19 +283,35 @@ describe('parsePromiseEmergenceOutput', () => {
 // 3. createPromiseEmergenceNode（节点契约 + run 行为 + CR-E3 graceful）
 // ════════════════════════════════════════════════════════════════════════════
 
+beforeEach(() => {
+  qualifiedWorld.read.mockReset();
+  qualifiedWorld.read.mockResolvedValue([
+    cognitivePatch('erina', '/believes/king', {
+      objective: 'truth',
+      reader_perceived: 'appearance',
+    }),
+  ]);
+});
+
 describe('createPromiseEmergenceNode', () => {
   it('契约：required=[world_state.events, draft.initial, scene_graph]，produced=[promise_emergence]', () => {
     const node = createPromiseEmergenceNode({ generate: vi.fn() });
     expect(node.contract?.nodeId).toBe('promise-emergence-node');
-    expect(node.contract?.requiredArtifactKeys).toEqual(['world_state.events', 'draft.initial', 'scene_graph']);
+    expect(node.contract?.requiredArtifactKeys).toEqual([
+      'world_state.events',
+      'draft.initial',
+      'scene_graph',
+    ]);
     expect(node.contract?.producedArtifactKeys).toEqual(['promise_emergence']);
     expect(node.contract?.sideEffects).toContain('persist_artifact');
   });
 
-  it('CR-E3: query_world_slice 工具未注册（无 patches）→ 空 artifact + skipped，不破 chain', async () => {
-    // registry 在 vitest 隔离模块图中（builtin-cognition.test.ts registerBuiltinTools 注册 cognition/info tools
-    // 但不注册 query_world_slice）→ fetchWorldPatchesViaTool 返 undefined → graceful skip。
-    const generate = vi.fn<GenerateFn>();
+  it('no qualified world slice still checks final prose cues without inventing gaps', async () => {
+    qualifiedWorld.read.mockResolvedValue(undefined);
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: '{"actions":[]}',
+      finishReason: 'stop',
+    }));
     const node = createPromiseEmergenceNode({ generate });
     const result = await node.run({
       run: makeRun({
@@ -301,39 +324,23 @@ describe('createPromiseEmergenceNode', () => {
     expect(result.stateKey).toBe('promise_emergence');
     const art = result.artifact as PromiseEmergenceArtifact;
     expect(art.actionsProduced).toBe(0);
-    expect(art.skipped).toMatch(/no world-state patches/);
-    // LLM 未被调（无 gaps → 跳 LLM）。
-    expect(generate).not.toHaveBeenCalled();
+    expect(art.gapsDetected).toBe(0);
+    expect(art.skipped).toMatch(/no valid Promise actions/);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate.mock.calls[0][0].map((message) => message.content).join('\n')).toContain(
+      '国王微笑着走向王座。',
+    );
   });
 
   it('CR-E3: LLM 返畸形 JSON 两次 → 空 artifact + skipped，不破 chain', async () => {
-    // 注册 mock query_world_slice 返有 layered value 的 cognitive patches → 段 1 产 gap → 调 LLM → LLM 失败。
-    registry.register({
-      id: 'query_world_slice',
-      description: 'mock',
-      parameters: (await import('zod')).z.object({}),
-      async execute() {
-        return {
-          title: 'mock',
-          output: '',
-          metadata: {
-            slices: [
-              {
-                storyTime: 5,
-                patches: [
-                  cognitivePatch('erina', '/believes/国王', {
-                    objective: '暴君',
-                    reader_perceived: '明君',
-                  }),
-                ],
-              },
-            ],
-          },
-        };
-      },
-    });
+    qualifiedWorld.read.mockResolvedValue([
+      cognitivePatch('erina', '/believes/国王', { objective: '暴君', reader_perceived: '明君' }),
+    ]);
 
-    const generate = vi.fn<GenerateFn>(async () => ({ content: 'totally not json', finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: 'totally not json',
+      finishReason: 'stop',
+    }));
     const node = createPromiseEmergenceNode({ generate });
     const result = await node.run({
       run: makeRun({
@@ -357,7 +364,6 @@ describe('createPromiseEmergenceNode', () => {
     // （mirror 6.6 world-state 自动写 closure_world_patch），非返 field_patch envelope 经 PatchReview。
     // 本测验证 agent 侧：builtin 被调时 params 含 autoApply:true + 段产 applied=true artifact。
     // （shell 侧 handler 真落盘验 onFieldEdited 见 promiseLedgerHandlers.test.ts「autoApply」suite。）
-    // query_world_slice 已注册（上 test 注册的 mock 在同模块图沿用——返 cognitive gap patches）。
     // 注册 mock query_promise（既有 Promise 列表）+ mock promise_ledger_update（验 autoApply 入参 + 返 applied metadata）。
     registry.register({
       id: 'query_promise',
@@ -426,14 +432,18 @@ describe('createPromiseEmergenceNode', () => {
     // A1：artifact 记 applied=true（落盘成功信号，mirror 6.6 world-state 自动写）。
     expect(art.applied).toBe(true);
     // fieldPatch 记录 handler 返的 metadata（{ok,applied,promiseCount,beatCount}，审计用）。
-    expect(art.fieldPatch).toMatchObject({ ok: true, applied: true, promiseCount: 1, beatCount: 1 });
+    expect(art.fieldPatch).toMatchObject({
+      ok: true,
+      applied: true,
+      promiseCount: 1,
+      beatCount: 1,
+    });
     expect(art.writeError).toBeUndefined();
   });
 
   it('A1 graceful: promise_ledger_update builtin 抛错 → 记 writeError，不破 chain（applied 不设）', async () => {
     // emergence graceful：builtin 抛（handler autoApply 落盘失败 / locked field / save error）→ 记 writeError，
     // artifact 仍正常产（applied 不设），chain 不破（mirror 6.6 world-state writeErrors 哲学）。
-    // query_world_slice mock 沿用（返 cognitive gap patches）。
     registry.register({
       id: 'promise_ledger_update',
       description: 'mock',
@@ -473,7 +483,6 @@ describe('createPromiseEmergenceNode', () => {
   });
 
   it('CR 批 CR-4：LLM 超额产出 60 条 → artifact.actions 封顶 50 + actionsProduced 保全量；builtin 落盘不受 cap 影响（携全量）', async () => {
-    // query_world_slice mock 沿用（返 cognitive gap patches → 段 1 产 gap → 段 2 LLM）。
     // promise_ledger_update mock 捕获实收 actions——验「落盘全量、artifact 观测面封顶」两侧分离。
     const received: unknown[] = [];
     registry.register({
@@ -483,11 +492,18 @@ describe('createPromiseEmergenceNode', () => {
       async execute(params) {
         const rec = params as { actions?: unknown[] };
         received.push(...(rec.actions ?? []));
-        return { title: 'mock', output: '', metadata: { ok: true, applied: true, promiseCount: 0, beatCount: 60 } };
+        return {
+          title: 'mock',
+          output: '',
+          metadata: { ok: true, applied: true, promiseCount: 0, beatCount: 60 },
+        };
       },
     });
     // remove_beat 是 schema 最小形态（type + beatId）——60 条全过逐条 safeParse。
-    const actions = Array.from({ length: 60 }, (_, i) => ({ type: 'remove_beat', beatId: `b-${i}` }));
+    const actions = Array.from({ length: 60 }, (_, i) => ({
+      type: 'add_promise',
+      promise: { id: `p-${i}`, title: `Cue ${i}`, summary: 'Reader expectation' },
+    }));
     const generate = vi.fn<GenerateFn>(async () => ({
       content: JSON.stringify({ actions }),
       finishReason: 'stop',
@@ -506,9 +522,285 @@ describe('createPromiseEmergenceNode', () => {
     expect(art.actionsProduced).toBe(60);
     // artifact 侧封顶 50（与产出快照投影 cap 同常数——persist chainSnapshot 不膨胀）。
     expect(art.actions).toHaveLength(50);
-    expect(art.actions![0]).toEqual({ type: 'remove_beat', beatId: 'b-0' });
-    expect(art.actions![49]).toEqual({ type: 'remove_beat', beatId: 'b-49' });
+    expect(art.actions![0]).toMatchObject({ type: 'add_promise', promise: { id: 'p-0' } });
+    expect(art.actions![49]).toMatchObject({ type: 'add_promise', promise: { id: 'p-49' } });
     // 落盘不受 cap 影响：builtin 实收全量 60 条（cap 只管 run.artifacts 观测面）。
     expect(received).toHaveLength(60);
   });
+});
+
+// Test text selection only. Synthetic markers confer no publication or write proof.
+describe('final-source prompt selection', () => {
+  it.each([
+    'matching marker',
+    'matching marker with empty draft',
+    'mismatched marker',
+    'no landing marker',
+  ])('%s uses the existing selector in the actual model input', async (mode) => {
+    const previousTools = registry.all();
+    registry.__clearForTest();
+    try {
+      const writes: Record<string, unknown>[] = [];
+      const writeSignals: AbortSignal[] = [];
+      const controller = new AbortController();
+      const signal = controller.signal;
+      registry.register({
+        id: 'promise_ledger_update',
+        description: 'hint transport only',
+        parameters: (await import('zod')).z.object({}),
+        async execute(params, ctx) {
+          writes.push(params as Record<string, unknown>);
+          writeSignals.push(ctx.abort);
+          return { title: 'fixture', output: '', metadata: { ok: true, applied: true } };
+        },
+      });
+      qualifiedWorld.read.mockResolvedValue([
+        cognitivePatch('erina', '/believes/king', {
+          objective: 'truth',
+          reader_perceived: 'appearance',
+        }),
+      ]);
+      registry.register({
+        id: 'query_promise',
+        description: 'selected fixture',
+        parameters: (await import('zod')).z.object({}),
+        async execute() {
+          return { title: 'fixture', output: '', metadata: { promises: [], beats: [] } };
+        },
+      });
+      const draftText =
+        mode === 'matching marker with empty draft'
+          ? ''
+          : 'UNPUBLISHED_DRAFT_ONLY\r\nordinary draft fallback';
+      const accepted = {
+        runId: 'accepted-run',
+        chapterId: 'ch-accepted',
+        candidate: {
+          content:
+            '---\r\norder: 2\r\nprivate_marker: OMIT_FINAL_FRONTMATTER\r\n---\r\n# Accepted Chapter\r\nACCEPTED_FINAL_ONLY\r\n',
+        },
+      };
+      const artifacts: Record<string, unknown> = {
+        'draft.initial': { text: draftText },
+        scene_graph: { nodes: [], edges: [], lines: [] },
+        chapter_accept: accepted,
+        ...(mode === 'no landing marker'
+          ? {}
+          : {
+              native_manual_pre_extraction_landing: {
+                candidate:
+                  mode === 'mismatched marker'
+                    ? { ...accepted, chapterId: 'other-candidate' }
+                    : accepted,
+              },
+            }),
+      };
+      const generate = vi.fn<GenerateFn>(async () => ({
+        content: JSON.stringify({
+          actions: [
+            {
+              type: 'add_promise',
+              promise: { id: 'transport-only', title: 'Cue', summary: 'Expectation' },
+            },
+          ],
+        }),
+        finishReason: 'stop',
+      }));
+      await createPromiseEmergenceNode({ generate, signal }).run({
+        run: makeRun(artifacts),
+        requirement: '',
+      });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(writes).toHaveLength(1);
+      expect(writeSignals).toHaveLength(1);
+      expect(writeSignals[0].aborted).toBe(false);
+      controller.abort();
+      expect(writeSignals[0].aborted).toBe(true);
+      if (mode.startsWith('matching marker'))
+        expect(writes[0].groundingSource).toMatchObject({
+          runId: 'accepted-run',
+          chapterId: 'ch-accepted',
+          candidateSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        });
+      else expect(writes[0].groundingSource).toBeUndefined();
+      const prompt = generate.mock.calls[0][0].map((message) => message.content).join('\n');
+      expect(prompt).toContain(chapterFinalSourceText(artifacts, draftText)!);
+      if (mode.startsWith('matching marker')) {
+        expect(prompt).toContain('ACCEPTED_FINAL_ONLY');
+        expect(prompt).not.toContain('UNPUBLISHED_DRAFT_ONLY');
+        expect(prompt).not.toContain('OMIT_FINAL_FRONTMATTER');
+      } else {
+        expect(prompt).toContain(draftText);
+        expect(prompt).not.toContain('ACCEPTED_FINAL_ONLY');
+      }
+    } finally {
+      registry.__clearForTest();
+      for (const tool of previousTools) registry.register(tool);
+    }
+  });
+});
+
+it('F-B automatic cue discovery preserves accepted text references and excludes destructive author edits', async () => {
+  const received: unknown[] = [];
+  registry.register({
+    id: 'promise_ledger_update',
+    description: 'bounded transport',
+    parameters: (await import('zod')).z.object({}),
+    async execute(params) {
+      received.push(...(params as { actions: unknown[] }).actions);
+      return { title: 'saved', output: '', metadata: { ok: true, applied: true } };
+    },
+  });
+  qualifiedWorld.read.mockResolvedValue([]);
+  const actions = [
+    { type: 'remove_promise', promiseId: 'authored' },
+    { type: 'remove_beat', beatId: 'authored-plan' },
+    {
+      type: 'add_promise',
+      promise: { id: 'new-cue', title: 'The key', summary: 'The key will matter.' },
+    },
+  ];
+  const generate = vi.fn<GenerateFn>(async () => ({
+    content: JSON.stringify({ actions }),
+    finishReason: 'stop',
+  }));
+  const result = await createPromiseEmergenceNode({ generate }).run({
+    run: makeRun({
+      'draft.initial': { text: 'The key was hidden.' },
+      scene_graph: { nodes: [], edges: [], lines: [] },
+      'world_state.events': { writes: [] },
+    }),
+    requirement: '',
+  });
+  expect(result.artifact).toMatchObject({ gapsDetected: 0, actionsProduced: 1, applied: true });
+  expect(received).toMatchObject([{ type: 'add_promise', promise: { id: 'new-cue' } }]);
+});
+
+it('P2-4：payoff 节拍经正文 grounding 验证后记录 status=fulfilled 与 resolvedChapter；未落地伪引文不标记', async () => {
+  registry.register({
+    id: 'promise_ledger_update',
+    description: 'bounded transport',
+    parameters: (await import('zod')).z.object({}),
+    async execute() {
+      return { title: 'saved', output: '', metadata: { ok: true, applied: true } };
+    },
+  });
+  qualifiedWorld.read.mockResolvedValue([]);
+  const generate = vi.fn<GenerateFn>(async () => ({
+    content: JSON.stringify({
+      actions: [
+        {
+          type: 'add_beat',
+          beat: {
+            id: 'beat-payoff-ok',
+            promiseId: 'promise-seal',
+            sceneRef: 's1',
+            kind: 'payoff',
+            note: '封印终于解开',
+            grounding: '沈砚捏碎玉符，封印应声而裂',
+          },
+        },
+        {
+          type: 'add_beat',
+          beat: {
+            id: 'beat-payoff-fake',
+            promiseId: 'promise-ungrounded',
+            sceneRef: 's1',
+            kind: 'payoff',
+            note: '虚构兑现',
+            grounding: '这段话在正文里根本没有出现过',
+          },
+        },
+      ],
+    }),
+    finishReason: 'stop',
+  }));
+
+  const result = await createPromiseEmergenceNode({ generate }).run({
+    run: makeRun({
+      'draft.initial': { text: '夜风掠过石阶，沈砚捏碎玉符，封印应声而裂，尘烟散尽。' },
+      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep7', storyTime: 7 }], edges: [], lines: [] },
+      chapter_brief_input: { episodeId: 'ep7', brief: {} },
+    }),
+    requirement: '',
+  });
+
+  const artifact = result.artifact as PromiseEmergenceArtifact;
+  expect(artifact.fulfilledPromises).toEqual([
+    {
+      promiseId: 'promise-seal',
+      status: 'fulfilled',
+      resolvedChapter: 'ep7',
+      payoffBeatId: 'beat-payoff-ok',
+    },
+  ]);
+});
+
+it('CR-wave4-6：在 writePromiseActions 之前算清 fulfilledPromises 并连同 autoApply 传入 promise_ledger_update（autoFulfill=false 跳过）', async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  registry.register({
+    id: 'promise_ledger_update',
+    description: 'bounded transport',
+    parameters: (await import('zod')).z.object({}),
+    async execute(params) {
+      calls.push(params);
+      return { title: 'saved', output: '', metadata: { ok: true, applied: true } };
+    },
+  });
+  qualifiedWorld.read.mockResolvedValue([]);
+  const generate = vi.fn<GenerateFn>(async () => ({
+    content: JSON.stringify({
+      actions: [
+        {
+          type: 'add_promise',
+          promise: {
+            id: 'p-manual-off',
+            title: '手控伏笔',
+            summary: '不自动完结',
+            autoFulfill: false,
+          },
+          firstBeat: {
+            id: 'beat-off',
+            promiseId: 'p-manual-off',
+            sceneRef: 's1',
+            kind: 'payoff',
+            grounding: '沈砚收起残剑，转身走入雨幕',
+          },
+        },
+        {
+          type: 'add_beat',
+          beat: {
+            id: 'beat-on',
+            promiseId: 'p-auto-on',
+            sceneRef: 's1',
+            kind: 'payoff',
+            grounding: '玉佩裂成两半，尘封血契随之破除',
+          },
+        },
+      ],
+    }),
+    finishReason: 'stop',
+  }));
+
+  await createPromiseEmergenceNode({ generate }).run({
+    run: makeRun({
+      'draft.initial': {
+        text: '沈砚收起残剑，转身走入雨幕。与此同时，玉佩裂成两半，尘封血契随之破除。',
+      },
+      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep9', storyTime: 9 }], edges: [], lines: [] },
+      chapter_brief_input: { episodeId: 'ep9', brief: {} },
+    }),
+    requirement: '',
+  });
+
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.autoApply).toBe(true);
+  expect(calls[0]?.fulfilledPromises).toEqual([
+    {
+      promiseId: 'p-auto-on',
+      status: 'fulfilled',
+      resolvedChapter: 'ep9',
+      payoffBeatId: 'beat-on',
+    },
+  ]);
 });

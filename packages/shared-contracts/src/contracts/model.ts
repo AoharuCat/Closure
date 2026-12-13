@@ -1,18 +1,46 @@
 import { z } from 'zod';
-import { modelRefSchema } from './generation';
+import { isCliProtocol } from './cliBridge';
+import { googleConnectionSchema, isGoogleProtocol, type GoogleConnection } from './google';
+import { modelRefSchema } from './model-ref';
+import { decisionConnectionSchema, type DecisionConnection } from './decision';
+import {
+  enhancedGenerationConfigSchema,
+  enhancedGenerationConfigIssues,
+  enhancedModelAssignmentSchema,
+  providerTagSchema,
+} from './enhancedGeneration';
+import { decisionRoutingConfigSchema, decisionRoutingConfigIssues } from './decisionRouting';
+import { usageCurrencySchema, usagePriceComponentsSchema } from './usage';
 
 // `rerank` is the cross-encoder rerank capability (Story 2.1 KB retrieval stage).
 // A model whose capability === 'rerank' is auto-detected by resolveRerankModel
 // (mirror of embedding auto-detect). Adding the value is backward-compatible:
 // existing configs (text/image/video/embedding) still parse unchanged.
-export const modelCapabilitySchema = z.enum(['text', 'image', 'video', 'embedding', 'rerank']);
+export const modelCapabilitySchema = z.enum([
+  'text',
+  'image',
+  'video',
+  'embedding',
+  'rerank',
+  'decision',
+]);
 /**
  * Third member `antigravity-cli` (09-12 agy provider, design §2): the key is a
  * CLI-form provider — no baseUrl/apiKey, `cliExecutable` instead. Existing
  * HTTP keys parse unchanged (enum addition is backward-compatible); the
  * form-mutual-exclusion lives on the entry/save faces (see apiKeyEntrySchema).
  */
-export const modelProtocolSchema = z.enum(['openai-compatible', 'anthropic-compatible', 'antigravity-cli']);
+export const modelProtocolSchema = z.enum([
+  'openai-compatible',
+  'anthropic-compatible',
+  'openai-chatgpt',
+  'google-generative-ai',
+  'google-vertex',
+  'google-studio',
+  'antigravity-cli',
+  'codex-cli',
+  'claude-code-cli',
+]);
 
 /**
  * Vendor thinking-control capability kinds (thinking adapters task,
@@ -27,25 +55,25 @@ export const modelProtocolSchema = z.enum(['openai-compatible', 'anthropic-compa
 export const thinkingKindSchema = z.enum([
   // GLM (research A §1)
   'glm-forced-effort', // 5.3: thinking always on (off → error); reasoning_effort low/high/max (medium→high)
-  'glm-forced-basic',  // 4.7 / 4.5V: thinking always on; no effort field
-  'glm-dynamic-effort',// 5.2: on/off; full effort set with vendor mapping (none/minimal→stop, medium→high, xhigh→max)
+  'glm-forced-basic', // 4.7 / 4.5V: thinking always on; no effort field
+  'glm-dynamic-effort', // 5.2: on/off; full effort set with vendor mapping (none/minimal→stop, medium→high, xhigh→max)
   'glm-dynamic-basic', // 5.1 / 5 / 5-Turbo / 4.6 + older fallback: on/off switch only
   // Kimi (research A §2)
-  'kimi-k3',           // always-on + effort low/high/max; max_completion_tokens param name; temperature not modifiable
-  'kimi-k2',           // k2.5/k2.6: on/off; no effort; temperature not modifiable
-  'kimi-k27-forced',   // CR-009: k2.7 (incl. -code/-code-highspeed): thinking.type 'enabled' ONLY (disabled errors); no effort; Preserved always on (keep defaults to 'all') → round-trip required; temperature not modifiable
+  'kimi-k3', // always-on + effort low/high/max; max_completion_tokens param name; temperature not modifiable
+  'kimi-k2', // k2.5/k2.6: on/off; no effort; temperature not modifiable
+  'kimi-k27-forced', // CR-009: k2.7 (incl. -code/-code-highspeed): thinking.type 'enabled' ONLY (disabled errors); no effort; Preserved always on (keep defaults to 'all') → round-trip required; temperature not modifiable
   // DeepSeek (research A §4)
-  'deepseek-v4',       // on/off; effort low/high/max (medium→high); sampling params silently ignored
+  'deepseek-v4', // on/off; effort low/high/max (medium→high); sampling params silently ignored
   // Claude (research A §5)
-  'claude-forced',     // Fable/Mythos 5: adaptive only, off → 400; effort low~max
-  'claude-5',          // Opus/Sonnet 5: adaptive; off legal
-  'claude-4x',         // 4.6/4.7/4.8: adaptive; omitting thinking = off
-  'claude-budget',     // 4.5/3.7: legacy enabled + budget_tokens
+  'claude-forced', // Fable/Mythos 5: adaptive only, off → 400; effort low~max
+  'claude-5', // Opus/Sonnet 5: adaptive; off legal
+  'claude-4x', // 4.6/4.7/4.8: adaptive; omitting thinking = off
+  'claude-budget', // 4.5/3.7: legacy enabled + budget_tokens
   // Gemini (research A §3)
-  'gemini',            // compat-endpoint passthrough unverified — v1 injects nothing, expectation management only
+  'gemini', // compat-endpoint passthrough unverified — v1 injects nothing, expectation management only
   // OpenAI-compatible reference (research A §6)
-  'openai-o',          // o-series: always thinks, off illegal, Chat returns no reasoning content
-  'gpt5',              // gpt-5 family: off→effort 'none' (5.1+; gpt-5 may 400 → param-strip retry backstop)
+  'openai-o', // o-series: always thinks, off illegal, Chat returns no reasoning content
+  'gpt5', // gpt-5 family: off→effort 'none' (5.1+; gpt-5 may 400 → param-strip retry backstop)
 ]);
 
 /**
@@ -109,10 +137,7 @@ export type TaskModelSlot = z.infer<typeof taskModelSlotSchema>;
  * the UI chain editor + the configIpc sidecar read/write of
  * `slot.fallbacks.N.*` keys.
  */
-export const slotFallbackEntrySchema = modelRefSchema.extend({
-  thinking: z.enum(['auto', 'off', 'low', 'medium', 'high', 'max']).optional(),
-  thinkingCustom: z.string().min(1).optional(),
-});
+export const slotFallbackEntrySchema = enhancedModelAssignmentSchema;
 
 /**
  * Task-slot assignment (thinking adapters task): the model ref PLUS the
@@ -136,18 +161,12 @@ export const slotFallbackEntrySchema = modelRefSchema.extend({
 export const slotAssignmentSchema = slotFallbackEntrySchema.extend({
   fallbacks: z.array(slotFallbackEntrySchema).min(1).optional(),
   /**
-   * RUNTIME-ONLY derived field (09-12 子3, design §2 #5): the shell injection
-   * seam's slot-resolver enrichment product — the key-level
-   * `models[].defaults.contextWindow` override for this assignment's model,
-   * unconditionally written by `enrichSlotAssignment` when present. It is
-   * NEVER persisted (writeTaskModels's projection excludes it — the single
-   * source is the key's defaults; a hand-added value on disk is non-source and
-   * gets overwritten, i.e. ignored). Naming aligns with the agent-side
-   * `LoopOptions.contextWindowTokens` consumer rather than contracts'
-   * `contextWindow` — the later-added field yields to the existing consumer's
-   * name (same-source note: value derives from discovered defaults.contextWindow).
+   * RUNTIME-ONLY derived fields injected by `enrichSlotAssignment` (never persisted):
+   * `contextWindowTokens` from key-level `models[].defaults.contextWindow`;
+   * `protocol` from the resolved key's protocol (e.g. `antigravity-cli`, `openai-compatible`).
    */
   contextWindowTokens: z.number().int().positive().optional(),
+  protocol: z.string().optional(),
 });
 
 /**
@@ -156,7 +175,52 @@ export const slotAssignmentSchema = slotFallbackEntrySchema.extend({
  * apply-preset path as the loud gate for preset snapshots — one schema, zero
  * second copies (and no zod import needed outside this package).
  */
-export const taskModelRecordSchema = z.record(taskModelSlotSchema, slotAssignmentSchema);
+export const taskModelRecordSchema = z.partialRecord(taskModelSlotSchema, slotAssignmentSchema);
+
+/* ── 9.8 创作模式 W1（design §1.2）：模型池（多样性选模的配置面）──
+ *
+ * 调和论点（2026-08-21 决策 6dc39ac3，三处显式记档之一）：本面 = 编排参数/池配置
+ * （多样性目的——议会多模型讨论的真不同），**非第二用户控制面**——该决策消灭的是
+ * 工作台 per-session 模型选择器；per-call modelRef 在 wire 上的流动从未被禁（dialogue /
+ * yaml 派发 / 链节点三车道装配点一直在产）。池配置单源于 task-models sidecar（设置页
+ * 编辑），消费端 = agent 派发参数 `options.modelOverride`（显式 ref 或 `pool:<名>`）。
+ */
+
+/**
+ * Pool name charset: letters (any script — CJK pool names are first-class),
+ * digits, `_` and `-`. The name rides flat sidecar keys (`pools.<name>.N.keyId`)
+ * — dots/colons would break flat-key round-tripping, whitespace/# would collide
+ * with YAML line/comment syntax. 1–64 chars.
+ */
+export const taskModelPoolNameSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[\p{L}\p{N}_-]+$/u, {
+    message: 'pool name may only use letters (any script), digits, _ and -',
+  });
+
+/**
+ * One pool member: a bare `{keyId, modelId}` reference to an EXISTING key
+ * config's model — never a redefinition (no protocol/baseUrl/policy rides here;
+ * identity + resolution stay with the key files). Same shape family as
+ * slotAssignmentSchema's flat ref (modelRefSchema), minus the slot-only policy
+ * fields: a pool exists for DIVERSITY, the thinking policy follows the agent's
+ * own slot semantics, not per-member.
+ */
+export const taskModelPoolEntrySchema = modelRefSchema;
+
+/**
+ * A pool: ≥1 member refs. Two-state contract (interface-contracts): ABSENT =
+ * pool doesn't exist / ≥1 refs = pool — an empty `[]` belongs to neither state
+ * and is REJECTED (`.min(1)`), mirroring slotAssignmentSchema.fallbacks. No
+ * upper bound: the council concurrency cap (N≤3) is a protocol discipline, not
+ * a schema constraint.
+ */
+export const taskModelPoolSchema = z.array(taskModelPoolEntrySchema).min(1);
+
+/** The `pools` record: user-named pools → member refs. */
+export const taskModelPoolRecordSchema = z.record(taskModelPoolNameSchema, taskModelPoolSchema);
 
 /**
  * Recursive JSON value (09-12 子3, design §2 #2): string / number / boolean /
@@ -165,7 +229,14 @@ export const taskModelRecordSchema = z.record(taskModelSlotSchema, slotAssignmen
  * cannot cycle (no function/undefined shapes exist there; zod rejects them).
  */
 const jsonValueSchema: z.ZodType<unknown> = z.lazy(() =>
-  z.union([z.string(), z.number().finite(), z.boolean(), z.null(), z.array(jsonValueSchema), z.record(z.string(), jsonValueSchema)]),
+  z.union([
+    z.string(),
+    z.number().finite(),
+    z.boolean(),
+    z.null(),
+    z.array(jsonValueSchema),
+    z.record(z.string(), jsonValueSchema),
+  ]),
 );
 
 /**
@@ -193,23 +264,40 @@ export const MODEL_DEFAULT_RANGES = {
 
 export const modelDefaultsSchema = z
   .object({
-    temperature: z.number().min(MODEL_DEFAULT_RANGES.temperature.min).max(MODEL_DEFAULT_RANGES.temperature.max).optional(),
-    topP: z.number().min(MODEL_DEFAULT_RANGES.topP.min).max(MODEL_DEFAULT_RANGES.topP.max).optional(),
-    frequencyPenalty: z.number().min(MODEL_DEFAULT_RANGES.frequencyPenalty.min).max(MODEL_DEFAULT_RANGES.frequencyPenalty.max).optional(),
-    presencePenalty: z.number().min(MODEL_DEFAULT_RANGES.presencePenalty.min).max(MODEL_DEFAULT_RANGES.presencePenalty.max).optional(),
+    temperature: z
+      .number()
+      .min(MODEL_DEFAULT_RANGES.temperature.min)
+      .max(MODEL_DEFAULT_RANGES.temperature.max)
+      .optional(),
+    topP: z
+      .number()
+      .min(MODEL_DEFAULT_RANGES.topP.min)
+      .max(MODEL_DEFAULT_RANGES.topP.max)
+      .optional(),
+    frequencyPenalty: z
+      .number()
+      .min(MODEL_DEFAULT_RANGES.frequencyPenalty.min)
+      .max(MODEL_DEFAULT_RANGES.frequencyPenalty.max)
+      .optional(),
+    presencePenalty: z
+      .number()
+      .min(MODEL_DEFAULT_RANGES.presencePenalty.min)
+      .max(MODEL_DEFAULT_RANGES.presencePenalty.max)
+      .optional(),
     contextWindow: z.number().int().min(MODEL_DEFAULT_RANGES.contextWindow.min).optional(),
     maxOutputTokens: z.number().int().min(MODEL_DEFAULT_RANGES.maxOutputTokens.min).optional(),
+    /** Author declaration, not transport qualification or tested entitlement. Absent uses central metadata. */
+    vision: z.boolean().optional(),
   })
   .refine((defaults) => Object.keys(defaults).length > 0, {
-    message: 'defaults must carry at least one field — an empty object has no semantics (ABSENT = no defaults)',
+    message:
+      'defaults must carry at least one field — an empty object has no semantics (ABSENT = no defaults)',
   });
 
 /**
- * Per-model pricing (09-12 子3, design §2 #2): pure numbers per 1M tokens.
- * Currency is deliberately not enforced — the user knows what their numbers
- * mean. Metadata only: zero protocol-layer consumption; the reader is the
- * usage panel (子5) via the renderer-side modelConfig. Domain single source
- * (CR-7): min 0 (a negative unit price has no semantics), finite.
+ * Legacy prices remain optional per-1M token numbers. Explicit mixed-unit
+ * components carry their currency and cannot coexist with the legacy face.
+ * These are configured prices, never evidence of a paid charge.
  */
 export const MODEL_PRICING_RANGE = { min: 0, max: Number.MAX_SAFE_INTEGER } as const;
 
@@ -222,21 +310,47 @@ export const MODEL_PRICING_RANGE = { min: 0, max: Number.MAX_SAFE_INTEGER } as c
  */
 export const KEY_TIMEOUT_SECONDS_RANGE = { min: 1, max: 86_400 } as const;
 
-export const pricingSchema = z.object({
-  inputPerMillion: z.number().min(MODEL_PRICING_RANGE.min).finite().optional(),
-  outputPerMillion: z.number().min(MODEL_PRICING_RANGE.min).finite().optional(),
-  cachedInputPerMillion: z.number().min(MODEL_PRICING_RANGE.min).finite().optional(),
-});
+export const pricingSchema = z
+  .object({
+    inputPerMillion: z.number().min(MODEL_PRICING_RANGE.min).finite().optional(),
+    outputPerMillion: z.number().min(MODEL_PRICING_RANGE.min).finite().optional(),
+    cachedInputPerMillion: z.number().min(MODEL_PRICING_RANGE.min).finite().optional(),
+    currency: usageCurrencySchema.optional(),
+    /** Explicit mixed-unit pricing; legacy token fields remain readable. */
+    components: usagePriceComponentsSchema.optional(),
+  })
+  .superRefine((pricing, ctx) => {
+    if (pricing.components && !pricing.currency)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['currency'],
+        message: 'Mixed-unit pricing requires an explicit currency',
+      });
+    if (
+      pricing.components &&
+      (pricing.inputPerMillion !== undefined ||
+        pricing.outputPerMillion !== undefined ||
+        pricing.cachedInputPerMillion !== undefined)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['components'],
+        message: 'Use mixed-unit components or legacy token prices, never double-price both',
+      });
+    }
+  });
 
 export const discoveredModelSchema = z.object({
   id: z.string().min(1),
   capability: modelCapabilitySchema,
+  /** Explicit image-only wire format. Absence retains the existing OpenAI images path. */
+  imageApi: z.literal('novelai').optional(),
   alias: z.string().min(1),
   enabled: z.boolean(),
   /**
    * Per-model default call parameters (09-12 子3) — see modelDefaultsSchema.
    * Priority chain: request-level explicit > per-model defaults > protocol-layer
-   * fallback. CLI keys may carry ONLY `defaults.contextWindow` (form refine).
+   * fallback. CLI keys may carry contextWindow and an output cap qualified at dispatch by provider capability.
    */
   defaults: modelDefaultsSchema.optional(),
   /**
@@ -277,7 +391,8 @@ export const customHeaderValueSchema = z
   // 控制字符本身就是这里的拒收对象（C0+DEL）；转义形式书写避免源文件夹带原始控制字节。
   // eslint-disable-next-line no-control-regex
   .refine((value) => !/[\u0000-\u001F\u007F]/.test(value), {
-    message: 'custom header values must not contain control characters (CR/LF corrupt the wire format)',
+    message:
+      'custom header values must not contain control characters (CR/LF corrupt the wire format)',
   });
 
 /**
@@ -303,10 +418,27 @@ export const apiKeyConfigSchema = z.object({
   protocol: modelProtocolSchema.default('openai-compatible'),
   baseUrl: z.string().url().optional(),
   apiKey: z.string().optional(),
-  /** Executable path — required iff protocol === 'antigravity-cli' (refine-enforced). */
-  cliExecutable: z.string().min(1).optional(),
+  google: googleConnectionSchema.optional(),
+  /** Dedicated decision backend; authentication reuses this key's protected apiKey. */
+  decision: decisionConnectionSchema.optional(),
+  /** User declaration only, never inferred from model names or vendor responses. */
+  providerTag: providerTagSchema.optional(),
+  /** Optional CLI installation override. Absent selects the provider's current installation; a nonempty path is explicit. */
+  cliExecutable: z.string().trim().min(1).optional(),
+  cliConfigRef: z.string().trim().min(1).optional(),
   /** Custom request headers sent with EVERY request of this key (both protocol paths). Same-name overrides built-ins. Value face rejects control chars + oversize (CR-17 — Headers.set would throw on the wire). */
   customHeaders: z.record(customHeaderNameSchema, customHeaderValueSchema).optional(),
+  /**
+   * D3 客户端标识（parent research/d3-model-gateway-client-identity-2026-10-04.md）：
+   * 该 HTTP 连接出站 User-Agent 槽的标识选择——'pi-default' = 固定 Pi AI 适配器默认
+   * 标识（`pi (<platform> <release>; <arch>)`，与 pinned pi-ai getPiUserAgent 同格式，
+   * 不编造 Pi Coding Agent 版本）；'closure' = `Closure/<appVersion> (Pi AI/<piVersion>;
+   * <platform> <release>; <arch>)`。该连接下的模型继承设置；显式 customHeaders 的
+   * User-Agent（大小写不敏感）仍按既有优先级覆盖所选标识。ABSENT（旧配置）= 沿用适配器
+   * 默认行为（不注入 UA、不批量改写旧配置）；CLI 键无 HTTP 面（form refine 拒）。选择
+   * 标识不等于服务商套餐准入，也不改写 OAuth/CLI 专用身份。
+   */
+  clientIdentity: z.enum(['pi-default', 'closure']).optional(),
   /** Per-key first-event/connect window override in SECONDS — replaces the lane default (60s/240s); disposition logic unchanged. Bounded above by KEY_TIMEOUT_SECONDS_RANGE (CR-7: an unbounded timeout is a multi-day abort window). */
   timeoutSeconds: z
     .number()
@@ -321,6 +453,15 @@ export const apiKeyConfigSchema = z.object({
 });
 
 /**
+ * D3 Client identity enum vocabulary — exported so the shell gateway and the
+ * settings UI judge/dropdown the SAME two values the schema accepts (no
+ * hand-copied literal lists drifting from the zod face). `pi-default` / `closure`
+ * semantics: see the clientIdentity field doc above.
+ */
+export const CLIENT_IDENTITY_VALUES = ['pi-default', 'closure'] as const;
+export type ClientIdentitySetting = (typeof CLIENT_IDENTITY_VALUES)[number];
+
+/**
  * Pure object shape of an api-key entry (the extend base for the strict/save
  * parse faces). Kept refinement-free on purpose — see apiKeyConfigSchema.
  */
@@ -332,9 +473,14 @@ type ApiKeyFormShape = {
   protocol: ModelProtocol;
   baseUrl?: unknown;
   apiKey?: unknown;
+  google?: GoogleConnection;
+  decision?: DecisionConnection;
   cliExecutable?: unknown;
+  cliConfigRef?: unknown;
   /** 子3 transport face (form-narrowed manually — superRefine sees the already-parsed object). */
   customHeaders?: unknown;
+  /** D3 客户端标识（HTTP 连接 User-Agent 槽；CLI 键无 HTTP 面拒收）。 */
+  clientIdentity?: unknown;
   timeoutSeconds?: unknown;
   streamingDisabled?: unknown;
   verifySsl?: unknown;
@@ -351,7 +497,12 @@ type ApiKeyFormShape = {
  * constant set as the save face (a hand-edited `headers.Authorization:` must
  * not ride into every request with zero filtering and zero logging).
  */
-export const BLOCKED_CUSTOM_HEADER_NAMES = new Set(['content-type', 'content-length', 'accept', 'host']);
+export const BLOCKED_CUSTOM_HEADER_NAMES = new Set([
+  'content-type',
+  'content-length',
+  'accept',
+  'host',
+]);
 
 /** 子3 ① — applies to BOTH protocol forms: no overriding wire-serialization headers. */
 function rejectBlockedCustomHeaders(entry: ApiKeyFormShape, ctx: z.RefinementCtx): void {
@@ -373,7 +524,12 @@ function rejectBlockedCustomHeaders(entry: ApiKeyFormShape, ctx: z.RefinementCtx
  * is computed before the CLI call, so a user-supplied window stays meaningful
  * for agy's real limits. `pricing` is metadata (never a call parameter) — allowed.
  */
-const CLI_BANNED_DEFAULT_KEYS = ['temperature', 'topP', 'frequencyPenalty', 'presencePenalty', 'maxOutputTokens'] as const;
+const CLI_BANNED_DEFAULT_KEYS = [
+  'temperature',
+  'topP',
+  'frequencyPenalty',
+  'presencePenalty',
+] as const;
 
 /** 子3 ② — CLI keys have no HTTP parameter face: reject the transport trio + sampling/cap/extraBody model fields. */
 function rejectCliParamFace(entry: ApiKeyFormShape, ctx: z.RefinementCtx): void {
@@ -388,7 +544,8 @@ function rejectCliParamFace(entry: ApiKeyFormShape, ctx: z.RefinementCtx): void 
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['timeoutSeconds'],
-      message: "timeoutSeconds is not allowed on 'antigravity-cli' keys (print-timeout is the only duration gate)",
+      message:
+        "timeoutSeconds is not allowed on 'antigravity-cli' keys (print-timeout is the only duration gate)",
     });
   }
   if (entry.streamingDisabled !== undefined) {
@@ -396,6 +553,14 @@ function rejectCliParamFace(entry: ApiKeyFormShape, ctx: z.RefinementCtx): void 
       code: z.ZodIssueCode.custom,
       path: ['streamingDisabled'],
       message: "streamingDisabled is not allowed on 'antigravity-cli' keys (no SSE face)",
+    });
+  }
+  if (entry.clientIdentity !== undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['clientIdentity'],
+      message:
+        "clientIdentity is not allowed on 'antigravity-cli' keys (CLI keeps its own client identity contract; the HTTP User-Agent selection does not impersonate it)",
     });
   }
   if (!Array.isArray(entry.models)) return;
@@ -428,7 +593,7 @@ function rejectCliParamFace(entry: ApiKeyFormShape, ctx: z.RefinementCtx): void 
 /**
  * Form mutual exclusion shared by the two persistence parse faces (strict
  * entry + renderer save), 09-12 agy provider design §2:
- *   - `antigravity-cli` ⇒ cliExecutable required; baseUrl forbidden; apiKey
+ *   - CLI protocols ⇒ cliExecutable optional (absent = automatic installation); baseUrl forbidden; apiKey
  *     forbidden on the strict face (the save face tolerates the renderer's ''
  *     redaction sentinel / a leftover value — the field is ignored for CLI).
  *   - HTTP forms ⇒ baseUrl + apiKey required (the pre-CLI constraint, unchanged
@@ -441,26 +606,181 @@ function apiKeyFormRefine(saveFace: boolean) {
   return (entry: ApiKeyFormShape, ctx: z.RefinementCtx): void => {
     // 子3 ①：wire 序列化语义头禁改——不分协议（CLI 分支同样先过这道）。
     rejectBlockedCustomHeaders(entry, ctx);
-    if (entry.protocol === 'antigravity-cli') {
-      if (typeof entry.cliExecutable !== 'string' || entry.cliExecutable.length === 0) {
+    const decisionModels =
+      Array.isArray(entry.models) && entry.models.some((model) => model.capability === 'decision');
+    if (entry.decision !== undefined) {
+      if (entry.protocol !== 'openai-compatible')
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['cliExecutable'],
-          message: "cliExecutable is required for 'antigravity-cli' keys",
+          code: 'custom',
+          path: ['decision'],
+          message:
+            'A dedicated decision connection uses the explicit decision backend on an HTTP-compatible key',
+        });
+      for (const field of [
+        'google',
+        'baseUrl',
+        'cliExecutable',
+        'cliConfigRef',
+        'streamingDisabled',
+      ] as const) {
+        if (entry[field] !== undefined)
+          ctx.addIssue({
+            code: 'custom',
+            path: [field],
+            message: 'Decision transport is configured only through decision connection',
+          });
+      }
+      const local =
+        entry.decision.backend === 'semif' || entry.decision.backend === 'llama-systemone';
+      if (!local && (typeof entry.apiKey !== 'string' || (!saveFace && !entry.apiKey)))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['apiKey'],
+          message: 'Hosted decision API key required',
+        });
+      if (entry.decision.backend === 'semif' && entry.apiKey !== undefined && entry.apiKey !== '')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['apiKey'],
+          message: 'SemIf CLI has no HTTP API-key field',
+        });
+      if (Array.isArray(entry.models))
+        entry.models.forEach((model, index) => {
+          if (model.capability !== 'decision')
+            ctx.addIssue({
+              code: 'custom',
+              path: ['models', index, 'capability'],
+              message: 'A dedicated decision connection contains only decision models',
+            });
+          if (model.extraBody !== undefined)
+            ctx.addIssue({
+              code: 'custom',
+              path: ['models', index, 'extraBody'],
+              message: 'Decision transport cannot be configured through extraBody',
+            });
+        });
+      return;
+    }
+    if (decisionModels)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['decision'],
+        message: 'Decision models require an explicit backend connection',
+      });
+    if (Array.isArray(entry.models))
+      entry.models.forEach((model, index) => {
+        if (
+          model.imageApi !== undefined &&
+          (entry.protocol !== 'openai-compatible' || model.capability !== 'image')
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['models', index, 'imageApi'],
+            message: 'NovelAI format requires an HTTP image model',
+          });
+        }
+      });
+    if (isGoogleProtocol(entry.protocol)) {
+      const channel =
+        entry.protocol === 'google-vertex'
+          ? 'vertex'
+          : entry.protocol === 'google-studio'
+            ? 'studio-web'
+            : 'gemini-developer';
+      if (entry.google?.channel !== channel)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['google'],
+          message: 'Explicit matching Google channel and selected identity are required',
+        });
+      if (entry.cliExecutable !== undefined || entry.cliConfigRef !== undefined)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['cliConfigRef'],
+          message: 'Google native transport has no CLI configuration',
+        });
+      if (entry.protocol === 'google-vertex') {
+        if (entry.apiKey !== undefined && entry.apiKey !== '')
+          ctx.addIssue({
+            code: 'custom',
+            path: ['apiKey'],
+            message:
+              'Vertex uses the selected shell credential reference, never an API-key/OAuth text field',
+          });
+      } else if (typeof entry.apiKey !== 'string' || (!saveFace && !entry.apiKey)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['apiKey'],
+          message: 'Google endpoint API key is required',
         });
       }
+      if (entry.protocol === 'google-studio' && !entry.baseUrl)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['baseUrl'],
+          message: 'Studio native endpoint is required',
+        });
+      if (
+        entry.customHeaders &&
+        Object.keys(entry.customHeaders).some((name) =>
+          /^(authorization|proxy-authorization|x-goog-api-key|x-goog-user-project|host)$/i.test(
+            name,
+          ),
+        )
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['customHeaders'],
+          message: 'Google selected authentication headers cannot be overridden',
+        });
+      return;
+    }
+    if (entry.google !== undefined)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['google'],
+        message: 'Google configuration requires a Google native protocol',
+      });
+    if (entry.protocol === 'openai-chatgpt') {
+      if (entry.apiKey !== undefined && entry.apiKey !== '')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['apiKey'],
+          message:
+            'ChatGPT plan authentication belongs to Main native registration, never an API-key field',
+        });
+      for (const field of [
+        'baseUrl',
+        'cliExecutable',
+        'cliConfigRef',
+        'customHeaders',
+        'clientIdentity',
+        'timeoutSeconds',
+        'streamingDisabled',
+        'verifySsl',
+      ] as const) {
+        if (entry[field] !== undefined)
+          ctx.addIssue({
+            code: 'custom',
+            path: [field],
+            message: `ChatGPT plan configuration has no '${field}' transport field; Main native registration is required`,
+          });
+      }
+      return;
+    }
+    if (isCliProtocol(entry.protocol)) {
       if (entry.baseUrl !== undefined) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['baseUrl'],
-          message: "baseUrl is not allowed on 'antigravity-cli' keys",
+          message: `baseUrl is not allowed on '${entry.protocol}' keys`,
         });
       }
       if (!saveFace && entry.apiKey !== undefined) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['apiKey'],
-          message: "apiKey is not allowed on 'antigravity-cli' keys",
+          message: `apiKey is not allowed on '${entry.protocol}' keys`,
         });
       }
       // 子3 ②：CLI 键无 HTTP 参数面——传输三件 + 采样族/输出上限/extraBody 拒。
@@ -475,6 +795,13 @@ function apiKeyFormRefine(saveFace: boolean) {
         code: z.ZodIssueCode.custom,
         path: ['cliExecutable'],
         message: `cliExecutable is not allowed on '${entry.protocol}' keys`,
+      });
+    }
+    if (entry.cliConfigRef !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['cliConfigRef'],
+        message: `cliConfigRef is not allowed on '${entry.protocol}' keys`,
       });
     }
     if (entry.baseUrl === undefined) {
@@ -506,8 +833,13 @@ function apiKeyFormRefine(saveFace: boolean) {
 
 export const apiKeyEntrySchema = apiKeyEntryObjectSchema.superRefine(apiKeyFormRefine(false));
 
+/** Explicit author choice. Absence retains the remote embedding path. */
+export const embeddingBackendSchema = z.enum(['remote', 'local']);
+
 export const modelConfigSchema = z.object({
   keys: z.array(apiKeyEntrySchema),
+  enhancedGeneration: enhancedGenerationConfigSchema.optional(),
+  decisionRouting: decisionRoutingConfigSchema.optional(),
   /**
    * Optional user-named embedding model used for KB indexing (VS1). When set,
    * the indexer uses this exact `{keyId, modelId}` regardless of pattern
@@ -516,6 +848,7 @@ export const modelConfigSchema = z.object({
    * Persisted in a sidecar file (see configIpc); `.optional()` means existing
    * configs without the field parse unchanged (no data migration).
    */
+  embeddingBackend: embeddingBackendSchema.optional(),
   embeddingModel: modelRefSchema.optional(),
   /**
    * Optional user-named rerank model used for the KB retrieval rerank stage
@@ -527,6 +860,7 @@ export const modelConfigSchema = z.object({
    * field parse unchanged (no data migration).
    */
   rerankModel: modelRefSchema.optional(),
+  rerankBackend: z.enum(['remote', 'local']).optional(),
   /**
    * Optional user-named vision model used for image analysis (Story 3.6 R9b).
    * When set, `runVisionAnalysis` sends multimodal parts messages to this exact
@@ -552,6 +886,21 @@ export const modelConfigSchema = z.object({
    */
   taskModels: taskModelRecordSchema.optional(),
   /**
+   * Model pools (9.8 创作模式 W1, design §1.2): user-named pools of model refs
+   * for DIVERSITY-oriented dispatch (council / multi-model discussion). Members
+   * are references to existing key configs — never redefinitions. Consumed by
+   * the agent dispatch seam's `pool:<name>` override via the injected pool
+   * resolver; edited on the settings page next to the slot table. This is an
+   * orchestration-parameter config face, NOT a second user model-control plane
+   * (2026-08-21 decision 6dc39ac3 extinguished the workbench per-session
+   * selector; per-call refs keep flowing on the wire). Persisted in the same
+   * task-models sidecar (`pools.<name>.N.*` flat keys); `.optional()` means
+   * existing configs parse unchanged (no migration). Presets deliberately do
+   * NOT snapshot pools (slot snapshots only — mirror of the embed/rerank/vision
+   * exclusion; applying a preset preserves the on-disk pools).
+   */
+  pools: taskModelPoolRecordSchema.optional(),
+  /**
    * Name of the task-model preset currently applied to the sidecar (C3.2 W2
    * 多套预设). Written by the `taskPresets:apply` path ONLY — the save face
    * (modelConfigSaveSchema) deliberately omits this field, so any manual
@@ -569,32 +918,51 @@ export const modelConfigSchema = z.object({
  * existing encrypted key" (see writeModelConfig). Validation must allow the
  * empty sentinel here, while modelConfigSchema keeps enforcing min(1) elsewhere.
  */
-export const modelConfigSaveSchema = z.object({
-  // 09-12 agy provider: extends the refinement-free entry object (NOT the
-  // strict apiKeyEntrySchema — that is a ZodEffects and has no .extend), then
-  // applies the same form refine in its save-face variant (apiKey '' sentinel
-  // allowed; CLI keys tolerate the renderer's redacted apiKey).
-  keys: z.array(
-    apiKeyEntryObjectSchema
-      .extend({ apiKey: z.string() })
-      .superRefine(apiKeyFormRefine(true)),
-  ),
-  embeddingModel: modelRefSchema.optional(),
-  /**
-   * Optional user-named rerank model used for the KB retrieval rerank stage
-   * (Story 2.1). When set, the retrieval core uses this exact `{keyId, modelId}`
-   * for cross-encoder reranking regardless of capability auto-detection. Absent
-   * (`undefined`) -> resolveRerankModel falls back to the first enabled model
-   * whose capability === 'rerank' (auto-detect). Persisted in a sidecar file
-   * (mirror of embeddingModel); `.optional()` means existing configs without the
-   * field parse unchanged (no data migration).
-   */
-  rerankModel: modelRefSchema.optional(),
-  /** Vision model (Story 3.6 R9b) — mirror of modelConfigSchema.visionModel. */
-  visionModel: modelRefSchema.optional(),
-  /** Task model routing slots (C3.2 + thinking policy) — mirror of modelConfigSchema.taskModels. */
-  taskModels: taskModelRecordSchema.optional(),
-});
+export const modelConfigSaveSchema = z
+  .object({
+    // 09-12 agy provider: extends the refinement-free entry object (NOT the
+    // strict apiKeyEntrySchema — that is a ZodEffects and has no .extend), then
+    // applies the same form refine in its save-face variant (apiKey '' sentinel
+    // allowed; CLI keys tolerate the renderer's redacted apiKey).
+    keys: z.array(
+      apiKeyEntryObjectSchema
+        .extend({ apiKey: z.string().optional() })
+        .superRefine(apiKeyFormRefine(true)),
+    ),
+    enhancedGeneration: enhancedGenerationConfigSchema.optional(),
+    decisionRouting: decisionRoutingConfigSchema.optional(),
+    embeddingBackend: embeddingBackendSchema.optional(),
+    embeddingModel: modelRefSchema.optional(),
+    /**
+     * Optional user-named rerank model used for the KB retrieval rerank stage
+     * (Story 2.1). When set, the retrieval core uses this exact `{keyId, modelId}`
+     * for cross-encoder reranking regardless of capability auto-detection. Absent
+     * (`undefined`) -> resolveRerankModel falls back to the first enabled model
+     * whose capability === 'rerank' (auto-detect). Persisted in a sidecar file
+     * (mirror of embeddingModel); `.optional()` means existing configs without the
+     * field parse unchanged (no data migration).
+     */
+    rerankModel: modelRefSchema.optional(),
+    rerankBackend: z.enum(['remote', 'local']).optional(),
+    /** Vision model (Story 3.6 R9b) — mirror of modelConfigSchema.visionModel. */
+    visionModel: modelRefSchema.optional(),
+    /** Task model routing slots (C3.2 + thinking policy) — mirror of modelConfigSchema.taskModels. */
+    taskModels: taskModelRecordSchema.optional(),
+    /** Model pools (9.8 创作模式 W1) — mirror of modelConfigSchema.pools. */
+    pools: taskModelPoolRecordSchema.optional(),
+  })
+  .superRefine((config, ctx) => {
+    if (config.enhancedGeneration) {
+      for (const issue of enhancedGenerationConfigIssues(config.enhancedGeneration, config.keys)) {
+        ctx.addIssue({ code: 'custom', path: ['enhancedGeneration'], message: issue });
+      }
+    }
+    if (config.decisionRouting) {
+      for (const issue of decisionRoutingConfigIssues(config.decisionRouting, config.keys)) {
+        ctx.addIssue({ code: 'custom', path: ['decisionRouting'], message: issue });
+      }
+    }
+  });
 
 export type ModelCapability = z.infer<typeof modelCapabilitySchema>;
 export type ModelProtocol = z.infer<typeof modelProtocolSchema>;
@@ -606,6 +974,8 @@ export type ApiKeyEntry = z.infer<typeof apiKeyEntrySchema>;
 export type ModelConfig = z.infer<typeof modelConfigSchema>;
 export type SlotAssignment = z.infer<typeof slotAssignmentSchema>;
 export type SlotFallbackEntry = z.infer<typeof slotFallbackEntrySchema>;
+export type TaskModelPoolEntry = z.infer<typeof taskModelPoolEntrySchema>;
+export type TaskModelPoolRecord = z.infer<typeof taskModelPoolRecordSchema>;
 
 /* ── C3.2 W2 多套预设：taskPresets:* 通道族契约（一预设一档 sidecar）──
  *
@@ -652,6 +1022,8 @@ export type ResolvedModel = {
   keyId: string;
   modelId: string;
   protocol: ModelProtocol;
+  /** Frozen nonsecret Google selection. Authentication is resolved only in main. */
+  google?: GoogleConnection;
   /**
    * HTTP forms: the endpoint base URL. CLI forms (`antigravity-cli`): '' —
    * the CLI driver never reads it; the form guarantees it is absent on the
@@ -676,10 +1048,10 @@ export type ResolvedModel = {
    */
   limits?: Partial<ModelLimits>;
   /**
-   * Registry 派生的主模型图片输入能力（agent 附件 B1/R2.4，第三轮 registry 派生
-   * additive，mirror thinkingKind/limits）。`true` = 该家族确定支持图片输入（b64
-   * 直传）；ABSENT = 未验证（不等于不支持）——图片走 visionModel 转述安全路径，绝不
-   * 盲发主模型（中转站静默剥 image part = 幻觉红线，见 visionModel 注释同哲学）。
+   * Central model metadata, overridden by an explicit saved defaults.vision author declaration.
+   * True permits image input only on a separately qualified carrier; false selects the configured
+   * vision relay. ABSENT remains unknown and refuses images unless this exact native task is
+   * the already-authorized frozen vision-role target. It never implies a tested entitlement.
    */
   vision?: boolean;
   /**
@@ -689,6 +1061,9 @@ export type ResolvedModel = {
    * dispatch treats a CLI-protocol model without this field as a config error.
    */
   cliExecutable?: string;
+  cliConfigRef?: string;
+  /** Author-configured output control; never a catalog/model statistical bound. */
+  configuredMaxOutputTokens?: number;
   /**
    * ── HTTP provider params face (09-12 子3, design §2 #4) ──
    * Minimal explicit projections of the key/model params the protocol + gateway
@@ -700,6 +1075,13 @@ export type ResolvedModel = {
    */
   /** Per-key custom headers — protocol layer merges them into every request (same-name overrides built-ins). */
   customHeaders?: Record<string, string>;
+  /**
+   * D3 客户端标识：由 shell 唯一 resolveModel 按 key.clientIdentity 解析出的出站
+   * User-Agent 字符串（完整成品串，协议层原样注入标识槽；版本来源是实际构建
+   * app.getVersion() 与固定 pi-ai 依赖版本，不在协议层拼装）。ABSENT = 旧配置/显式
+   * customHeaders 覆盖形态——协议层不得注入任何 User-Agent。CLI 形态键永不携带。
+   */
+  clientUserAgent?: string;
   /** Per-model extraBody — deep-merged at both protocol body-assembly tails (user-explicit wins). */
   extraBody?: Record<string, unknown>;
   /** Per-model sampling default — fills the slot when the request carries no explicit value (缺省补位, not override). */

@@ -1,0 +1,1262 @@
+# ── imageStudio ──
+"imageStudio":
+  "title": "Studio d'images"
+  "dualTrackScope":
+    "label": "Piste visuelle"
+    "publicOption": "Trame publique"
+    "adultOption": "Bonus déverrouillé"
+    "chapterLabel": "Chapitre cible"
+    "chapterNone": "Aucun chapitre lié (défaut)"
+  "noProject": "Ouvrez un projet pour utiliser le Studio d'images."
+  "unavailable": "Hôte du Studio indisponible. Aucune requête envoyée."
+  "import": "Importer image"
+  "legacy": "Images générées précédentes"
+  "tooLarge": "L'image dépasse 25 Mio."
+  "media": "Images gérées"
+  "useCover": "Définir comme couverture"
+  "used": "Couverture choisie"
+  "save": "Enregistrer le brouillon"
+  "retained": "Un brouillon du Studio n'a pu être sauvé ; il reste conservé en session pour son projet d'origine."
+  "retryDraft": "Réessayer d'enregistrer"
+  "discardDraft": "Écarter le brouillon"
+  "discardConfirm": "Écarter uniquement ce tampon non enregistré ? L'œuvre enregistrée reste intacte."
+  "repairNeeded": "Import local à réparer"
+  "managedReady": "Image gérée"
+  "useReference": "Ajouter aux références du projet"
+  "selectWork": "Ouvrez un projet et choisissez d'abord un modèle brouillon compatible référence dans Studio."
+  "contextPrepared": "Contexte source préparé"
+  "contextStale": "Source modifiée ; ce brouillon garde son contexte initial"
+  "source": "Source / révision"
+  "horizonTimePov": "H / T / POV"
+  "unknown": "Inconnu"
+  "returnTarget": "Contexte de retour"
+  "notSent": "Préparé localement ; aucune entrée envoyée ni qualification revendiquée."
+  "operation":
+    "mode": "Espace image"
+    "title": "Générer des images"
+    "manual": "Studio manuel"
+    "connections": "Gérer la connexion"
+    "savedWorkHint": "Génère depuis une version enregistrée réelle du Studio ; recette manuelle et images précédentes restent conservées."
+    "noTarget": "Aucun modèle d'image compatible configuré. Choisissez-en un dans Modèles."
+    "target": "Connexion et modèle image"
+    "chooseTarget": "Choisir un modèle image"
+    "prepare": "Vérifier source et config"
+    "configuredUnverified": "Config prête ; accès distant et droits de compte non vérifiés."
+    "sampleLimit": "Cette cible accepte au plus {count} image(s) par requête."
+    "workVersion": "Version enregistrée"
+    "chooseWork": "Choisir une version"
+    "loadWorks": "Lire versions enregistrées"
+    "purpose": "Usage de l'image"
+    "samples": "Images par requête"
+    "generate": "Générer des candidats"
+    "unconfirmed": "Aucun résultat natif confirmé pour cette requête. Vérifiez l'opération correspondante avant d'en lancer une autre."
+    "refresh": "Actualiser les résultats"
+    "stop": "Arrêter l'opération"
+    "activeTarget": "Cible utilisée"
+    "costUnknown": "Coût réel inconnu."
+    "counts": "Demandées {requested} · reçues {received} · sauvées {imported}"
+    "unknown": "Résultat fournisseur inconnu. Rapprochez cette opération sans relancer pour réparer la sauvegarde."
+    "partial": "Résultats partiels"
+    "reviewInstruction": "Que doit vérifier l'inspection des pixels ?"
+    "reviewDefault": "Décrire l'image réelle. Vérifier sujets, composition et défauts visibles en signalant toute incertitude."
+    "noCandidates": "Aucun candidat généré"
+    "noCandidatesHint": "Choisissez une version sauvée et une connexion qualifiée, ou reprenez une opération existante."
+    "select": "Choisir comme base d'affinage"
+    "selected": "Base sélectionnée"
+    "review": "Inspecter les pixels"
+    "notReviewed": "Aucune inspection de pixels disponible."
+    "refineTitle": "Affiner la base sélectionnée"
+    "selectionSeparate": "Choisir une base ne l'applique ni ne la remplace automatiquement dans le roman."
+    "keep": "Conserver tel quel"
+    "keepHint": "Une contrainte par ligne."
+    "change": "Que modifier ?"
+    "referenceUnverified": "L'édition par référence n'est pas encore admise par cette cible ; base et consignes restent conservées."
+    "refine": "Générer des variantes affinées"
+    "phase":
+      "exploring": "Génération de candidats"
+      "awaiting-selection": "En attente de votre choix"
+      "selected": "Base sélectionnée"
+      "refining": "Affinage de la base"
+      "stopped": "Arrêté"
+      "planning": "Planification"
+      "queued": "En file"
+    "attempt":
+      "pending": "En file"
+      "running": "Génération"
+      "received": "Images reçues"
+      "unknown": "Résultat inconnu"
+      "failed": "Tentative échouée"
+      "stopped": "Tentative arrêtée"
+    "candidate":
+      "received": "Reçue ; import en attente"
+      "imported": "Candidat sauvé"
+      "missing": "Image manquante"
+      "invalid": "Image indisponible"
+    "purposeLabel":
+      "portrait": "Portrait de personnage"
+      "avatar": "Avatar"
+      "costume": "Variante de tenue"
+      "era": "Variante d'époque"
+      "reference-edit": "Édition par référence"
+      "location": "Lieu"
+      "prop": "Objet"
+      "emblem": "Emblème"
+      "scene": "Illustration de scène"
+      "cover": "Couverture"
+      "passage": "Illustration de passage"
+    "sourceContext": "Contexte source"
+    "chooseSource": "Choisir une source de ce roman"
+    "projectSource": "Projet"
+    "openSource": "Ouvrir le contexte source"
+    "history": "Opérations image sauvées"
+    "chooseOperation": "Choisir une opération sauvée"
+    "restore": "Restaurer l'opération"
+    "historyUnavailable": "Historique indisponible pour ce document."
+    "historyEmpty": "Aucune opération image sauvée."
+    "historyWindow": "Seules les 50 dernières opérations sont affichées."
+    "restoreHint": "La restauration relit l'opération d'origine ; un changement de source ou config peut l'empêcher."
+    "method": "Méthode de génération"
+    "savedMethod": "Utiliser recette sauvée"
+    "intentMethod": "Planifier depuis mon intention"
+    "intent": "Que doit exprimer cette image ?"
+    "intentHint": "La planification IA utilise votre intention et la source qualifiée pour proposer des candidats ; votre recette de base reste inchangée."
+    "directionCount": "Directions visuelles"
+    "variantsPerDirection": "Images par direction"
+    "maxImages": "Plafond total d'images"
+    "maxImagesHint": "Plafond d'une opération (exploration + affinages). Ce n'est pas un quota de compte."
+    "limitInvalid": "Utilisez des entiers dans les bornes affichées ; le plafond doit couvrir toutes les images demandées."
+    "planGenerate": "Planifier et générer"
+    "acceptedLimit": "Plafond accepté {maximum} · restant {remaining}"
+    "planTitle": "Plan visuel qualifié par source"
+    "directionsTitle": "Directions visuelles sauvées"
+    "readRecipes": "Lire les recettes sauvées"
+    "savedRecipe": "Recette sauvée"
+    "prompt": "Prompt"
+    "negativePrompt": "À éviter"
+    "requestedDirection": "Images demandées : {count}"
+    "claimSources": "Sources"
+    "identity": "Identité"
+    "outfit": "Tenue"
+    "style": "Style"
+    "era": "Époque"
+    "sceneState": "État de scène"
+    "planKeep": "Garder"
+    "planAvoid": "Éviter"
+    "planChecks": "Vérifications"
+    "directionChange": "Modification"
+    "recipeSource":
+      "agent": "Version sauvée par IA"
+      "user": "Version sauvée par l'auteur"
+    "claimKind":
+      "fact": "Fait"
+      "inference": "Inférence"
+      "proposal": "Proposition"
+      "temporary": "Temporaire"
+    "planningStatus":
+      "planning": "Planification depuis source"
+      "ready": "Plan visuel sauvé"
+      "unknown": "Résultat inconnu ; restaurez ou rapprochez avant de relancer."
+      "failed": "Échec de planification"
+    "sceneSource": "Scène"
+    "usageTarget": "Autre usage d'image"
+    "chooseUsageTarget": "Choisir un usage"
+    "useTarget": "Appliquer à la cible"
+    "targetUsed": "Appliquée à la cible"
+    "usesUnavailable": "Cibles d'usage indisponibles pour ce document."
+    "usageKind":
+      "project-cover": "Couverture du projet"
+      "character-avatar": "Avatar personnage"
+      "scene-illustration": "Illustration de scène"
+      "atlas-base-image": "Fond de carte Atlas"
+      "atlas-landmark-visual": "Visuel de repère"
+    "applyCompiledToIntent": "Remplir l’intention"
+    "deriveSourceAsset": "Image source : {assetId}"
+    "exportedMaskAttached": "Masque inpaint 1-bit joint depuis le canevas"
+    "proposePipelineWithHandoff": "Mettre en file d’approbation"
+    "loadDirectionToTab": "Éditer dans un onglet"
+  "atlas":
+    "handoffLandmarkBanner": "Atmosphère et état de « {name} » chargés depuis l'Atlas. Brouillon prérempli seul — aucune génération ni dépense automatique."
+    "handoffBaseImageBanner": "Direction de fond de carte chargée pour « {name} » depuis l'Atlas. Vérifiez puis cliquez sur Générer."
+    "handoffPromptLandmark": "Concept art de repère : {name}."
+    "handoffPromptBaseMap": "Ébauche de carte du monde : {name}, illustration cartographique vue de dessus, relief lisible, espace libre pour repères."
+    "handoffPromptState": "État actuel du récit : {state}."
+    "handoffPromptStoryTime": "Temps du récit : {time}."
+    "handoffPromptAtmosphere": "Atmosphère et décor du lieu : {atmosphere}."
+    "returnToAtlas": "Retour à l'Atlas"
+    "dismissBanner": "Fermer"
+    "setAsBaseImage": "🗺️ Définir comme fond de carte"
+    "bindAsLandmark": "📍 Lier comme visuel de repère"
+    "selectMapTitle": "Choisir la carte cible"
+    "selectMapLabel": "Quelle carte utilisera cette image comme fond ?"
+    "selectMapConfirm": "Définir et aligner les coins"
+    "bindLandmarkTitle": "Lier comme visuel de repère"
+    "bindLandmarkLabel": "Choisir le lieu ou repère cible"
+    "bindLandmarkPlaceholder": "Sélectionner un lieu"
+    "bindLandmarkConfirm": "Confirmer"
+    "cancel": "Annuler"
+    "noAtlasMap": "Aucune carte dans ce projet. Créez-en une dans l'Atlas d'abord."
+    "noAtlasLocation": "Aucun repère ni fiche lieu disponible à lier."
+    "baseImageAdopted": "Adoptée comme fond de carte. Ouverture de l'Atlas en alignement par les coins."
+    "baseImageFailed": "Impossible de définir le fond de carte : {reason}"
+    "landmarkBound": "Image liée comme visuel de repère pour « {name} »."
+    "landmarkBindFailed": "Échec de liaison au repère : {reason}"
+  "managed":
+    "references": "Références de génération gérées"
+    "savedRecipeHint": "Utilise les images importées du projet. Enregistrer crée une version et recharge Studio manuel ; chargez et sélectionnez cette version avant de générer."
+    "prepareFirst": "Préparez d'abord le modèle image choisi pour vérifier les références locales."
+    "referenceImage": "Image de référence gérée"
+    "chooseImage": "Choisir une image importée"
+    "baseStrength": "Force image de base"
+    "baseNoise": "Bruit image de base"
+    "saveBase": "Sauver comme base"
+    "saveVibe": "Sauver comme réf. Vibe"
+    "savePrecise": "Sauver comme réf. précise"
+    "removeBase": "Retirer la base"
+    "removeReference": "Retirer la référence"
+    "editMode": "Méthode d'affinage"
+    "wholeImage": "Image entière (img2img)"
+    "inpaint": "Zone masquée (inpaint)"
+    "configuredRemoteUnknown": "Mode d'édition configuré en local. Disponibilité du modèle distant non vérifiée."
+    "maskHint": "Importez un masque aux dimensions du recadrage dans Studio manuel. Saisissez le recadrage en pixels de l'image mère ; Main valide et compose l'image finale."
+    "mask": "Masque de recadrage géré"
+    "rect":
+      "x": "Recadrage X"
+      "y": "Recadrage Y"
+      "width": "Largeur recadrage"
+      "height": "Hauteur recadrage"
+    "inpaintStrength": "Force d'inpaint"
+    "fullSize": "Générer à taille du recadrage"
+    "customSize": "Définir taille de génération"
+    "size":
+      "width": "Largeur générée"
+      "height": "Hauteur générée"
+    "invalidMask": "Choisissez un masque assorti et un recadrage source valide d'au moins 64 × 64 px. Dimensions perso multiples de 64 de 64 à 2048, surface max 1536 × 2048 px."
+    "localDerivative": "Résultat source complet local · un échantillon fournisseur"
+    "draftReferenceRestriction": "Le modèle brouillon actuel ne permet pas d'ajouter de référence Vibe ou précise. Choisissez un modèle compatible dans Studio manuel."
+  "workbench":
+    "tabsLabel": "Modes de l'atelier visuel"
+    "submode":
+      "compose": "Composer & générer"
+      "director": "Directeur visuel & couverture"
+      "evolution": "Labo d'évolution de style"
+      "batch": "File par lots & candidats"
+      "publish": "Publication & pack"
+    "bossBlur":
+      "on": "Flou privé actif"
+      "off": "Flou privé coupé"
+      "shieldTitle": "Aperçu masqué"
+      "shieldHint": "Protection de confidentialité active. Le survol ne révèle jamais l'image."
+      "revealOnce": "Voir une fois"
+      "hideAgain": "Remasquer"
+    "detail":
+      "title": "Détails de l'actif & recette"
+      "openButton": "Recette & détails"
+      "close": "Fermer"
+      "resize": "Redimensionner le volet"
+      "tabOverview": "Recette & adoption"
+      "tabStealth": "Restauration Stealth PNG"
+      "tabSpoiler": "Anti-spoiler"
+      "noAsset": "Sélectionnez une image ou déposez un PNG généré pour voir sa recette."
+      "promptPositive": "Prompt positif"
+      "promptNegative": "Prompt négatif"
+      "params": "Paramètres de génération"
+      "derivationChain": "Filiation dérivée"
+      "backlinks": "Références canon"
+      "noBacklinks": "Lié à aucune fiche ni chapitre pour l'instant."
+      "adoptCanon": "Adopter en canon"
+      "adoptTarget": "Emplacement canon cible"
+      "deriveVariant": "Dériver variante"
+      "deriveInpaint": "Inpaint local"
+      "deriveLighting": "Variante d'éclairage"
+      "deriveOutpaint": "Extension cadre"
+      "stealthDropTitle": "Déposez ou choisissez un PNG NovelAI (Stealth PNG & blocs texte pris en charge)"
+      "stealthChooseFile": "Inspecter un PNG"
+      "stealthFound": "Métadonnées de recette extraites sans perte"
+      "stealthNotFound": "Aucune métadonnée NovelAI Stealth PNG ou bloc texte détectée."
+      "stealthRestore": "Restaurer dans le compositeur"
+      "spoilerStageLabel": "Stade / temps actif anti-spoiler"
+      "spoilerStagePlaceholder": "ex. Ch. 12 Éveil, Tome 3 Après-guerre"
+      "spoilerPublicMask": "Déguisement public visible (cache la vraie forme)"
+      "spoilerBlurOverride": "Règle de confidentialité par image"
+      "blurAuto": "Suivre le bouclier global"
+      "blurForceBlur": "Toujours masquer"
+      "blurForceClear": "Toujours afficher"
+      "saveAnnotation": "Enregistrer l'annotation"
+      "spoilerSaveFailed": "Échec de sauvegarde de l’annotation anti-spoiler"
+      originKind:
+        generated: Générée
+        imported: Importée
+        derived: Dérivée
+        cover: Composition de couverture
+      derivationKind:
+        root: Originale
+        variant: Variante
+        inpaint: Retouche locale
+        outpaint: Extension du cadre
+        lighting_variant: Variante lumineuse
+        upscale: Agrandie
+        enhance: Affinée HD
+        director_op: Outil d’image
+        cover_composite: Composition de couverture
+      metadataSource:
+        stealth_png: Recette cachée
+        png_text: Recette intégrée
+        sidecar: Recette du studio
+        none: Sans métadonnées de recette
+      targetKind:
+        project: Projet
+        volume: Volume
+        character: Personnage
+        location: Lieu
+        item: Objet
+        organization: Organisation
+        scene: Scène
+        chapter: Chapitre
+        atlas_map: Carte du monde
+        atlas_object: Repère sur carte
+      paramSeed: Graine {value}
+      paramSteps: Étapes {value}
+      paramCfg: Guidage {value}
+      "savedRecipeTitle": "Recette de génération enregistrée"
+      "loadToTabBtn": "Charger dans un onglet"
+      "forkToTabBtn": "Dériver d’ici"
+      "reverseDnaBtn": "Extraire l’ADN personnage"
+      "reverseDnaApplyBtn": "Remplir l’emplacement ADN"
+      "reverseDnaEmpty": "Aucun tag d’apparence réutilisable trouvé dans les métadonnées de cette image."
+      "reverseDnaFailed": "Échec d’extraction de l’ADN ; vérifiez que l’image contient une recette lisible."
+    "canvas":
+      "title": "Toile d'esquisse & masque d'inpaint"
+      "toolColorBlock": "Bloc couleur doux"
+      "toolLine": "Trait fin"
+      "toolMask": "Pinceau masque"
+      "toolEraser": "Gomme"
+      "toolPin": "Épingle de réf."
+      "brushSize": "Taille pinceau"
+      "undo": "Annuler"
+      "redo": "Rétablir"
+      "clear": "Vider le calque"
+      "toggleGrid": "Règle des tiers"
+      "exportMask": "Exporter masque"
+      "exportSketch": "Exporter esquisse"
+      "seamWarning": "Trait de masque à moins de 32 px du bord : risque de raccord visible. Resserrez le trait ou élargissez la zone."
+      "colorBlockGuide": "Utilisez les 6 blocs sémantiques doux pour placer sujets et lumière (plus fiable qu'un croquis brut ; force recommandée 0,62–0,72)."
+      "semanticPalette": "Palette sémantique"
+      "paletteSky": "Ciel & ambiance"
+      "paletteCharacter": "Personnage avant-plan"
+      "paletteTerrain": "Terrain"
+      "paletteWater": "Eau & aura"
+      "paletteArchitecture": "Architecture & objets"
+      "paletteLight": "Lumière clé"
+      "pinsCount": "{count} épingle(s) placée(s)"
+      "maskReady": "Masque d'inpaint 1-bit exporté"
+    "compare":
+      "curtainMode": "Rideau"
+      "sideBySideMode": "Côte à côte"
+      "backdropChecker": "Damier"
+      "backdropLight": "Clair"
+      "backdropDark": "Sombre"
+      "sliderLabel": "Glisser pour comparer avant/après"
+      "beforeLabel": "Avant"
+      "afterLabel": "Après"
+    "compose":
+      "viewStage": "Vue simple"
+      "viewCompare": "Comparatif A/B"
+      "viewSketch": "Esquisse & masque"
+      "capsuleDna": "ADN personnage"
+      "capsuleOutfit": "Tenue actuelle"
+      "capsuleAtmosphere": "Ambiance scène"
+      "intentPlaceholder": "ex. : Sous un pavillon sous la pluie la nuit, le héros tient une lanterne chaude tandis que la lune argentée coupe la pierre humide."
+      "assembleButton": "Assembler et vérifier le prompt"
+      "assembling": "Assemblage et vérification…"
+      "verifiedBadge": Prompt vérifié · Anti-spoiler actif
+      "opusFreeBadge": Format standard gratuit
+      "estimatedAnlas": "Coût est. : {count} pts"
+      "stopAnlasLabel": Seuil de sécurité du solde
+      "stopAnlasHint": Met automatiquement la génération en pause avant que le solde passe sous ce seuil.
+      stopAnlasPill: "Seuil de sécurité : {count} pts"
+      "textGuardTitle": Texte dans l’image
+      "dictSearchPlaceholder": Rechercher tags ZH/EN, recettes ou conseils de version…
+      "dictTabTags": "Dictionnaire"
+      "dictTabRecipes": "Recettes"
+      "dictTabGuides": "Guides"
+      "dictTabCodex": "Codex personnel"
+      "dictCodexEmpty": "Votre codex personnel est vide. Importez vos notes ou prompts dans Paramètres → Dictionnaire visuel et codex."
+      "coordsTitle": "Grille spatiale 5×5 multi-personnages"
+      "coordsBleedWarning": "Deux personnages sont à moins de 0,18 : risque de mélange de couleurs. Écartez-les."
+      "coordsAutoSeparate": "Écarter automatiquement"
+      "addCharacterSlot": "Ajouter emplacement"
+      "engineLabel": "Moteur cible"
+      "sizePresetLabel": "Format du canevas"
+      "antiSplitLabel": Éviter les cases multiples
+      "compiledPreview": "Aperçu de la charge compilée"
+      "droppedSlopNotice": "{count} jeton(s) creux nettoyé(s) et remplacé(s) par des ancres précises."
+      "stealthQuickDrop": "Restaurer recette depuis PNG"
+      "capsuleAtmospherePlaceholder": "ex. fenêtre au crépuscule, contre-jour doux (optionnel)"
+      "capsuleDnaPlaceholder": "ex. cheveux courts, yeux ambre, profil doux (optionnel)"
+      "capsuleOutfitPlaceholder": "ex. veste quotidienne, accessoire clé (optionnel)"
+      "chapterPrefix": "Chapitre"
+      "directProposalTitle": "Génération simple du studio"
+      "directProposeFailed": "Échec d’envoi de la proposition : {reason}"
+      "directProposeSuccess": Prompt vérifié en file d’accord (est. {estimated} pts · seuil {stopAnlas} pts)
+      "genderFemale": Femme
+      "genderMale": Homme
+      "genderNeutral": Tout sujet
+      "genderTagLabel": Genre du sujet
+      "locationPrefix": "Lieu"
+      "pickCharacterCard": "Choisir une fiche personnage (par emplacement)"
+      "pickSceneOrChapter": "Choisir un lieu ou un chapitre"
+      "styleUnlockedShort": Sans style · Régler
+      "emptyStageTitle": "Aucun aperçu pour le moment"
+      "emptyStageDesc": "Décrivez votre scène à droite et lancez la génération, ou importez une image depuis la barre supérieure."
+      "sizeLandscape": "1216 × 832 (Illustration paysage)"
+      "sizePortrait": 832 × 1216 (Portrait / Couverture 3:4)
+      sizeVertical916: 768 × 1344 (Couverture verticale 9:16)
+      "sizeSquare": "1024 × 1024 (Avatar carré)"
+      "sizeWide": 1408 × 960 (Paysage large)
+      "slotPrefix": "P"
+      "textGuardPlaceholderShort": Texte affiché dans l’image (optionnel)
+      fallbackGuideTextTitle: Protection du texte dans l’image
+      fallbackGuideArtistTitle: Conseil de poids d’artiste
+      engineCustomCompatible: Moteur compatible personnalisé
+      "managedOpsDrawerTitle": "Planification IA multidirection & historique"
+      "managedOpsDrawerSubtitle": "Planification sourcée à la demande, exploration multidirection, inspection pixels et reprise d’historique"
+    "tabs":
+      "barLabel": "Onglets de canevas"
+      "defaultTabTitle": "Canevas {index}"
+      "renameLabel": "Renommer l’onglet de canevas"
+      "tabActions": "Actions de l’onglet"
+      "rename": "Renommer"
+      "duplicate": "Dupliquer l’onglet"
+      "close": "Fermer l’onglet"
+      "newCanvas": "Nouveau canevas"
+    "tagEditor":
+      "tagCount": "{active}/{total} tags"
+      "modeLabel": "Mode d’édition du prompt"
+      "modeBlocks": "Blocs"
+      "modeText": "Texte"
+      "editTagLabel": "Modifier le bloc de tag"
+      "chipHint": "Clic pour activer/couper · Double-clic pour éditer · Glisser ou Alt+←/→ pour réordonner"
+      "decreaseWeight": "Réduire le poids"
+      "increaseWeight": "Augmenter le poids"
+      "removeTag": "Supprimer le tag"
+      "addTagInputLabel": "Ajouter un nouveau tag"
+      "emptyPlaceholder": "Saisissez des tags séparés par virgule/Entrée, ou décrivez en langage naturel…"
+      "appendPlaceholder": "+ Ajouter un tag (virgule ou Entrée)"
+    "aiDraft":
+      "bannerPrefix": "L’IA a mis à jour le prompt : {summary}"
+      "undoBtn": "Annuler"
+    "cabin":
+      "tabsLabel": "Onglets de la cabine de prompt"
+      "tabPrompt": "Prompt"
+      "tabParams": "Param."
+      "tabRefs": "Réfs"
+      "paramsModified": "Paramètres personnalisés"
+      "styleLockChipActive": "Style verrouillé : {name}"
+      "sceneChipDefault": "Lieu / Chapitre"
+      "dictBtn": "Dico"
+      "v5ControlsBtn": "Contrôles"
+      "ctrlVeryAesthetic": "Très esthétique"
+      "ctrlMasterpiece": "Chef-d’œuvre"
+      "ctrlHighComplexity": "Haute complexité"
+      "ctrlCinematicLight": "Lumière cinéma"
+      "ctrlDepthOfField": "Profondeur de champ"
+      "ctrlRimLight": "Contre-jour marqué"
+      "ctrlDynamicAngle": "Angle dynamique"
+      "ctrlDetailedBg": "Décor détaillé"
+      "negativeDefaultHint": "Exclusions qualité par défaut actives (cliquer pour éditer)"
+      "negativePlaceholder": "Éléments à éviter, séparés par des virgules…"
+      "charactersLabel": "Personnages"
+      "addCharShort": "Personnage"
+      "spatialGridBtn": "Grille 5×5"
+      "samplerLabel": "Échantillonneur"
+      "stepsFreeHint": "28 étapes ou moins restent dans la plage gratuite standard"
+      "stepsPaidHint": "Au-delà de 28 étapes, des points supplémentaires sont décomptés"
+      "cfgLabel": "Guidage ({value})"
+      "managedOpsEntryHint": "Besoin d’une planification IA multidirection, d’une revue pixels ou de l’historique ?"
+      "managedOpsEntryBtn": "Planification IA multidirection & historique…"
+      "managedOpsShort": "Plan IA"
+      "baseImageTitle": "Image de base (img2img)"
+      "useCurrentStage": "Utiliser la vue actuelle"
+      "baseImageNone": "Aucune image de base (texte vers image)"
+      "editMaskBtn": "Modifier le masque"
+      "noMaskHint": "Aucun masque d’inpaint. Passez la scène sur « Esquisse & masque » pour le peindre."
+      "drawMaskBtn": "Peindre le masque"
+      "aiAssistBtn": "Tri IA"
+      "aiAssistNoTextModelHint": "Le tri des tags fonctionne hors ligne ; la réécriture et la traduction exigent un modèle texte"
+      "aiAssistTidy": "Trier et normaliser les tags en local"
+      "aiAssistRewrite": "Enrichir et peaufiner la scène par IA"
+      "aiAssistTranslate": "Traduire en tags visuels par IA"
+      "aiAssistEmpty": "Saisissez d’abord un prompt positif avant de trier ou peaufiner."
+      "aiAssistUnavailable": "Aucun modèle texte configuré ni service d’atelier disponible pour réécrire ou traduire."
+      "aiAssistTidyDone": "Tags du prompt triés et normalisés."
+      "aiAssistRewriteDone": "Prompt enrichi par l’IA."
+      "aiAssistTranslateDone": "Prompt traduit en tags visuels."
+    "genBar":
+      "seedLabel": "Graine"
+      "seedRandomPlaceholder": "Graine aléatoire"
+      "randomizeSeed": "Nouvelle graine aléatoire"
+      "configureConnectionBtn": "Configurer la connexion"
+      "generateBtn": "Générer"
+      "moreGenerateActions": "Plus d’options de génération"
+    "stageBar":
+      "collapseCanvas": "Masquer canevas"
+      "expandCanvas": "Afficher canevas"
+      "adoptBtn": "Adopter"
+      "inpaintBtn": "Inpaint"
+      "outpaintBtn": "Outpaint"
+      "inspectBtn": "Inspecter"
+      "managedMediaFoldTitle": "Médias gérés & liaison rapide ({count})"
+    "director":
+      "boardTitle": "Tableau de production du Directeur visuel"
+      "coverTitle": "Studio zones sûres & typographie de couverture"
+      "policyLabel": "Politique du directeur"
+      "policyAutoPropose": Suggérer la liste de plans automatiquement
+      "policyMilestoneOnly": Moments clés uniquement
+      "policyManualOnly": "Liste manuelle seule"
+      "cadenceLabel": "Rythme visuel"
+      "cadenceBalanced": "Feuilleton équilibré"
+      "cadenceLightNovel": "Light novel illustré"
+      "cadenceMilestone": Illustrations de climax clés uniquement
+      "cadenceMinimal": Minimal (Couvertures et avatars)
+      "rescanButton": "Réanalyser les opportunités"
+      estimatedPointsShort: Est. {count} pts
+      "filterAll": "Toutes classes"
+      "filterTierAll": Tous les rôles
+      tier:
+        S: Protagoniste
+        A: Principal
+        B: Récurrent
+        C: Secondaire
+      "dagTitle": Ordre de dessin conseillé
+      "scoreLabel": "Score"
+      "dependsOn": "Dépend de"
+      "enqueueDraft": Ajouter à la file à confirmer
+      "loadToTabBtn": "Éditer dans l’onglet"
+      "enqueuedNotice": Ajouté à la file de confirmation (en attente d’accord)
+      "dismiss": "Reporter"
+      "emptyPlan": Lancez une analyse pour organiser les ressources visuelles conseillées à partir de votre canon.
+      "classLabel":
+        "character_sheet_multi_view": "Planche trois vues"
+        "character_portrait": "Portrait / Avatar"
+        "master_background": "Décor principal"
+        "lighting_variant": "Variante d'éclairage"
+        "event_cg": "Illustration d'événement"
+        "book_cover": "Couverture du livre"
+        "volume_cover": "Couverture de tome"
+      "defaultChapterTitle": "Chapitre {index}"
+      "defaultLightingLabel": "Lanterne sous pluie nocturne"
+      "defaultVolumeTitle": "Tome {index}"
+      "unnamedCharacter": "Personnage sans nom"
+      "unnamedLocation": "Lieu sans nom"
+      listSeparator: ", "
+      signalTag:
+        opening_hook_ch1_3: Scène d'accroche initiale
+        emotional_reservoir_extreme: Tournant émotionnel fort
+        emotional_reservoir_moderate: Forte variation émotionnelle
+        story_unit_or_volume_climax: Climax de chapitre ou volume
+        major_twist_or_unmask: Rebondissement / révélation
+        relationship_shift: Tournant relationnel
+        visual_imagery_density: Forte imagerie visuelle
+        cast_faction_tension: Tension du casting principal
+      rationale:
+        tierSMasterAnchor: Générez d’abord une planche multi-vues ({width}×{height}) pour ce personnage principal afin de fixer visage et tenue dans tout le livre.
+        appearanceDrift: L’apparence a changé depuis le dernier rendu ; actualisez le portrait principal pour garder la cohérence.
+        tierSPortrait: Générez un portrait vertical ({width}×{height}) pour ce personnage principal d’après sa planche de référence.
+        activeEvolutionStage: Le personnage entre dans une nouvelle phase de l’histoire ; générez son portrait d’étape (vérifié anti-spoiler).
+        tierAPortrait: Générez un portrait mi-corps individuel ({width}×{height}) pour cet allié ou rival principal.
+        tierBThresholdMet: Ce personnage récurrent a assez de présence ; placez-le en file d’avatars ({width}×{height}) sans occuper les créneaux d’illustration majeure.
+        tierBBelowThreshold: Ce personnage récurrent a encore peu d’apparitions ; reporté pour l’instant.
+        tierCSkip: Ce personnage secondaire ou ponctuel n’a pas besoin de portrait dédié ; intégrez-le aux scènes de groupe au besoin.
+        masqueradePublicMask: Générez le portrait de déguisement public pour protéger la vraie identité sans spoiler avant la révélation.
+        masqueradeTrueForm: L’histoire a dépassé le point de révélation ; vous pouvez générer le portrait réel sans risque.
+        newVolumeHubLocation: Lieu central du nouveau volume ; créez un décor maître sans personnage ({width}×{height}) réutilisable pour les illustrations et l’éclairage.
+        coreHubLocation: Lieu récurrent clé ; créez un décor maître sans personnage ({width}×{height}) réutilisable pour plusieurs chapitres et variantes lumineuses.
+        oneOffLocationSkip: Lieu ponctuel ignoré en décor maître dédié ; hérite du décor de la région parente.
+        lightingReuseExisting: Correspond à un décor maître existant ; réutilisez-le pour varier l’éclairage tout en gardant l’architecture cohérente.
+        lightingReuseAfterMaster: Dérivez des variantes de météo ou d’heure une fois le décor maître prêt pour la continuité entre chapitres.
+        coverMilestoneA: Titre et accroche prêts ; propose une première couverture conceptuelle ({width}×{height}, avec zones sûres mobiles et calque de titre).
+        coverMilestoneB: Les 3 premiers chapitres sont prêts et le style du livre est verrouillé ; propose une couverture finale de lancement ({width}×{height}).
+        volumeCoverRelay: Ce volume n’a pas encore de couverture ; combinez casting phare et nouveau décor en une couverture de série ({width}×{height}).
+        eventCgColor: Priorité visuelle de scène {score}/100 ; recommandée pour une illustration clé en couleur ({width}×{height}).
+        eventCgColorWithSignals: Priorité visuelle de scène {score}/100 ({signals}) ; recommandée pour une illustration clé en couleur ({width}×{height}).
+        eventCgMono: Priorité visuelle de scène {score}/100 ; recommandée pour une illustration monochrome type croquis ({width}×{height}).
+        eventCgMonoWithSignals: Priorité visuelle de scène {score}/100 ({signals}) ; recommandée pour une illustration monochrome type croquis ({width}×{height}).
+        eventCgCooldown: Proche d’une illustration récente (priorité {score}/100) ; reportée pour éviter la surcharge.
+        eventCgVolumeCap: Limite d’illustrations du volume atteinte (priorité {score}/100) ; régulée automatiquement.
+        eventCgCadenceDisabled: Le rythme visuel actuel privilégie uniquement les couvertures et avatars.
+        eventCgLowScore: Priorité visuelle de scène {score}/100 ; sous le seuil d’une illustration dédiée.
+    "cover":
+      "milestoneLabel": Phase de couverture
+      "milestoneA": Couverture concept
+      "milestoneB": Couverture de lancement
+      "milestoneVolume": "Relais couverture de tome"
+      aspectRatioLabel: Format de couverture
+      aspectRatioOption:
+        3:4: 3:4 Webroman standard (832×1216)
+        2:3: 2:3 Light Novel (832×1216)
+        9:16: 9:16 Vertical / Micro-série (768×1344)
+        1:1: 1:1 Couverture carrée (1024×1024)
+        16:9: 16:9 Bannière large (1344×768)
+      titlePositionLabel: Position du titre
+      titlePositionTop: Haut
+      titlePositionBottom: Bas
+      "schemeTitle": Direction de composition (1 sur 3)
+      "schemeSingle": Foyer unique · Miniature percutante
+      "schemeWorld": "Silhouette d'ambiance monde"
+      "schemeDual": "Tension à deux destins"
+      "renderModeLabel": "Mode de rendu du titre"
+      "renderModeKonva": Fond vierge + Mise en page du titre modifiable (Rec.)
+      "renderModeNative": Dessiner le titre directement dans l’image
+      "safeAreaTitle": Aperçu de zone sûre mobile 100 px sur les plateformes
+      "safeAreaOverlayToggle": "Afficher les repères"
+      "bookTitleLabel": "Titre du livre"
+      "authorNameLabel": "Auteur"
+      "volumeNameLabel": "Tome / sous-titre"
+      "fontStyleLabel": "Style typographique"
+      "fontXianxia": "Sérif calligraphique"
+      "fontModern": "Linéale moderne marquée"
+      "fontRomance": "Sérif éditorial raffiné"
+      "exportComposite": Exporter la couverture composée
+      "enqueueCoverDraft": Ajouter la couverture à la file d’accord
+      "loadToTabBtn": "Affiner la base en onglet"
+      "authorPlaceholder": "Auteur (optionnel)"
+      "backgroundAssetLabel": "Image de fond de couverture"
+      "backgroundAssetNone": "Fond uni / Couverture par défaut"
+      "bookTitlePlaceholder": "Titre du livre"
+      "exportCompositeFailed": "Échec de l’export de couverture : {reason}"
+      "exportCompositeSuccess": "Couverture PNG exportée ({width}×{height})"
+      "exportCompositeSuccessWithPath": "Couverture PNG exportée ({width}×{height}) : {path}"
+      "exportCompositeUnknownError": "La composition n’a produit aucun fichier valide"
+      "legendOcclusion": "Zone de badges"
+      "legendSafeZone": "Zone sûre du titre"
+      "legendSpine": "Axe central B6"
+      "platform":
+        "jjwxc_romance": "Couverture JJWXC épurée"
+        "light_novel_b6": "Couverture Light Novel B6"
+        "qidian_tomato_3_4": "Couverture Webnovel 3:4 (Qidian / Tomato)"
+        vertical_webnovel_9_16: Couverture verticale 9:16 (Webroman / Micro-série)
+      "volumePlaceholder": "Sous-titre du tome (optionnel)"
+      setAsProjectCover: Définir en couverture
+      setAsProjectCoverSandboxDisabled: Impossible de modifier la couverture en mode démo lecture seule
+      exportCompositeCoverUpdated: "Couverture PNG exportée ({width}×{height}) et appliquée au projet : {path}"
+      dualOutputsSavedBadge: 2 fichiers enregistrés
+      dualOutputsSavedTitle: Base sans texte et couverture titrée enregistrées
+      dualCleanBaseLabel: Base vierge (sans texte)
+      dualTitledLabel: Couverture avec titre
+      dualPreviewBtn: Aperçu
+      dualPreviewHideBtn: Masquer
+    "evolution":
+      "title": "Labo d'évolution de style"
+      "subtitle": Ajustez les poids des artistes et triez vite pour fixer un style cohérent sur tout le livre.
+      "modeLabel": Poids de base
+      "leftDispersion": Écart inférieur
+      "rightDispersion": Écart supérieur
+      "softBalance": Équilibre des poids
+      "curveTitle": Aperçu d’échantillonnage des poids
+      "runExplore": "Lancer une manche d'exploration"
+      "runBackcross": Repartir du style initial
+      "triageHint": "Tri clavier : ← Garder parent · ↓ Coup de cœur · → Écarter"
+      "keepBtn": "← Garder"
+      "favoriteBtn": "↓ Coup de cœur"
+      "discardBtn": "→ Écarter"
+      generationBadge: Tour {count}
+      decisionKeep: Gardé comme parent
+      decisionFavorite: Favori
+      decisionDiscard: Écarté
+      "macroTitle": Cartes de prompt et raccourcis
+      "macroPlaceholder": "ex. <Style:Lavis>, <Lumière:Aléatoire>, <Caméra:Séquentiel>"
+      "importPack": "Importer pack .xlsx / JSON"
+      "exportJson": "Exporter pack JSON"
+      "exportXlsx": "Exporter pack .xlsx"
+      "lockBookStyle": "Verrouiller comme style du livre"
+      "stylePackName": "Nom du kit de style"
+      "lockedSuccess": "Verrouillé comme kit de style du livre"
+      "cardsListTitle": Cartes de prompt enregistrées ({count})
+      "cardsResetSuccess": Cartes de prompt et lignée du style initial réinitialisées.
+      "defaultCardCamCategory": "Caméra"
+      "defaultCardCamName": "Profondeur cinéma"
+      "defaultCardLightCategory": "Lumière"
+      "defaultCardLightName": "Lune et lanterne"
+      "defaultCardStyleCategory": "Style"
+      "defaultCardStyleName": "Lavis d’encre"
+      "defaultStylePackNamed": "{name} · Kit de style"
+      "defaultStylePackUnnamed": "Kit de style du livre"
+      "deleteCard": "Supprimer la carte"
+      "exportFailed": "Échec de l’export {format}"
+      "exportJsonEmpty": "L’export JSON est vide"
+      "exportJsonSuccess": "Téléchargé {file} ({count} cartes)"
+      "exportXlsxInvalid": "Données Base64 XLSX vides ou invalides"
+      "exportXlsxSuccess": "Téléchargé {file} ({bytes} octets)"
+      "gen1Backcross": Mélangé au style initial
+      "importPackFailed": "Échec d’import du pack de cartes"
+      "importSuccess": "Importé et enregistré {file} ({count} éléments)"
+      "importXlsxFailed": "Échec d’import du pack XLSX"
+      "noSeedArtistsError": Saisissez des artistes sources, choisissez un pack de style ou gardez des candidats avant d’explorer.
+      "resetCards": "Réinitialiser le pack"
+      "seedArtistsHint": Artistes ou poids séparés par virgules ; combinés à vos choix conservés/favoris lors de l’exploration.
+      "seedArtistsLabel": Artistes sources et style initial
+      "seedArtistsPlaceholder": "ex. artist_a:0.6, artist_b:0.5"
+      "testPaintBtn": "Tester dans un onglet"
+      "testPaintTabTitle": "Test de style #{index}"
+    "batch":
+      "title": "File par lots & candidats"
+      "tabMatrix": Lot par combinaisons
+      "tabMissingCards": "Compléter fiches sans visuel"
+      "tabQueue": "File active & candidats"
+      "totalCombinations": "Combinaisons totales : {count}"
+      "proposeBatch": Préparer le lot et confirmer
+      "confirmDialogTitle": Confirmer le lot et le seuil de sécurité
+      "confirmDialogWarning": Exécution un par un avec pause automatique avant que le solde passe sous le seuil de sécurité.
+      "confirmTotalImages": "Total d'images prévues"
+      "confirmEstimatedAnlas": Points estimés
+      "confirmStopAnlas": Seuil de sécurité du solde
+      "confirmApproveRun": Confirmer et lancer la file
+      "pauseJob": "Pause"
+      "stopJob": "Arrêter"
+      "cancelJob": "Annuler"
+      "reconcileJob": "Rapprocher"
+      "noMissingCards": "Toutes les fiches chargées ont déjà un visuel, ou créez d'abord des fiches."
+      "approveFailed": "Échec de l’exécution du lot : {reason}"
+      "candidatePoolEmpty": "Aucune ressource visuelle pour ce filtre."
+      "candidatePoolTitle": "Galerie des candidats visuels"
+      "compiledPromptSample": Aperçu du prompt vérifié (1er)
+      "defaultActionCloseup": "Gros plan clé"
+      "defaultActionPortrait": "Portrait quotidien"
+      "defaultStyleWatercolor": "Aquarelle limpide"
+      "defaultSubjectCompanion": "Compagnon"
+      "defaultSubjectProtagonist": "Protagoniste"
+      "deleteAsset": "Supprimer"
+      "deleteDialogBody": "Supprimer la ressource « {assetId} » ? Elle sera retirée des candidats et des exports."
+      "deleteDialogConfirm": "Confirmer la suppression"
+      "deleteDialogTitle": "Supprimer la ressource visuelle"
+      "deleteFailed": "Échec de la suppression : {reason}"
+      "deleteSuccess": "Ressource visuelle supprimée : {assetId}"
+      "dimActions": "Axe B · Tenues / Poses (une par ligne)"
+      "dimStyles": "Axe C · Styles / Artistes (un par ligne)"
+      "dimSubjects": "Axe A · Personnages / Sujets (un par ligne)"
+      "favorite": "Favori"
+      "favoriteFailed": "Échec de la mise à jour du favori : {reason}"
+      "favorited": "En favoris"
+      "favoritesOnly": "Favoris seuls"
+      "imageCountValue": "{count} images"
+      "jobProgressSummary": "{completed}/{total} · seuil {stopAnlas} pts"
+      "liveJobsTitle": "Tâches par lot actives"
+      "matrixProposalTitle": Génération par combinaisons ({count} images)
+      "missingCardsProposalTitle": "Lot des fiches sans image ({count} images)"
+      "nextPage": "Suivant"
+      "pageIndicator": "Page {current} / {total}"
+      "pendingProposalsTitle": File en attente d’approbation
+      "prevPage": "Précédent"
+      "proposalSummary": "{count} img · est. {estimated} pts · seuil {stopAnlas} pts"
+      "proposeFailed": "Échec de création du brouillon : {reason}"
+      "repeatFactor": "Répétitions par élément"
+      "resumeFailed": "Échec de reprise du lot : {reason}"
+      "resumeJob": "Reprendre"
+      "runException": "Erreur d’exécution du lot : {reason}"
+      "showAll": "Tout afficher ({count})"
+      "showPaged": "Vue paginée"
+      "statusCompleted": "Lot terminé ({completed}/{total}, seuil de sécurité : {stopAnlas} pts)"
+      "statusFailed": "Échec du lot ({failed}/{total} en échec)"
+      "statusFailedWithReason": "Échec du lot ({completed}/{total}) : {reason}"
+      "statusPartial": "Lot partiel ({completed}/{total} ok, {failed} échecs, {unknown} inconnus)"
+      "statusPartialWithReason": "Lot partiel ({completed}/{total} ok, {failed} échecs, {unknown} inconnus) : {reason}"
+      "statusResuming": "Reprise de la tâche {jobId}…"
+      "statusRunningInQueue": "Confirmé ({total} img, seuil de sécurité : {stopAnlas} pts) ; exécution séquentielle…"
+      "statusStopAnlas": Solde passé sous le seuil de sécurité ({stopAnlas} pts) ; pause de sécurité.
+      "statusStopAnlasWithReason": "Pause de sécurité activée (seuil {stopAnlas} pts) : {reason}"
+      "statusStoppedOrPaused": "Lot arrêté ou en pause ({status}, {completed}/{total} terminés)"
+      "statusSubmitted": "Confirmé et mis en file (seuil de sécurité : {stopAnlas} pts)"
+      "statusUnknown": "Résultat distant incertain ({unknown} à vérifier) ; nouvelle tentative bloquée."
+      "statusUnknownWithReason": "Résultat distant incertain ; reprise auto bloquée pour vérification : {reason}"
+      "stepsLabel": Étapes d’échantillonnage
+      legacyEngineReadonlyBadge: Ancien modèle (lecture seule 0.5.0)
+    "publish":
+      "title": "Publication & dérivés"
+      "hardlinkNotice": "Protection de la bibliothèque d’origine active : les exports isolent des copies avant toute retouche ou suppression des métadonnées, sans toucher aux originaux."
+      "metadataPolicyTitle": Politique de confidentialité des données d’image (exclusif)
+      "policyWipe": "Diffusion publique · Purger toutes métadonnées (recommandé pour publication & partage)"
+      "policyRestore": Archive interne · Conserver les métadonnées de recette d’origine après agrandissement
+      "preflightTitle": "Précontrôle visuel d'export"
+      "runPreflight": "Lancer le précontrôle visuel"
+      "bundleTitle": "Publication & packs dérivés en 1 clic"
+      "exportEpubBundle": "Générer EPUB 3 illustré"
+      "exportPdfBundle": "Générer PDF illustré"
+      "exportPoster": "Exporter affiche personnages"
+      "runPublishPipeline": "Exécuter pipeline & renommer"
+      "renamePreview": "Aperçu du 1er fichier produit"
+      "bundleExportFailed": "Échec d’export du manuscrit illustré {format}"
+      "downloadUnsupported": "Téléchargement navigateur indisponible dans cet environnement"
+      "downloadedBinary": "Téléchargé {file} ({bytes} octets, {count} visuels inclus)"
+      "downloadedPrintableHtml": "HTML imprimable téléchargé : {file} ({count} visuels inclus)"
+      "downloadedText": "Téléchargé {file} ({count} visuels inclus)"
+      "emptyChaptersError": "Aucun texte de chapitre trouvé ; rédigez et enregistrez d’abord vos chapitres."
+      "exportedToPath": "Exporté vers {path} ({count} visuels inclus)"
+      "flushDirtyFailed": "Impossible d’enregistrer les modifications en cours"
+      "includeDate": "Ajouter la date au fichier"
+      "includeSequence": "Ajouter un numéro séquentiel"
+      "noActiveAssetsError": "Aucune ressource visuelle active à publier (générez ou importez d’abord des images)."
+      "noExportPayloadError": "Le processus principal n’a renvoyé ni données ni chemin"
+      "outputDir": "Dossier de sortie"
+      "pdfWriteFailed": "Échec du rendu et de l’enregistrement PDF"
+      "posterExportFailed": "Échec d’export de l’affiche relationnelle"
+      "posterExportedPath": "Affiche exportée vers {path} ({redacted} secrets masqués)"
+      "posterGeneratedPack": "Pack d’affiche {packId} généré ({redacted} secrets masqués)"
+      "preflightIllustrationsCount": "Illustrations : {count}"
+      "preflightIssuesCount": "Alertes : {count}"
+      "preflightNeedsAttention": "Visuels manquants"
+      "preflightPass": "Pré-contrôle visuel validé"
+      "previewCoverLabel": "couverture_finale"
+      "publishRunFailed": "Échec du pipeline de publication"
+      "publishRunSuccess": "{count} éléments traités ({detached} originaux protégés, dossier : {dir})"
+      "toolDownloadable": "Téléchargeable dans Paramètres"
+      toolPendingCalibration: Somme en attente (téléchargement indisponible)
+      toolReinstallRequired: Exécutable manquant (réinstallation requise)
+      "toolReady": Prêt (Local gratuit)
+      upscalerPendingCalibrationGuidance: Le calibrage officiel de l’agrandisseur local est en attente et le téléchargement en un clic est indisponible dans cette version ; vous pouvez exporter directement sans agrandissement.
+      upscalerReinstallGuidance: L’archive précédente de l’agrandisseur ne contient pas d’exécutable valide ; ouvrez « Paramètres → Dictionnaire visuel et outils locaux » pour nettoyer le dossier.
+      upscalerInstallGuidance: Aucun agrandisseur local n’est prêt ; ouvrez « Paramètres → Dictionnaire visuel et outils locaux » pour vérifier l’état de l’agrandissement local gratuit.
+      upscalerNotReadyError: L’agrandisseur local sélectionné n’est pas installé ou son exécutable n’est pas prêt ; requête annulée. Choisissez « Aucun » ou vérifiez l’état dans Paramètres.
+      "untitledBook": "Sans titre"
+      "writeNullComment": "Écrire un marqueur vide après effacement des métadonnées"
+      "toolReadyCustom": Prêt (App locale · Gratuit)
+      "toolCustomBoundBadge": "Binaire local lié"
+      "toolCustomAvailableBadge": "Binaire local pris en charge"
+      "toolCustomPathLabel": "Programme local lié"
+      "toolCustomPathInvalid": "Programme local indisponible"
+      "toolCustomPathInvalidNotice": "L'exécutable local lié est introuvable, déplacé ou sans droit d'exécution. Choisissez un autre programme local ou effacez le chemin."
+      "toolPendingCalibrationWithCustomHint": "Le paquet en ligne vérifié est en attente de calibrage, mais vous pouvez sélectionner un exécutable local existant pour activer l'outil dès maintenant."
+      "toolPickLocalBtn": "Choisir un programme local"
+      "toolChangeLocalBtn": "Changer de programme"
+      "toolClearLocalBtn": "Effacer le chemin local"
+      "toolPickSuccess": "Programme local lié pour « {name} » ({path})."
+      "toolClearSuccess": "Chemin personnalisé effacé pour « {name} »."
+      "toolPickFailed": "Échec de liaison du programme local pour « {name} » : {reason}"
+      "toolClearFailed": "Échec de suppression du chemin personnalisé pour « {name} » : {reason}"
+      "toolVulkanUnavailable": "Vulkan indisponible"
+      "vulkanPrecheckTitle": "Environnement Vulkan Linux incomplet — {name} ne peut pas encore s'exécuter"
+      "vulkanReason_missing_icd": "Aucun manifeste pilote GPU Vulkan (ICD JSON) lisible trouvé dans /usr/share/vulkan/icd.d ou /etc/vulkan/icd.d. Installez le pilote Vulkan de votre GPU (ex. mesa-vulkan-drivers ou pilote Vulkan NVIDIA) puis actualisez."
+      "vulkanReason_missing_libvulkan": "La bibliothèque chargeuse libvulkan.so.1 est introuvable sur ce système. Installez le paquet chargeur Vulkan (ex. libvulkan1 ou vulkan-icd-loader) puis actualisez."
+      "vulkanReason_missing_both": "Le chargeur Vulkan (libvulkan.so.1) et le manifeste pilote GPU (ICD JSON) sont tous deux absents. Installez libvulkan1 / vulkan-icd-loader et votre pilote GPU Vulkan avant de lancer le suréchantillonnage local."
+      "vulkanReason_unknown": "La pré-vérification Vulkan Linux a échoué. Vérifiez que le chargeur Vulkan et le pilote GPU sont bien installés avant d'exécuter cet outil."
+      "upscalerVulkanBlockedGuidance": "L'environnement Vulkan Linux est incomplet : le suréchantillonnage local est mis en pause pour éviter tout plantage. Vous pouvez exporter sans suréchantillonnage."
+    "topbar":
+      "dictionarySettings": "Dictionnaire visuel et codex"
+      "moreActions": "Plus d'actions"
+    workspaceTab:
+      create: Créer et diriger
+    evolutionStrip:
+      title: Évolution d’image
+      empty: Générez ou importez des images pour suivre ici chaque retouche et branche.
+      expandCanvas: Ouvrir le canevas des branches
+      branchSelect: Changer de branche
+      allBranches: Toutes les branches
+      stats: "{branches} branches · {versions} versions · {images} img"
+      forkFromHere: Dériver d’ici
+      diffNone: Version initiale
+      compareBtn: Comparer
+      pickBtn: Choisir ({count})
+      collapse: Réduire la bande
+      expand: Déplier la bande
+      currentNode: Active
+      adoptedCover: Couverture
+      adoptedPortrait: Portrait
+      adoptedScene: Scène
+    branchCanvas:
+      title: Canevas d’évolution par branches
+      subtitle: Toutes les branches sur un canevas · Ctrl/⌘-clic sur deux versions pour les comparer
+      searchPlaceholder: Filtrer par tags, nom de branche ou badge…
+      zoomIn: Zoomer
+      zoomOut: Dézoomer
+      fitView: Ajuster à la vue
+      minimapTitle: Mini-carte
+      collapseSubtree: Réduire ({count})
+      expandSubtree: Déplier ({count})
+      compareHint: "A sélectionnée : {label} — Ctrl/⌘-clic sur une autre version pour comparer"
+      clearCompare: Effacer la sélection
+      forkAction: Dériver ici
+      adoptAsCover: Adopter comme couverture
+      adoptAsPortrait: Adopter comme portrait
+      adoptAsScene: Adopter comme scène
+      renameBranch: Renommer la branche
+      deleteBranch: Supprimer la branche
+      renamePlaceholder: Nouveau nom de branche
+      saveRename: Enregistrer le nom
+      diffHeader: Écarts par rapport au parent
+      noNodes: Aucune version d’évolution. Générez ou importez une image pour commencer à créer des branches.
+      noMatch: Aucune version ne correspond à « {query} ».
+      mainBranch: Principale
+      imageCountBadge: "{count} img"
+      forkCreated: Branche « {name} » créée depuis cette version et réglages chargés.
+      adoptedSuccess: Version adoptée comme {badge}.
+      branchRenamed: Branche renommée en « {name} ».
+      branchDeleted: Branche « {name} » supprimée.
+    branchCompare:
+      title: Comparaison entre branches
+      sideBySide: Côte à côte
+      curtain: Rideau coulissant
+      swapSides: Inverser les côtés
+      leftVersion: Version gauche (A)
+      rightVersion: Version droite (B)
+      candidateNav: "{index}/{total} (← / →)"
+      diffTitle: Différence de recette
+      diffEmpty: Les prompts et paramètres sont identiques entre ces deux versions.
+      diffPositive: Prompt positif
+      diffNegative: Prompt négatif
+      diffParams: Paramètres
+      diffOrderOnly: Seul l’ordre des tags a changé.
+      pickLeft: Utiliser la version gauche
+      pickRight: Utiliser la version droite
+    pickModal:
+      title: Sélecteur de candidates
+      subtitle: Mettez en favori, définissez le focus actif ou adoptez comme Couverture / Portrait / Scène
+      setFocus: Cibler
+      star: Favori
+      starred: En favoris
+      adoptCover: Utiliser en couverture
+      adoptPortrait: Utiliser en portrait
+      adoptScene: Utiliser en scène
+      empty: Aucune image candidate dans cette version pour le moment.
+      countLabel: "{count} candidate(s)"
+    directorTools:
+      triggerBtn: Outils image
+      title: Outils rapides d’image
+      noSource: Sélectionnez d’abord une image avant de lancer un outil.
+      running: Traitement en cours…
+      success: Terminé — {count} nouvelle(s) image(s) créée(s) et reliée(s) à l’arbre d’évolution.
+      failed: "Échec de l’outil : {reason}"
+      bgRemoval: Supprimer l’arrière-plan (3 variantes)
+      emotion: Changer d’expression (24 émotions)
+      lineart: Extraire le lineart
+      sketch: Convertir en croquis
+      colorize: Colorisation auto
+      declutter: Épurer l’image
+      outpaint: Extension sans raccord
+      enhance: Amélioration HD
+      upscale: Agrandir
+      emotionLabel: Expression cible
+      defryLabel: Intensité (0 subtil — 5 fort)
+      promptHintLabel: Indication supplémentaire (optionnel)
+      promptHintPlaceholder: ex. lumière chaude, palette aquarelle douce
+      outpaintDirection: Étendre les bords
+      outpaintTop: Haut
+      outpaintBottom: Bas
+      outpaintLeft: Gauche
+      outpaintRight: Droite
+      enhanceLevel: Force d’affinage
+      runTool: Lancer l’outil
+      emotionNames:
+        neutral: Neutre
+        happy: Joyeux
+        sad: Triste
+        angry: En colère
+        scared: Effrayé
+        surprised: Surpris
+        tired: Fatigué
+        excited: Enthousiaste
+        nervous: Nerveux
+        thinking: Pensif
+        confused: Confus
+        shy: Timide
+        disgusted: Dégoûté
+        smug: Suffisant
+        bored: Ennuyé
+        laughing: Riant
+        irritated: Irrité
+        aroused: Troublé
+        embarrassed: Gêné
+        worried: Inquiet
+        love: Amoureux
+        determined: Déterminé
+        hurt: Blessé
+        playful: Espiègle
+    preciseRef:
+      toggleTitle: Références précises ({count}/{max})
+      hint: Joignez jusqu’à 16 images de référence de personnage, style ou tenue (complète l’ADN de personnage ; +5 pts/img chacune).
+      addFromAsset: Ajouter depuis la bibliothèque
+      pickAssetPlaceholder: Choisir une image du projet en référence…
+      empty: Aucune référence précise ajoutée.
+      kindCharacter: Personnage
+      kindStyle: Style
+      kindCharacterStyle: Personnage et style
+      kindOutfit: Tenue
+      keepOriginalOutfit: Conserver la tenue d’origine
+      strengthLabel: Intensité ({value})
+      fidelityLabel: Fidélité ({value})
+      remove: Retirer
+      extraPoints: "Références : +{count} pts/img"
+    dedup:
+      summary: "{removable} tag(s) en double"
+      summaryWithConflict: "{removable} doublon(s), {conflicts} avec poids différents (conservés)"
+      conflictsOnly: "{conflicts} tag(s) identiques avec poids différents (conservés)"
+      cleanBtn: Dédupliquer
+      cleanedNotice: "{count} tag(s) en double supprimé(s)."
+      redundantTag: Doublon
+      conflictTag: Poids diff.
+    presets:
+      triggerBtn: Extraits / Préréglages
+      title: Extraits et préréglages de prompt
+      tabPositive: Extraits positifs
+      tabNegative: Extraits négatifs
+      tabFull: Préréglages complets
+      saveCurrentBlock: Enregistrer en extrait
+      saveCurrentPreset: Enregistrer le préréglage actuel
+      namePlaceholder: Saisir un nom, ex. Nuit pluvieuse au clair de lune
+      contentPlaceholder: Saisir le texte du prompt…
+      scopeProject: Ce projet
+      scopeGlobal: Global
+      insert: Insérer
+      apply: Charger le préréglage
+      delete: Supprimer
+      emptyBlocks: Aucun extrait enregistré. Sauvegardez des groupes de tags réutilisables ci-dessous.
+      emptyPresets: Aucun préréglage complet enregistré. Capturez votre configuration actuelle en un clic.
+      savedNotice: « {name} » enregistré.
+      appliedNotice: Préréglage « {name} » chargé.
+    pausedQueue:
+      enqueuePausedBtn: En file en pause (lancer plus tard)
+      enqueuedPausedNotice: Ajouté à la file en pause. Reprenez tous les éléments ensemble depuis l’onglet File.
+      pausedQueueBanner: File en pause · {count} élément(s) en attente d’exécution
+      resumeAllBtn: Tout reprendre
+      pauseAllBtn: Mettre en pause
+      resumedNotice: Tâches par lots en file reprises.
+      pausedNotice: File mise en pause ; les nouveaux éléments attendront la reprise.
+  "sandbox":
+    "readonlyBanner": "Mode démo en lecture seule sans frais : explorez librement les 5 sous-modes du Studio visuel, les kits de style et les médias ; l’import, la sauvegarde de brouillons, l’association et la génération d’images ou de lots sont désactivés."
+    "readonlyBannerCompact": "Mode démo en lecture seule sans frais : la navigation est active, mais la génération, les lots et l’enregistrement de brouillons sont désactivés."
+    "readonlyBlockedError": "Le bac à sable démo est en lecture seule ; la génération d’images et l’enregistrement de brouillons sont désactivés."
+
+# ── assets ──
+assets:
+  empty: "Aucun actif"
+  import: "Importer"
+  importTooltip: "Importer des images depuis des fichiers locaux"
+  dropHint: "Glissez des images ici ou importez depuis vos fichiers. Les images générées par l'assistant arrivent ici aussi."
+  refresh: "Actualiser"
+  refreshTooltip: "Réanalyser le dossier des actifs"
+  search: "Rechercher..."
+  filterByGroup: "Filtrer par groupe"
+  name: "Nom"
+  showInFolder: "Afficher dans le dossier"
+  showInFolderTooltip: "Afficher dans l'explorateur système"
+  showInFinder: Afficher dans le Finder
+  showInFinderTooltip: Afficher dans le Finder de macOS
+  save: "Enregistrer"
+  group: "Groupe"
+  groupPlaceholder: "Choisir ou saisir un groupe"
+  groupCharacter: "Personnage"
+  groupScene: "Scène"
+  groupProp: "Objet"
+  description: "Description"
+  descriptionPlaceholder: "Ajouter une description..."
+  ungrouped: "Sans groupe"
+  detailsTooltip: "Afficher et modifier les métadonnées"
+  retryTooltip: "Recharger la miniature"
+  noProject: "Ouvrez d'abord un projet."
+  loadFailed: "Échec de lecture du dossier d'actifs"
+  retry: "Réessayer"
+  gridView: "Grille"
+  listView: "Liste"
+  sortBy: "Trier par"
+  sortName: "Par nom"
+  sortTime: "Par date"
+  noMatchTitle: "Aucun actif correspondant"
+  noMatchBody: "Essayez un autre mot-clé ou effacez recherche et filtres."
+  clearFilters: "Effacer recherche et filtres"
+  importFailed: "Échec de l'import — réessayez."
+  saveFailed: "Échec d'enregistrement — vos modifications sont conservées, vous pouvez réessayer."
+  deleteFailed: "Échec de suppression — réessayez."
+  dropSaveFailed: "Certaines images déposées n'ont pas pu être enregistrées"
+  thumbnailFailed: "Échec de chargement de la miniature"
+  loading: "Lecture de la bibliothèque d'actifs…"
+  viewMode: "Mode d'affichage"
+  details: "Détails"
+  close: "Fermer"
+  discardTitle: "Écarter les modifications non enregistrées ?"
+  discardBody: "Les modifications de nom, groupe ou description de cet actif ne sont pas enregistrées."
+  discardConfirm: "Écarter"
+  noProjectRecord: "Le projet courant n'a pas d'ID — métadonnées impossibles à enregistrer."
+  dropDuplicates: "{count} fichier(s) ignoré(s) — un fichier homonyme existe déjà."
+  dropAborted: "Projet changé — les fichiers déposés restants n'ont pas été importés."
+  atlasSectionTitle: "Actions Atlas mondial"
+  setAsAtlasBase: "🗺️ Définir comme fond de carte"
+  bindAsLandmark: "📍 Lier comme visuel de repère"
+  atlasSelectMapTitle: "Choisir la carte cible"
+  atlasSelectMapLabel: "À quelle carte attribuer cette image de fond ?"
+  atlasSelectMapConfirm: "Définir et aligner les coins"
+  atlasBindLandmarkTitle: "Lier comme visuel de repère"
+  atlasBindLandmarkLabel: "Choisir le lieu ou repère cible"
+  atlasBindLandmarkPlaceholder: "Sélectionner un lieu cible"
+  atlasBindLandmarkConfirm: "Confirmer la liaison"
+  atlasCancel: "Annuler"
+  atlasNoMap: "Ce projet n'a encore aucune carte. Créez-en une d'abord dans l'Atlas."
+  atlasNoLocation: "Aucun repère ni fiche de lieu disponible à lier pour le moment."
+  atlasBaseAdopted: "Adoptée comme fond de carte. Ouverture de l'Atlas en alignement par les coins."
+  atlasBaseFailed: "Impossible de définir le fond de carte : {reason}"
+  atlasLandmarkBound: "Image liée comme visuel de repère pour « {name} »."
+  atlasLandmarkBindFailed: "Échec de liaison au repère : {reason}"
+  atlasLandmarkLinkedBadge: "Repère lié : {name}"
+  centerTitle: "Centre unifié des actifs visuels"
+  legacyFallbackBadge: "Vue de compatibilité par dossier"
+  scopeSwitchLabel: "Sélecteur de portée des actifs"
+  scopeProject: "Projet courant"
+  scopeGlobal: "Kits de style globaux"
+  globalPacksEmpty: "Aucun kit de style global enregistré pour l'instant."
+  globalPackLocked: "Verrouillé pour ce livre"
+  globalPackEngine: "Moteur : {engine}"
+  globalPackArtists: "{count} poids d'artiste(s)"
+  groupingModeLabel: "Regroupement"
+  groupingFolder: "Par dossier"
+  groupingSimilar: "Groupes similaires"
+  groupingOrigin: "Par origine"
+  groupingStyle: "Par kit de style"
+  groupingFlat: "Liste à plat"
+  similarityLabel: "Seuil de similarité pondéré"
+  similarityValue: "{percent}%"
+  clusteringComputing: "Regroupement asynchrone…"
+  clusterSimilarPrefix: "Groupe similaire #{index}"
+  clusterAvgSimilarity: "Moy. {percent}%"
+  originFilterLabel: "Filtrer par origine"
+  originAll: "Toutes origines"
+  originGenerated: "Généré"
+  originImported: "Importé"
+  originInpaint: "Retouche locale"
+  originOutpaint: "Extension cadre"
+  originDirectorOp: "Direction visuelle"
+  originUpscaled: "Agrandissement"
+  originSketchToMap: "Croquis vers carte"
+  originPosterExport: "Export affiche"
+  sortBacklinks: "Par références"
+  zipImport: "Import ZIP"
+  zipImportTooltip: "Importer en lot depuis un ZIP avec déduplication SHA-256"
+  zipExport: "Export ZIP"
+  zipExportTooltip: "Exporter les actifs filtrés avec manifeste en archive ZIP"
+  zipImportEmpty: "Aucune image prise en charge trouvée dans l'archive ZIP choisie."
+  zipImportSuccess: "{count} image(s) importée(s) depuis le ZIP ({skipped} ignorée(s))."
+  zipImportFailed: "Échec de l'import ZIP : {reason}"
+  zipExportEmpty: "Aucune image filtrée à exporter."
+  zipExportSuccess: "{count} image(s) et manifeste exportés en ZIP."
+  zipExportFailed: "Échec de l'export ZIP : {reason}"
+  detailPaneLabel: "Volet de détails d'actif visuel"
+  detailPaneResize: "Redimensionner le volet de détails"
+  detailDimensions: "{width} × {height} · {size}"
+  blurShieldNotice: "Floutage de confidentialité actif"
+  blurRevealBtn: "Afficher temporairement"
+  blurHideBtn: "Rétablir le floutage"
+  dedupSectionTitle: "Dédup. SHA-256 & métadonnées intégrées"
+  dedupUnique: "Actif unique"
+  dedupShared: "Doublon détecté · {count} copies partagées"
+  dedupShaLabel: "Empreinte SHA-256"
+  dedupCopySha: "Copier le SHA-256 complet"
+  dedupShaCopied: "Empreinte SHA-256 copiée."
+  dedupUnindexed: "Pas encore indexé dans SQLite"
+  dedupMetadataSource: "Source des métadonnées"
+  dedupMetaNone: "Aucune métadonnée de génération intégrée"
+  dedupMetaPngText: "Bloc PNG tEXt"
+  dedupMetaPngItxt: "Bloc PNG iTXt"
+  dedupMetaStealthInfo: "NovelAI Stealth Alpha"
+  dedupMetaStealthComp: "NovelAI Stealth compressé"
+  dedupMetaExif: "EXIF / XMP"
+  dedupMetaRecipe: "Instantané recette Closure"
+  dedupSeedLabel: "Graine (Seed)"
+  dedupExtractBtn: "Extraire prompts & métadonnées"
+  dedupExtractDone: "Métadonnées PNG / furtives extraites."
+  dedupExtractNone: "Aucun prompt ni paramètre furtif détecté."
+  dedupExtractFailed: "Échec d'extraction des métadonnées : {reason}"
+  lineageSectionTitle: "Arbre de filiation"
+  lineageEmpty: "Actif racine autonome, sans parent en amont ni dérivé en aval."
+  lineageAncestors: "Parents ({count})"
+  lineageDescendants: "Dérivés ({count})"
+  lineageKindRoot: "Racine"
+  lineageKindVariant: "Variante"
+  lineageKindInpaint: "Retouche locale"
+  lineageKindOutpaint: "Extension cadre"
+  lineageKindUpscale: "Haute résolution"
+  lineageKindEnhance: "Affinage"
+  lineageKindLightingVariant: "Variante d'éclairage"
+  lineageKindDirectorOp: "Direction visuelle"
+  lineageKindSketchToMap: "Croquis vers carte"
+  lineageKindMetadataWipe: "Export public épuré"
+  backlinksSectionTitle: "Références inverses"
+  backlinksCountBadge: "{count} réf."
+  backlinksLoading: "Chargement de la filiation et des références…"
+  backlinksEmpty: "Référencé par aucune couverture, fiche, scène ni carte."
+  backlinkJumpBtn: "Aller"
+  backlinkUnbindBtn: "Délier"
+  backlinkJumpedToast: "Positionné sur la référence : {target}"
+  backlinkKindProjectCover: "Couverture du livre"
+  backlinkKindVolumeCover: "Couverture de tome"
+  backlinkKindCharacterAvatar: "Avatar personnage"
+  backlinkKindCharacterIdentitySheet: "Planche d'identité"
+  backlinkKindCharacterPortrait: "Portrait personnage"
+  backlinkKindCharacterStagePortrait: "Portrait d'étape"
+  backlinkKindCharacterDisguisePortrait: "Portrait déguisé"
+  backlinkKindSceneIllustration: "Illustration de scène"
+  backlinkKindChapterPassage: "Illustration de chapitre"
+  backlinkKindCardVisual: "Visuel de fiche codex"
+  backlinkKindAtlasBase: "Fond de carte"
+  backlinkKindAtlasLandmark: "Visuel de repère"
+  backlinkKindWorldSimEvent: "Visuel d'événement"
+  safeDeleteBtn: "Suppression sûre (Corbeille)"
+  safeDeleteUnavailable: "Ouvrez un projet avant d'utiliser la suppression sûre."
+  sandboxReadonlyBanner: "Mode bac à sable en lecture seule : parcourez, filtrez, regroupez, inspectez les métadonnées et exportez librement ; l'importation, l'édition, la liaison et la suppression sont verrouillées."
+projectTree:
+  title: "Fichiers du projet"
+  chapters: "Chapitres"
+  scenes: "Scènes"
+  assetsDir: "Actifs"
+  projectConfig: "Config du projet"
+  ariaLabel: "Fichiers du projet"
+  unsaved: "Non enregistré"
+  empty: "(vide)"
+  refresh: "Actualiser"
+  deleteFailed: "Échec de suppression"
+  renameFailed: "Échec de renommage"
+  createFailed: "Échec de création"
+  nameExists: "« {name} » existe déjà ici"
+  invalidName: "Le nom ne peut contenir / \\ ni .."
+  deleteFileTitle: "Supprimer le fichier"
+  deleteDirTitle: "Supprimer le dossier"
+  deleteConfirmFile: "Supprimer « {name} » ? Cette action est irréversible."
+  deleteConfirmDir: "Supprimer le dossier « {name} » et tout son contenu ? Cette action est irréversible."
+  noProjectPath: "Aucun projet ouvert."
+  importFailed: "Échec d'importation du fichier"
+  pdfNoPreview: "PDF enregistré dans inbox/ — glissez-le dans le chat pour que l'assistant l'analyse."
+  mapsDir: Atlas du monde
+  settingsDir: Règles de style
+
+# ── inspector ──
+inspector:
+  script:
+    format: "Format"
+fileEditor:
+  readOnly: "Ce type de fichier n'est pas modifiable"
+  convertToMd: "Convertir en Markdown"
+  docxConverted: "Converti en {name}"
+  docxConvertFailed: "Échec de conversion"
+  confirmCloseTitle: "Modifications non enregistrées"
+  confirmCloseDesc: "{name} contient des modifications non enregistrées. Enregistrer avant de fermer ?"
+  cancel: "Annuler"
+  dontSave: "Ne pas enregistrer"
+  save: "Enregistrer"
+  close: "Fermer"
+  closeOthers: "Fermer les autres"
+  closeToRight: "Fermer à droite"
+  reopenClosed: "Rouvrir l'onglet fermé"
+  copyPath: "Copier le chemin"
+  showInExplorer: "Afficher dans l'explorateur"
+  showInFinder: Afficher dans le Finder
+  externalChangedTitle: "Fichier modifié sur le disque"
+  externalChangedDesc: "Ce fichier a été modifié hors de l'éditeur alors que vous avez des modifications non enregistrées."
+  externalDeletedTitle: "Fichier supprimé sur le disque"
+  externalDeletedDesc: "Ce fichier a été supprimé hors de l'éditeur, mais vous avez des modifications non enregistrées."
+  sourceModeTitle: "Ouvert en mode source"
+  sourceModeDesc: "Ce fichier contient des éléments non pris en charge par l'éditeur riche (tableaux, images, HTML brut…). Modifier la source évite toute perte à l'enregistrement."
+  splitNeedsSecondFile: "Ouvrez un autre fichier pour utiliser l'écran scindé — le même fichier ne peut pas s'afficher dans deux volets."
+  reloadFromDisk: "Recharger"
+  keepMine: "Garder mes modifications"
+  saveAnyway: "Enregistrer quand même"
+  saveFailedOnClose: "Enregistrement impossible : {names}. Fermer quand même et perdre ces modifications ?"
+  saveFailedToast: "Échec d'enregistrement : {names}"
+  projectUnsavedOnClose: "Modifications du projet non enregistrées. Fermer quand même et les perdre ?"
+  projectUnsavedToast: "Modifications du projet non enregistrées"
+  openInTab: "Ouvrir dans un onglet"
+  unsavedDot: "Modifications non enregistrées"

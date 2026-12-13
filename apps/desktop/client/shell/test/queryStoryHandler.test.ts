@@ -1,12 +1,19 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EntryHit } from '@orison/shared-contracts';
+import {
+  buildNativeReadContext,
+  type NativeReadContext,
+  type EntryHit,
+} from '@closure/shared-contracts';
+import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 
 // vi.hoisted so the mock factories (which run before imports) can reference the
 // stubs. Mirrors the modelGatewayIpc.test.ts pattern.
-const { getProject, searchClosure, warn } = vi.hoisted(() => ({
+const { getProject, searchClosure, warn, openScope } = vi.hoisted(() => ({
   getProject: vi.fn(),
   searchClosure: vi.fn(),
   warn: vi.fn(),
+  openScope: vi.fn(),
 }));
 
 // Mock the handler's only real dependencies. With closureRetrieval +
@@ -15,8 +22,29 @@ const { getProject, searchClosure, warn } = vi.hoisted(() => ({
 // vitest with NO better-sqlite3 ABI concern and ZERO network. The logger is
 // mocked too so the error-path test does not touch ~/.orison/logs.
 vi.mock('../main/db/projectRepository', () => ({ getProject }));
-vi.mock('../main/db/closureRetrieval', () => ({ searchClosure }));
+vi.mock('../main/db/closureRetrieval', async () => {
+  const actual = await vi.importActual<typeof import('../main/db/closureRetrieval')>(
+    '../main/db/closureRetrieval',
+  );
+  return { searchClosure, sanitizeFtsTerm: actual.sanitizeFtsTerm };
+});
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn }) }));
+
+vi.mock('../main/db/narrativeReadQualification', () => ({
+  NarrativeReadScope: { open: openScope },
+}));
+vi.mock('../main/db/index', () => ({ getDb: () => ({ prepare: () => ({ all: () => [] }) }) }));
+vi.mock('../main/runtime/nativeChapterSourceReceipt', () => ({
+  readNativeChapterProjectDocumentWithSha: () => ({ doc: { asset_cards: [] } }),
+}));
+vi.mock('../main/ipc/modelGatewayIpc', () => ({
+  resolveEmbeddingModel: () => null,
+  resolveRerankModel: () => null,
+}));
+vi.mock('electron', () => ({
+  app: { getPath: () => process.env.TEMP, isPackaged: false },
+  ipcMain: { handle: () => undefined },
+}));
 
 import { queryStoryHandler, formatHitsForLlm } from '../main/ipc/toolHandlers/closureHandlers';
 
@@ -34,12 +62,40 @@ function makeHit(overrides: Partial<EntryHit> = {}): EntryHit {
   };
 }
 
-function ctx(params: Record<string, unknown>, projectDir = '/proj/alpha') {
+// Downstream handler fixture: the host has already qualified this context.
+// Native proof and real SQLite qualification are exercised by retrievalNarrativeEvidence.test.ts.
+function qualifiedContext(): NativeReadContext {
+  const built = buildNativeReadContext({
+    selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
+    projectPath: '/proj/alpha',
+    sessionId: 's1',
+    workId: 'w1',
+    originalRequestId: 'req-1',
+    targetEpisodeId: 'ep-a',
+    episodeOutlines: [{ id: 'ep-a', index: 0 }],
+    novelChapters: [{ id: 'ch-a', sort_order: 0 }],
+    characterCardIds: [],
+    storyTimeEndByEpisode: [],
+    provenance: {
+      source: 'workbench-answer',
+      questionEntryId: '1',
+      answerEntryId: '2',
+      grantedAtMs: 1,
+    },
+    hash: (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
+  });
+  if (!built.ok) throw new Error(built.reason);
+  return built.context;
+}
+
+function ctx(params: Record<string, unknown>, projectDir = '/proj/alpha'): ToolHandlerContext {
   return {
     params,
     projectDir,
     sessionId: 's1',
     abort: new AbortController().signal,
+    readContext: qualifiedContext(),
+    validateReadContext: vi.fn(async () => undefined),
   };
 }
 
@@ -48,6 +104,44 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
     getProject.mockReset();
     searchClosure.mockReset();
     warn.mockReset();
+    openScope
+      .mockReset()
+      .mockImplementation(async (projectId: string, host: ToolHandlerContext) => {
+        if (!host.readContext || !host.validateReadContext)
+          throw new Error('read-context-unavailable');
+        host.abort.throwIfAborted();
+        await host.validateReadContext();
+        return {
+          projectId,
+          host,
+          context: host.readContext,
+          planning: true,
+          effectiveRatingTrack: {
+            track: 'all_ages',
+            allowAdult: false,
+            ratingScope: 'general',
+            source: 'fail_closed',
+          },
+          prepareEntries: async () => ['asset-A', 'asset-B', 'asset-C'],
+          revalidate: host.validateReadContext,
+          diagnostics: { examined: 3, eligible: 3, exclusions: {} },
+          proofs: new Map(
+            ['asset-A', 'asset-B', 'asset-C'].map((entryId) => [
+              entryId,
+              { entryId, label: 'plan-mode', byteStatus: 'unverified' },
+            ]),
+          ),
+        };
+      });
+  });
+
+  it('refuses serialized context without the trusted host callback', async () => {
+    getProject.mockReturnValue({ projectId: 'p1' });
+    const host = ctx({ query: 'texas' });
+    delete host.validateReadContext;
+    const result = await queryStoryHandler(host);
+    expect(result.metadata).toMatchObject({ ok: false, error: 'read-context-unavailable' });
+    expect(searchClosure).not.toHaveBeenCalled();
   });
 
   it('registered project + query + hits -> output carries hit names, metadata.count + hits array', async () => {
@@ -60,15 +154,19 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
 
     const result = await queryStoryHandler(ctx({ query: 'texas ranger' }));
 
-    expect(result.title).toContain('query_story');
+    expect(result.title).toContain('查找依据');
     expect(result.output).toContain('Ranger');
     expect(result.output).toContain('Scout');
     expect(result.metadata?.count).toBe(2);
-    expect(result.metadata?.hits).toBe(hits);
+    expect(result.metadata?.hits).toEqual(hits);
     // searchClosure received the resolved projectId + raw query + passthrough opts.
     // k defaults to 10 via closureStoryQuerySchema (CR-08) when omitted.
     expect(searchClosure).toHaveBeenCalledOnce();
-    expect(searchClosure).toHaveBeenCalledWith('p1', 'texas ranger', { entryType: undefined, k: 10 });
+    expect(searchClosure).toHaveBeenCalledWith(
+      'p1',
+      'texas ranger',
+      expect.objectContaining({ entryType: undefined, k: 10, signal: expect.any(AbortSignal) }),
+    );
   });
 
   it('unregistered project -> friendly "未注册" message, count 0, no retrieval call', async () => {
@@ -76,7 +174,7 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
 
     const result = await queryStoryHandler(ctx({ query: 'texas' }));
 
-    expect(result.output).toBe('当前项目未注册到数据库，无法检索知识库。');
+    expect(result.metadata).toMatchObject({ ok: false, error: 'project-not-registered' });
     expect(result.metadata?.count).toBe(0);
     expect(result.metadata?.hits).toEqual([]);
     expect(searchClosure).not.toHaveBeenCalled();
@@ -86,11 +184,11 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
     getProject.mockReturnValue({ projectId: 'p1' });
 
     const empty = await queryStoryHandler(ctx({ query: '' }));
-    expect(empty.output).toBe('请提供检索查询。');
+    expect(empty.metadata).toMatchObject({ ok: false, error: 'query-required' });
     expect(empty.metadata?.count).toBe(0);
 
     const blank = await queryStoryHandler(ctx({ query: '   ' }));
-    expect(blank.output).toBe('请提供检索查询。');
+    expect(blank.metadata).toMatchObject({ ok: false, error: 'query-required' });
     expect(blank.metadata?.count).toBe(0);
 
     expect(searchClosure).not.toHaveBeenCalled();
@@ -102,7 +200,8 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
 
     const result = await queryStoryHandler(ctx({ query: 'texas' }));
 
-    expect(result.output).toBe('检索失败: vec0 exploded');
+    expect(result.output).toContain('vec0 exploded');
+    expect(result.metadata?.ok).toBe(false);
     expect(result.metadata?.count).toBe(0);
     expect(result.metadata?.hits).toEqual([]);
     expect(result.metadata?.error).toBe('vec0 exploded');
@@ -117,7 +216,11 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
     await queryStoryHandler(ctx({ query: 'texas', entry_type: 'character', k: 5 }));
 
     expect(searchClosure).toHaveBeenCalledOnce();
-    expect(searchClosure).toHaveBeenCalledWith('p1', 'texas', { entryType: 'character', k: 5 });
+    expect(searchClosure).toHaveBeenCalledWith(
+      'p1',
+      'texas',
+      expect.objectContaining({ entryType: 'character', k: 5, signal: expect.any(AbortSignal) }),
+    );
   });
 
   // ── CR-08: k validation (closureStoryQuerySchema clamps k to [1, 50]) ──
@@ -127,7 +230,11 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
 
     await queryStoryHandler(ctx({ query: 'texas', k: -1 }));
 
-    expect(searchClosure).toHaveBeenCalledWith('p1', 'texas', { entryType: undefined, k: 1 });
+    expect(searchClosure).toHaveBeenCalledWith(
+      'p1',
+      'texas',
+      expect.objectContaining({ entryType: undefined, k: 1, signal: expect.any(AbortSignal) }),
+    );
   });
 
   it('clamps k=0 to 1 (never reaches SQL as LIMIT 0 → empty)', async () => {
@@ -136,7 +243,11 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
 
     await queryStoryHandler(ctx({ query: 'texas', k: 0 }));
 
-    expect(searchClosure).toHaveBeenCalledWith('p1', 'texas', { entryType: undefined, k: 1 });
+    expect(searchClosure).toHaveBeenCalledWith(
+      'p1',
+      'texas',
+      expect.objectContaining({ entryType: undefined, k: 1, signal: expect.any(AbortSignal) }),
+    );
   });
 
   it('clamps k=999 down to 50 (LLM context budget cap)', async () => {
@@ -145,7 +256,11 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
 
     await queryStoryHandler(ctx({ query: 'texas', k: 999 }));
 
-    expect(searchClosure).toHaveBeenCalledWith('p1', 'texas', { entryType: undefined, k: 50 });
+    expect(searchClosure).toHaveBeenCalledWith(
+      'p1',
+      'texas',
+      expect.objectContaining({ entryType: undefined, k: 50, signal: expect.any(AbortSignal) }),
+    );
   });
 
   it('defaults k to 10 when omitted', async () => {
@@ -154,7 +269,11 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
 
     await queryStoryHandler(ctx({ query: 'texas' }));
 
-    expect(searchClosure).toHaveBeenCalledWith('p1', 'texas', { entryType: undefined, k: 10 });
+    expect(searchClosure).toHaveBeenCalledWith(
+      'p1',
+      'texas',
+      expect.objectContaining({ entryType: undefined, k: 10, signal: expect.any(AbortSignal) }),
+    );
   });
 
   it('rejects malformed params (non-string query) with a friendly message, never throws', async () => {
@@ -164,7 +283,8 @@ describe('queryStoryHandler (VS1 R5/AC5)', () => {
     // catches it (handleToolExecute does NOT catch handler throws).
     const result = await queryStoryHandler(ctx({ query: 12345 }));
 
-    expect(result.output).toBe('检索参数无效，请提供查询文本。');
+    expect(result.metadata?.ok).toBe(false);
+    expect(result.output).toContain('本次检索不可用');
     expect(result.metadata?.count).toBe(0);
     expect(result.metadata?.hits).toEqual([]);
     expect(searchClosure).not.toHaveBeenCalled();
@@ -178,9 +298,7 @@ describe('formatHitsForLlm (VS1 R5)', () => {
   });
 
   it('renders a hit block with name + type + relevance footer', () => {
-    const out = formatHitsForLlm('texas', [
-      makeHit({ score: 0.0328, vecDistance: 0.001 }),
-    ]);
+    const out = formatHitsForLlm('texas', [makeHit({ score: 0.0328, vecDistance: 0.001 })]);
     expect(out).toContain('## Ranger (character)');
     expect(out).toContain('texas ranger silent hunter');
     expect(out).toContain('_相关性: 0.0328 vec=0.001_');
@@ -246,7 +364,14 @@ describe('formatHitsForLlm (VS1 R5)', () => {
 
   it('mixed hit list: chapter and non-chapter hits each render their own header shape', () => {
     const out = formatHitsForLlm('texas', [
-      makeHit({ sourceKind: 'chapter', name: '第2章·段1', chapterId: 'ch_002', chapterIndex: 1, paraStart: 0, paraEnd: 3 }),
+      makeHit({
+        sourceKind: 'chapter',
+        name: '第2章·段1',
+        chapterId: 'ch_002',
+        chapterIndex: 1,
+        paraStart: 0,
+        paraEnd: 3,
+      }),
       makeHit({ name: 'Ranger' }),
     ]);
     expect(out).toContain('## 第2章·段1（出处：第2章 第1-3段）');

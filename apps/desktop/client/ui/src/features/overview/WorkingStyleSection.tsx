@@ -1,30 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type {
-  ArcTimingAxis,
-  CharacterDepthAxis,
-  CreativePreferences,
-  OutlineDepthAxis,
-  WorldDepthAxis,
-} from '@orison/shared-contracts';
+import { POST_WRITE_DEPTH_AXES, type CreativePreferences } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { Textarea } from '../../shared/components/fluent';
+import { SegmentedControl } from '../../shared/components/SegmentedControl';
+import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 
 /**
- * dogfood R2 #22（用户拍板 A）：工作方式卡——creative_preferences 的总览页显示与直改面。
- *
- * 背景（暗数据问题）：冷启动对话问的四轴偏好落盘后，UI 全库无显示无编辑（消费面只有
- * patch 审核卡的字段名标签）——作者忘了无法查、想改只能再跟 AI 说。
- *
- * 边界（prd R3 用户钉板沿用）：**四轴逐域独立，不搞总档**——推荐套餐（轻装上阵/骨架先行/
- * 深谋远虑）只是对话问询的起手组合，映射未在系统钉死，UI 不做一键切档（避免第三真相源）。
- * absent = 未问 = 标准档（radar 段缺省回退），显示为无高亮 + 行尾提示。
- *
- * 写通道：轴选择离散点击直写 updateField（作者主权直写，mirror 字段锁先例——source:user
- * + undo/版本白拿）；note 是连续文本，blur 落盘（防每键入 undo 栈——updateField 与
- * OverviewPage meta 输入的 updateProjectMeta 不同，进 fieldUndoStack）。
+ * 工作方式卡——creative_preferences 五轴在总览页的细调与展示面板。
+ * 新建项目弹窗负责预设档位粗调，进入项目后可在此按维度独立细调或补充自由备注。
  */
-type AxisKey = 'outline_depth' | 'arc_timing' | 'world_depth' | 'character_depth';
+type AxisKey =
+  | 'outline_depth'
+  | 'arc_timing'
+  | 'world_depth'
+  | 'character_depth'
+  | 'post_write_depth';
 
 const AXES: Array<{
   key: AxisKey;
@@ -61,17 +53,34 @@ const AXES: Array<{
     valueLabelKey: (v) => `overview.workingStyleCharacterDepth_${v}`,
     valueTitleKey: (v) => `overview.workingStyleCharacterDepth_${v}_desc`,
   },
+  {
+    key: 'post_write_depth',
+    labelKey: 'overview.workingStylePostWriteDepth',
+    values: POST_WRITE_DEPTH_AXES,
+    valueLabelKey: (v) => `overview.workingStylePostWriteDepth_${v}`,
+    valueTitleKey: (v) => `overview.workingStylePostWriteDepth_${v}_desc`,
+  },
 ];
 
 export function WorkingStyleSection() {
-  const { prefs, updateField, projectDocumentHydrated } = useAppStore(useShallow((s) => ({
-    prefs: s.creativeFields.creative_preferences as CreativePreferences | undefined,
-    updateField: s.updateField,
-    projectDocumentHydrated: s.projectDocumentHydrated,
-  })));
-  const { t } = useI18n(useAppStore((s) => s.resolvedLocale));
+  const { prefs, updateField, projectDocumentHydrated, currentProject, resolvedLocale } =
+    useAppStore(
+      useShallow((s) => ({
+        prefs: s.creativeFields.creative_preferences as CreativePreferences | undefined,
+        updateField: s.updateField,
+        projectDocumentHydrated: s.projectDocumentHydrated,
+        currentProject: s.currentProject,
+        resolvedLocale: s.resolvedLocale,
+      })),
+    );
+  const { t } = useI18n(resolvedLocale);
+  const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
 
   const setAxis = (axis: AxisKey, value: string) => {
+    if (isSandboxShowcase) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
     if (!projectDocumentHydrated) return;
     updateField('creative_preferences', { ...(prefs ?? {}), [axis]: value });
   };
@@ -86,6 +95,13 @@ export function WorkingStyleSection() {
     }
   }, [prefs?.note]);
   const commitNote = () => {
+    if (isSandboxShowcase) {
+      if (noteDraft !== (prefs?.note ?? '')) {
+        setNoteDraft(prefs?.note ?? '');
+        notifySandboxReadonly(resolvedLocale);
+      }
+      return;
+    }
     if (!projectDocumentHydrated) return;
     const trimmed = noteDraft.trim();
     if (trimmed === (prefs?.note ?? '')) return;
@@ -97,7 +113,7 @@ export function WorkingStyleSection() {
   };
 
   return (
-    <section className="overview-working-style">
+    <section className="overview-working-style closure-card">
       <h3 className="overview-section-title">{t('overview.workingStyleSection')}</h3>
 
       {AXES.map(({ key, labelKey, values, valueLabelKey, valueTitleKey }) => {
@@ -105,35 +121,41 @@ export function WorkingStyleSection() {
         return (
           <div key={key} className="overview-contract-group overview-working-style-axis">
             <span className="overview-contract-label">{t(labelKey)}</span>
-            <div className="overview-working-style-seg" role="radiogroup" aria-label={t(labelKey)}>
-              {values.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="radio"
-                  aria-checked={current === v}
-                  className={`overview-working-style-seg-btn${current === v ? ' is-active' : ''}`}
-                  onClick={() => { setAxis(key, v); }}
-                  title={t(valueTitleKey(v))}
-                >
-                  {t(valueLabelKey(v))}
-                </button>
-              ))}
-              {current === undefined && (
-                <span className="overview-working-style-unset">{t('overview.workingStyleUnset')}</span>
-              )}
-            </div>
+            <SegmentedControl
+              variant="pill"
+              size="md"
+              className="overview-working-style-seg"
+              aria-label={t(labelKey)}
+              value={current}
+              onChange={(v) => {
+                setAxis(key, v);
+              }}
+              options={values.map((v) => ({
+                value: v,
+                label: t(valueLabelKey(v)),
+                title: t(valueTitleKey(v)),
+              }))}
+              trailing={
+                current === undefined ? (
+                  <span className="overview-working-style-unset">
+                    {t('overview.workingStyleUnset')}
+                  </span>
+                ) : undefined
+              }
+            />
           </div>
         );
       })}
 
       <div className="overview-contract-group">
         <span className="overview-contract-label">{t('overview.workingStyleNote')}</span>
-        <textarea
+        <Textarea
           className="overview-working-style-note"
           placeholder={t('overview.workingStyleNotePlaceholder')}
           value={noteDraft}
-          onChange={(e) => { setNoteDraft(e.target.value); }}
+          onChange={(e) => {
+            setNoteDraft(e.target.value);
+          }}
           onBlur={commitNote}
           rows={2}
         />

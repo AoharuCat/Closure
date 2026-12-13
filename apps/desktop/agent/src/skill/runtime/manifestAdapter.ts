@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { SessionPermissionMode } from '../../runtime/toolPolicy';
 import { normalizeSkill } from './normalize';
 import type { NormalizedSkill, SkillWorkflowMode } from '../types';
 
@@ -14,7 +15,25 @@ interface ManifestSkillShape {
   assets?: string[];
   allowedTools?: string[];
   visibility?: 'visible' | 'hidden';
-  permission?: 'readonly' | 'suggest' | 'auto';
+  permission?: SessionPermissionMode | string;
+  kind?: string;
+  appliesTo?: string;
+  produces?: string;
+}
+
+function normalizePermission(value: unknown): SessionPermissionMode | undefined {
+  if (typeof value !== 'string') return undefined;
+  const raw = value.trim().toLowerCase();
+  if (
+    raw === 'discussion' ||
+    raw === 'execution' ||
+    raw === 'readonly' ||
+    raw === 'suggest' ||
+    raw === 'auto'
+  ) {
+    return raw;
+  }
+  return undefined;
 }
 
 export async function loadManifestSkill(manifestPath: string): Promise<NormalizedSkill> {
@@ -35,6 +54,18 @@ export async function loadManifestSkill(manifestPath: string): Promise<Normalize
     assets: manifest.assets ?? [],
     allowedTools: manifest.allowedTools,
     visibility: manifest.visibility,
-    permission: manifest.permission,
+    permission: normalizePermission(manifest.permission),
+    kind:
+      typeof manifest.kind === 'string' && manifest.kind.trim().toLowerCase() === 'methodology'
+        ? 'methodology'
+        : undefined,
+    appliesTo: typeof manifest.appliesTo === 'string' ? manifest.appliesTo : undefined,
+    produces: normalizeProduces(manifest.produces),
   });
+}
+
+function normalizeProduces(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }

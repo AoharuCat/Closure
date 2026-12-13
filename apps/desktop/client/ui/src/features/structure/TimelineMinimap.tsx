@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { SceneLine } from '@orison/shared-contracts';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import type { SceneLine } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import type { CausalCardData } from './workbenchLayout';
 import { lineHueIndex } from './linePalette';
 import { nominalTimelineRegionWidth, TIMELINE_GEOMETRY } from './timelineGeometry';
+import { WORKBENCH_GEOMETRY } from './workbenchLayout';
 import type { VolumeBand } from './volumeBands';
 
 /**
- * dogfood R2 批次 B（SP-5 迷你地图）→ 08-26 批 8（implement 8.7）页级恒驻：
- * 全书压缩条挂 `.structure-page` 直子（chrome 带：zoombar 之后、legend 之前——
- * 带位理由见 StructurePage 落地注），sticky top+left 双轴钉驻——纵横任意滚动
+ * dogfood R2 批次 B（SP-5 迷你地图）→ 08-26 批 8（implement 8.7）页级恒驻 →
+ * W10（design §15.2）：全书压缩条移出滚动容器，成为不滚动页头 `.structure-header`
+ * 里的整宽平铺细条（工具条之下；不再 sticky、不再是悬浮亚克力卡）——纵横任意滚动
  * 位置都可 seek/拖动（#37 恒可发现）。每场景一枚 3px 色块按所属线着色；卷分段
- * 刻度线 + 半透明 accent 视口框随页滚动联动。
+ * 刻度线 + 半透明 accent 视口框随页滚动联动。滚动容器 `.structure-page` 经
+ * `scrollContainerRef` 注入（minimap 已不在它的 DOM 子树里，祖先查找不再成立）。
  *
  * #51：卷名小字退役——刻度只画 1px 界线。#41：块分线行（每线一行细带）。
  *
@@ -51,7 +53,7 @@ export const MINIMAP_TRACK_HEIGHT = 26;
  */
 export function minimapLaneRow(
   laneIndex: number,
-  laneCount: number
+  laneCount: number,
 ): { top: number; height: number } {
   const lanes = Math.max(1, laneCount);
   const row = Math.floor(MINIMAP_TRACK_HEIGHT / lanes);
@@ -77,7 +79,7 @@ export function minimapViewportBox(
   scrollLeft: number,
   viewportWidth: number,
   timelineContentWidth: number,
-  trackWidth: number
+  trackWidth: number,
 ): { left: number; width: number } {
   const W = Math.max(1, timelineContentWidth);
   const clampedLeft = Math.min(Math.max(scrollLeft, 0), W);
@@ -102,7 +104,7 @@ export function scrollLeftForMinimapX(
   x: number,
   trackWidth: number,
   timelineContentWidth: number,
-  viewportWidth: number
+  viewportWidth: number,
 ): number {
   const frac = Math.min(Math.max(x / Math.max(1, trackWidth), 0), 1);
   return Math.max(0, Math.round(frac * timelineContentWidth - viewportWidth / 2));
@@ -129,11 +131,24 @@ type TimelineMinimapProps = {
   /** i18n：轨道悬停 tooltip（R4/AC6 可发现性）。 */
   seekHint: string;
   /**
-   * i18n：容器 title（T20 发现批9——可见 chrome 小卡形态的可发现性半边）。
-   * 悬停在轨道上显示 seekHint（轨道占卡面绝大部分）；本 title 覆盖卡缘/内衬区
-   * ——「这块卡片是什么」的即时答案（「小地图」）。
+   * i18n：容器 title（T20 发现批9——可见 chrome 的可发现性半边）。
+   * 悬停在轨道上显示 seekHint；本 title 覆盖条带空白区——「这条是什么」的即时
+   * 答案（「小地图」）。
    */
   containerTitle: string;
+  /**
+   * W10：结构页唯一滚动容器 `.structure-page`（StructurePage 持有的 ref）。视口框
+   * 监听其 scroll、seek 写其 scrollLeft、内容宽实测在其子树里找首个
+   * `.structure-skeleton`。
+   */
+  scrollContainerRef: RefObject<HTMLElement | null>;
+  /**
+   * W10（design §15.5）：当前待编排列宽（名义内容宽回退表的末项——与宿主模板同源
+   * pendingColumnWidthFor）。缺省 = 定宽 220。
+   */
+  pendingColumnWidth?: number;
+  /** WP-1 反叠层默认收起：true 时保留挂载与 seek/RO 契约但隐藏条带高度。 */
+  hidden?: boolean;
 };
 
 export function TimelineMinimap({
@@ -146,8 +161,10 @@ export function TimelineMinimap({
   ariaLabel,
   seekHint,
   containerTitle,
+  scrollContainerRef,
+  pendingColumnWidth = WORKBENCH_GEOMETRY.pendingColumnWidth,
+  hidden = false,
 }: TimelineMinimapProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
   const [viewportBox, setViewportBox] = useState({ left: 0, width: 0 });
@@ -183,9 +200,9 @@ export function TimelineMinimap({
   // 线拿 rect，画布一经缩放即互相漂移）。锁定：÷zoom 公式改动必须连 AssocLayer
   // 的端点/尺寸换算一起改（#79 只换测量元素、不动公式——正是此边界）。
   useEffect(() => {
-    const skeleton = rootRef.current
-      ?.closest<HTMLElement>('.structure-page')
-      ?.querySelector<HTMLElement>('.structure-skeleton');
+    // W10：页头移出滚动容器后经注入 ref 取页（DOM 序首个 skeleton = 因果区；区收起
+    // 只裁切主体、区段本身仍横跨共享轨道——宽度照常可量）。
+    const skeleton = scrollContainerRef.current?.querySelector<HTMLElement>('.structure-skeleton');
     if (!skeleton || typeof ResizeObserver === 'undefined') return;
     let cancelled = false;
     const zoomSafe = canvasZoom > 0 && Number.isFinite(canvasZoom) ? canvasZoom : Number.EPSILON;
@@ -199,14 +216,17 @@ export function TimelineMinimap({
       cancelled = true;
       ro.disconnect();
     };
-  }, [canvasZoom]);
+  }, [canvasZoom, scrollContainerRef]);
 
   const trackWidth = minimapTrackWidth(columnCount);
   // 时间线区域在页内容里的宽度：优先运行时实测（.structure-skeleton 屏矩形 ÷ zoom
   // ——#79 根修：量内容载具不量被钳的 canvas 盒，量纲口径见上方实测 effect 处注），
   // 无 RO/jsdom 回退名义估算（纯函数单源）。
   // 名义参数 = 章轨道数 = columnCount - 1（共享轨道基数减待编排列）。
-  const nominalRegionWidth = nominalTimelineRegionWidth(Math.max(0, columnCount - 1));
+  const nominalRegionWidth = nominalTimelineRegionWidth(
+    Math.max(0, columnCount - 1),
+    pendingColumnWidth,
+  );
   const [measuredRegionWidth, setMeasuredRegionWidth] = useState(0);
   const contentWidth = measuredRegionWidth > 0 ? measuredRegionWidth : nominalRegionWidth;
 
@@ -234,25 +254,26 @@ export function TimelineMinimap({
       // 压缩读法——旧跨线叠罗汉已由分行消解）。
       const laneIdx = laneIndexByLine.get(cell.lineId) ?? 0;
       const { top, height } = minimapLaneRow(laneIdx, laneOrder.length);
-      return [{
-        key: `${cell.nodeId}|${cell.lineId}|${cell.subIndex}`,
-        nodeId: cell.nodeId,
-        colorIndex: lineHueIndex(cell.lineId),
-        top,
-        height,
-        left: cIdx * minimapColSlotWidth + (cell.subIndex > 0 ? 1 : 0),
-        title: `${lineNameById.get(cell.lineId) ?? cell.lineId} · ${cell.nodeId}`,
-      }];
+      return [
+        {
+          key: `${cell.nodeId}|${cell.lineId}|${cell.subIndex}`,
+          nodeId: cell.nodeId,
+          colorIndex: lineHueIndex(cell.lineId),
+          top,
+          height,
+          left: cIdx * minimapColSlotWidth + (cell.subIndex > 0 ? 1 : 0),
+          title: `${lineNameById.get(cell.lineId) ?? cell.lineId} · ${cell.nodeId}`,
+        },
+      ];
     });
   }, [cells, colIndex, lineNameById, laneIndexByLine, laneOrder.length]);
 
-  // 视口框随页滚动联动：监听 .structure-page scroll（dispatch 指定）；挂载时
-  // 先读一次初始位。屏 px（scrollLeft/clientWidth）÷zoom 归一到自然量纲再进纯
-  // 函数（视口框的 left/width 落在被缩放的轨道里，自然 px 视觉上随轨道同比——
-  // 映射自洽）。zoom 变化也触发重算（dep）。隔离面板测试（无 .structure-page
-  // 祖先）下 closest 返回 null → 静默不接线，块/刻度照常渲染。
+  // 视口框随页滚动联动：监听 .structure-page scroll（经注入 ref）；挂载时先读
+  // 一次初始位。屏 px（scrollLeft/clientWidth）÷zoom 归一到自然量纲再进纯函数
+  // （视口框的 left/width 落在被缩放的轨道里，自然 px 视觉上随轨道同比——映射
+  // 自洽）。zoom 变化也触发重算（dep）。ref 未就绪 → 静默不接线，块/刻度照常渲染。
   useEffect(() => {
-    const page = rootRef.current?.closest<HTMLElement>('.structure-page') ?? null;
+    const page = scrollContainerRef.current;
     if (!page) return;
     const update = () => {
       setViewportBox(
@@ -260,18 +281,18 @@ export function TimelineMinimap({
           page.scrollLeft / canvasZoom,
           page.clientWidth / canvasZoom,
           contentWidth,
-          trackWidth
-        )
+          trackWidth,
+        ),
       );
     };
     update();
     page.addEventListener('scroll', update, { passive: true });
     return () => page.removeEventListener('scroll', update);
-  }, [contentWidth, trackWidth, canvasZoom]);
+  }, [contentWidth, trackWidth, canvasZoom, scrollContainerRef]);
 
   /** 轨道 x → page.scrollLeft（点击与拖动共用一条换算路径；两端各做一次屏↔自然换算）。 */
   const seek = (clientX: number) => {
-    const page = rootRef.current?.closest<HTMLElement>('.structure-page');
+    const page = scrollContainerRef.current;
     const track = trackRef.current;
     if (!page || !track) return;
     // 防御：个别引擎/测试环境的 pointer 事件不带坐标（clientX undefined）——
@@ -285,7 +306,7 @@ export function TimelineMinimap({
       xNatural,
       trackWidth,
       contentWidth,
-      page.clientWidth / canvasZoom
+      page.clientWidth / canvasZoom,
     );
     page.scrollLeft = Math.round(targetNatural * canvasZoom);
   };
@@ -325,9 +346,9 @@ export function TimelineMinimap({
   }, []);
 
   return (
-    // T20（发现批9）：容器携带 title + CSS 四边框/圆角/实底小卡形态——「来历不明的
-    // 无框浅色条」判读的消解（容器 chrome 见 structure.css .timeline-minimap 段注）。
-    <div className="timeline-minimap" ref={rootRef} title={containerTitle}>
+    // W10（design §15.2）：整宽平铺细条（页头内、底部细线由页头承担）；容器 title
+    // 回答「这条是什么」（T20 可发现性半边保留）。
+    <div className="timeline-minimap" title={containerTitle} hidden={hidden || undefined}>
       <div
         className="timeline-minimap-track"
         ref={trackRef}

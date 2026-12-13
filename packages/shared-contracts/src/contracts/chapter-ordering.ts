@@ -27,6 +27,20 @@
 //   前置（波3-B/C：no-chapter + countChaptersAtSortOrder===0 + wouldChapterLandAtOrder 通过 →
 //   自动建章；守卫不过 → 维持现状告警不建）。
 
+import { chapterFrontmatterInner } from './chapter-frontmatter';
+
+const ORDER_RE = /^order:\s*([0-9]+)\s*$/m;
+
+/** Existing disk-derivation order parser: no YAML coercion or new accepted order syntax. */
+export function parseChapterFrontmatterOrder(text: string): number | null {
+  const frontmatter = chapterFrontmatterInner(text);
+  if (!frontmatter) return null;
+  const raw = frontmatter.match(ORDER_RE)?.[1];
+  if (!raw) return null;
+  const order = Number.parseInt(raw, 10);
+  return Number.isFinite(order) ? order : null;
+}
+
 /** 章序排序输入的轻量章描述（ui DiskChapter 满足；结构 typing 避免跨包拉 UI store 类型）。 */
 export interface ChapterOrderingEntry {
   /** 章 id（文件名去 .md；身份标识，不参与排序）。 */

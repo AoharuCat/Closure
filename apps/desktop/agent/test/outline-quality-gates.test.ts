@@ -39,7 +39,9 @@ const COMPLETE_OUTLINE = {
     { type: 'secondary-anchor', label: '   ', description: '缺 label 的次锚点不拖累 gate' },
   ],
   ending_direction: '悲剧式圆满：本源夺回，师门已空，主角带着废土走向新的山门',
-  phases: [{ id: 'p1', title: '卷一', goal: '察觉本源被夺', climax: '山门对峙', hook: '师尊的真面目' }],
+  phases: [
+    { id: 'p1', title: '卷一', goal: '察觉本源被夺', climax: '山门对峙', hook: '师尊的真面目' },
+  ],
 };
 
 /** shell outlineUpdateHandler 返回形态的基线 envelope（mock 载荷，mirror 真实 metadata 形状）。 */
@@ -69,7 +71,9 @@ describe('validateOutlineQualityGates（纯函数，三 gate 各态）', () => {
 
   it('缺一：仅缺 major_turning_points → 单议题且 code 对应', () => {
     const { major_turning_points: _omit, ...rest } = COMPLETE_OUTLINE;
-    expect(validateOutlineQualityGates(rest).map((i) => i.code)).toEqual(['has_major_turning_points']);
+    expect(validateOutlineQualityGates(rest).map((i) => i.code)).toEqual([
+      'has_major_turning_points',
+    ]);
   });
 
   it('缺一：仅缺 ending_direction → 单议题且 code 对应', () => {
@@ -87,13 +91,23 @@ describe('validateOutlineQualityGates（纯函数，三 gate 各态）', () => {
   });
 
   it('空白串视同缺失（trim 后判空）：central_conflict 纯空白 → 议题', () => {
-    const issues = validateOutlineQualityGates({ ...COMPLETE_OUTLINE, central_conflict: '   \n\t ' });
+    const issues = validateOutlineQualityGates({
+      ...COMPLETE_OUTLINE,
+      central_conflict: '   \n\t ',
+    });
     expect(issues.map((i) => i.code)).toEqual(['has_central_conflict']);
   });
 
   it('major_turning_points 各坏态：非数组 / 空数组 / 全项无 label → 议题；一项有 label 即过', () => {
-    for (const bad of ['not-an-array', [], [{ type: 'core-anchor' }, { type: 'fork-point', label: '' }]]) {
-      const issues = validateOutlineQualityGates({ ...COMPLETE_OUTLINE, major_turning_points: bad });
+    for (const bad of [
+      'not-an-array',
+      [],
+      [{ type: 'core-anchor' }, { type: 'fork-point', label: '' }],
+    ]) {
+      const issues = validateOutlineQualityGates({
+        ...COMPLETE_OUTLINE,
+        major_turning_points: bad,
+      });
       expect(issues.map((i) => i.code)).toEqual(['has_major_turning_points']);
     }
     const pass = validateOutlineQualityGates({
@@ -151,7 +165,8 @@ describe('attachOutlineQualityGates（tool result 挂 warn，不阻断）', () =
     expect(enriched.output).toContain('不阻断');
     expect(enriched.output).toContain('大纲缺核心冲突');
     expect(enriched.output).toContain('建议：');
-    const issues = (enriched.metadata as { qualityGateIssues?: OutlineQualityGateIssue[] }).qualityGateIssues;
+    const issues = (enriched.metadata as { qualityGateIssues?: OutlineQualityGateIssue[] })
+      .qualityGateIssues;
     expect(issues).toHaveLength(3);
     expect(issues!.map((i) => i.code)).toEqual([
       'has_central_conflict',
@@ -190,7 +205,10 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
       if (toolId === 'outline_read') {
         return {
           title: 'outline_read',
-          output: current === null ? '项目尚未建立大纲（outline 为空）。' : JSON.stringify(current, null, 2),
+          output:
+            current === null
+              ? '项目尚未建立大纲（outline 为空）。'
+              : JSON.stringify(current, null, 2),
         };
       }
       return updateResult ?? baselineEnvelope((params as { outline?: unknown }).outline);
@@ -200,10 +218,9 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
   it('全过：shell envelope 原样透传（output 逐字 + metadata 无 qualityGateIssues 键）', async () => {
     routeRemote(COMPLETE_OUTLINE);
 
-    const result = await registry.get('outline_update')!.execute(
-      { outline: COMPLETE_OUTLINE },
-      ctx,
-    );
+    const result = await registry
+      .get('outline_update')!
+      .execute({ outline: COMPLETE_OUTLINE }, ctx);
 
     // 转发契约：update 调用同 toolId + 参数原样（包装不改执行路径）；outline_read 是 CR-7 的
     // 现值读取（只在 envelope 确认后发——见 CR-8 测试的反向断言）。
@@ -227,7 +244,9 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
     expect(result.output).toContain('大纲质量提示');
     expect(result.output).toContain('大纲缺结局方向——长篇没有终点站，中段会失去引力');
     const meta = result.metadata as {
-      type?: string; field?: string; action?: string;
+      type?: string;
+      field?: string;
+      action?: string;
       qualityGateIssues?: OutlineQualityGateIssue[];
     };
     expect(meta.type).toBe('field_patch');
@@ -254,7 +273,8 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
 
     const result = await registry.get('outline_update')!.execute({ outline: wiping }, ctx);
 
-    const issues = (result.metadata as { qualityGateIssues?: OutlineQualityGateIssue[] }).qualityGateIssues;
+    const issues = (result.metadata as { qualityGateIssues?: OutlineQualityGateIssue[] })
+      .qualityGateIssues;
     expect(issues!.map((i) => i.code)).toEqual(['has_central_conflict']);
   });
 
@@ -267,7 +287,9 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
     const result = await registry.get('outline_update')!.execute({ outline: { phases: [] } }, ctx);
 
     expect(result.output).toContain('大纲质量提示');
-    expect((result.metadata as { qualityGateIssues?: OutlineQualityGateIssue[] }).qualityGateIssues).toHaveLength(3);
+    expect(
+      (result.metadata as { qualityGateIssues?: OutlineQualityGateIssue[] }).qualityGateIssues,
+    ).toHaveLength(3);
   });
 
   it('CR-8：error/failure 形结果（未 stage patch）直返——不贴 qualityGateIssues/warn 文本，且不读现值', async () => {
@@ -278,10 +300,9 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
     };
     routeRemote(COMPLETE_OUTLINE, failed);
 
-    const result = await registry.get('outline_update')!.execute(
-      { outline: { phases: [] } as unknown as Record<string, unknown> },
-      ctx,
-    );
+    const result = await registry
+      .get('outline_update')!
+      .execute({ outline: { phases: [] } as unknown as Record<string, unknown> }, ctx);
 
     // 原样返回（同一引用）+ 只有 update 一跳（读现值在 envelope 判定之后，失败路径零额外 IPC）。
     expect(result as unknown as Record<string, unknown>).toBe(failed);
@@ -293,13 +314,19 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
   it('注册面 CR-1：schema 全量收紧——缺核心字段的载荷被 zod 拒掉（全量替换语义的防抹掉闸）', () => {
     const tool = registry.get('outline_update')!;
     expect(tool.id).toBe('outline_update');
-    expect(tool.description).toContain('Propose an update to the project outline');
-    // description 同步注明全量替换语义 + 部分更新先 outline_read 再全量回写（CR-1）。
+    expect(tool.description).toContain('Apply an update to the project outline');
+    // description 同步注明全量替换语义 + 部分更新先 inspect_plot({ mode: "outline" }) 再全量回写（CR-1 / Wave 10）。
     expect(tool.description).toContain('FULL-REPLACE');
-    expect(tool.description).toContain('outline_read');
+    expect(tool.description).toContain('inspect_plot({ mode: "outline" })');
+    expect(tool.description).not.toContain('outline_read');
     // 全量载荷过；缺任一核心字段 → 拒。
     expect(tool.parameters.safeParse({ outline: COMPLETE_OUTLINE }).success).toBe(true);
-    for (const key of ['phases', 'central_conflict', 'major_turning_points', 'ending_direction'] as const) {
+    for (const key of [
+      'phases',
+      'central_conflict',
+      'major_turning_points',
+      'ending_direction',
+    ] as const) {
       const { [key]: _omit, ...rest } = COMPLETE_OUTLINE;
       expect(tool.parameters.safeParse({ outline: rest }).success).toBe(false);
     }
@@ -312,7 +339,9 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
     };
     expect(tool.parameters.safeParse({ outline: coreOnly }).success).toBe(true);
     // major_turning_points 允许空数组——真无锚点显式给 []（防的是沉默漏发抹掉既有锚点）。
-    expect(tool.parameters.safeParse({ outline: { ...coreOnly, major_turning_points: [] } }).success).toBe(true);
+    expect(
+      tool.parameters.safeParse({ outline: { ...coreOnly, major_turning_points: [] } }).success,
+    ).toBe(true);
   });
 
   it('outlineUpdateWithQualityGates 工厂转发语义：注入 fn 抛错时原样穿透（包装不吞错）', async () => {

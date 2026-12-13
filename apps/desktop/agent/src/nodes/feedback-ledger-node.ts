@@ -1,38 +1,17 @@
-import type { ReusableAgentNodeContract, FeedbackArtifactKey } from '@orison/shared-contracts';
-import { FEEDBACK_LEDGER_ARTIFACT_KEYS } from '@orison/shared-contracts';
+import type { ReusableAgentNodeContract, FeedbackArtifactKey } from '@closure/shared-contracts';
+import { FEEDBACK_LEDGER_ARTIFACT_KEYS } from '@closure/shared-contracts';
 import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
 import { registry } from '../tool/registry';
+import { executeChainToolCall } from '../gateway';
 import { logger } from '../logger';
-
-// ── Story 7.4 cross-chapter feedback ledger 节点（design §2.2 / ADR-3）──
-//
-// chapter-chain 链尾**纯代码节点**（无 LLM generate，mirror storySync / emotion-verify-node 机械节点）。
-// 挂 completeness-verify-node 后（idx16，revision 闭环外，跑一次不参与改稿重跑）。读 run.artifacts 三 key
-// （review.latest / emotion_verify_result / completeness_verify_result）→ 经 feedback_ledger_write builtin 写
-// closure_feedback_ledger 表（per-episode per-artifact upsert）。
-//
-// **为什么不放 workflow.ts complete 回调**：RunSnapshotSummary 经 summarizeRunSnapshot（chainRunner.ts）
-// context isolation 裁剪——只抽 reviewVerdict/escalateFindings/draftText，完整 review.latest /
-// emotion_verify_result / completeness_verify_result 不回传 leader（设计意图）。故 leader 侧拿不到完整 artifact
-// 写 ledger。chain 内节点天然持 run.artifacts 完整对象（同 storySync 节点读 draft），经 toolHandler 写 ledger
-// 最干净（design §2.2）。
-//
-// 🔑 范式判据（ADR-3）：本节点 = 纯代码机械中转（读 artifact → serialize → 写 db），无 LLM / 无语义判断。
-// ledger 读写是确定性记账，不裁判意义。
-//
-// graceful（mirror emotion-verify-node / promise-emergence-node CR-E3 增强非硬约束哲学）：
-// - 三 artifact 任一缺（falsy 守卫：pause/abort/escalate 早停时三 artifact 不全）→ 跳过该 key 不崩。
-// - episodeId 缺（chapter_brief_input 无 episodeId：测试环境 / bypass 路径）→ 跳过全部写入（warn）。
-// - feedback_ledger_write 工具未注册（测试环境 registry 空）→ 跳过写入（warn）。
-// - 工具调用失败 → warn 不阻断链（feedback ledger 是增强，mirror 6.6 world-state 增强哲学）。
-//
-// 链段节点（非 CONTRACTS[] 子 agent）：mirror storySync / emotion-verify-node / promise-emergence-node 先例
-// ——链段节点经 createChapterChainNodes 装配，不进 agentContracts.ts CONTRACTS[]（orchestration-pattern.md
-// 子 agent / 链段节点不进 CONTRACTS[] 约定）。
-//
-// expected_downstream_consumers:
-// - Story 7.4 Step 2：write_chapter chain-start（dispatchDirectorAndAuthorInfoRelease）读上一章 ledger 填
-//   Director feedback var（auditFindings / emotionVerifyFeedback / completenessFeedback），激活 5.3/4.4/7.3 三段。
+import { currentNativeChapterOperation } from './native-chapter-operation';
+import { currentChainNodeScope } from '../runtime/chainNodeScope';
+import { getSession } from '../agent/session';
+import type { SessionPermissionMode } from '../runtime/toolPolicy';
+import { resolveEpisodeId } from './nodeArtifactHelpers';
+import { settleChapterProseAndEvolution } from './postWriteEvolutionSettle';
+import { SELF_REVISION_LESSONS_ARTIFACT_KEY } from './screenwritingProseAuditor';
+import { settleConditionalFeedbackTtlAfterChapterSync } from '../writing-rules/conditionalFeedbackCompiler';
 
 /** 节点产出 artifact key（链段 pass-through，mirror story.sync 非下游消费的 summary key）。 */
 const FEEDBACK_LEDGER_NODE_KEY = 'feedback_ledger';
@@ -56,19 +35,6 @@ const FEEDBACK_LEDGER_CONTRACT: ReusableAgentNodeContract = {
 };
 
 /**
- * 从 chapter_brief_input artifact 解析 episodeId（mirror emotion-verify-node resolveEpisodeId /
- * promise-emergence-node）。用于把 ledger 记录关联到本章 episode（Director 下一章读上一章）。
- */
-function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return undefined;
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
-  }
-  return undefined;
-}
-
-/**
  * 判 artifact 是否为可序列化对象（非 null/undefined/原始值/数组——payload 契约是 plain object）。
  * feedbackLedgerPayloadSchema = z.record(z.unknown()) 的 gross-shape 预检（serialize 前防腐）。
  */
@@ -88,6 +54,43 @@ function isSerializableObject(v: unknown): v is Record<string, unknown> {
  *
  * graceful：工具未注册 / 单 key 调用失败 → warn 继续（不阻断链，不丢其他 key）。
  */
+function resolveSettlePermissionModeForRun(run: NodeRunInput['run']): SessionPermissionMode {
+  const scope = currentChainNodeScope();
+  const sid = scope?.effectSessionId;
+  if (sid) {
+    const mode = getSession(sid)?.permissionMode;
+    if (mode) return mode;
+  }
+  const explicit = run.artifacts['session_permission_mode'];
+  if (
+    explicit === 'discussion' ||
+    explicit === 'execution' ||
+    explicit === 'readonly' ||
+    explicit === 'suggest' ||
+    explicit === 'auto'
+  ) {
+    return explicit;
+  }
+  return 'execution';
+}
+
+function resolveChapterTextAndIdForSettle(
+  run: NodeRunInput['run'],
+  episodeId: string | null,
+): { chapterId: string; text: string } {
+  const draft = (run.artifacts['draft.final'] ??
+    run.artifacts['draft.initial'] ??
+    run.artifacts['draft.revised']) as { chapterId?: unknown; text?: unknown } | undefined;
+  const briefInput = run.artifacts['chapter_brief_input'] as { chapterId?: unknown } | undefined;
+  const chapterId =
+    (typeof draft?.chapterId === 'string' && draft.chapterId.trim()) ||
+    (typeof briefInput?.chapterId === 'string' && briefInput.chapterId.trim()) ||
+    episodeId ||
+    run.runId;
+  const text = typeof draft?.text === 'string' ? draft.text : '';
+  return { chapterId, text };
+}
+
 export function createFeedbackLedgerNode(): AgentNode {
   return {
     contract: FEEDBACK_LEDGER_CONTRACT,
@@ -96,6 +99,53 @@ export function createFeedbackLedgerNode(): AgentNode {
 
       // ── 1. episodeId（本章 episode，mirror emotion-verify / promise-emergence）──
       const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
+
+      const settleTarget = resolveChapterTextAndIdForSettle(run, episodeId ?? null);
+      const proseEvolution =
+        run.projectPath && settleTarget.text.trim().length > 0
+          ? await settleChapterProseAndEvolution({
+              projectPath: run.projectPath,
+              chapterId: settleTarget.chapterId,
+              ...(episodeId ? { episodeId } : {}),
+              text: settleTarget.text,
+              permissionMode: resolveSettlePermissionModeForRun(run),
+              allowAdult:
+                typeof run.artifacts['allow_adult_track'] === 'boolean'
+                  ? (run.artifacts['allow_adult_track'] as boolean)
+                  : typeof (
+                        run.artifacts['effective_rating_track'] as
+                          | { allowAdult?: unknown }
+                          | undefined
+                      )?.allowAdult === 'boolean'
+                    ? Boolean(
+                        (run.artifacts['effective_rating_track'] as { allowAdult: boolean })
+                          .allowAdult,
+                      )
+                    : undefined,
+              lessonCandidates: Array.isArray(run.artifacts[SELF_REVISION_LESSONS_ARTIFACT_KEY])
+                ? (run.artifacts[SELF_REVISION_LESSONS_ARTIFACT_KEY] as unknown[])
+                : undefined,
+            })
+          : null;
+      if (proseEvolution) {
+        run.artifacts['post_write_evolution_settle'] = proseEvolution;
+      }
+
+      const permMode = resolveSettlePermissionModeForRun(run);
+      const conditionalFeedbackTtl =
+        (permMode === 'execution' || permMode === 'auto') && settleTarget.text.trim().length > 0
+          ? settleConditionalFeedbackTtlAfterChapterSync({
+              projectPath: run.projectPath,
+              artifacts: run.artifacts,
+              episodeId,
+              chapterId: settleTarget.chapterId,
+              reviewArtifact: run.artifacts['review.multi'] ?? run.artifacts['multi_review'],
+            })
+          : null;
+      if (conditionalFeedbackTtl && conditionalFeedbackTtl.updatedRuleIds.length > 0) {
+        run.artifacts['conditional_feedback_ttl_settle'] = conditionalFeedbackTtl;
+      }
+
       if (!episodeId) {
         logger.warn(
           { projectPath: run.projectPath },
@@ -103,7 +153,13 @@ export function createFeedbackLedgerNode(): AgentNode {
         );
         return {
           stateKey: FEEDBACK_LEDGER_NODE_KEY,
-          artifact: { runId: run.runId, episodeId: null, written: [], summary: 'skip: no episodeId' },
+          artifact: {
+            runId: run.runId,
+            episodeId: null,
+            written: [],
+            ...(proseEvolution ? { proseEvolution } : {}),
+            summary: 'skip: no episodeId',
+          },
         };
       }
 
@@ -117,12 +173,20 @@ export function createFeedbackLedgerNode(): AgentNode {
         );
         return {
           stateKey: FEEDBACK_LEDGER_NODE_KEY,
-          artifact: { runId: run.runId, episodeId, written: [], summary: 'skip: tool not registered' },
+          artifact: {
+            runId: run.runId,
+            episodeId,
+            written: [],
+            ...(proseEvolution ? { proseEvolution } : {}),
+            summary: 'skip: tool not registered',
+          },
         };
       }
 
       // ── 3. 遍历三 key，falsy 守卫 + 逐 key 写 ledger ──
       const written: FeedbackArtifactKey[] = [];
+      const failed: Array<{ artifactKey: FeedbackArtifactKey; reason: string }> = [];
+      const unknown: FeedbackArtifactKey[] = [];
       for (const artifactKey of FEEDBACK_LEDGER_ARTIFACT_KEYS) {
         const artifact = run.artifacts[artifactKey];
         // falsy 守卫：pause/abort/escalate 早停时三 artifact 不全，缺则跳过该 key（不崩、不造假）。
@@ -130,24 +194,42 @@ export function createFeedbackLedgerNode(): AgentNode {
           continue;
         }
         try {
-          await writeTool.execute(
-            { episodeId, artifactKey, payload: artifact },
-            {
-              projectPath: run.projectPath,
-              // 节点无 sessionId（chain node 不持 session 引用），传空串 placeholder（handler 不读 sessionId，
-              // mirror fetchWorldPatchesViaTool / world-merge-node writeWorldEvents）。
-              sessionId: '',
-              abort: new AbortController().signal,
-            },
-          );
+          const operation = currentNativeChapterOperation();
+          const scope = currentChainNodeScope();
+          if (!operation || operation.projectPath !== run.projectPath || !scope?.effectSessionId) {
+            throw new Error('feedback-native-operation-context-required');
+          }
+          const result = await executeChainToolCall({
+            tool: writeTool,
+            toolId: 'feedback_ledger_write',
+            params: { episodeId, artifactKey, payload: artifact },
+            ctx: { ...operation.readToolContext(), sessionId: scope.effectSessionId },
+            grant: { workflowId: 'chapter-chain', stage: 'feedback-ledger' },
+          });
+          if (result.metadata?.feedbackLedgerEffect === 'unknown') unknown.push(artifactKey);
+          if (
+            result.metadata?.ok !== true ||
+            result.output.startsWith('Error:') ||
+            result.metadata?.feedbackLedgerEffect === 'unknown'
+          ) {
+            const reason = result.metadata?.reason;
+            const detail = result.metadata?.error;
+            throw new Error(
+              typeof reason === 'string'
+                ? `feedback-ledger-write-not-confirmed:${reason}${typeof detail === 'string' ? `:${detail}` : ''}`
+                : `feedback-ledger-write-not-confirmed:${result.output}`,
+            );
+          }
           written.push(artifactKey);
         } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          failed.push({ artifactKey, reason });
           // 单 key 写入失败 → warn 继续（不丢其他 key，不阻断链，mirror 增强非硬约束哲学）。
           logger.warn(
             {
               episodeId,
               artifactKey,
-              err: err instanceof Error ? err.message : String(err),
+              err: reason,
             },
             'feedback-ledger-node: feedback_ledger_write failed → skip this key (chain continues)',
           );
@@ -161,6 +243,9 @@ export function createFeedbackLedgerNode(): AgentNode {
           runId: run.runId,
           episodeId,
           written,
+          failed,
+          unknown,
+          ...(proseEvolution ? { proseEvolution } : {}),
           summary: `${written.length}/${FEEDBACK_LEDGER_ARTIFACT_KEYS.length} artifacts persisted to feedback ledger`,
         },
       };

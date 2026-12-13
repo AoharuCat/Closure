@@ -1,3 +1,4 @@
+import { groundedBeatReferenceSchema, beatOccurrenceQueryFields } from './grounded-beat';
 import { z } from 'zod';
 
 // ── Story 8.2：arc_registry 创作字段 + 弧审 schema + 关口/停滞判定纯函数（design §3）──
@@ -42,14 +43,15 @@ export const arcBeatSchema = z.object({
   id: z.string().min(1),
   episodeId: z.string().min(1),
   episodeIndex: z.number().int().nonnegative(),
-  /** 弧引用：卷弧 = outline phase id / 线弧 = scene_graph line id / 成长弧 = `growth:<characterId>`。 */
+  /** 弧引用：卷弧 = outline phase id / 线弧 = scene_graph line id / 成长弧 = `growth:<characterId>` / 小故事单元弧 = unit id。 */
   arcRef: z.string().min(1),
-  arcKind: z.enum(['volume', 'line', 'growth']),
+  arcKind: z.enum(['volume', 'line', 'growth', 'unit']),
   action: z.enum(['advance', 'close']),
   /** 写手视角一句话语义（本章对这条弧做了什么）。 */
   note: z.string().optional(),
   /** 正文原句锚定（close 必填——闭合声明须有 grounding，mirror promise beat grounding 哲学；写入侧 schema 强制）。 */
   grounding: z.string().optional(),
+  groundingRef: groundedBeatReferenceSchema.optional(),
 });
 export type ArcBeat = z.infer<typeof arcBeatSchema>;
 
@@ -99,7 +101,7 @@ export type ArcAuditFinding = z.infer<typeof arcAuditFindingSchema>;
  */
 export const arcAuditResultSchema = z.object({
   arcRef: z.string().min(1),
-  arcKind: z.enum(['volume', 'line', 'growth']),
+  arcKind: z.enum(['volume', 'line', 'growth', 'unit']),
   span: z.object({ fromEpisodeIndex: z.number().int(), toEpisodeIndex: z.number().int() }),
   /**
    * 卷摘要（宽松预算：卷梗概 + per-line 支线段 + 成长弧状态 + 情绪弧观察 + 主题观察 + 遗留钩子）。
@@ -146,9 +148,30 @@ export const ARC_STAGNATION_CHAPTERS = 10;
  * @param episodeId 本章 episode id。
  * @returns         本章声明的首条卷弧 close beat；无 → undefined（不大审，零成本路径 design §2）。
  */
-export function detectVolumeClosure(beats: readonly ArcBeat[], episodeId: string): ArcBeat | undefined {
+export function detectVolumeClosure(
+  beats: readonly ArcBeat[],
+  episodeId: string,
+): ArcBeat | undefined {
   return beats.find(
     (b) => b.arcKind === 'volume' && b.action === 'close' && b.episodeId === episodeId,
+  );
+}
+
+/**
+ * detectUnitClosure：本 episode 是否有小故事单元弧（unit）的 close beat。
+ * 纯函数——集合查询（arcKind='unit' ∧ action='close' ∧ episodeId 匹配，可选限定 unitRef）。
+ */
+export function detectUnitClosure(
+  beats: readonly ArcBeat[],
+  episodeId: string,
+  unitRef?: string,
+): ArcBeat | undefined {
+  return beats.find(
+    (b) =>
+      b.arcKind === 'unit' &&
+      b.action === 'close' &&
+      b.episodeId === episodeId &&
+      (unitRef === undefined || b.arcRef === unitRef),
   );
 }
 
@@ -172,7 +195,9 @@ export function deriveArcSpan(
     if (from === undefined || b.episodeIndex < from) from = b.episodeIndex;
     if (to === undefined || b.episodeIndex > to) to = b.episodeIndex;
   }
-  return from !== undefined && to !== undefined ? { fromEpisodeIndex: from, toEpisodeIndex: to } : undefined;
+  return from !== undefined && to !== undefined
+    ? { fromEpisodeIndex: from, toEpisodeIndex: to }
+    : undefined;
 }
 
 /** 停滞弧条目（detectArcStagnation 返回；专注审派发输入）。 */
@@ -222,7 +247,12 @@ export function detectArcStagnation(
     if (b.arcKind !== 'line' && b.arcKind !== 'growth') continue;
     let acc = byArc.get(b.arcRef);
     if (acc === undefined) {
-      acc = { arcRef: b.arcRef, arcKind: b.arcKind, lastBeatEpisodeIndex: b.episodeIndex, closed: false };
+      acc = {
+        arcRef: b.arcRef,
+        arcKind: b.arcKind,
+        lastBeatEpisodeIndex: b.episodeIndex,
+        closed: false,
+      };
       byArc.set(b.arcRef, acc);
     }
     if (b.episodeIndex > acc.lastBeatEpisodeIndex) acc.lastBeatEpisodeIndex = b.episodeIndex;
@@ -260,23 +290,29 @@ export function detectArcStagnation(
  * 强制（superRefine；存储 schema 容忍历史数据，写入门收紧——两 schema 分离，mirror 7.3 zod 顶层
  * refine 教训：refine 挂在被消费的 object schema 本身非外层 union）。
  */
-export const arcBeatWriteSchema = arcBeatSchema
-  .partial({ id: true })
-  .superRefine((b, ctx) => {
-    if (b.action === 'close' && (b.grounding === undefined || b.grounding.trim().length === 0)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['grounding'],
-        message: 'close beat 必须带正文原句 grounding（弧闭合声明的锚定，design §2）',
-      });
-    }
-  });
+export const arcBeatWriteSchema = arcBeatSchema.partial({ id: true }).superRefine((b, ctx) => {
+  if (b.action === 'close' && (b.grounding === undefined || b.grounding.trim().length === 0)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['grounding'],
+      message: 'close beat 必须带正文原句 grounding（弧闭合声明的锚定，design §2）',
+    });
+  }
+});
 export type ArcBeatWrite = z.infer<typeof arcBeatWriteSchema>;
 
 export const arcLedgerActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('add_beat'),
     beat: arcBeatWriteSchema,
+  }),
+  z.object({
+    type: z.literal('remove_beat'),
+    beatId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal('remove_arc'),
+    arcRef: z.string().min(1),
   }),
 ]);
 export type ArcLedgerAction = z.infer<typeof arcLedgerActionSchema>;
@@ -286,12 +322,27 @@ export type ArcLedgerAction = z.infer<typeof arcLedgerActionSchema>;
  */
 export type ArcLedgerActionInput = z.input<typeof arcLedgerActionSchema>;
 
+/** 兼容 op 别名写法的删除 action 输入类型（applyArcLedgerActions 内部归一到 discriminatedUnion('type')）。 */
+export type ArcLedgerActionCompatInput =
+  | ArcLedgerActionInput
+  | { op: 'remove_beat'; beatId: string }
+  | { op: 'remove_arc'; arcRef: string };
+
+function normalizeArcLedgerAction(action: ArcLedgerActionCompatInput): ArcLedgerAction {
+  if ('op' in action && !('type' in action)) {
+    return arcLedgerActionSchema.parse({ ...action, type: action.op });
+  }
+  return arcLedgerActionSchema.parse(action);
+}
+
 /**
  * 把 bounded actions 投影到当前 ArcRegistry → 新 full registry。纯函数（无副作用，mirror
  * applyPromiseActions）。
  *
  * - add_beat：幂等——同 (arcRef, episodeId, action) 自然键一 beat，重复 set 覆盖 note/grounding，
  *   保留既有 id（emergence 重跑同章 = 覆盖不累积）；未命中 → 追加（id 缺省按自然键生成）。
+ * - remove_beat：按 beatId 移除单条 beat（未命中时幂等无变化）。
+ * - remove_arc：按 arcRef 移除该弧下全部 beats（安全级联删除使用，未命中时幂等无变化）。
  * - version/updatedBy 由 fieldSyncBridge.onFieldEdited 落盘时 bump（非 projector 职责），透传 current
  *   装饰值（mirror promise projector 注释）。
  *
@@ -300,13 +351,22 @@ export type ArcLedgerActionInput = z.input<typeof arcLedgerActionSchema>;
  */
 export function applyArcLedgerActions(
   current: ArcRegistry,
-  actions: ArcLedgerActionInput[],
+  actions: ArcLedgerActionCompatInput[],
 ): ArcRegistry {
   let beats = [...current.beats];
-  for (const action of actions) {
+  for (const rawAction of actions) {
+    const action = normalizeArcLedgerAction(rawAction);
     switch (action.type) {
       case 'add_beat': {
         beats = upsertArcBeat(beats, normalizeArcBeat(action.beat));
+        break;
+      }
+      case 'remove_beat': {
+        beats = beats.filter((b) => b.id !== action.beatId);
+        break;
+      }
+      case 'remove_arc': {
+        beats = beats.filter((b) => b.arcRef !== action.arcRef);
         break;
       }
     }
@@ -351,6 +411,7 @@ export const ARC_QUERY_BEAT_WINDOW = 200;
 
 /** query_arc handler/tool 入参（收窄 episodeId/arcRef，均可缺省 = 全量〔最近窗内〕）。 */
 export const queryArcRequestSchema = z.object({
+  ...beatOccurrenceQueryFields,
   episodeId: z.string().min(1).optional(),
   arcRef: z.string().min(1).optional(),
 });
@@ -364,7 +425,7 @@ export const arcLedgerUpdateRequestSchema = z.object({
    * CR-001（8.5 BMad CR）autoApply 自审闸门：LLM 首次带 autoApply:true 调用会在 agent runLoop
    * 被拦截要求自审，重发带 selfReviewConfirmed:true 才执行。链上节点（arc-emergence）程序化
    * registry.execute 直调不经闸门，无需传。入 schema 防 strict provider 按 JSON Schema 拒未知键
-   * （zodToJsonSchema 面需含此键，否则重发死循环）；handler 侧 zod strip 容忍多余键。
+   * （JSON Schema 面需含此键，否则重发死循环）；handler 侧 zod strip 容忍多余键。
    */
   selfReviewConfirmed: z.boolean().optional(),
 });
@@ -383,7 +444,22 @@ export type QueryArcSummaryRequest = z.infer<typeof queryArcSummaryRequestSchema
  * span 是机械字段（caller 纯代码派生后覆写，不信 LLM 回显——mirror 7.1 F2 判据），handler 再 schema
  * 校验 + 与 auditKind 冗余列一致性 belt。
  */
+export const nativeCompletedArcAuditLocatorSchema = z
+  .object({
+    operation: z
+      .object({
+        projectPath: z.string().min(1),
+        sessionId: z.string().min(1),
+        originalRequestId: z.string().min(1),
+      })
+      .strict(),
+    conversationId: z.string().regex(/^[1-9][0-9]*$/),
+    requestId: z.string().min(1),
+    answerEntryId: z.string().regex(/^[1-9][0-9]*$/),
+  })
+  .strict();
 export const recordArcAuditRequestSchema = z.object({
+  nativeCompletedInput: nativeCompletedArcAuditLocatorSchema.optional(),
   auditKind: z.enum(['closure', 'stagnation']),
   result: arcAuditResultSchema,
 });

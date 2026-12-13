@@ -25,6 +25,9 @@ const { fetch, fromPartition } = vi.hoisted(() => {
   };
 });
 
+// No database is opened here; satisfy the shared cleanup hook without loading its graph.
+vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+
 vi.mock('electron', () => ({
   session: { fromPartition, defaultSession: { fetch: vi.fn() } },
 }));
@@ -38,6 +41,11 @@ import {
   netFetch,
   readBodyWithCap,
 } from '../main/research/netFetch';
+import {
+  getResearchSession,
+  retainMineruMainRequestOrigin,
+  setResearchSessionAllowlist,
+} from '../main/research/researchSession';
 
 function redirectResponse(location: string, status = 302): Response {
   return new Response(null, { status, headers: { location } });
@@ -77,7 +85,66 @@ describe('netFetch — research session seam (P2)', () => {
   });
 });
 
+describe('research session protocol-only guard (Electron request double)', () => {
+  function decision(details: Partial<Electron.OnBeforeRequestListenerDetails> = {}) {
+    const hook = vi.mocked(getResearchSession().webRequest.onBeforeRequest).mock.lastCall![0]!;
+    const callback = vi.fn();
+    hook(
+      {
+        url: 'http://127.0.0.1:49761/v1/health',
+        resourceType: 'other',
+        ...details,
+      } as Electron.OnBeforeRequestListenerDetails,
+      callback,
+    );
+    expect(callback).toHaveBeenCalledOnce();
+    return callback.mock.lastCall![0] as { cancel?: boolean };
+  }
+
+  it('permits http/https (including loopback) and about:blank, while cancelling non-http schemes', () => {
+    const old = retainMineruMainRequestOrigin('http://127.0.0.1:49761', () => undefined);
+    const current = vi.fn(),
+      release = retainMineruMainRequestOrigin('http://127.0.0.1:49761', current);
+    try {
+      old();
+      old();
+      setResearchSessionAllowlist([]);
+      expect(current).toHaveBeenCalledOnce(); // Checked on retention.
+      expect(decision()).toEqual({});
+      expect(decision({ url: 'about:blank', resourceType: 'mainFrame' })).toEqual({});
+      expect(decision({ url: 'data:text/plain;base64,QQ==', resourceType: 'image' })).toEqual({});
+    } finally {
+      release();
+      old();
+    }
+  });
+
+  it('blocks file:, javascript:, ftp:, and data: mainFrame navigations', () => {
+    for (const details of [
+      { url: 'file:///etc/passwd', resourceType: 'mainFrame' as const },
+      { url: 'javascript:alert(1)', resourceType: 'mainFrame' as const },
+      { url: 'ftp://example.com/file', resourceType: 'other' as const },
+      { url: 'data:text/html,<h1>hi</h1>', resourceType: 'mainFrame' as const },
+    ]) {
+      expect(decision(details)).toEqual({ cancel: true });
+    }
+  });
+});
+
 describe('netFetch — headers / passthrough', () => {
+  it('ordinary web URLs default to Chrome navigation headers while API endpoints keep RESEARCH_UA', async () => {
+    fetch.mockResolvedValue(new Response('ok'));
+    await netFetch('https://example.com/article/1');
+    const webHeaders = new Headers(fetch.mock.calls[0][1].headers);
+    expect(webHeaders.get('user-agent')).toContain('Chrome/');
+    expect(webHeaders.get('accept')).toContain('text/html');
+
+    fetch.mockReset();
+    fetch.mockResolvedValue(new Response('ok'));
+    await netFetch('https://en.wikipedia.org/w/api.php?action=parse');
+    const apiHeaders = new Headers(fetch.mock.calls[0][1].headers);
+    expect(apiHeaders.get('user-agent')).toBe(RESEARCH_UA);
+  });
   it('an explicit user-agent in init.headers WINS over the default', async () => {
     fetch.mockResolvedValue(new Response('ok'));
 
@@ -128,7 +195,12 @@ describe('netFetch — typed transport errors', () => {
 
   it('timeout → reason "timeout" (default budget is the designed 10s)', async () => {
     expect(DEFAULT_RESEARCH_TIMEOUT_MS).toBe(10_000);
-    fetch.mockImplementation(() => new Promise<Response>(() => { /* never */ }));
+    fetch.mockImplementation(
+      () =>
+        new Promise<Response>(() => {
+          /* never */
+        }),
+    );
 
     const err = await netFetch('https://slow.example.com/', undefined, { timeoutMs: 25 }).catch(
       (e: unknown) => e,
@@ -140,7 +212,12 @@ describe('netFetch — typed transport errors', () => {
 
   it('timeoutMs: 0 disables the timeout (long document-parser uploads)', async () => {
     let settle!: (r: Response) => void;
-    fetch.mockImplementation(() => new Promise<Response>((resolve) => { settle = resolve; }));
+    fetch.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          settle = resolve;
+        }),
+    );
 
     const pending = netFetch('http://localhost:9999/file_parse', undefined, { timeoutMs: 0 });
     settle(new Response('done'));
@@ -152,9 +229,9 @@ describe('netFetch — typed transport errors', () => {
     const controller = new AbortController();
     controller.abort();
 
-    const err = await netFetch('https://x.example.com/', undefined, { signal: controller.signal }).catch(
-      (e: unknown) => e,
-    );
+    const err = await netFetch('https://x.example.com/', undefined, {
+      signal: controller.signal,
+    }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ResearchNetworkError);
     expect((err as ResearchNetworkError).reason).toBe('abort');
     expect(fetch).not.toHaveBeenCalled();
@@ -164,7 +241,9 @@ describe('netFetch — typed transport errors', () => {
     fetch.mockImplementation(
       (_url: string, init: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
-          init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          );
         }),
     );
     const controller = new AbortController();
@@ -192,16 +271,21 @@ describe('netFetch — typed transport errors', () => {
 
 describe('netFetch — manual redirect loop with per-hop guard (P1)', () => {
   it('302 → guard re-runs on EVERY Location before the next hop; final 200 returns', async () => {
-    fetch.mockImplementationOnce(async () => redirectResponse('https://hop.example.com/step2'))
+    fetch
+      .mockImplementationOnce(async () => redirectResponse('https://hop.example.com/step2'))
       .mockImplementationOnce(async () => redirectResponse('http://final.example.com/ok', 301))
       .mockImplementationOnce(async () => new Response('landed'));
     const guarded: string[] = [];
 
-    const res = await netFetch('https://start.example.com/', {}, {
-      guard: async (url) => {
-        guarded.push(url);
+    const res = await netFetch(
+      'https://start.example.com/',
+      {},
+      {
+        guard: async (url) => {
+          guarded.push(url);
+        },
       },
-    });
+    );
 
     expect(await res.text()).toBe('landed');
     expect(guarded).toEqual([
@@ -219,12 +303,16 @@ describe('netFetch — manual redirect loop with per-hop guard (P1)', () => {
   it('a redirect whose Location is a PRIVATE target is blocked by the guard → typed network error', async () => {
     fetch.mockImplementationOnce(async () => redirectResponse('http://192.168.1.1/admin'));
 
-    const err = await netFetch('https://public.example.com/', {}, {
-      guard: (url) => {
-        if (url.includes('192.168.1.1')) throw new Error('SSRF blocked');
-        return Promise.resolve();
+    const err = await netFetch(
+      'https://public.example.com/',
+      {},
+      {
+        guard: (url) => {
+          if (url.includes('192.168.1.1')) throw new Error('SSRF blocked');
+          return Promise.resolve();
+        },
       },
-    }).catch((e: unknown) => e);
+    ).catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(ResearchNetworkError);
     expect((err as ResearchNetworkError).reason).toBe('network');
@@ -232,15 +320,20 @@ describe('netFetch — manual redirect loop with per-hop guard (P1)', () => {
   });
 
   it('relative Location headers resolve against the CURRENT hop URL', async () => {
-    fetch.mockImplementationOnce(async () => redirectResponse('/next'))
+    fetch
+      .mockImplementationOnce(async () => redirectResponse('/next'))
       .mockImplementationOnce(async () => new Response('ok'));
     const guarded: string[] = [];
 
-    await netFetch('https://a.example.com/dir/page', {}, {
-      guard: async (url) => {
-        guarded.push(url);
+    await netFetch(
+      'https://a.example.com/dir/page',
+      {},
+      {
+        guard: async (url) => {
+          guarded.push(url);
+        },
       },
-    });
+    );
 
     expect(guarded[1]).toBe('https://a.example.com/next');
   });
@@ -261,19 +354,33 @@ describe('netFetch — manual redirect loop with per-hop guard (P1)', () => {
   });
 
   it('303 demotes a POST to GET (fetch-spec method rewrite); 307 keeps it', async () => {
-    fetch.mockImplementationOnce(async () => redirectResponse('https://a.example.com/land', 303))
+    fetch
+      .mockImplementationOnce(async () => redirectResponse('https://a.example.com/land', 303))
       .mockImplementationOnce(async () => new Response('ok'));
 
-    await netFetch('https://a.example.com/search', { method: 'POST', body: 'q=x', headers: { 'content-type': 'application/x-www-form-urlencoded' } }, { guard: async () => {} });
+    await netFetch(
+      'https://a.example.com/search',
+      {
+        method: 'POST',
+        body: 'q=x',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      },
+      { guard: async () => {} },
+    );
 
     const second = fetch.mock.calls[1][1] as RequestInit;
     expect(second.method).toBe('GET');
     expect(second.body).toBeUndefined();
 
     fetch.mockReset();
-    fetch.mockImplementationOnce(async () => redirectResponse('https://b.example.com/land', 307))
+    fetch
+      .mockImplementationOnce(async () => redirectResponse('https://b.example.com/land', 307))
       .mockImplementationOnce(async () => new Response('ok'));
-    await netFetch('https://b.example.com/search', { method: 'POST', body: 'q=x' }, { guard: async () => {} });
+    await netFetch(
+      'https://b.example.com/search',
+      { method: 'POST', body: 'q=x' },
+      { guard: async () => {} },
+    );
     expect((fetch.mock.calls[1][1] as RequestInit).method).toBe('POST');
   });
 
@@ -303,7 +410,9 @@ describe('readBodyWithCap (P3)', () => {
       },
     });
     const res = new Response(stream); // no content-length header
-    const err = await readBodyWithCap(res, 128 * 1024, 'https://fat.example.com/').catch((e: unknown) => e);
+    const err = await readBodyWithCap(res, 128 * 1024, 'https://fat.example.com/').catch(
+      (e: unknown) => e,
+    );
     expect(err).toBeInstanceOf(ResearchNetworkError);
     expect((err as ResearchNetworkError).reason).toBe('body-too-large');
   });
@@ -312,6 +421,31 @@ describe('readBodyWithCap (P3)', () => {
     const res = new Response('设定文档正文');
     const buf = await readBodyWithCap(res, 1024);
     expect(buf.toString('utf-8')).toBe('设定文档正文');
+  });
+
+  it('cancels a real stalled body after headers without awaiting a stalled source cancel', async () => {
+    const cancel = vi.fn(() => new Promise<void>(() => {}));
+    const body = new ReadableStream<Uint8Array>({
+      pull: () => new Promise<void>(() => {}),
+      cancel,
+    });
+    const controller = new AbortController();
+    fetch.mockResolvedValueOnce(new Response(body));
+    const response = await netFetch(
+      'https://public.example/stalled',
+      {},
+      { signal: controller.signal },
+    );
+    const reading = readBodyWithCap(
+      response,
+      1024,
+      'https://public.example/stalled',
+      controller.signal,
+    );
+    const outcome = reading.catch((error) => error);
+    controller.abort();
+    expect(await outcome).toMatchObject({ name: 'ResearchNetworkError', reason: 'abort' });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('a bodyless Response falls back to arrayBuffer with the same cap', async () => {
@@ -337,5 +471,94 @@ describe('expectOk (opt-in non-2xx conversion)', () => {
       expect((err as ResearchNetworkError).reason).toBe('http-status');
       expect((err as ResearchNetworkError).message).toContain('404');
     }
+  });
+});
+
+// ── Root integration repair: credentials forwarding + manual-hop body cancel ──
+
+describe('netFetch — credentials forwarding + redirect-hop body release (root repair)', () => {
+  it('forwards init.credentials through the manual redirect loop to session.fetch', async () => {
+    fetch
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'https://example.com/hop2' } }),
+      )
+      .mockResolvedValueOnce(new Response('body', { status: 200 }));
+    await netFetch('https://example.com/hop1', { credentials: 'omit' }, { guard: async () => {} });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const call of fetch.mock.calls) {
+      expect((call[1] as RequestInit).credentials).toBe('omit');
+    }
+  });
+
+  it('omits the credentials key entirely when not specified', async () => {
+    fetch.mockResolvedValueOnce(new Response('ok', { status: 200 }));
+    await netFetch('https://example.com/plain', {}, { guard: async () => {} });
+    const init = fetch.mock.calls[0]?.[1] as RequestInit;
+    expect('credentials' in init).toBe(false);
+  });
+
+  it('cancels the 30x hop body after reading Location (manual loop release)', async () => {
+    const hop1Cancel = vi.fn();
+    const hop1 = new Response(null, {
+      status: 302,
+      headers: { location: 'https://example.com/hop2' },
+    });
+    const origBody = hop1.body;
+    void origBody;
+    // Wrap to observe cancel on the redirect response's stream.
+    // Node 24（undici 内部私有字段 brand check）：getter 经 proxy receiver 求值会以
+    // proxy 为 this 读 #state → TypeError。非 body 属性回落到 target 上求值（真实
+    // Response），仅 body 走拦截（2026-10-20 依赖现代化 Node 24 实测）。
+    const proxied = new Proxy(hop1, {
+      get(target, prop) {
+        if (prop === 'body') {
+          return {
+            cancel: hop1Cancel.mockImplementation(() => Promise.resolve()),
+          } as unknown as ReadableStream<Uint8Array>;
+        }
+        return Reflect.get(target, prop);
+      },
+    });
+    fetch
+      .mockResolvedValueOnce(proxied)
+      .mockResolvedValueOnce(new Response('final', { status: 200 }));
+    const res = await netFetch('https://example.com/hop1', {}, { guard: async () => {} });
+    expect(res.status).toBe(200);
+    expect(hop1Cancel).toHaveBeenCalledTimes(1); // hop-1 body released, not leaked to GC
+  });
+
+  it('opaque/status-0 hop-0 answer: guard defaults to strictRedirect (REFUSES without follow fallback)', async () => {
+    // Duck-typed opaque response — the Response constructor cannot produce
+    // status 0 / type 'opaqueredirect'. Guards record whether they ran.
+    const guarded: string[] = [];
+    const guard = async (u: string): Promise<void> => {
+      guarded.push(u);
+    };
+    const opaque = () =>
+      ({
+        status: 0,
+        ok: false,
+        type: 'opaqueredirect',
+        headers: new Headers(),
+        body: null,
+      }) as unknown as Response;
+
+    // Default with guard (no explicit strictRedirect): MUST refuse BEFORE any automatic follow.
+    fetch.mockReset();
+    fetch.mockImplementation(async () => opaque());
+    await expect(
+      netFetch('https://example.com/a', {}, { timeoutMs: 0, guard }),
+    ).rejects.toMatchObject({ reason: 'http-status' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
+
+    // Explicit strictRedirect: true also refuses with zero follow fallback.
+    fetch.mockReset();
+    fetch.mockImplementation(async () => opaque());
+    await expect(
+      netFetch('https://example.com/a', {}, { timeoutMs: 0, guard, strictRedirect: true }),
+    ).rejects.toMatchObject({ reason: 'http-status' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
   });
 });

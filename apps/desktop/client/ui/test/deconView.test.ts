@@ -21,7 +21,7 @@ import type {
   DeconPassState,
   DeconReviewRow,
   MaterialSummary,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   deconBannerKind,
   deconChapterUnitLabel,
@@ -76,7 +76,11 @@ function reviewFixture(
   };
 }
 
-function passStateFixture(pass: string, unit: string, status: DeconPassState['status']): DeconPassState {
+function passStateFixture(
+  pass: string,
+  unit: string,
+  status: DeconPassState['status'],
+): DeconPassState {
   return {
     jobId: 'decon-aaaaaaaaaaaa',
     pass,
@@ -119,7 +123,9 @@ describe('状态横幅判定（闸门暂停优先）', () => {
   it('paused + review pending → gate-paused（等审与用户暂停区分靠 review 行）', () => {
     const job = jobFixture({ status: 'paused' });
     expect(deconBannerKind(job, [reviewFixture('dictionary', 'pending')])).toBe('gate-paused');
-    expect(deconBannerKind(job, [reviewFixture('canon', 'approved'), reviewFixture('craft', 'pending')])).toBe('gate-paused');
+    expect(
+      deconBannerKind(job, [reviewFixture('canon', 'approved'), reviewFixture('craft', 'pending')]),
+    ).toBe('gate-paused');
   });
 
   it('paused + 全 approved/off → paused（用户暂停）', () => {
@@ -130,7 +136,9 @@ describe('状态横幅判定（闸门暂停优先）', () => {
 
   it('其余状态直通（review 行不影响）', () => {
     for (const status of ['running', 'done', 'capped', 'stale', 'failed', 'cancelled'] as const) {
-      expect(deconBannerKind(jobFixture({ status }), [reviewFixture('dictionary', 'pending')])).toBe(status);
+      expect(
+        deconBannerKind(jobFixture({ status }), [reviewFixture('dictionary', 'pending')]),
+      ).toBe(status);
     }
   });
 
@@ -161,7 +169,7 @@ describe('pass_state 聚合', () => {
     expect(summarizeDeconPassStates([])).toEqual([]);
   });
 
-  it("U18/CR-6 化石防御：契约非法清单 pass 的 (all,failed) 行不计入分母/红点（判据单源 DECON_ILLEGAL_ALL_UNIT_PASSES——数字/ch:/arc:/域 unit 族全覆盖）", () => {
+  it('U18/CR-6 化石防御：契约非法清单 pass 的 (all,failed) 行不计入分母/红点（判据单源 DECON_ILLEGAL_ALL_UNIT_PASSES——数字/ch:/arc:/域 unit 族全覆盖）', () => {
     // 数字 unit 族（p1b——R3 竞态化石 98 章全 done + ('p1b','all','failed')）。
     const rows = [
       ...Array.from({ length: 98 }, (_, i) => passStateFixture('p1b', String(i), 'done')),
@@ -325,7 +333,9 @@ describe('档位 × 维度选择', () => {
     // fine。
     expect(deconDimensionSelectionIsValid('fine', ['qingxu'])).toBe(true);
     expect(deconDimensionSelectionIsValid('fine', ['qingxu', 'style'])).toBe(true); // style 不计入
-    expect(deconDimensionSelectionIsValid('fine', ['qingxu', 'fubi', 'jiegou', 'renshe'])).toBe(false);
+    expect(deconDimensionSelectionIsValid('fine', ['qingxu', 'fubi', 'jiegou', 'renshe'])).toBe(
+      false,
+    );
     expect(deconDimensionSelectionIsValid('fine', [])).toBe(false);
     expect(deconDimensionSelectionIsValid('fine', ['style'])).toBe(false); // style 不算手艺维
     // deep。
@@ -341,7 +351,7 @@ describe('档位 × 维度选择', () => {
 describe('成本预估行', () => {
   it('真实数据形态：继承 pass 不在 byPass → 按旗标合成注记行（tokens=0 + inherited；CR-18）', () => {
     const rows = deconEstimateRows(
-      { totalTokens: 100, byPass: { 'p1b': 20, 'p4:huoke': 40, 'p5:book_reading': 30 } },
+      { totalTokens: 100, byPass: { p1b: 20, 'p4:huoke': 40, 'p5:book_reading': 30 } },
       { p1a: true, p1b: false, p1c: false },
     );
     const byPass = new Map(rows.map((r) => [r.pass, r]));
@@ -355,7 +365,7 @@ describe('成本预估行', () => {
 
   it('防御：byPass 恰含继承同茎行 → 徽标注在该行（不重复合成）', () => {
     const rows = deconEstimateRows(
-      { totalTokens: 100, byPass: { 'p1a': 10 } },
+      { totalTokens: 100, byPass: { p1a: 10 } },
       { p1a: true, p1b: false, p1c: false },
     );
     expect(rows).toEqual([{ pass: 'p1a', tokens: 10, inherited: true }]);
@@ -376,7 +386,11 @@ describe('pass/unit/report-unit 标签路由', () => {
   });
 
   it('CR-1 拍板 B unit 标签：章 unit（数字/ch:）优先 chapterLabels 真实章标字面量；缺键/未装载回落「材料第 {index} 章」键（原始 index 零算术）；arc/scene 1 基；all/arcs/stats 专项键；字面回落 null', () => {
-    const labels: Record<number, string> = { 0: '简介（卷首）', 3: '第 3 章 古碑微光', 12: '正文（无章标）' };
+    const labels: Record<number, string> = {
+      0: '简介（卷首）',
+      3: '第 3 章 古碑微光',
+      12: '正文（无章标）',
+    };
     // chapterLabels 命中 → 真实章标字面量。
     expect(deconUnitLabel('0', labels)).toEqual({ literal: '简介（卷首）' });
     expect(deconUnitLabel('3', labels)).toEqual({ literal: '第 3 章 古碑微光' });
@@ -396,7 +410,10 @@ describe('pass/unit/report-unit 标签路由', () => {
 
   it('deconChapterUnitLabel：章标签单源（命中字面量 / 缺键键回落；空串视为缺键）', () => {
     expect(deconChapterUnitLabel(2, { 2: '第 2 章' })).toEqual({ literal: '第 2 章' });
-    expect(deconChapterUnitLabel(2, { 2: '' })).toEqual({ key: 'decon.unit.materialChapter', index: 2 });
+    expect(deconChapterUnitLabel(2, { 2: '' })).toEqual({
+      key: 'decon.unit.materialChapter',
+      index: 2,
+    });
     expect(deconChapterUnitLabel(2)).toEqual({ key: 'decon.unit.materialChapter', index: 2 });
   });
 
@@ -406,7 +423,10 @@ describe('pass/unit/report-unit 标签路由', () => {
     expect(deconReportUnitLabel('arcs')).toEqual({ key: 'decon.unit.arcs' });
     expect(deconReportUnitLabel('stats')).toEqual({ key: 'decon.unit.stats' });
     expect(deconReportUnitLabel('ch:12', labels)).toEqual({ literal: '第 12 章' });
-    expect(deconReportUnitLabel('ch:13', labels)).toEqual({ key: 'decon.unit.materialChapter', index: 13 });
+    expect(deconReportUnitLabel('ch:13', labels)).toEqual({
+      key: 'decon.unit.materialChapter',
+      index: 13,
+    });
     expect(deconReportUnitLabel('scene:3')).toEqual({ key: 'decon.unit.scene', index: 4 });
     expect(deconReportUnitLabel('world')).toEqual({ key: 'decon.unit.literal' });
   });
@@ -452,11 +472,16 @@ describe('payload 形态守卫（unknown seam）', () => {
     expect(isDeconFindingsLike(null)).toBe(false);
     expect(isDeconFindingsLike({ findings: [], synthesis: '' })).toBe(true); // 空 findings 合法（无发现）
     expect(
-      isDeconFindingsLike({ findings: [{ insight: 'a', elaboration: 'b', evidence: [] }], synthesis: '' }),
+      isDeconFindingsLike({
+        findings: [{ insight: 'a', elaboration: 'b', evidence: [] }],
+        synthesis: '',
+      }),
     ).toBe(false); // 空证据（无锚即丢红线——守卫面拒收）
     expect(
       isDeconFindingsLike({
-        findings: [{ insight: 'a', elaboration: 'b', evidence: [{ paraRange: { start: 0 }, quote: 'x' }] }],
+        findings: [
+          { insight: 'a', elaboration: 'b', evidence: [{ paraRange: { start: 0 }, quote: 'x' }] },
+        ],
         synthesis: '',
       }),
     ).toBe(false); // paraRange 缺 end
@@ -471,7 +496,9 @@ describe('payload 形态守卫（unknown seam）', () => {
     };
     expect(isDeconStylePayloadLike(valid)).toBe(true);
     expect(isDeconStylePayloadLike({ ...valid, sections: { voice: 'a' } })).toBe(false); // 缺纯代码三节
-    expect(isDeconStylePayloadLike({ ...valid, sections: { ...valid.sections, voice: 1 } })).toBe(false); // 非字符串值
+    expect(isDeconStylePayloadLike({ ...valid, sections: { ...valid.sections, voice: 1 } })).toBe(
+      false,
+    ); // 非字符串值
     expect(isDeconStylePayloadLike(null)).toBe(false);
   });
 
@@ -485,9 +512,19 @@ describe('payload 形态守卫（unknown seam）', () => {
 
   it('styleStats 守卫（F18——p3b stats 行回落数据源）：分布五字段全有限数 + ratio 0-1', () => {
     const dist = { count: 10, min: 1, avg: 5.5, max: 20, sigma: 3.2 };
-    expect(isDeconStyleStatsLike({ sentenceChars: dist, paragraphChars: dist, dialogueLineRatio: 0.42 })).toBe(true);
-    expect(isDeconStyleStatsLike({ sentenceChars: dist, paragraphChars: { ...dist, avg: 'x' }, dialogueLineRatio: 0.42 })).toBe(false);
-    expect(isDeconStyleStatsLike({ sentenceChars: dist, paragraphChars: dist, dialogueLineRatio: 1.5 })).toBe(false);
+    expect(
+      isDeconStyleStatsLike({ sentenceChars: dist, paragraphChars: dist, dialogueLineRatio: 0.42 }),
+    ).toBe(true);
+    expect(
+      isDeconStyleStatsLike({
+        sentenceChars: dist,
+        paragraphChars: { ...dist, avg: 'x' },
+        dialogueLineRatio: 0.42,
+      }),
+    ).toBe(false);
+    expect(
+      isDeconStyleStatsLike({ sentenceChars: dist, paragraphChars: dist, dialogueLineRatio: 1.5 }),
+    ).toBe(false);
     expect(isDeconStyleStatsLike(null)).toBe(false);
   });
 });

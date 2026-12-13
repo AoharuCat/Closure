@@ -1,0 +1,517 @@
+# ── workspace ──
+topbar:
+  mainMenu: "主選單"
+  minimizeWindow: "最小化視窗"
+  maximizeWindow: "最大化視窗"
+  restoreWindow: "還原視窗"
+  closeWindow: "關閉視窗"
+  save: "儲存"
+  saved: "已儲存"
+  saveFailed: "作品資料未儲存"
+  undo: "復原"
+  redo: "重做"
+  export: "匯出"
+  menuFile: "檔案"
+  menuEdit: "編輯"
+  menuView: "檢視"
+  menuHelp: "說明"
+  newProject: "新建專案"
+  openProject: "開啟專案"
+  openFolder: "開啟資料夾"
+  importDocx: "匯入 Word (.docx)"
+  closeFile: "關閉檔案"
+  saveAll: "全部儲存"
+  closeAllFiles: "關閉所有檔案"
+  backToProjects: "返回專案清單"
+  toggleProjectTree: "專案檔案樹"
+  toggleBottomPanel: "底部面板"
+  toggleAgentPanel: "工作台"
+  toggleNotifications: "通知面板"
+  themeLight: "淺色佈景主題"
+  themeDark: "深色佈景主題"
+  themeSystem: "跟隨系統"
+  find: "尋找"
+  replace: "取代"
+  settings: "設定"
+  about: "關於"
+  shortcuts: "快捷鍵"
+  checkForUpdate: "檢查更新"
+  reportIssue: "傳送診斷報告…"
+  privacySettings: "隱私與診斷…"
+  splitOutline: "大綱分割檢視"
+  splitRight: "向右分割"
+  splitDown: "向下分割"
+  ifBranchBadge: "支線 · {branch}"
+  ifBranchBadgeAria: "目前平行支線 {branch}，點擊開啟時間軸切換分支"
+  ifBranchBadgeHint: "目前處於平行支線「{branch}」，點擊於時間軸面板切換或切回主線"
+bottomPanel:
+  tasks: "任務"
+  output: "輸出"
+  lint: "AI 味檢查"
+  noOutput: "暫無輸出"
+  clearOutput: "清空輸出"
+  tabsLabel: "底部面板分頁"
+  collapse: "收合面板"
+  title: "底部面板"
+shortcuts:
+  notifications: "聚焦通知"
+  find: "尋找"
+  replace: "取代"
+  commandPalette: "命令面板"
+  quickOpen: "快速開啟檔案"
+  tabs: "分頁"
+  nextTab: "下一個分頁"
+  prevTab: "上一個分頁"
+commandPalette:
+  title: "命令面板"
+  commandPlaceholder: "輸入命令..."
+  filePlaceholder: "搜尋檔案..."
+  noResults: "沒有符合的命令"
+  noFiles: "沒有符合的檔案"
+  loadingFiles: "正在讀取專案檔案…"
+  fileMode: "檔案"
+  commandMode: "命令"
+  modeSwitchLabel: "切換命令面板模式"
+  openFailed: "無法開啟該檔案，檔案可能已被移動或刪除"
+  categories:
+    creative: 創作與檔案
+    navigate: 導覽跳轉
+    workspace: 介面與工作區
+    system: 引導與系統
+workspaceSearch:
+  placeholder: "搜尋專案內容…"
+  action: "搜尋"
+  searching: "正在搜尋…"
+  failed: "搜尋失敗"
+  hint: "輸入關鍵字後搜尋專案檔案"
+  noResults: "沒有找到符合的內容"
+  line: "第 {line} 行"
+  chapters: "章節"
+  otherFiles: "其他檔案"
+  openFailed: "無法開啟該檔案，檔案可能已被移動或刪除"
+  resultCount: "共 {count} 筆結果"
+  metadataFiles: 專案設定與技術中繼資料
+contextMenu:
+  newFile: "新增檔案"
+  newFolder: "新增資料夾"
+  rename: "重新命名"
+  delete: "刪除"
+  openInExplorer: "在檔案總管中開啟"
+  openInFinder: 在 Finder 中開啟
+statusBar:
+  agentRunning: "執行中"
+  saving: "儲存中…"
+  savedAt: "已儲存 {time}"
+  saveFailed: "點擊重試"
+  saveRetry: "作品資料未儲存，點擊重試"
+  changes: "{n} 處變更"
+  saveVersion: "儲存版本"
+  commandPalette: "命令面板"
+  commandPaletteHint: "開啟命令面板（{keys}）"
+  demoReadonly: "唯讀示範 · 零計費"
+  hydrationShell: "正在載入專案…"
+  hydrationChapters: "正在核對章節…"
+  hydrationChaptersCount: "正在核對章節 {current}/{total}"
+  hydrationSources: "正在同步資源…"
+  hydrationSourcesCount: "正在同步資源 {current}/{total}"
+  hydrationIndexing: "索引同步中…"
+  hydrationIndexingCount: "索引同步中 {current}/{total}"
+notifications:
+  title: "通知"
+  unreadAriaLabel: "通知（{count} 則未讀）"
+  clearAll: "清除全部"
+  empty: "暫無通知"
+  quarantineTitle: "專案檔案無法解析"
+  quarantineBodyEmpty: "原檔案已備份至：{backup}（備份檔案與專案同目錄，可人工復原），已以空白專案開啟。"
+  quarantineBodyRecovered: "原檔案已備份至：{backup}（備份檔案與專案同目錄，可人工復原），已從可搶救資料重建開啟。"
+  quarantineBodyNoBackup: "專案檔案被判定為無法解析，但自動備份未成功（檔案可能正被佔用），原檔案仍保留於專案目錄。原因：{reason}"
+  cliTextAgentFallback: "Closure 文字 Agent 本輪呼叫了 agy 內建工具，已自動退回標準模式重跑本回合。"
+  cliTextAgentWorkspaceWriteFailed: "Closure 文字 Agent 的工作區注入檔案寫入失敗，本輪將自動退回標準模式重試一次。"
+common:
+  cancel: "取消"
+  confirm: "確認"
+  delete: "刪除"
+  close: "關閉"
+errorBoundary:
+  title: "發生錯誤"
+  message: "發生了未預期的錯誤。"
+  tryAgain: "重試"
+  reload: "重新載入應用程式"
+  report: "產生診斷報告"
+export:
+  title: "匯出"
+  saveBoundary: "先儲存目前編輯，再匯出經過核對的固定稿件。"
+  phases:
+    saving: "正在儲存編輯…"
+    capturing: "正在讀取已儲存的稿件…"
+    building: "正在準備文件…"
+    checking: "正在核對稿件是否發生變更…"
+  errors:
+    path-rejected: "稿件路徑暫時無法使用，請重新開啟作品後重試。"
+    work-unregistered: "暫時無法讀取作品登記，請重新開啟作品後匯出。"
+    identity-mismatch: "暫時無法確認作品身分，請重新開啟作品後匯出。"
+    project-read-failed: "無法讀取已儲存的作品，請檢查專案檔案後重試。"
+    chapter-read-failed: "部分正文檔案遺失或無法讀取，未匯出不完整的文件。"
+    chapter-list-mismatch: "章節清單與正文檔案尚未對應，請重新整理作品章節後重試。"
+    source-changed: "匯出期間稿件發生了變更，請儲存目前編輯後重試。"
+    limit-exceeded: "稿件超過目前支援的匯出大小，未截斷任何內容。"
+    snapshot-invalid: "暫時無法核實本次稿件快照，請重試。"
+    capability-unavailable: "目前軟體版本暫時無法讀取匯出稿件。"
+    project-changed: "目前作品已切換，請回到需要匯出的作品重新開始。"
+    edits-pending: "仍有新的編輯等待儲存，請完成儲存後再匯出。"
+    save-failed: "編輯內容未能儲存，輸入仍保留，已停止匯出。"
+    print-blocked: "無法開啟列印視窗，請允許彈出式視窗後重試，或先匯出 DOCX。"
+    unknown: "本次匯出未能完成，原稿件仍保留。"
+  download: "下載"
+  exporting: "匯出中…"
+  empty: "沒有可匯出的內容——此專案尚未包含章節正文。"
+  failed: "匯出失敗"
+  builder:
+    untitledBook: "未命名作品"
+    chapterPrefix: "第{number}章"
+    sideStoryPrefix: "番外{number}"
+    volumeTitle: "第{number}卷"
+  visual:
+    includeSwitch: "包含視覺資產（封面與插畫）"
+    includeCover: "包含書籍與分卷封面"
+    includeIllustrations: "包含章節與場景插畫"
+    publicSafeVisuals: "公開發佈淨化（防劇透/去隱私中繼資料）"
+    preflightTitle: "視覺資產預檢"
+    checking: "檢查中…"
+    recheck: "重新檢查"
+    txtPlainHint: "TXT 為純文字格式，匯出時不會嵌入圖片。"
+    coverDimensions: "封面已就緒 ({width}×{height})"
+    coverReady: "封面已就緒"
+    coverMissing: "缺少書籍封面"
+    volumeCovers: "分卷封面 {covered}/{total}"
+    illustrationsCount: "插畫 {count} 張"
+    unadoptedDrafts: "另有 {count} 份未採納的視覺草稿未包含在正式匯出包中。"
+    nonblockingNote: "視覺預檢僅作提醒，永不阻斷匯出；你可隨時直接繼續匯出。"
+    issues:
+      missing_book_cover: "尚未指定書籍主封面，匯出的書本將不含主封面頁。"
+      missing_volume_cover: "部分分卷尚未綁定分卷封面。"
+      unresolved_asset_file: "偵測到部分視覺資產檔案路徑遺失或無法讀取，匯出時將自動略過。"
+      setting_drift_detected: "部分已綁定插畫早於最新設定卡片修改，可能存在外觀漂移。"
+      masquerade_spoiler_redacted: "公開淨化模式已自動隱藏未揭曉的偽裝/劇透視覺資產。"
+      adult_rail_asset_blocked: "公開淨化模式已自動攔截僅限成人軌的視覺資產。"
+      oversized_image_will_downsample: "部分高解析度圖片將在匯出時按長邊上限自動縮放，以控制成書體積。"
+      private_metadata_will_wipe: "匯出時將自動清除圖片中的私有提示詞、隨機種子與本地路徑中繼資料。"
+      low_res_cover_recommend_upscale: "書籍封面解析度偏低，建議先高畫質放大再用於正式發行。"
+workspace:
+  loading: "載入中"
+  agentPanel: "工作台"
+  restoreWorkbench: "開啟工作台"
+  foldWorkbench: "將工作台收成窄欄"
+  workbenchRail:
+    waiting: "等待您處理"
+    running: "進行中"
+    error: "需要處理"
+  resizeSidebar: "調整專案側邊欄寬度"
+  resizeWorkbench: "調整工作台寬度"
+  closeSidebar: "關閉側邊欄"
+  expandWorkbench: "展開工作台"
+  collapseWorkbench: "收合工作台"
+  toggleWorkbench: "切換工作台"
+  splitNeedsCollapseWorkbench: "請先收合工作台再分割檢視"
+  brandVersion: "v{version}"
+  projectsSearchPlaceholder: "篩選最近作品名稱或路徑…"
+  projectsSortLabel: "排序方式"
+  projectsSortRecent: "最近開啟"
+  projectsSortName: "依名稱排序"
+  projectsNoMatchTitle: "沒有符合的最近作品"
+  projectsNoMatchDesc: "試試其他關鍵字，或清空篩選檢視全部最近作品。"
+  projectsClearSearch: "清空篩選"
+  projectNameEmptyReverted: "書名不能為空，已恢復原書名"
+
+# ── nav ──
+nav:
+  navigation: "工作區導覽"
+  skipToMain: "跳至主要內容"
+  openNavigation: "開啟導覽"
+  closeNavigation: "關閉導覽"
+  expandNavigation: "展開導覽"
+  collapseNavigation: "收合導覽"
+  groupStory: "創作"
+  groupLibrary: "資料與設定"
+  groupTools: "工具"
+  groupPanels: "側邊欄"
+  groupWorkspace: "工作區"
+  backToMain: "返回正文"
+  project: "專案"
+  overview: "總覽"
+  outline: "大綱"
+  creative: "創作"
+  novel: "小說"
+  script: "劇本"
+  writing: "寫作"
+  writingNoChapters: "還沒有章節可寫——先在大綱裡立起結構、與 AI 定下集綱，再讓工作台撰寫第一章"
+  writingRules: "文風規則"
+  writing_rules: "文風規則"
+  imageGen: "生圖"
+  image_gen: "生圖"
+  assets: "資產庫"
+  timeline: "版本歷程"
+  world: "世界"
+  structure: "結構"
+  setting: "設定集"
+  character_graph: "人物關係"
+  world_map: "世界圖冊"
+  materials: "素材"
+  craft: "技法"
+  decon: "拆書"
+  explorer: "檔案總管"
+  search: "搜尋"
+  settings: "設定"
+  account: "個人中心"
+  logout: "登出"
+
+# ── auth ──
+auth:
+  pleaseWait: "請稍候..."
+projects:
+  newProject: "新建專案"
+  newProjectHint: "為新故事取個名字，選擇存放位置即可開始。"
+  openProject: "開啟專案"
+  projectName: "專案名稱"
+  typeNovel: "小說"
+  typeScript: "劇本"
+  create: "建立"
+  createFailed: "建立專案失敗：{reason}"
+  cancel: "取消"
+  recentProjects: "我的專案"
+  refresh: "重新整理"
+  refreshing: "重新整理中..."
+  location: "儲存位置"
+  coverImage: "封面圖"
+  optional: "（選填）"
+  pickCover: "選擇封面圖片"
+  coverHint: "顯示於專案卡片上，建議使用橫向圖片（約 16:10）。"
+  emptyTitle: "還沒有專案"
+  emptyHint: "點擊上方的「新建專案」開始第一個故事，或開啟既有專案。"
+  emptyShowcaseCta: "體驗《魔法少女米浴》實景示範書"
+  projectActions: "專案操作"
+  greetingMorning: "早安"
+  greetingAfternoon: "午安"
+  greetingEvening: "晚安"
+  welcomeSubtitle: "今天想寫點什麼？開啟既有專案繼續創作，或從新故事開始。"
+  duplicateProject: "複製專案"
+  renameProject: "重新命名專案"
+  deleteProject: "刪除專案"
+  duplicateName: "複本名稱"
+  duplicateNameDefault: "{name} 複本"
+  duplicate: "複製"
+  rename: "重新命名"
+  duplicating: "複製中..."
+  renaming: "重新命名中..."
+  duplicateSuccess: "已複製專案「{name}」"
+  renameSuccess: "專案已重新命名為「{name}」"
+  deleteSuccess: "已刪除專案「{name}」"
+  deleteConfirm: "確定要刪除專案「{name}」嗎？專案目錄將移入系統資源回收筒。"
+  invalidName: "請輸入有效的專案名稱，且勿包含 \\ / : * ? \" < > | 等字元"
+  nameExists: "同層目錄中已存在同名專案"
+  projectNotFound: "專案不存在或已從專案清單移除"
+  protectedPath: "無法刪除受保護的專案目錄"
+  duplicateFailed: "複製專案失敗，請檢查磁碟空間、目錄權限或檔案佔用情況"
+  renameFailed: "重新命名專案失敗，請稍後重試"
+  deleteFailed: "刪除專案失敗，請關閉佔用專案檔案的程式後重試"
+  operationFailed: "專案操作失敗，請稍後重試"
+  workingStyle: "工作方式"
+  workingStyleHint: "建立後可在「總覽 → 工作方式」中依維度單獨微調。"
+  workingStyle_backbone: "骨架先行"
+  workingStyle_backbone_desc: "大綱列到分卷、動筆前定好成長弧，人物先立骨架、世界邊寫邊補。"
+  workingStyle_lightweight: "輕裝上陣"
+  workingStyle_lightweight_desc: "只列階段大框架，成長弧邊寫邊長，人物與世界先搭空殼起步。"
+  workingStyle_thorough: "深謀遠慮"
+  workingStyle_thorough_desc: "動筆前備齊逐章細綱、成長弧線、完整人物卡與世界設定。"
+  workingStyle_unset: "稍後再定"
+  workingStyle_unset_desc: "暫不預設，進入專案後可在「總覽」微調或與 AI 討論決定。"
+  postWriteDepth: 寫後記憶同步
+  postWriteDepthHint: 可獨立調整，建立後也能在「總覽 → 工作方式」中隨時修改。
+  postWriteDepth_full: 全量五軸
+  postWriteDepth_full_desc: 每章寫完均執行完整五軸提取與記憶校驗，最大限度確保長篇設定、伏筆與人物狀態嚴謹一致。
+  postWriteDepth_adaptive: 智慧分檔
+  postWriteDepth_adaptive_desc: 預設維持全量五軸，僅對純日常過渡或低狀態變動短章按需走精簡同步；15 項落盤目標完全一致，更省耗時與額度。
+  initExternalDirTitle: "初始化為 Closure 專案"
+  initExternalDirMessage: "所選目錄「{dir}」尚未包含 project.yaml。是否將其初始化為 Closure 專案？（取消將不會修改該目錄）"
+  initExternalDirConfirm: "初始化並開啟"
+  projectType: "作品類型"
+  locationDefaultTitle: "預設專案目錄"
+  locationDefaultPlaceholder: "預設目錄"
+  closeBlockedUnsaved: "目前專案存在未儲存變更或正在執行任務，請先儲存或處理後再繼續操作。"
+
+# ── fluent ──
+fluent:
+  close: "關閉"
+  samples:
+    title: "Fluent 元件樣板"
+    notice: "僅供開發驗證，不寫入作品、偏好設定，亦不呼叫模型。"
+    fixture: "範例資料"
+    compact: "緊湊"
+    standard: "標準"
+    wallpaper: "高反差背景"
+    settings: "設定對話方塊"
+    openSettings: "開啟樣板設定"
+    profileName: "範例設定檔名稱"
+    readingSurface: "樣板密度"
+    more: "更多操作"
+    moreFor: "{name} 的操作"
+    details: "檢視詳情"
+    showFeedback: "顯示通知"
+    feedback: "此通知應顯示於對話方塊上方。"
+    reset: "重設範例欄位"
+    resetTitle: "重設這些範例欄位？"
+    resetMessage: "僅清除本開發樣板中的欄位。"
+    validate: "驗證範例"
+    required: "請輸入範例設定檔名稱。"
+    validated: "範例驗證通過，未儲存任何內容。"
+    materials: "參考素材"
+    search: "搜尋範例素材"
+    noResults: "沒有符合搜尋條件的範例素材。"
+    materialDetail: "此範例用於驗證閱讀介面，不屬於任何作品內容。"
+    material:
+      one: "一份很長的參考素材標題——城市街巷、人物對話與日常觀察紀錄"
+      oneSource: "範例 / 本機文件"
+      two: "訪談筆記"
+      twoSource: "範例 / 僅供參考"
+      three: "帶有空格 與較長檔名的參考資料.md"
+      threeSource: "範例 / 匯入文件"
+    composer: "寫作助手輸入區"
+    composerHelp: "按 Enter 僅於樣板內送出，Shift+Enter 換行。中文輸入法選字不會誤送。"
+    draft: "範例草稿"
+    mode: "樣板模式"
+    discuss: "討論"
+    plan: "規劃"
+    execute: "執行"
+    submit: "送出範例"
+    submitted: "樣板本機送出結果"
+    view: "樣板分組"
+    viewFluent: "Fluent 元件"
+    viewDesign: "設計系統"
+    ds:
+      controls: "外觀預覽（僅改動記憶體狀態，不儲存）"
+      surfaces: "表面與材質"
+      backdropText: "可露希爾的工程部今天也在加班"
+      panel: "面板族"
+      add: "新增"
+      refresh: "重新整理"
+      history: "歷程"
+      collapse: "收合"
+      footer: "共 {count} 項"
+      states: "面板三態與空態"
+      emptyTitle: "這裡還沒有內容"
+      emptyBody: "新增項目後會顯示於此處。"
+      errorBody: "範例錯誤：讀取失敗，未發起任何請求。"
+      settingsCards: "設定卡片"
+      cardSwitch: "範例開關"
+      cardSwitchBody: "卡片僅負責外觀呈現，控制項行為不變。"
+      expander: "可展開卡片"
+      expanderBody: "展開區可放置子卡片或表單。"
+      cardDisabled: "視覺停用的卡片"
+      nav: "導覽指示"
+      nav_home: "首頁"
+      nav_document: "文稿"
+      nav_search: "搜尋"
+      nav_settings: "設定"
+      tabs: "橫向分頁"
+      tab: "分頁 {n}"
+      motion: "動態效果"
+      replay: "重播入場"
+      burst: "星芒迸發"
+      agent: "助手頭像與出字特效"
+      portrait: "立繪"
+
+# ── panel ──
+panel:
+  moreActions: "更多操作"
+  loading: "正在載入"
+  errorTitle: "載入失敗"
+  retry: "重試"
+
+# ── safeDelete ──
+safeDelete:
+  blastGroupVisualAssets: "受影響的視覺資產與正典圖參照（第 7 桶）"
+  visualAssetsCountBadge: "視覺參照 {count} 處"
+  visualBacklinkUnbindNote: "以下位置正將該圖片作為正典資產參照；若選擇軟刪除至資源回收筒，系統將先安全解除這些參照，後續可在資源回收筒復原圖片。"
+  visualPolicyTitle: "被參照正典圖處理原則"
+  visualPolicyKeepTitle: "保留被參照正典圖（建議·安全取消）"
+  visualPolicyKeepDesc: "保持書籍封面、角色定裝、場景插畫與地圖底圖參照完整，不執行刪除。"
+  visualPolicyUnbindSoftDeleteTitle: "解除全部參照並軟刪除至資源回收筒（可復原）"
+  visualPolicyUnbindSoftDeleteDesc: "先解除上方所有反向參照並移入安全資源回收筒，原檔案不會立即硬刪除，隨時可復原。"
+  visualPolicyUnusedNotice: "目前圖片未被任何封面、設定卡、章節或地圖參照，將直接軟刪除至安全資源回收筒（可復原）。"
+  visualConfirmKeepBtn: "保留正典圖並關閉"
+  visualConfirmUnbindDeleteBtn: "解除並移入資源回收筒"
+  visualRoleCover: "書籍／分卷封面"
+  visualRoleCharacter: "角色定裝／立繪"
+  visualRoleScene: "場景／章節插畫"
+  visualRoleAtlas: "地圖底圖／地標"
+  visualRoleCard: "設定卡配圖"
+  visualRoleOther: "視覺參照"
+  cascade:
+    impactHeader: "偵測到 {total} 處下游引用，確認刪除將一併清理以下懸空引用："
+    impactFooter: "確認後將自動同步清理上述關聯欄位，避免出現壞引用。"
+    bucketSceneGraph: "場景因果圖：{count} 處"
+    bucketNarrativeTime: "敘事時間線計畫：{count} 處"
+    bucketPromises: "伏筆安排：{count} 處"
+    bucketPromiseBeats: "伏筆節拍：{count} 處"
+    bucketEmotionCurve: "情緒曲線節點：{count} 處"
+    bucketPacingCurve: "節奏曲線節點：{count} 處"
+    bucketGrowthCurve: "成長曲線記錄：{count} 處"
+    bucketRelationshipGraph: "人物關係圖：{count} 處"
+    bucketChapters: "章節關聯：{count} 處"
+    bucketEpisodes: "集綱條目：{count} 處"
+    bucketInfoRelease: "資訊釋放表：{count} 處"
+    bucketArcBeats: "故事弧節拍：{count} 處"
+    bucketAssetCards: "設定卡片引用：{count} 處"
+  visualTargetKind:
+    projectCover: 書籍主封面
+    volumeCover: 分卷封面
+    characterIdentitySheet: 角色定妝三視圖
+    characterPortrait: 角色主立繪
+    characterAvatar: 角色頭像
+    characterStagePortrait: 角色階段立繪
+    characterDisguisePortrait: 角色偽裝立繪
+    sceneIllustration: 場景插畫
+    chapterPassageIllustration: 章節正文配圖
+    cardVisual: 設定卡配圖
+    atlasBaseImage: 世界地圖底圖
+    atlasLandmarkVisual: 地圖地標概念圖
+    worldSimEvent: 世界事件插圖
+    fallback: 正典視覺槽位
+  visualBacklinkWithName: 「{name}」的{kind}正引用此圖片
+  visualBacklinkNoName: "{kind}正引用此圖片"
+  topSummaryVisualSuffix: （含 {count} 處視覺正典引用）
+  topSummary: 影響掃描完成：發現 {hard} 項硬衝突／保護引用{visualSuffix}、{reassign} 項可重新繫結引用、{auto} 項可自動級聯清理引用（共 {total} 處）。
+  topSummaryNotFound: 未在目前專案中找到目標 {kind}「{target}」。
+  blockedWarningWithColon: "{title}："
+  chapterPolicy:
+    rollback_latest_keep_episode: 回滾末章並保留集綱槽位
+    rollback_latest_with_episode: 連同集綱一起回滾末章
+    intermediate_clear_keep_numbering: 清空正文並保留編號槽位
+    intermediate_remove_shift_numbering: 移除章節並順移後續編號
+    preserve_gap_freeze: 保留空位序號並凍結重排
+    renumber_shift: 移除章節並順移後續編號
+  softAction:
+    archive_instead_of_delete: 目標設定已在正文／分鏡中受參照或處於鎖定狀態，建議歸檔為棄用以保留歷史一致性，避免直接實體刪除破壞敘事連貫性。
+    rollback_latest_keep_episode: 目前章節為末章，建議「回滾末章並保留集綱槽位」以便重新生成；若不再需要該集規劃，可選擇連同集綱一起回滾。
+    intermediate_clear_keep_numbering: 刪除中間章節會影響後續章節序號與正文參照，建議清空本章正文並保留編號槽位以便重寫。
+    reassign_episodes_before_remove_volume: 此分卷下已有落盤正文章節，建議先將對應集綱重新分配至保留卷，再移除空卷。
+    abandon_or_pause_promise: 該伏筆已在已寫正文中埋設，建議改為「已放棄」或「暫緩」以保留追溯紀錄。
+    supersede_story_decision: 建議將已確認的創作決策標記為「已被取代」，而非直接實體刪除。
+  trashSummary:
+    chapterRollbackWithPolicy: 已回滾末章「{title}」（策略：{policy}）
+    chapterRollback: 已回滾末章「{title}」
+    safeDeleteWithPolicy: 已安全移除{kind}「{title}」（策略：{policy}；清理 {removed} 處參照、同步 {updated} 處關聯）
+    safeDeleteWithRefs: 已安全移除{kind}「{title}」（清理 {removed} 處參照、同步 {updated} 處關聯）
+    safeDeleteClean: 已安全移除{kind}「{title}」並歸檔至可還原資源回收筒
+desktopEvents:
+  externalOpenSandboxBlocked: 示範書唯讀沙盒模式已攔截外部檔案或連結開啟，請先切換至真實作品後再匯入。
+  externalOpenNeedProject: 請先開啟一個作品專案，再匯入「{name}」。
+  vpackConfirmTitle: 匯入畫風包 (.vpack)
+  vpackConfirmMessage: 偵測到外部開啟畫風包「{name}」。不會自動覆蓋現有設定；是否前往視覺工坊進行安全匯入？
+  vpackGuideToast: 已前往視覺工坊，請在此安全匯入畫風包「{name}」。
+  atlasArchiveConfirmTitle: 匯入世界地圖歸檔 (.closure-map.zip)
+  atlasArchiveConfirmMessage: 偵測到外部開啟地圖歸檔「{name}」。不會自動覆蓋現有地圖；是否前往世界圖冊進行安全匯入？
+  atlasArchiveGuideToast: 已前往世界圖冊，請在此安全匯入地圖歸檔「{name}」。
+  openImportGuideAction: 前往匯入引導
+  deepLinkReceived: 已收到外部連結請求：{target}
+  powerResumedNotice: 系統已從休眠喚醒，工作區狀態已同步。

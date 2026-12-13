@@ -9,10 +9,17 @@
  * degrades to the manual refresh button.
  */
 import path from 'node:path';
+import {
+  foldPathForDenyOrKey,
+  hasMacosSystemJunkSegment,
+  normalizeUnicodePath,
+} from '@closure/shared-contracts';
 import { watchDir, type DirWatcher } from './watchFactory';
+import { projectWriteKey } from './projectWriteLock';
 import { assertSafePath } from '../ipc/pathGuard';
 import { notifyUI } from '../ipc/toolNotify';
 import { getLogger } from '../logger';
+import { reportExternalChangeObservation } from './sourceObserver';
 
 let activeWatcher: DirWatcher | null = null;
 let activeDir: string | null = null;
@@ -26,44 +33,47 @@ const DEBOUNCE_MS = 300;
  * Absolute paths the app itself just wrote, mapped to an expiry timestamp. The
  * watcher fires for our own saves too; without this every editor autosave would
  * trigger a redundant tree refresh + word-count rescan. `registerSelfWrite` is
- * called right before the app writes; the watcher consumes the entry and skips
- * the broadcast when the change lands within the window.
+ * called right before the app writes; the watcher suppresses matching events
+ * throughout the short TTL window (covering atomic temp-write + rename bursts).
  */
 const selfWrites = new Map<string, number>();
 const SELF_WRITE_WINDOW_MS = 2000;
 
 /** Record that the app is about to write `fullPath`, so the watcher ignores it. */
 export function registerSelfWrite(fullPath: string): void {
-  const key = path.resolve(fullPath);
-  selfWrites.set(key, Date.now() + SELF_WRITE_WINDOW_MS);
+  const now = Date.now();
+  const key = normalizeLexicalKey(fullPath);
+  selfWrites.set(key, now + SELF_WRITE_WINDOW_MS);
   // Opportunistic prune so a long session can't leak stale entries.
   if (selfWrites.size > 64) {
-    const now = Date.now();
     for (const [k, expiry] of selfWrites) if (expiry < now) selfWrites.delete(k);
   }
 }
 
-/** True if `fullPath` was a recent app write; consumes the entry when matched. */
+/** True if `fullPath` is within the recent app self-write TTL window. */
 function isSelfWrite(fullPath: string): boolean {
-  const key = path.resolve(fullPath);
+  const now = Date.now();
+  const key = normalizeLexicalKey(fullPath);
   const expiry = selfWrites.get(key);
   if (expiry === undefined) return false;
-  selfWrites.delete(key);
-  return expiry >= Date.now();
+  if (expiry < now) {
+    selfWrites.delete(key);
+    return false;
+  }
+  return true;
 }
 
 /** Directory/file names whose changes should not trigger a tree refresh. */
 function isNoise(changedPath: string | null): boolean {
   if (!changedPath) return false;
+  if (hasMacosSystemJunkSegment(changedPath)) return true;
   const segments = changedPath.split(/[/\\]/);
-  return segments.some(
-    (seg) => seg.startsWith('.') || seg === 'node_modules',
-  );
+  return segments.some((seg) => seg.startsWith('.') || seg === 'node_modules');
 }
 
-/** Normalize a watcher-reported filename to a project-relative POSIX path. */
+/** Normalize a watcher-reported filename to a project-relative POSIX path (NFC). */
 function toRelPath(filename: string): string {
-  const posix = filename.replace(/\\/g, '/').replace(/^\/+/, '');
+  const posix = normalizeUnicodePath(filename).replace(/\\/g, '/').replace(/^\/+/, '');
   return `/${posix}`;
 }
 
@@ -75,6 +85,10 @@ function scheduleNotify() {
     pendingPaths.clear();
     const projectPath = activeDir;
     if (!projectPath) return;
+    // task2 source lifecycle（S3）：外改 intake——watcher 面只承载未被自写抑制吞掉的变更
+    // （best-effort 输入，不是保证每个事件到达；重开对账兜底）。intake 内部 try/catch，
+    // 观察失败永不阻断 UI 刷新主流程。只映射 project.yaml 与 chapters/*.md 两个 owned 域。
+    for (const rel of paths) reportExternalChangeObservation(projectPath, rel);
     // Emit the concrete changed paths so the renderer can reload exactly the
     // affected open tabs (and detect external edits/deletes). An empty `paths`
     // (filename unavailable on some platforms) still triggers a tree rescan.
@@ -113,6 +127,22 @@ export function watchProject(projectDir: string): void {
   }
 }
 
+function normalizeLexicalKey(targetPath: string): string {
+  return foldPathForDenyOrKey(path.resolve(targetPath));
+}
+
+function isSameOrInsidePath(candidate: string, targetRoot: string): boolean {
+  for (const [cand, root] of [
+    [projectWriteKey(candidate), projectWriteKey(targetRoot)],
+    [normalizeLexicalKey(candidate), normalizeLexicalKey(targetRoot)],
+  ] as const) {
+    if (cand === root) return true;
+    const prefix = root.endsWith('/') ? root : `${root}/`;
+    if (cand.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
 export function unwatchProject(): void {
   if (debounceTimer) {
     clearTimeout(debounceTimer);
@@ -126,6 +156,24 @@ export function unwatchProject(): void {
       // ignore close errors
     }
     activeWatcher = null;
-    activeDir = null;
   }
+  activeDir = null;
+}
+
+/**
+ * Stop watching `projectPath` (or any watched directory inside it), comparing
+ * normalized/real paths case-insensitively on Windows so OS directory handles
+ * are released before `trashItem` / `rename`.
+ */
+export function unwatchProjectForPath(projectPath: string): boolean {
+  for (const writtenPath of [...selfWrites.keys()]) {
+    if (isSameOrInsidePath(writtenPath, projectPath)) {
+      selfWrites.delete(writtenPath);
+    }
+  }
+  if (activeDir !== null && isSameOrInsidePath(activeDir, projectPath)) {
+    unwatchProject();
+    return true;
+  }
+  return false;
 }

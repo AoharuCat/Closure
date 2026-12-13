@@ -48,8 +48,9 @@ describe('ipc-provider 多轮回传 reasoning（S4b design §5.2）', () => {
     await generate(messages, 'SYS', [], SIGNAL);
 
     const payload = requestOf(seam);
-    const assistant = (payload.request.messages as Array<Record<string, unknown>>)
-      .find((m) => m.role === 'assistant');
+    const assistant = (payload.request.messages as Array<Record<string, unknown>>).find(
+      (m) => m.role === 'assistant',
+    );
     expect(assistant).toBeDefined();
     expect(assistant?.reasoning_content).toBe('工具前推理');
     expect(assistant?.reasoningSignature).toBe('sig-1');
@@ -66,8 +67,9 @@ describe('ipc-provider 多轮回传 reasoning（S4b design §5.2）', () => {
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const assistant = (requestOf(seam).request.messages as Array<Record<string, unknown>>)
-      .find((m) => m.role === 'assistant');
+    const assistant = (requestOf(seam).request.messages as Array<Record<string, unknown>>).find(
+      (m) => m.role === 'assistant',
+    );
     expect('reasoning_content' in (assistant ?? {})).toBe(false);
     expect('reasoningSignature' in (assistant ?? {})).toBe(false);
   });
@@ -80,8 +82,9 @@ describe('ipc-provider 多轮回传 reasoning（S4b design §5.2）', () => {
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const assistant = (requestOf(seam).request.messages as Array<Record<string, unknown>>)
-      .find((m) => m.role === 'assistant');
+    const assistant = (requestOf(seam).request.messages as Array<Record<string, unknown>>).find(
+      (m) => m.role === 'assistant',
+    );
     expect('reasoning_content' in (assistant ?? {})).toBe(false);
   });
 
@@ -97,14 +100,23 @@ describe('ipc-provider 多轮回传 reasoning（S4b design §5.2）', () => {
         images: [{ path: 'inbox/images/a.png', b64hash: 'ha', name: '图a' }],
         createdAt: 1,
       },
-      { id: 'a1', role: 'assistant', content: '答案', reasoning: '思考', reasoningSignature: 's1', createdAt: 2 },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: '答案',
+        reasoning: '思考',
+        reasoningSignature: 's1',
+        createdAt: 2,
+      },
     ];
 
     await generate(messages, 'SYS', [], SIGNAL);
 
     const payload = requestOf(seam).request.messages as Array<Record<string, unknown>>;
     expect(Array.isArray(payload[1].content)).toBe(true); // user → parts（含 image part）
-    expect((payload[1].content as Array<Record<string, unknown>>).some((p) => p.type === 'image')).toBe(true);
+    expect(
+      (payload[1].content as Array<Record<string, unknown>>).some((p) => p.type === 'image'),
+    ).toBe(true);
     const assistant = payload.find((m) => m.role === 'assistant');
     expect(assistant?.reasoning_content).toBe('思考');
     expect(assistant?.reasoningSignature).toBe('s1');
@@ -114,13 +126,9 @@ describe('ipc-provider 多轮回传 reasoning（S4b design §5.2）', () => {
 describe('ipc-provider thinking 透传（S4b design §2）', () => {
   it('GenerateOptions.thinking → request.thinking 原样透传；未设 → 字段值 undefined（序列化缺席 = auto）', async () => {
     const seam = installSeam();
-    await generate(
-      [{ id: 'u1', role: 'user', content: 'hi', createdAt: 1 }],
-      'SYS',
-      [],
-      SIGNAL,
-      { thinking: { level: 'custom', custom: '8192' } },
-    );
+    await generate([{ id: 'u1', role: 'user', content: 'hi', createdAt: 1 }], 'SYS', [], SIGNAL, {
+      thinking: { level: 'custom', custom: '8192' },
+    });
     expect(requestOf(seam).request.thinking).toEqual({ level: 'custom', custom: '8192' });
 
     const seam2 = installSeam();

@@ -5,7 +5,7 @@ import {
   parseChapterMarkers,
   serializeChapterMarkers,
   splitChapters,
-} from '../src';
+} from '../src/server';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 10.1 Wave A：文档级分章器（chapter-splitting，design §2.2/§2.3）。
@@ -161,19 +161,22 @@ describe('CHAPTER_HEADING_PATTERNS — 正则表完整性', () => {
 });
 
 describe('splitChapters — 表驱动格式识别（fixtures 全自制样文）', () => {
-  it.each(FORMAT_FIXTURES)('章标「$line」→ 命中 $format（title=$title）', ({ line, title, format }) => {
-    const doc = `${line}\n\n${BODY}`;
-    const r = splitChapters(doc);
-    expect(r.matchedFormats, `格式族：${line}`).toEqual([format]);
-    expect(r.chapters, `章数组：${line}`).toHaveLength(1);
-    expect(r.chapters[0], `span：${line}`).toMatchObject({
-      index: 0,
-      title,
-      charStart: 0,
-      charEnd: doc.length,
-    });
-    expect(doc.slice(r.chapters[0].charStart, r.chapters[0].charEnd).startsWith(line)).toBe(true);
-  });
+  it.each(FORMAT_FIXTURES)(
+    '章标「$line」→ 命中 $format（title=$title）',
+    ({ line, title, format }) => {
+      const doc = `${line}\n\n${BODY}`;
+      const r = splitChapters(doc);
+      expect(r.matchedFormats, `格式族：${line}`).toEqual([format]);
+      expect(r.chapters, `章数组：${line}`).toHaveLength(1);
+      expect(r.chapters[0], `span：${line}`).toMatchObject({
+        index: 0,
+        title,
+        charStart: 0,
+        charEnd: doc.length,
+      });
+      expect(doc.slice(r.chapters[0].charStart, r.chapters[0].charEnd).startsWith(line)).toBe(true);
+    },
+  );
 
   it.each([
     '第一章的内容讲的是往事',
@@ -340,7 +343,9 @@ describe('serializeChapterMarkers / parseChapterMarkers — 章标记协议（§
 
   it('标题转义：引号 / 注释终结符 / 换行 往返还原', () => {
     const title = '他说"去吧"-->后来';
-    const parsed = parseChapterMarkers(serializeChapterMarkers([{ index: 0, title, method: 'manual' }]));
+    const parsed = parseChapterMarkers(
+      serializeChapterMarkers([{ index: 0, title, method: 'manual' }]),
+    );
     expect(parsed[0].title).toBe(title);
   });
 

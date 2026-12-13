@@ -2,7 +2,16 @@ import path from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ChapterStateSummary, ResolvedModel } from '@orison/shared-contracts';
+import {
+  projectDocumentSchema,
+  type ChapterStateSummary,
+  type ResolvedModel,
+} from '@closure/shared-contracts';
+import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import {
+  closeVectorIntegration,
+  installSyntheticVectorOwner,
+} from './helpers/syntheticVectorOwner';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.3 S8：fiction eval 集 smoke（design §6b / prd AC-8）——框架端到端跑通断言，
@@ -31,7 +40,9 @@ import type { ChapterStateSummary, ResolvedModel } from '@orison/shared-contract
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Registry 指向 throwaway home——真 ~/.orison 永不被碰（mirror retrievalScale / worldStateScale）。
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-retrieval-eval');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-retrieval-eval',
+);
 const PROJECT_DIR = path.join(TEST_HOME, 'eval-proj');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -58,18 +69,22 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 // loadProject mock（mirror retrievalScale）：episode↔chapter 映射 + asset_cards 都在合成 DOC 上锚定。
 const { loadProject } = vi.hoisted(() => ({ loadProject: vi.fn() }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/sync')>();
+  return { ...actual, loadProject };
+});
 
 import { closeDb, getDb } from '../main/db/index';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import { reindexChapterSummaryEntry } from '../main/db/chapterSummaryIndexer';
 import { reindexAssetCards } from '../main/db/assetCardsIndexer';
 import { type RetrievalDeps } from '../main/db/closureRetrieval';
-import { evalSetFromYaml, listEvalFiles, runRetrievalEval } from '../main/db/retrievalEval';
-import { EMBED_DIM } from '../main/db/closureIndexer';
-import { upsertChapterSummary } from '../main/db/worldStateRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { evalSetFromYaml, listEvalFiles, runRetrievalEval } from './helpers/retrievalEval';
+import { publishWorldGeneration, upsertChapterSummary } from '../main/db/worldStateRepository';
+import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
+import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { ensureProject, getProject } from '../main/db/projectRepository';
+const EVAL_EMBED_DIM = 128;
 
 // better-sqlite3 ABI gate（mirror retrievalScale）：plain-Node vitest 下原生 addon ABI 不匹配时
 // skip 而非 fail。
@@ -88,8 +103,22 @@ const EPISODES = 3;
 const LCG_SEED = 0x5eed_ea01;
 
 const WORDS = [
-  '孤城', '钟声', '旧约', '血债', '渡鸦', '集市', '王座', '密信', '雨夜', '掌柜',
-  '玉珏', '灯笼', '更夫', '码头', '盐商', '镖师',
+  '孤城',
+  '钟声',
+  '旧约',
+  '血债',
+  '渡鸦',
+  '集市',
+  '王座',
+  '密信',
+  '雨夜',
+  '掌柜',
+  '玉珏',
+  '灯笼',
+  '更夫',
+  '码头',
+  '盐商',
+  '镖师',
 ] as const;
 const ENDERS = ['。', '。', '！', '？', '…'] as const;
 
@@ -185,9 +214,27 @@ interface FixtureCard {
 }
 
 const CARDS: FixtureCard[] = [
-  { id: 'eval-card-0', type: 'character', name: '守夜人甲', summary: '当铺守夜人的来历与夜行习性。簇卡K0。', status: 'draft' },
-  { id: 'eval-card-1', type: 'location', name: '城南当铺', summary: '一间只收夜货的老当铺。', status: 'active' },
-  { id: 'eval-card-2', type: 'prop', name: '铁盒', summary: '一只上了三道锁的铁盒。', status: 'draft' },
+  {
+    id: 'eval-card-0',
+    type: 'character',
+    name: '守夜人甲',
+    summary: '当铺守夜人的来历与夜行习性。簇卡K0。',
+    status: 'draft',
+  },
+  {
+    id: 'eval-card-1',
+    type: 'location',
+    name: '城南当铺',
+    summary: '一间只收夜货的老当铺。',
+    status: 'active',
+  },
+  {
+    id: 'eval-card-2',
+    type: 'prop',
+    name: '铁盒',
+    summary: '一只上了三道锁的铁盒。',
+    status: 'draft',
+  },
 ];
 
 // ── embed stub（簇结构——mirror retrievalScale 形态：标记 → 专属簇心 + 文本 hash 噪声）──
@@ -197,7 +244,7 @@ function centroid(key: string): number[] {
   let c = centroidCache.get(key);
   if (c === undefined) {
     const rng = makeRng(hashString(key));
-    c = Array.from({ length: EMBED_DIM }, () => (rng() < 0.5 ? -1 : 1));
+    c = Array.from({ length: EVAL_EMBED_DIM }, () => (rng() < 0.5 ? -1 : 1));
     centroidCache.set(key, c);
   }
   return c;
@@ -205,7 +252,7 @@ function centroid(key: string): number[] {
 
 function noiseVec(seedKey: string, scale: number): number[] {
   const rng = makeRng(hashString(seedKey));
-  return Array.from({ length: EMBED_DIM }, () => (rng() * 2 - 1) * scale);
+  return Array.from({ length: EVAL_EMBED_DIM }, () => (rng() * 2 - 1) * scale);
 }
 
 function vecNear(clusterKey: string, text: string, noiseScale: number): number[] {
@@ -250,22 +297,42 @@ let queryEmbedCalls = 0; // 零网络断言：runner 恰好每 case 一次 stub 
 let PID: string | undefined;
 let chapter2Length = 0;
 
-function clean(): void {
+async function clean(): Promise<void> {
+  await closeVectorIntegration();
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
 }
 
-describe.skipIf(!sqliteUsable)('retrievalEval — fiction eval 框架合成 smoke（Story 8.3 S8）', () => {
-  beforeAll(
-    async () => {
-      clean();
-      mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+describe.skipIf(!sqliteUsable)(
+  'retrievalEval — fiction eval 框架合成 smoke（Story 8.3 S8）',
+  () => {
+    beforeAll(async () => {
+      await clean();
+      mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
       mkdirSync(path.join(PROJECT_DIR, 'chapters'), { recursive: true });
       getDb();
-      // vec 扩展是检索链核心对象：Electron 真跑下缺失 = 打包回归，响亮失败（mirror retrievalScale）。
-      expect(isSqliteVecAvailable()).toBe(true);
 
+      const doc = projectDocumentSchema.parse({
+        ...createEmptyProjectDocument('EvalFixture', 'novel'),
+        episode_outlines: Array.from({ length: EPISODES }, (_, i) => ({
+          id: episodeId(i),
+          index: i,
+          title: `第${i + 1}章`,
+        })),
+        novel: {
+          chapters: Array.from({ length: EPISODES }, (_, i) => ({
+            id: chapterId(i),
+            title: `第${i + 1}章`,
+            sort_order: i,
+            sections: [
+              { id: `s-${i}`, sort_order: 0, content_file: `chapters/${chapterId(i)}.md` },
+            ],
+          })),
+        },
+        asset_cards: CARDS,
+      });
+      saveProject(PROJECT_DIR, doc);
       ensureProject({
         name: 'EvalFixture',
         type: 'novel',
@@ -273,22 +340,51 @@ describe.skipIf(!sqliteUsable)('retrievalEval — fiction eval 框架合成 smok
         path: path.resolve(PROJECT_DIR),
       });
       PID = getProject(path.resolve(PROJECT_DIR))!.projectId;
-      loadProject.mockReturnValue({
-        episode_outlines: Array.from({ length: EPISODES }, (_, i) => ({ id: episodeId(i), index: i })),
-        novel: { chapters: Array.from({ length: EPISODES }, (_, i) => ({ id: chapterId(i), sort_order: i })) },
-        asset_cards: CARDS,
+      loadProject.mockReturnValue(doc);
+
+      installSyntheticVectorOwner(path.join(TEST_HOME, 'vec-owner'), {
+        dimension: 128,
+        embed: (texts, _ctx, inputs) => {
+          if (inputs.some((input) => input.kind === 'query')) {
+            queryEmbedCalls += 1;
+          }
+          return texts.map(stubVec);
+        },
       });
 
-      const chapterDeps = {
-        resolveModel: () => stubModel(),
-        embedBatch: async (_m: ResolvedModel, texts: string[]) => texts.map(stubVec),
-      };
+      const work = resolveProjectWorkIdentity(PROJECT_DIR);
+      if (!work.ok) throw new Error('eval fixture work identity unavailable');
+      const docObs = observeSourceLive(PROJECT_DIR, {
+        work: work.identity,
+        domain: 'project-document',
+        sourceId: 'project.yaml',
+      });
+      if (!docObs.ok) throw new Error('eval fixture project document unavailable');
 
       // 章文件 + 摘要行 + chunk 索引 + 摘要检索行（摘要先行——reindexChapter 的 prefix 组料读它）。
       for (let i = 0; i < EPISODES; i++) {
         const text = genChapter(i);
         if (i === 2) chapter2Length = text.length;
         writeFileSync(path.join(PROJECT_DIR, 'chapters', `${chapterId(i)}.md`), text, 'utf-8');
+        publishWorldGeneration(
+          PID!,
+          episodeId(i),
+          [],
+          {
+            cognitive: { outcome: 'not-run' },
+            emotional: { outcome: 'not-run' },
+            factional: { outcome: 'not-run' },
+            physical: { outcome: 'not-run' },
+            relational: { outcome: 'not-run' },
+          },
+          { basis: { sourceRefs: [docObs.observation.ref] } },
+        );
+        const wgObs = observeSourceLive(PROJECT_DIR, {
+          work: work.identity,
+          domain: 'world-generation',
+          sourceId: episodeId(i),
+        });
+        if (!wgObs.ok) throw new Error('eval fixture world generation unavailable');
         upsertChapterSummary(PID!, {
           episodeId: episodeId(i),
           episodeIndex: i,
@@ -297,37 +393,41 @@ describe.skipIf(!sqliteUsable)('retrievalEval — fiction eval 框架合成 smok
           tokenEstimate: 120,
           truncated: false,
           patchRowidHigh: 0,
+          basis: { sourceRefs: [wgObs.observation.ref] },
         });
-        const res = await reindexChapter(PID!, PROJECT_DIR, chapterId(i), chapterDeps);
+        const res = await reindexChapter(PID!, PROJECT_DIR, chapterId(i));
         expect(res.outcome).toBe('written');
         expect(res.chunkCount).toBeGreaterThan(0);
-        await reindexChapterSummaryEntry(PID!, PROJECT_DIR, episodeId(i), chapterDeps);
+        await reindexChapterSummaryEntry(PID!, PROJECT_DIR, episodeId(i));
       }
 
       // 卡（真索引器；marker 经 summary 进 body 拼料）。
-      const cardReport = await reindexAssetCards(path.resolve(PROJECT_DIR), {
-        resolveModel: () => stubModel(),
-        embed: async (_m: ResolvedModel, body: string) => stubVec(body),
-      });
+      const cardReport = await reindexAssetCards(path.resolve(PROJECT_DIR));
       expect(cardReport.reindexed).toBe(CARDS.length);
 
       // 语料 sanity：三面齐（缺任何一面都会让下游命中断言假失败）。
       const db = getDb();
       const chapterRows = (
         db
-          .prepare("SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter'")
+          .prepare(
+            "SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter'",
+          )
           .get(PID!) as { n: number }
       ).n;
       expect(chapterRows).toBeGreaterThanOrEqual(EPISODES);
       const summaryRows = (
         db
-          .prepare("SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary'")
+          .prepare(
+            "SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary'",
+          )
           .get(PID!) as { n: number }
       ).n;
       expect(summaryRows).toBe(EPISODES);
       const cardRows = (
         db
-          .prepare("SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='setting_card'")
+          .prepare(
+            "SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='setting_card'",
+          )
           .get(PID!) as { n: number }
       ).n;
       expect(cardRows).toBe(CARDS.length);
@@ -367,39 +467,38 @@ describe.skipIf(!sqliteUsable)('retrievalEval — fiction eval 框架合成 smok
         'cases:\n  - id: card-entity\n    query: 簇卡K0\n    expected:\n      - entryId: eval-card-1\n',
         'utf-8',
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  afterAll(() => {
-    clean();
-  });
+    afterAll(async () => {
+      await clean();
+    });
 
-  it('evalSetFromYaml：合法 yaml 解析 + BOM 容忍 + yaml 语法坏 → null（整文件级，runner 计 skippedFiles）', () => {
-    const parsed = evalSetFromYaml('cases:\n  - id: a\n    query: q\n    expected:\n      - entryId: e\n');
-    expect(parsed?.cases).toHaveLength(1);
-    expect(parsed?.skipped).toBe(0);
-    expect(parsed?.cases[0]).toMatchObject({ id: 'a', query: 'q' });
+    it('evalSetFromYaml：合法 yaml 解析 + BOM 容忍 + yaml 语法坏 → null（整文件级，runner 计 skippedFiles）', () => {
+      const parsed = evalSetFromYaml(
+        'cases:\n  - id: a\n    query: q\n    expected:\n      - entryId: e\n',
+      );
+      expect(parsed?.cases).toHaveLength(1);
+      expect(parsed?.skipped).toBe(0);
+      expect(parsed?.cases[0]).toMatchObject({ id: 'a', query: 'q' });
 
-    // BOM（Windows 编辑器）先剥再 load——用码点拼接，不写字面 BOM 字符（mirror settingMd 惯例）。
-    const bom = evalSetFromYaml(
-      String.fromCharCode(0xfeff) + 'cases:\n  - id: b\n    query: q\n    expected:\n      - chapterId: ch_1\n',
-    );
-    expect(bom?.cases).toHaveLength(1);
+      // BOM（Windows 编辑器）先剥再 load——用码点拼接，不写字面 BOM 字符（mirror settingMd 惯例）。
+      const bom = evalSetFromYaml(
+        String.fromCharCode(0xfeff) +
+          'cases:\n  - id: b\n    query: q\n    expected:\n      - chapterId: ch_1\n',
+      );
+      expect(bom?.cases).toHaveLength(1);
 
-    expect(evalSetFromYaml('cases: [unclosed')).toBeNull();
-  });
+      expect(evalSetFromYaml('cases: [unclosed')).toBeNull();
+    });
 
-  it('listEvalFiles：递归枚举（子目录 evals/work/ 也入列，分档文件不静默忽略）', () => {
-    const files = listEvalFiles(PROJECT_DIR);
-    expect(files).toHaveLength(3);
-    expect(files.some((f) => f.endsWith(path.join('work', 'zz-nested.yaml')))).toBe(true);
-    expect(listEvalFiles(path.join(TEST_HOME, 'no-such-project'))).toEqual([]);
-  });
+    it('listEvalFiles：递归枚举（子目录 evals/work/ 也入列，分档文件不静默忽略）', () => {
+      const files = listEvalFiles(PROJECT_DIR);
+      expect(files).toHaveLength(3);
+      expect(files.some((f) => f.endsWith(path.join('work', 'zz-nested.yaml')))).toBe(true);
+      expect(listEvalFiles(path.join(TEST_HOME, 'no-such-project'))).toEqual([]);
+    });
 
-  it(
-    'runRetrievalEval：4 case 手算锚 recall@5=0.75 / MRR=0.75 + perCase 结构 + 容错计数 + DI stub 零网络',
-    async () => {
+    it('runRetrievalEval：4 case 手算锚 recall@5=0.75 / MRR=0.75 + perCase 结构 + 容错计数 + DI stub 零网络', async () => {
       const deps: RetrievalDeps = {
         resolveModel: () => stubModel(),
         embed: async (_m: ResolvedModel, text: string) => {
@@ -433,7 +532,10 @@ describe.skipIf(!sqliteUsable)('retrievalEval — fiction eval 框架合成 smok
       expect(chapter.hit).toBe(true);
       expect(chapter.firstRank).toBe(1);
       expect(chapter.spanBonus).toBe(true);
-      expect(chapter.matchedExpected).toEqual({ chapterId: 'ch_002', charSpan: [0, chapter2Length] });
+      expect(chapter.matchedExpected).toEqual({
+        chapterId: 'ch_002',
+        charSpan: [0, chapter2Length],
+      });
       expect(chapter.query).toBe('簇章002');
       expect(chapter.note).toContain('章级锚');
       // rank 1 必是章源 hit（簇章002 双臂唯一锚——正文段，非摘要行）。
@@ -470,27 +572,31 @@ describe.skipIf(!sqliteUsable)('retrievalEval — fiction eval 框架合成 smok
       // 零网络：stub embed 恰好每 case 一次（4）；modelGateway mock 的 resolveModel 若被误触会
       // 响亮 throw（默认路径全被 deps 覆盖）。
       expect(queryEmbedCalls).toBe(4);
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it('空目录 graceful：未建评估集 → ran=false reason=no-eval-set，零检索调用', async () => {
-    const emptyDir = path.join(TEST_HOME, 'empty-proj');
-    mkdirSync(emptyDir, { recursive: true });
-    const report = await runRetrievalEval(PID!, emptyDir, {}, {
-      resolveModel: () => stubModel(),
-      embed: async (_m: ResolvedModel, text: string) => {
-        queryEmbedCalls += 1;
-        return stubVec(text);
-      },
-      resolveRerankModel: () => null,
+    it('空目录 graceful：未建评估集 → ran=false reason=no-eval-set，零检索调用', async () => {
+      const emptyDir = path.join(TEST_HOME, 'empty-proj');
+      mkdirSync(emptyDir, { recursive: true });
+      const report = await runRetrievalEval(
+        PID!,
+        emptyDir,
+        {},
+        {
+          resolveModel: () => stubModel(),
+          embed: async (_m: ResolvedModel, text: string) => {
+            queryEmbedCalls += 1;
+            return stubVec(text);
+          },
+          resolveRerankModel: () => null,
+        },
+      );
+      expect(report.ok).toBe(true);
+      expect(report.ran).toBe(false);
+      if (!report.ok || report.ran) throw new Error('expected no-eval-set');
+      expect(report.reason).toBe('no-eval-set');
+      expect(report.filesFound).toBe(0);
+      // 未跑任何检索（embed 计数不变——上一 it 的 4）。
+      expect(queryEmbedCalls).toBe(4);
     });
-    expect(report.ok).toBe(true);
-    expect(report.ran).toBe(false);
-    if (!report.ok || report.ran) throw new Error('expected no-eval-set');
-    expect(report.reason).toBe('no-eval-set');
-    expect(report.filesFound).toBe(0);
-    // 未跑任何检索（embed 计数不变——上一 it 的 4）。
-    expect(queryEmbedCalls).toBe(4);
-  });
-});
+  },
+);

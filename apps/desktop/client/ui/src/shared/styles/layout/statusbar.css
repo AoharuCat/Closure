@@ -1,14 +1,15 @@
-/* ── Status Bar ── */
 .status-bar {
   flex-shrink: 0;
   height: 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-md);
   padding: 0 0.75rem;
-  border-top: 1px solid var(--border-default);
-  background: var(--surface-container-low);
+  overflow: hidden;
+  background: var(--chrome-fill);
   font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
   color: var(--on-surface-variant);
   z-index: var(--z-sticky);
 }
@@ -17,7 +18,13 @@
 .status-bar-right {
   display: flex;
   align-items: center;
-  gap: var(--space-lg);
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.status-bar-right {
+  flex-shrink: 1;
+  overflow: hidden;
 }
 
 .status-bar-item {
@@ -27,31 +34,66 @@
   white-space: nowrap;
 }
 
+.status-bar-hydration.status-bar-hydration {
+  min-width: 0;
+  max-width: 144px;
+  flex-shrink: 1;
+  overflow: hidden;
+  background: transparent;
+  border: none;
+  font-weight: 400;
+  color: var(--on-surface-variant);
+}
+
+.status-bar-hydration .closure-status-indicator__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-bar-enhanced-pill {
+  min-width: 0;
+  max-width: 170px;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 状态栏里的 Fluent Button（保存重试 / 未提交改动）：压成 20px 高的文字钮，贴合 24px 栏高。
+ * 双类特异性压过 Griffel 注入的 min-width / 高度。 */
+
+.status-bar .status-bar-item.fui-Button {
+  min-width: 0;
+  height: 20px;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-2xs);
+  font-size: inherit;
+  font-weight: 400;
+}
+
 .status-bar-page {
   text-transform: capitalize;
 }
-
 .status-bar-agent-icon {
   font-size: 14px;
 }
 
-.status-bar-agent.is-running .status-bar-agent-icon {
-  animation: status-bar-pulse 1.2s ease-in-out infinite;
-}
+/* 运行中只用强调色表达，不做循环脉冲：长任务期间同屏循环动画 ≤ 1 处（R3.4），那一处归
+ * 工作台的思考光环。 */
 
-/* ── Save status ── */
+.status-bar-agent.is-running {
+  color: var(--accent-strong);
+}
 .status-bar-save {
   color: var(--on-surface-variant);
 }
-
 .status-bar-save-icon {
   font-size: 14px;
 }
-
-.status-bar-save.is-saving .status-bar-save-icon {
-  animation: status-bar-spin 1s linear infinite;
+.status-bar-save.is-saving .closure-status-spin {
+  animation: closure-status-spin 1s linear infinite;
 }
-
 .status-bar-save.is-saved .status-bar-save-icon {
   color: var(--primary);
 }
@@ -67,26 +109,22 @@
 .status-bar-save.is-error {
   color: var(--error);
 }
-
 .status-bar-save.is-error .status-bar-save-icon {
   color: var(--error);
 }
-
 .status-bar-save-retry.is-error:hover {
   text-decoration: underline;
 }
 
-@keyframes status-bar-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+@keyframes closure-status-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-@keyframes status-bar-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-/* ── Git dirty / commit input ── */
 .status-bar-git-dirty {
   border: none;
   background: transparent;
@@ -99,10 +137,6 @@
   gap: var(--space-2xs);
 }
 
-.status-bar-git-dirty .material-symbols-outlined {
-  font-size: 14px;
-}
-
 .status-bar-commit-input {
   display: flex;
   align-items: center;
@@ -110,7 +144,7 @@
 }
 
 .status-bar-commit-input input {
-  height: 18px;
+  height: 20px;
   width: 180px;
   border: 1px solid var(--border-default);
   border-radius: 3px;
@@ -140,7 +174,41 @@
   opacity: 0.4;
   cursor: default;
 }
+.status-bar-palette {
+  flex-shrink: 0;
+  color: var(--on-surface-variant);
+}
+.status-bar-palette:hover {
+  color: var(--on-surface);
+}
+.status-bar-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
 
-.status-bar-commit-input button .material-symbols-outlined {
-  font-size: 14px;
+.status-bar-kbd {
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--border-default);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-2xs);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  text-align: center;
+  color: inherit;
+  background: transparent;
+}
+
+html[data-theme="dark"] .status-bar-kbd {
+  color: var(--on-surface);
+  border-color: var(--outline);
+  background: var(--surface-container-low);
+}
+
+html[data-theme="dark"] .status-bar-palette {
+  color: var(--on-surface);
 }

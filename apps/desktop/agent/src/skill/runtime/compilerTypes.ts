@@ -35,15 +35,17 @@ export interface CompiledSkill {
 }
 
 export function isPrimitiveNodeType(value: string): value is PrimitiveNodeType {
-  return value === 'instruction'
-    || value === 'load_reference'
-    || value === 'run_script'
-    || value === 'delegate_skill'
-    || value === 'ask_user'
-    || value === 'spawn_agent'
-    || value === 'read_artifact'
-    || value === 'write_artifact'
-    || value === 'checkpoint'
-    || value === 'branch'
-    || value === 'finish';
+  return (
+    value === 'instruction' ||
+    value === 'load_reference' ||
+    value === 'run_script' ||
+    value === 'delegate_skill' ||
+    value === 'ask_user' ||
+    value === 'spawn_agent' ||
+    value === 'read_artifact' ||
+    value === 'write_artifact' ||
+    value === 'checkpoint' ||
+    value === 'branch' ||
+    value === 'finish'
+  );
 }

@@ -8,13 +8,13 @@ const { loadProject, saveProject } = vi.hoisted(() => ({
 
 // Mock the handler's deps — loadProject / saveProject from local-bff + notifyUI.
 // With them mocked, no real disk IO / yaml parse happens; the suite runs under plain vitest.
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject, saveProject }));
+vi.mock('../main/sync', () => ({ loadProject, saveProject }));
 
 // notifyUI 需 mock 避免 BrowserWindow.getAllWindows() 在 test env 抛。
 vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
 
 import { dismissStaleFieldsHandler } from '../main/ipc/toolHandlers/projectHandlers';
-import { creativeFieldKeys, type CreativeFieldKey } from '@orison/shared-contracts';
+import { creativeFieldKeys, type CreativeFieldKey } from '@closure/shared-contracts';
 
 function ctx(fields: CreativeFieldKey[], projectDir = '/proj/alpha') {
   return {
@@ -26,7 +26,10 @@ function ctx(fields: CreativeFieldKey[], projectDir = '/proj/alpha') {
 }
 
 /** Build a field_metadata stub where the given fields are stale=true + version/source/locked defaults. */
-function metaWithStale(stale: CreativeFieldKey[], locked: CreativeFieldKey[] = []): Record<string, unknown> {
+function metaWithStale(
+  stale: CreativeFieldKey[],
+  locked: CreativeFieldKey[] = [],
+): Record<string, unknown> {
   const meta: Record<string, unknown> = {};
   for (const key of creativeFieldKeys) {
     meta[key] = {
@@ -47,7 +50,9 @@ describe('dismissStaleFieldsHandler (Story 3.4 Phase 4.2)', () => {
   });
 
   it('清除指定 stale 字段 → 写回 stale=false + 落盘 + 返 dismissed/remainingStale', async () => {
-    loadProject.mockReturnValue({ field_metadata: metaWithStale(['scene_graph', 'asset_cards', 'emotion_curve']) });
+    loadProject.mockReturnValue({
+      field_metadata: metaWithStale(['scene_graph', 'asset_cards', 'emotion_curve']),
+    });
     saveProject.mockImplementation(() => undefined);
 
     const res = await dismissStaleFieldsHandler(ctx(['scene_graph', 'asset_cards']));
@@ -166,7 +171,9 @@ describe('dismissStaleFieldsHandler (Story 3.4 Phase 4.2)', () => {
     saveProject.mockImplementation(() => undefined);
 
     // 'invalid_field' 畸形被过滤；'scene_graph' 合法 dismiss。
-    const res = await dismissStaleFieldsHandler(ctx(['invalid_field', 'scene_graph'] as CreativeFieldKey[]));
+    const res = await dismissStaleFieldsHandler(
+      ctx(['invalid_field', 'scene_graph'] as CreativeFieldKey[]),
+    );
 
     expect(res.metadata?.ok).toBe(true);
     expect(res.metadata?.dismissed).toEqual(['scene_graph']);
@@ -225,13 +232,17 @@ describe('dismissStaleFieldsHandler (Story 3.4 Phase 4.2)', () => {
   it('dismiss 后 stale=true 字段数正确减少（剩余集反映落盘后状态）', async () => {
     // 初始 5 stale；dismiss 3 → 剩 2。
     loadProject.mockReturnValue({
-      field_metadata: metaWithStale(['scene_graph', 'asset_cards', 'emotion_curve', 'outline', 'world_setting']),
+      field_metadata: metaWithStale([
+        'scene_graph',
+        'asset_cards',
+        'emotion_curve',
+        'outline',
+        'world_setting',
+      ]),
     });
     saveProject.mockImplementation(() => undefined);
 
-    const res = await dismissStaleFieldsHandler(
-      ctx(['scene_graph', 'asset_cards', 'outline']),
-    );
+    const res = await dismissStaleFieldsHandler(ctx(['scene_graph', 'asset_cards', 'outline']));
 
     // enum 序：outline(2) < asset_cards(7) < scene_graph(11)；world_setting(1) < emotion_curve(6)。
     expect(res.metadata?.dismissed).toEqual(['outline', 'asset_cards', 'scene_graph']);

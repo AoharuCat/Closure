@@ -1,9 +1,10 @@
 import path from 'node:path';
 import os from 'node:os';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { parseFlatYaml, WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserPreferencesConfig } from '@orison/shared-contracts';
+import type { UserPreferencesConfig } from '@closure/shared-contracts';
 
 const { handle, safeStorage, app } = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -29,12 +30,30 @@ vi.spyOn(os, 'homedir').mockReturnValue(TEST_HOME);
 
 import { registerConfigIpc } from '../main/ipc/configIpc';
 
+// Load the real cleanup module during collection, after this file's mock and home isolation.
+await import('../main/db/index');
+
+function makeMainFrameEvent(senderExtras?: Record<string, unknown>) {
+  const mainFrame = { isDestroyed: () => false };
+  return {
+    sender: { id: 1, mainFrame, isDestroyed: () => false, ...senderExtras },
+    senderFrame: mainFrame,
+  };
+}
+
 function getHandlers() {
   handle.mockReset();
   registerConfigIpc();
-  const save = handle.mock.calls.find(([c]) => c === 'config:save-user-preferences')![1];
-  const load = handle.mock.calls.find(([c]) => c === 'config:load-user-preferences')![1];
-  return { save, load };
+  const rawSave = handle.mock.calls.find(([c]) => c === 'config:save-user-preferences')![1];
+  const rawLoad = handle.mock.calls.find(([c]) => c === 'config:load-user-preferences')![1];
+  const wrapEvent = (ev: unknown) => {
+    if (ev && typeof ev === 'object' && 'senderFrame' in (ev as Record<string, unknown>)) return ev;
+    const senderObj = (ev as { sender?: Record<string, unknown> } | undefined)?.sender;
+    return makeMainFrameEvent(senderObj);
+  };
+  const save = (ev: unknown, ...args: unknown[]) => rawSave(wrapEvent(ev), ...args);
+  const load = (ev?: unknown, ...args: unknown[]) => rawLoad(wrapEvent(ev), ...args);
+  return { save, load, rawSave, rawLoad };
 }
 
 describe('user preferences IPC round-trip', () => {
@@ -89,7 +108,9 @@ describe('user preferences IPC round-trip', () => {
     expect(read.readingFontWeight).toBe(500);
     expect(read.readingFontScale).toBe(1.15);
     // 08-25 全窗口背景：URL + 透明度 roundtrip。08-29 磨砂滑杆化：强度数值同。
-    expect(read.wallpaperUrl).toBe('orison-file:///C:/Users/t/AppData/Roaming/Closure/wallpaper/bg.png');
+    expect(read.wallpaperUrl).toBe(
+      'orison-file:///C:/Users/t/AppData/Roaming/Closure/wallpaper/bg.png',
+    );
     expect(read.wallpaperOpacity).toBe(0.6);
     expect(read.wallpaperFrostBlur).toBe(20);
     // R8 界面缩放 roundtrip。
@@ -123,7 +144,9 @@ describe('user preferences IPC round-trip', () => {
       wallpaperUrl: 'orison-file:///C:/w/a.png',
       wallpaperOpacity: 0.5,
     } as UserPreferencesConfig);
-    expect(((await load({})) as UserPreferencesConfig).wallpaperUrl).toBe('orison-file:///C:/w/a.png');
+    expect(((await load({})) as UserPreferencesConfig).wallpaperUrl).toBe(
+      'orison-file:///C:/w/a.png',
+    );
     await save({}, {
       theme: 'system',
       locale: 'system',
@@ -156,11 +179,14 @@ describe('user preferences IPC round-trip', () => {
     expect(((await load({})) as UserPreferencesConfig).interfaceScale).toBe(0.85);
 
     // NaN 不落盘（writeUserPreferences 的有限数值守卫）→ 盘上无键 → 读回默认 1。
-    await save({}, {
-      theme: 'system',
-      locale: 'system',
-      interfaceScale: Number.NaN,
-    });
+    await save(
+      {},
+      {
+        theme: 'system',
+        locale: 'system',
+        interfaceScale: Number.NaN,
+      },
+    );
     expect(((await load({})) as UserPreferencesConfig).interfaceScale).toBe(1);
   });
 
@@ -183,19 +209,26 @@ describe('user preferences IPC round-trip', () => {
     expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(730);
 
     // 读侧 lenient（flat YAML 可手改，interfaceScale 同款）：手写盘文件越界 → 读路径归位。
-    mkdirSync(path.join(TEST_HOME, '.orison', 'user'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user'), { recursive: true });
     writeFileSync(
-      path.join(TEST_HOME, '.orison', 'user', 'preferences.yaml'),
+      path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user', 'preferences.yaml'),
       'theme: system\nlocale: system\nusageRetentionDays: 6\n',
       'utf-8',
     );
     expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(7);
 
-    // 缺键（存量文件零迁移）→ 默认 90。
+    // 缺键保存保留磁盘既有合法 usageRetentionDays（经写时钳制）；真正无该键的存量文件读侧默认 90。
     await save({}, {
       theme: 'system',
       locale: 'system',
     } as UserPreferencesConfig);
+    expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(7);
+
+    writeFileSync(
+      path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user', 'preferences.yaml'),
+      'theme: system\nlocale: system\n',
+      'utf-8',
+    );
     expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(90);
   });
 
@@ -204,10 +237,11 @@ describe('user preferences IPC round-trip', () => {
     const setZoomFactor = vi.fn();
 
     // 合法档：落盘后对 sender.setZoomFactor 即时施加（钳制后的值）。
-    await save(
-      { sender: { setZoomFactor } },
-      { theme: 'system', locale: 'system', interfaceScale: 5 } as UserPreferencesConfig,
-    );
+    await save({ sender: { setZoomFactor } }, {
+      theme: 'system',
+      locale: 'system',
+      interfaceScale: 5,
+    } as UserPreferencesConfig);
     expect(setZoomFactor).toHaveBeenCalledWith(1.3);
 
     // 非法值（NaN）：不施加、不抛——盘面同样不收（见上一用例守卫）。
@@ -232,5 +266,77 @@ describe('user preferences IPC round-trip', () => {
     expect(read.paragraphIndent).toBe(true);
     expect(read.editorLineHeight).toBe(1.75);
     expect(read.autoSaveInterval).toBe(1500);
+  });
+});
+
+// Task15: the existing flat preferences file remains the only persistence authority.
+describe('onboarding preference owner', () => {
+  const progress = {
+    contentVersion: 'v1',
+    status: 'in-progress',
+    sections: { resources: 'deferred' },
+  };
+  const preferencesPath = path.join(
+    TEST_HOME,
+    WORKSPACE_DIRECTORY_NAME,
+    'user',
+    'preferences.yaml',
+  );
+  beforeEach(() => {
+    rmBestEffort(TEST_HOME);
+    mkdirSync(TEST_HOME, { recursive: true });
+  });
+  afterEach(() => {
+    rmBestEffort(TEST_HOME);
+  });
+
+  it('reports genuine absent/present provenance without relying on default preference values', async () => {
+    const { load, save } = getHandlers();
+    expect((await load({})).preferencesPresence).toBe('absent');
+    await save({}, { theme: 'dark', locale: 'en-US' });
+    expect(await load({})).toMatchObject({ theme: 'dark', preferencesPresence: 'present' });
+    expect((await load({})).onboarding).toBeUndefined();
+  });
+  it('round-trips one JSON scalar and retains it and unrelated scalar keys on a later save', async () => {
+    const { load, save } = getHandlers();
+    await save(
+      {},
+      { theme: 'dark', locale: 'zh-CN', onboarding: progress, usageRetentionDays: 30 },
+    );
+    const first = readFileSync(preferencesPath, 'utf8');
+    expect(typeof parseFlatYaml(first).onboarding).toBe('string');
+    expect(JSON.parse(parseFlatYaml(first).onboarding as string)).toEqual(progress);
+    writeFileSync(preferencesPath, `${first}retainedScalar: "null"\n`, 'utf8');
+    await save({}, { theme: 'light', locale: 'zh-CN' });
+    expect(await load({})).toMatchObject({ theme: 'light', onboarding: progress });
+    expect(parseFlatYaml(readFileSync(preferencesPath, 'utf8')).retainedScalar).toBe('null');
+    // Text LLM monthly budget keys are retired and never persisted even if passed.
+    await save({}, { theme: 'light', locale: 'zh-CN', budgetSoftCny: 12, budgetHardCny: 50 });
+    expect((await load({})).budgetSoftCny).toBeUndefined();
+    expect((await load({})).budgetHardCny).toBeUndefined();
+  });
+  it('rejects invalid progress before altering existing preference bytes', async () => {
+    const { save } = getHandlers();
+    await save({}, { theme: 'dark', locale: 'zh-CN', onboarding: progress });
+    const before = readFileSync(preferencesPath, 'utf8');
+    expect(() =>
+      save({}, { theme: 'light', locale: 'en-US', onboarding: { ...progress, ready: true } }),
+    ).toThrow();
+    expect(readFileSync(preferencesPath, 'utf8')).toBe(before);
+  });
+  it('does not discard existing preferences when a saved progress scalar is malformed', async () => {
+    const { load, save } = getHandlers();
+    await save({}, { theme: 'dark', locale: 'zh-CN' });
+    writeFileSync(
+      preferencesPath,
+      `${readFileSync(preferencesPath, 'utf8')}onboarding: "broken-json"\n`,
+      'utf8',
+    );
+    expect(await load({})).toMatchObject({
+      theme: 'dark',
+      locale: 'zh-CN',
+      preferencesPresence: 'present',
+    });
+    expect((await load({})).onboarding).toBeUndefined();
   });
 });

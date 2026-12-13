@@ -1,141 +1,409 @@
-import { useEffect, useRef } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
-import { getSessionProject } from '../../shared/store/agentEvents';
+import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
+import { flushPendingEditorContent } from '../../shared/store/editorContentFlush';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
-import { openWriting } from '../editor/openWriting';
+import { normalizePath } from '../../shared/utils/paths';
+import { isCaseInsensitivePathPlatform } from '../../shared/store/canonicalProjectPath';
+import { documentBufferRegistry } from '../../shared/store/documentBufferRegistry';
+import {
+  extractDocumentHeadingsAsync,
+  WORKER_OFFLOAD_MIN_CHARS,
+} from '../../workers/documentWorkerClient';
+import { formatShortcut, matchesKeyCode } from '../../shared/platform/macosShortcuts';
+import {
+  buildChapterIndexMap,
+  buildPlaceholderChapterPathMap,
+  chapterManuscriptPath,
+  collectOpenChapterH1Titles,
+  isManuscriptLoading,
+  openWriting,
+} from '../editor/openWriting';
+import './writingWave4Sync.css';
+import { EmbeddedFileEditor, openFileInTab } from '../editor/EmbeddedFileEditor';
+import { extractHeadings, type HeadingEntry } from '../editor/DocOutline';
+import { EmptyState } from '../../shared/components/EmptyState';
+import {
+  Button,
+  FluentIcon,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  PresenceBadge,
+  Spinner,
+  Tab,
+  TabList,
+  Tooltip,
+} from '../../shared/components/fluent';
+import { StatusIndicator, type StatusIndicatorStatus } from '../../shared/components/feedback';
+import { TavernScriptButtonsMenu } from '../tavern-compat/TavernScriptButtonsMenu';
+import { useToastStore } from '../../shared/store/toastStore';
+import { PanelEmpty, PanelLoading } from '../../shared/components/panel';
+import { ContentTransition } from '../../shared/components/motion';
+import {
+  WritingChapterSidebar,
+  type ChapterChainDot,
+  type ChapterDerivationView,
+} from './WritingChapterSidebar';
 // 09-13 子3 W4（design §5.2 / D-g 切分）：chapter_candidate（链产物终稿 envelope）落盘审阅
 // 挂写作页——对话栏不渲染全尺寸卡（轻量提示跳转此处）。组件 home 不迁（全 app 通用
 // field_patch 审阅面），props sessionId 按链会话键控。W6 迁位：挂载点进 ChainOutcome 槽
 //（终态产物区顶部；链在跑窗口由 ChainOutcome --pending 槽承接，行为不变）。
-import { PatchReviewPanel } from '../agent-panel/PatchReviewPanel';
 // 09-13 子3 W3（design §1.2/§3）：运行摘要条 + 运行时间线（观察链数据面只读消费）。
 import { ChainRunMetaBar, ChainTimelineFeed } from './ChainTimeline';
-import {
-  modelChipView,
-  projectChapterCandidateEnvelopes,
-  resolveObservedChainSession,
-} from './chainTimelineView';
+import { modelChipView, resolveObservedChainSession } from './chainTimelineView';
 // 09-13 子3 W5（design §1.3/§4）：审阅相位（相位状态机 effect + ReviewPhaseView 容器）。
-import { ReviewPhaseView } from './ReviewPhaseView';
-import { resolveReviewPauseKind } from './reviewPhase';
 // 09-13 子3 W6（design §1.2/§6）：多会话条（chip 切观察）+ 终态产物区（三态卡钉时间线底部）。
 import { ChainSessionBar } from './ChainSessionBar';
 import { ChainOutcome } from './ChainOutcome';
+import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
+import { WritingManuscriptInspection } from './WritingManuscriptInspection';
+import { returnFromManuscriptInspection } from './manuscriptInspection';
+import { WritingPausedRun } from './WritingPausedRun';
+import {
+  ContentRatingBadge,
+  EnhancedGoalStripList,
+  EnhancedRuntimeErrorBanner,
+  deriveEnhancedGoalState,
+  findChapterSourceRating,
+  isChapterEnhancedGoalFamily,
+  selectInlineEnhancedGoals,
+  useDismissedEnhancedGoalIds,
+  useProjectPersistedChapterRatings,
+  type FallbackPersistedRatingItem,
+} from '../../shared/components/enhanced';
+import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
+import {
+  computeChapterPositionMap,
+  useChapterAlignedReference,
+  type ExtendedNovelChapterMeta,
+} from './referenceDrawer/useChapterAlignedReference';
+import { WritingReferenceDrawer } from './referenceDrawer/WritingReferenceDrawer';
+import { ChapterRuleCapsuleBar, shouldWarnOnInternalChapterCopy } from './ChapterRuleCapsuleBar';
+import { AuditRescueDrawer } from './AuditRescueDrawer';
+import type { WritingAuxDrawerMode } from './WritingAuxDrawerHeader';
 
-/**
- * 「写作」页（task 09-13-writing-page-ui）——写章链运行态专门面。
- *
- * 三区布局（design §1.2）：章节列（196px）｜主区（多会话条 + 运行摘要条 + 相位区）。
- * W3 落位：运行摘要条（章名 fallback「写章链」/状态与圈数/时长=首个 entry.at/模型 chip+
- * 回退标注；无余量条——context-usage 是 leader 车道专属事件，链车道无数据）+ 运行时间线
- * （段结构/圈分组/四档节点模板，ChainTimelineFeed）。W6 落位：多会话条（ChainSessionBar
- * ——chip 切观察目标）+ 终态产物区（ChainOutcome 三态卡钉时间线底部）。
- *
- * W5 主区双相位（design §1.3 相位状态机）：
- * - **自动进审阅**（上升沿：running→paused 或 回页挂载时已 paused）→ writingPhase='review'。
- *   三条件缺一不可：观察链 paused + 该链 = 当前观察链 + 用户在写作页（本组件挂载即「在页」
- *   ——相位是页内态非路由，不挂载 = 零 auto-jump）。
- * - **手动优先**：用户「收起审阅」后链仍 paused 不反复强切（上升沿效应器只在 paused 布尔
- *   翻转时触发一次；prevRef 挂载初值 null → 挂载即 paused 也算沿 = 回页自动进审阅）。
- * - **下降沿自动回 run**：审阅相位中链离 paused（resume 续跑事件到达 / 终态——aborted/error
- *   终态不进审阅，终态产物区是 W6 面）→ writingPhase='run'。
- *
- * 观察链解析：显式选择（selectedChainSessionId——W6 chip 切换 / ReviewPendingNotice 跳转写入）→
- * 项目锚（chainRunAnchorByProject——链事件每帧登记，单项目当前链）。章名弱承诺：仅 leader 路径
- * 暂停后可判（pausedReviewBySession[sid].chapterId → novelChapters 查表；stub 链/运行中
- * fallback「写章链」——完整链→章映射 seam defer 挂 dogfood）。
- *
- * 章节列：数据源 novelChapterSlice.novelChapters（store 已按 sortOrder 排序）；点章 =
- * openWriting(chapter) 开稿件文件 tab（进编辑器，与写作页互不干扰——design「读旧章
- * 不被打断」）。链状态点（W5 接通）：观察链 paused 且 pausedReview.chapterId 命中该章 →
- * paused 点亮（运行中不高亮具体章——链→章映射弱承诺）。
- *
- * 空态：无链引导卡（写章仍从对话栏发起 direction-first）；无 currentProject 守卫
- * （materials/setting 页先例——工作区常开项目，此处防御持久化 activePage 等边角路径）。
- */
-export type ChapterChainDot = 'running' | 'paused' | 'done';
+const LazyChapterReviewDrawerPane = lazy(() => import('./ChapterReviewDrawerPane'));
+import {
+  extractLeadingMarkdownH1,
+  isPlaceholderChapterTitle,
+  resolveChapterDisplayTitle,
+} from './chapterDisplayTitle';
+import { useTourStore } from '../tour/tourStore';
+import { TOUR_STEPS } from '../tour/tourSteps';
+import {
+  WritingCocreationFooterSlot,
+  WritingCocreationToolbarSlot,
+} from '../cocreation/WritingCocreationSlot';
 
-/** 章行衍生状态（W6 章卡）：undefined = 无查询行（查询在途 / 章不在 project.yaml）→ 无徽标无按钮。 */
-export type ChapterDerivationView = { stale: boolean; busy: boolean };
+export type { ChapterChainDot, ChapterDerivationView };
 
-type ChapterRowProps = {
-  chapterId: string;
-  ordinal: string;
-  label: string;
-  /** 观察链 paused 且 pausedReview.chapterId 命中该章 → paused 点亮（运行中不高亮——映射弱承诺）。 */
-  chainDot?: ChapterChainDot;
-  /** W6：stale 徽标（stale 字段单消费——synopsisStale || !summaryPresent 契约侧派生）。 */
-  derivation?: ChapterDerivationView;
-  /** stale 徽标文案（i18n 由 parent 传——行内组件无 hook）。 */
-  staleLabel?: string;
-  /** 重提取按钮文案（stale 时可用；busy 态换文案）。 */
-  reExtractLabel?: string;
-  onOpen: () => void;
-  onReExtract?: () => void;
-};
+const EMPTY_HEADINGS: HeadingEntry[] = [];
 
-function ChapterRow({ chapterId, ordinal, label, chainDot, derivation, staleLabel, reExtractLabel, onOpen, onReExtract }: ChapterRowProps) {
-  // CR-15（09-18 CR 批 B）：交互不嵌套——行容器去 role="button" 改 li 语义，「开稿件」与
-  // 「重提取」为两个平级独立 button（嵌套可交互元素屏幕阅读器/键盘路径双坏：外层 role=button
-  // 吞内层按钮语义，Enter 双触发源）。键盘 Activate 由原生 button 承载（去手写 keydown）。
-  return (
-    <li
-      className="writing-chapter"
-      data-writing-chapter-id={chapterId}
-      data-chain-dot={chainDot ?? 'none'}
-      data-derivation-stale={derivation?.stale === true ? 'true' : 'false'}
-    >
-      <button type="button" className="writing-chapter-open" onClick={onOpen}>
-        <span className="writing-chapter-num">{ordinal}</span>
-        <span className="writing-chapter-title">{label}</span>
-      </button>
-      {derivation?.stale === true && staleLabel !== undefined ? (
-        <span className="writing-chapter-stale">{staleLabel}</span>
-      ) : null}
-      {derivation !== undefined && onReExtract !== undefined && reExtractLabel !== undefined ? (
-        <button
-          type="button"
-          className="writing-chapter-reextract"
-          data-reextract-busy={derivation.busy ? 'true' : 'false'}
-          disabled={derivation.busy || !derivation.stale}
-          onClick={() => {
-            if (!derivation.busy && derivation.stale) onReExtract();
-          }}
-        >
-          {derivation.busy ? <span className="writing-chapter-reextract-spin" aria-hidden="true" /> : null}
-          <span>{reExtractLabel}</span>
-        </button>
-      ) : null}
-      <span className="writing-chapter-dot" aria-hidden="true" />
-    </li>
-  );
+function mapChainStatusToIndicator(status: string): StatusIndicatorStatus {
+  if (status === 'running') return 'running';
+  if (status === 'paused') return 'warning';
+  if (status === 'completed') return 'success';
+  if (status === 'error') return 'error';
+  return 'idle';
 }
+
+const WritingOutlinePopover = memo(function WritingOutlinePopover({
+  manuscriptPath,
+  manuscriptAreaRef,
+  effectiveView,
+  outlineLabel,
+  outlineTooltip,
+  outlineEmpty,
+  navAria,
+}: {
+  manuscriptPath: string;
+  manuscriptAreaRef: RefObject<HTMLDivElement | null>;
+  effectiveView: 'manuscript' | 'run';
+  outlineLabel: string;
+  outlineTooltip: string;
+  outlineEmpty: string;
+  navAria: string;
+}) {
+  const [outlineOpen, setOutlineOpen] = useState(false);
+
+  const openContent = useAppStore((s) =>
+    outlineOpen ? s.openFiles.find((f) => f.path === manuscriptPath)?.content : undefined,
+  );
+  const effectiveOutlineText = outlineOpen
+    ? (documentBufferRegistry.getText(manuscriptPath) ?? openContent)
+    : undefined;
+  const [asyncHeadings, setAsyncHeadings] = useState<HeadingEntry[]>(EMPTY_HEADINGS);
+
+  useEffect(() => {
+    setOutlineOpen(false);
+  }, [manuscriptPath, effectiveView]);
+
+  const useWorkerHeadings = Boolean(
+    outlineOpen &&
+      effectiveOutlineText !== undefined &&
+      effectiveOutlineText.length >= WORKER_OFFLOAD_MIN_CHARS,
+  );
+  const syncHeadings = useMemo(
+    () =>
+      !useWorkerHeadings && outlineOpen && effectiveOutlineText !== undefined
+        ? extractHeadings(effectiveOutlineText)
+        : EMPTY_HEADINGS,
+    [useWorkerHeadings, outlineOpen, effectiveOutlineText],
+  );
+  useEffect(() => {
+    if (!useWorkerHeadings || effectiveOutlineText === undefined) return;
+    let cancelled = false;
+    void extractDocumentHeadingsAsync(effectiveOutlineText).then((items) => {
+      if (!cancelled) setAsyncHeadings(items as HeadingEntry[]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [useWorkerHeadings, effectiveOutlineText]);
+  const headings = useWorkerHeadings ? asyncHeadings : syncHeadings;
+
+  const jumpToHeading = useCallback(
+    (entry: HeadingEntry) => {
+      const area = manuscriptAreaRef.current;
+      if (!area) return;
+      const richHeadings = area.querySelectorAll(
+        '.ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6',
+      );
+      const richTarget = richHeadings[entry.index];
+      if (richTarget) {
+        richTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const textarea = area.querySelector(
+        'textarea.code-editor-textarea',
+      ) as HTMLTextAreaElement | null;
+      const content = useAppStore
+        .getState()
+        .openFiles.find((f) => f.path === manuscriptPath)?.content;
+      if (textarea && content !== undefined) {
+        const lines = content.split('\n');
+        let offset = 0;
+        for (let i = 0; i < Math.min(entry.line, lines.length); i++) {
+          offset += lines[i].length + 1;
+        }
+        textarea.focus();
+        textarea.setSelectionRange(offset, offset);
+      }
+    },
+    [manuscriptAreaRef, manuscriptPath],
+  );
+
+  return (
+    <Popover
+      open={outlineOpen}
+      positioning="below-end"
+      onOpenChange={(_, data) => setOutlineOpen(data.open)}
+    >
+      <PopoverTrigger disableButtonEnhancement>
+        <Button
+          appearance="subtle"
+          size="small"
+          icon={<FluentIcon name="bulletList" width={14} height={14} />}
+          aria-label={outlineLabel}
+          title={outlineTooltip}
+          data-testid="writing-header-outline-btn"
+        />
+      </PopoverTrigger>
+      <PopoverSurface className="writing-header-outline-popover" aria-label={outlineTooltip}>
+        {headings.length === 0 ? (
+          <p className="writing-header-outline-empty">{outlineEmpty}</p>
+        ) : (
+          <nav className="writing-header-outline-list" aria-label={navAria}>
+            {headings.map((h) => (
+              <button
+                key={`${h.line}-${h.index}`}
+                type="button"
+                className="doc-outline-item"
+                style={{ paddingLeft: `${(h.level - 1) * 0.6 + 0.4}rem` }}
+                onClick={() => {
+                  jumpToHeading(h);
+                  setOutlineOpen(false);
+                }}
+              >
+                {h.text}
+              </button>
+            ))}
+          </nav>
+        )}
+      </PopoverSurface>
+    </Popover>
+  );
+});
 
 export function WritingPage() {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
   const novelChapters = useAppStore((s) => s.novelChapters);
+  const creatingFirstChapter = useAppStore((s) => s.creatingFirstChapter);
+  const createFirstNovelChapter = useAppStore((s) => s.createFirstNovelChapter);
   // W3：观察链数据面（全部只读消费——chainRun/chainTimeline 写入方是 agentEvents 面）。
   const chainRunBySession = useAppStore((s) => s.chainRunBySession);
   const chainTimelineBySession = useAppStore((s) => s.chainTimelineBySession);
   const chainRunAnchorByProject = useAppStore((s) => s.chainRunAnchorByProject);
   const selectedChainSessionId = useAppStore((s) => s.selectedChainSessionId);
   const pausedReviewBySession = useAppStore((s) => s.pausedReviewBySession);
-  const escalateFindingsBySession = useAppStore((s) => s.escalateFindingsBySession);
-  const writingPhase = useAppStore((s) => s.writingPhase);
-  const modelConfig = useAppStore((s) => s.modelConfig);
-  // W6：章卡衍生状态面（slice 查询/重提取；本页只读消费 + 挂载期/章列变化触发拉取）。
+  // F5（§7.5 空态上下文）：大纲卷数（零章态「已规划 N 卷」的真数据源）+ 空态动作所需 actions。
+  const creativeFields = useAppStore((s) => s.creativeFields);
+  const setActivePage = useAppStore((s) => s.setActivePage);
+  const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
+  const presetDraft = useAppStore((s) => s.presetDraft);
+  // W6 + 2A：章卡衍生状态面（slice 查询/重提取；本页只读消费 + 挂载期/切章/手改保存/chapter:changed 触发拉取）。
   const chapterDerivationByChapter = useAppStore((s) => s.chapterDerivationByChapter);
   const chapterReExtracting = useAppStore((s) => s.chapterReExtracting);
+  const staleChapters = useAppStore((s) => s.staleChapters);
   const loadChapterDerivationStatus = useAppStore((s) => s.loadChapterDerivationStatus);
   const reExtractChapterDerivation = useAppStore((s) => s.reExtractChapterDerivation);
+  const sourceUpdatesMode = useAppStore((s) => s.sourceUpdatesMode);
+  const showSourceUpdates = useAppStore((s) => s.showSourceUpdates);
+  const chapterStorySyncDrafts = useAppStore((s) => s.chapterStorySyncDraftByChapter);
+  const openWorkbenchDraft = useAppStore((s) => s.openWorkbenchDraft);
+  // W11a（design §16.2）：页内稿件——当前打开章 + 主区分段视图（页内态，writingPageSlice）。
+  const writingChapterId = useAppStore((s) => s.writingChapterId);
+  const writingView = useAppStore((s) => s.writingView);
+  const setWritingView = useAppStore((s) => s.setWritingView);
+  const requestFind = useAppStore((s) => s.requestFind);
+  const atlasHostTarget = useAppStore((s) => s.atlasHostTarget);
+  const clearAtlasHostTarget = useAppStore((s) => s.clearAtlasHostTarget);
   const { t } = useI18n(resolvedLocale);
+  const inspection = useAppStore((state) => state.manuscriptInspection);
+  const savedReturn = useAppStore((state) => state.savedManuscriptReturn);
+  const tourActive = useTourStore((s) => s.active);
+  const tourStepIndex = useTourStore((s) => s.stepIndex);
 
-  // ── W5 相位状态机（design §1.3）──
-  // observedChainId / run 在守卫早退后派生（下方），但效应器依赖 paused 布尔——先在 hook 层
-  // 派生同款解析（纯函数，廉价查表）。
+  const chapterIndexMap = useMemo(() => buildChapterIndexMap(novelChapters), [novelChapters]);
+  const placeholderChapterByPath = useMemo(
+    () =>
+      buildPlaceholderChapterPathMap(
+        novelChapters,
+        currentProject?.path,
+        isPlaceholderChapterTitle,
+      ),
+    [novelChapters, currentProject?.path],
+  );
+  const openChapterEntry =
+    writingChapterId !== null ? chapterIndexMap.get(writingChapterId) : undefined;
+  const openChapter = openChapterEntry?.chapter;
+  const openChapterOrder = openChapterEntry ? openChapterEntry.index + 1 : 1;
+  const manuscriptPath = chapterManuscriptPath(openChapter, currentProject?.path);
+  const manuscriptLoaded = useAppStore((s) =>
+    manuscriptPath !== null ? s.openFiles.some((f) => f.path === manuscriptPath) : false,
+  );
+  const manuscriptDirty = useAppStore((s) => {
+    if (manuscriptPath === null) return false;
+    const f = s.openFiles.find((item) => item.path === manuscriptPath);
+    return Boolean(f && f.kind !== 'image' && f.kind !== 'docx' && f.content !== f.savedContent);
+  });
+  const manuscriptSavedContent = useAppStore((s) =>
+    manuscriptPath !== null
+      ? s.openFiles.find((f) => f.path === manuscriptPath)?.savedContent
+      : undefined,
+  );
+  const foldCaseForProject = currentProject?.path
+    ? isCaseInsensitivePathPlatform(currentProject.path)
+    : false;
+  const h1TitlesByChapterId = useAppStore(
+    useShallow((s) =>
+      collectOpenChapterH1Titles(
+        s.openFiles,
+        placeholderChapterByPath,
+        foldCaseForProject,
+        'content',
+        extractLeadingMarkdownH1,
+        isPlaceholderChapterTitle,
+      ),
+    ),
+  );
+  const savedH1TitlesByChapterId = useAppStore(
+    useShallow((s) =>
+      collectOpenChapterH1Titles(
+        s.openFiles,
+        placeholderChapterByPath,
+        foldCaseForProject,
+        'savedContent',
+        extractLeadingMarkdownH1,
+        isPlaceholderChapterTitle,
+      ),
+    ),
+  );
+  const manuscriptAreaRef = useRef<HTMLDivElement>(null);
+  // 零章时没有稿件可编辑——只保留运行视图（分段切换不渲染）。
+  const effectiveView = novelChapters.length > 0 ? writingView : 'run';
+
+  // Wave 8B: consume reverse navigation from Atlas -> Writing page (by chapterId or chapterOrdinal)
+  useEffect(() => {
+    if (!atlasHostTarget || atlasHostTarget.target.host !== 'writing' || !currentProject) return;
+    if (normalizePath(atlasHostTarget.projectPath) !== normalizePath(currentProject.path)) return;
+    const { chapterId: targetChapterId, chapterOrdinal: targetOrdinal } = atlasHostTarget.target;
+    clearAtlasHostTarget(atlasHostTarget.requestId);
+    if (novelChapters.length === 0) return;
+    const matched =
+      (targetChapterId ? chapterIndexMap.get(targetChapterId)?.chapter : undefined) ??
+      (typeof targetOrdinal === 'number'
+        ? novelChapters.find(
+            (c) => c.sortOrder + 1 === targetOrdinal || c.sortOrder === targetOrdinal,
+          )
+        : undefined);
+    if (matched) {
+      void openWriting(matched);
+    }
+  }, [atlasHostTarget, clearAtlasHostTarget, currentProject, novelChapters, chapterIndexMap]);
+
+  // 选中章的稿件不在 openFiles（作者在文件视图里关了它 / 切页期间读盘未落）→ 补装一次。
+  // 每个路径只自动补装一次（读盘失败不反复重试）；稿件在场即复位，之后再被关闭可再补装。
+  const manuscriptLoadAttemptRef = useRef<string | null>(null);
+  const sandboxChapterSeededPathRef = useRef<string | null>(null);
+  useEffect(() => {
+    const isSandbox = Boolean(
+      (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
+    );
+    const projPath = currentProject?.path ?? null;
+    if (!isSandbox || !projPath || novelChapters.length === 0 || inspection) return;
+    if (sandboxChapterSeededPathRef.current === projPath) return;
+    if (writingChapterId !== null) {
+      sandboxChapterSeededPathRef.current = projPath;
+      return;
+    }
+    const ch03 =
+      novelChapters.find(
+        (c) => c.id === 'ch03' || c.id === 'ch-03' || /旧钟楼|停摆指针/.test(c.title ?? ''),
+      ) ?? novelChapters[0];
+    if (ch03) {
+      sandboxChapterSeededPathRef.current = projPath;
+      void openWriting(ch03);
+    }
+  }, [currentProject, novelChapters, writingChapterId, inspection]);
+  useEffect(() => {
+    if (inspection) return;
+    if (manuscriptLoaded) {
+      manuscriptLoadAttemptRef.current = null;
+      return;
+    }
+    if (effectiveView !== 'manuscript' || manuscriptPath === null || openChapter === undefined)
+      return;
+    if (manuscriptLoadAttemptRef.current === manuscriptPath || isManuscriptLoading(manuscriptPath))
+      return;
+    manuscriptLoadAttemptRef.current = manuscriptPath;
+    void openWriting(openChapter);
+  }, [effectiveView, manuscriptPath, manuscriptLoaded, openChapter, inspection]);
+
   const observedChainId = currentProject
     ? resolveObservedChainSession({
         selectedChainSessionId,
@@ -144,178 +412,894 @@ export function WritingPage() {
         projectPath: currentProject.path,
       })
     : null;
+  const modelConfig = useAppStore(
+    (s) => s.modelConfig as import('@closure/shared-contracts').ModelConfig | undefined,
+  );
+  const observedSessionActiveModel = useAppStore((s) =>
+    observedChainId !== null ? s.activeModelBySession?.[observedChainId] : undefined,
+  );
   const run = observedChainId !== null ? chainRunBySession[observedChainId] : undefined;
-  const observedPaused = observedChainId !== null && run?.status === 'paused';
-
-  // 上升沿：running→paused（哨兵 paused 帧沿）或挂载即 paused（回页自动进审阅）→ 自动切审阅。
-  // prevRef 守「手动收起审阅后链仍 paused」不反复强切；StrictMode 双调幂等（ref 跨 effect 重跑
-  // 持续，二次运行为 prev=true → no-op）。
-  // CR-4①（09-18 CR 批 B）：观察目标切换 = 新沿机会——重置沿记忆，使新 paused 链被观察即触发
-  // 上升沿（原实现只看 paused 布尔：A 链 paused 下切到 B 链 paused，布尔不翻转 → 永不进审阅）。
-  const pausedEdgeRef = useRef<boolean | null>(null);
-  const observedChainRef = useRef<string | null>(null);
+  const observedPaused = run?.status === 'paused';
+  const isSandboxProject = Boolean(
+    (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
+  );
   useEffect(() => {
-    if (observedChainRef.current !== observedChainId) {
-      observedChainRef.current = observedChainId;
-      pausedEdgeRef.current = null;
+    if (!currentProject?.path || isSandboxProject || inspection) return;
+    const entries = Object.entries(savedH1TitlesByChapterId);
+    if (entries.length === 0) return;
+    const updateMeta = useAppStore.getState().updateChapterDistributionMeta;
+    if (typeof updateMeta !== 'function') return;
+    for (const [chapterId, h1Title] of entries) {
+      updateMeta(chapterId, { title: h1Title });
     }
-    const prev = pausedEdgeRef.current;
-    pausedEdgeRef.current = observedPaused;
-    if (!observedPaused) return;
-    if (prev === false || prev === null) {
-      useAppStore.getState().setWritingPhase('review');
+  }, [currentProject?.path, isSandboxProject, inspection, savedH1TitlesByChapterId]);
+  const enhancedChainScope =
+    currentProject && observedChainId !== null && !inspection
+      ? { kind: 'session' as const, projectPath: currentProject.path, sessionId: observedChainId }
+      : null;
+  const enhancedProjectScope =
+    currentProject && !inspection && !isSandboxProject
+      ? { kind: 'session' as const, projectPath: currentProject.path, sessionId: '*' }
+      : null;
+  const enhancedChainRuntime = useEnhancedGenerationRuntime(enhancedChainScope);
+  const enhancedProjectRuntime = useEnhancedGenerationRuntime(enhancedProjectScope);
+  const dismissedEnhancedIds = useDismissedEnhancedGoalIds(currentProject?.path);
+  const writingEnhancedGoals = useMemo(
+    () =>
+      selectInlineEnhancedGoals(
+        [
+          ...enhancedChainRuntime.goals,
+          ...enhancedProjectRuntime.goals.filter((item) =>
+            isChapterEnhancedGoalFamily(item.goal.family),
+          ),
+        ],
+        dismissedEnhancedIds,
+      ),
+    [enhancedChainRuntime.goals, enhancedProjectRuntime.goals, dismissedEnhancedIds],
+  );
+  const manuscriptEnhancedGoals = writingEnhancedGoals;
+  const hasPausedChapterEnhancedGoal = useMemo(
+    () =>
+      writingEnhancedGoals.some((item) => {
+        if (!isChapterEnhancedGoalFamily(item.goal.family)) return false;
+        const state = deriveEnhancedGoalState(item.goal, item.busy);
+        return state.isPaused || state.canContinueOriginalWorkflow;
+      }),
+    [writingEnhancedGoals],
+  );
+  const writingEnhancedError =
+    enhancedChainRuntime.status === 'error' || enhancedProjectRuntime.status === 'error';
+  const persistedChapterRatings = useProjectPersistedChapterRatings(
+    currentProject?.path,
+    novelChapters,
+    !inspection,
+  );
+  const openChapterRating = useMemo(() => {
+    if (!openChapter) return null;
+    for (const item of writingEnhancedGoals) {
+      const match = findChapterSourceRating(item.ratings, openChapter.id);
+      if (match) return match;
     }
-  }, [observedChainId, observedPaused]);
+    return null;
+  }, [writingEnhancedGoals, openChapter]);
+  const openChapterPersistedRating = openChapter
+    ? (persistedChapterRatings[openChapter.id] ?? null)
+    : null;
+  const fallbackOpenChapterRatings = useMemo<FallbackPersistedRatingItem[]>(() => {
+    if (!openChapter || !openChapterPersistedRating) return [];
+    const stale = chapterDerivationByChapter[openChapter.id]?.stale === true;
+    return [
+      {
+        id: openChapter.id,
+        tag: openChapterPersistedRating,
+        sourceDomain: 'chapter-file',
+        isStale: stale,
+      },
+    ];
+  }, [openChapter, openChapterPersistedRating, chapterDerivationByChapter]);
 
-  // 下降沿：审阅相位中链离 paused（resume 续跑 / 终态）→ 自动回运行相位（审阅目标已不存在，
-  // 非手动覆盖冲突——ReviewPhaseView 未 paused 防御性 null 同源）。
-  useEffect(() => {
-    if (writingPhase === 'review' && observedChainId !== null && !observedPaused) {
-      useAppStore.getState().setWritingPhase('run');
-    }
-  }, [writingPhase, observedChainId, observedPaused]);
-
-  // 09-13 子3 W4（design §5.2）：chapter_candidate 待落盘审阅挂载——pendingPatchBySession 中
-  // 含链产物 envelope 的会话逐个挂 PatchReviewPanel（键 = 写入方 setPendingPatch 的会话 id；
-  // per-project 活动链守卫下典型 0-1 个）。W6 迁位：挂载点进 ChainOutcome 槽（产物区顶部）。
-  // CR-2（09-18 CR 批 B）：扫描加项目归属过滤——他项目 envelope 不再串进本页挂载面。
-  const chapterCandidateSids = useAppStore(useShallow((s) => {
-    return projectChapterCandidateEnvelopes({
-      pendingPatchBySession: s.pendingPatchBySession,
-      sessionProjects: getSessionProject,
-      projectPath: s.currentProject?.path,
-      observedSessionId: null,
-    }).map((env) => env.sessionId);
-  }));
-
-  // W6：衍生状态拉取时机 = 挂载（进页面）+ 章列变化（新建/删除章改变衍生面）+ 切项目（projectPath
-  // 换 key）。slice 内含 stale resolve 丢弃守卫；重提取成功后 slice 自刷新（双覆盖）。无项目跳过。
+  // W6：衍生状态拉取时机 = 挂载（进页面）+ 章列变化 + 切章（writingChapterId）+ 切项目（projectPath）
+  // + 手工编辑保存（同路径 savedContent 变化）+ chapter:changed 工具事件通知。无项目跳过。
   const derivationProjectPath = currentProject?.path;
   useEffect(() => {
-    if (derivationProjectPath === undefined) return;
+    if (derivationProjectPath === undefined || inspection || savedReturn) return;
     void loadChapterDerivationStatus();
-  }, [derivationProjectPath, novelChapters, loadChapterDerivationStatus]);
+  }, [
+    derivationProjectPath,
+    novelChapters,
+    writingChapterId,
+    loadChapterDerivationStatus,
+    inspection,
+    savedReturn,
+  ]);
+
+  const savedContentBaselineRef = useRef<{ path: string | null; savedContent: string | undefined }>(
+    {
+      path: null,
+      savedContent: undefined,
+    },
+  );
+  useEffect(() => {
+    const prev = savedContentBaselineRef.current;
+    savedContentBaselineRef.current = {
+      path: manuscriptPath,
+      savedContent: manuscriptSavedContent,
+    };
+    if (derivationProjectPath === undefined || inspection || savedReturn) return;
+    if (
+      manuscriptPath !== null &&
+      prev.path === manuscriptPath &&
+      prev.savedContent !== undefined &&
+      manuscriptSavedContent !== undefined &&
+      prev.savedContent !== manuscriptSavedContent
+    ) {
+      void loadChapterDerivationStatus();
+    }
+  }, [
+    derivationProjectPath,
+    manuscriptPath,
+    manuscriptSavedContent,
+    loadChapterDerivationStatus,
+    inspection,
+    savedReturn,
+  ]);
+
+  useEffect(() => {
+    if (derivationProjectPath === undefined || typeof window === 'undefined') return;
+    const expectedProj = normalizePath(derivationProjectPath);
+    const onToolEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type?: unknown; projectPath?: unknown }>).detail;
+      if (!detail || detail.type !== 'chapter:changed') return;
+      if (
+        typeof detail.projectPath === 'string' &&
+        normalizePath(detail.projectPath) !== expectedProj
+      )
+        return;
+      void loadChapterDerivationStatus();
+    };
+    window.addEventListener('closure:tool-event', onToolEvent);
+    return () => window.removeEventListener('closure:tool-event', onToolEvent);
+  }, [derivationProjectPath, loadChapterDerivationStatus]);
+
+  const staleChapterIdSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of staleChapters ?? []) set.add(item.chapterId);
+    return set;
+  }, [staleChapters]);
+  const openChapterDerivation =
+    openChapter !== undefined ? chapterDerivationByChapter[openChapter.id] : undefined;
+  const openChapterReExtracting =
+    openChapter !== undefined ? chapterReExtracting?.[openChapter.id] === true : false;
+  const openChapterInStaleList =
+    openChapter !== undefined ? staleChapterIdSet.has(openChapter.id) : false;
+  // 区分「正文改动后记忆待同步」与「已同步但尚未生成章节摘要」，避免 2A 同步清零 derivationStale 后按钮与 aria-label 仍残留待同步文案。
+  const openChapterHasStaleEdits = Boolean(
+    openChapterInStaleList ||
+      (openChapterDerivation &&
+        (openChapterDerivation.synopsisStale ||
+          (openChapterDerivation.stale && openChapterDerivation.summaryPresent))),
+  );
+  const openChapterSummaryMissing = Boolean(
+    !openChapterHasStaleEdits && openChapterDerivation && !openChapterDerivation.summaryPresent,
+  );
+  const openChapterNeedsReExtract = openChapterHasStaleEdits || openChapterSummaryMissing;
+  const openChapterReExtractLabel = openChapterReExtracting
+    ? t('writing.header.reExtractBusy')
+    : openChapterHasStaleEdits
+      ? t('writing.header.reExtractNeeded')
+      : t('writing.header.reExtractSummaryMissing');
+  const openChapterReExtractTooltip = openChapterHasStaleEdits
+    ? t('writing.header.reExtractTooltip')
+    : t('writing.header.reExtractSummaryMissingTooltip');
+
+  const handleReExtractOpenChapter = useCallback(async () => {
+    if (!openChapter || useAppStore.getState().chapterReExtracting?.[openChapter.id] === true)
+      return;
+    flushPendingEditorContent();
+    if (manuscriptPath) {
+      const file = useAppStore.getState().openFiles.find((f) => f.path === manuscriptPath);
+      if (file && file.content !== file.savedContent) {
+        try {
+          await useAppStore.getState().saveFile(manuscriptPath);
+        } catch {
+          // Continue to re-extract so the user receives explicit error feedback if backend fails
+        }
+      }
+    }
+    await reExtractChapterDerivation(openChapter.id);
+  }, [openChapter, manuscriptPath, reExtractChapterDerivation]);
+
+  // Unified right auxiliary drawer (Reference Alt+R | Audit Rescue | Full-Chapter Review)
+  const [activeRightDrawer, setActiveRightDrawer] = useState<'closed' | WritingAuxDrawerMode>(() =>
+    readTypedStorage(STORAGE_KEYS.writingReferenceDrawerOpen) === 'true' ? 'reference' : 'closed',
+  );
+  const [copyGuardNotice, setCopyGuardNotice] = useState<string | null>(null);
+
+  const persistRefDrawerOpen = useCallback((isOpen: boolean) => {
+    writeTypedStorage(STORAGE_KEYS.writingReferenceDrawerOpen, String(isOpen));
+  }, []);
+
+  const setRightDrawer = useCallback(
+    (next: 'closed' | WritingAuxDrawerMode) => {
+      setActiveRightDrawer(next);
+      persistRefDrawerOpen(next === 'reference');
+    },
+    [persistRefDrawerOpen],
+  );
+
+  useEffect(() => {
+    const isSandbox = Boolean(
+      (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
+    );
+    if (!isSandbox || !tourActive) return;
+    const stepId = TOUR_STEPS[tourStepIndex]?.id;
+    if (stepId === 'writing-k1-drawer') {
+      setActiveRightDrawer('reference');
+    } else if (stepId === 'workbench-director') {
+      setActiveRightDrawer('closed');
+    }
+  }, [currentProject, tourActive, tourStepIndex]);
+
+  const toggleRefDrawer = useCallback(() => {
+    setActiveRightDrawer((prev) => {
+      const next = prev === 'closed' ? 'reference' : 'closed';
+      persistRefDrawerOpen(next === 'reference');
+      return next;
+    });
+  }, [persistRefDrawerOpen]);
+
+  const alignedReference = useChapterAlignedReference({
+    activeChapter: (openChapter as ExtendedNovelChapterMeta | undefined) ?? null,
+    manuscriptPath,
+    enabled: Boolean(currentProject) && !inspection && !savedReturn,
+  });
+
+  const chapterPositionMap = useMemo(
+    () =>
+      computeChapterPositionMap(
+        novelChapters as ExtendedNovelChapterMeta[],
+        alignedReference.writingRules.bookDistributionProfile,
+      ),
+    [novelChapters, alignedReference.writingRules.bookDistributionProfile],
+  );
+
+  useEffect(() => {
+    setCopyGuardNotice(null);
+  }, [openChapter?.id]);
+
+  useEffect(() => {
+    if (!currentProject || inspection || novelChapters.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && matchesKeyCode(e, 'R')) {
+        e.preventDefault();
+        toggleRefDrawer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentProject, inspection, novelChapters.length, toggleRefDrawer]);
+
+  const handleManuscriptCopyCapture = useCallback(() => {
+    if (
+      shouldWarnOnInternalChapterCopy(
+        alignedReference.chapterInfo,
+        alignedReference.writingRules.bookDistributionProfile,
+      )
+    ) {
+      const msg = t('chapterRuleCapsule.copyInternalGuardNotice', {
+        displayNumber: alignedReference.chapterInfo?.displayNumber ?? '',
+      });
+      setCopyGuardNotice(msg);
+    }
+  }, [alignedReference.chapterInfo, alignedReference.writingRules.bookDistributionProfile, t]);
+
+  const formatUnnamedChapter = useCallback((id: string) => t('novelChapter.unnamed', { id }), [t]);
+  const resolvedChapterTitlesById = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const ch of novelChapters) {
+      const h1 = h1TitlesByChapterId[ch.id];
+      out[ch.id] = resolveChapterDisplayTitle(ch, h1 ? `# ${h1}` : undefined, formatUnnamedChapter);
+    }
+    return out;
+  }, [novelChapters, h1TitlesByChapterId, formatUnnamedChapter]);
+  const openChapterDisplayTitle = openChapter
+    ? (resolvedChapterTitlesById[openChapter.id] ??
+      (openChapter.title || formatUnnamedChapter(openChapter.id)))
+    : '';
+  const effectiveOpenChapter = useMemo(() => {
+    if (!openChapter) return undefined;
+    if (!openChapterDisplayTitle || openChapter.title === openChapterDisplayTitle) {
+      return openChapter as ExtendedNovelChapterMeta;
+    }
+    return {
+      ...(openChapter as ExtendedNovelChapterMeta),
+      title: openChapterDisplayTitle,
+    };
+  }, [openChapter, openChapterDisplayTitle]);
+  const handleOpenChapter = useCallback((ch: NovelChapterMeta) => {
+    const guard = useAppStore.getState().guardStaleChapterLeave;
+    if (typeof guard === 'function') {
+      guard(
+        () => {
+          void openWriting(ch);
+        },
+        { targetChapterId: ch.id },
+      );
+    } else {
+      void openWriting(ch);
+    }
+  }, []);
+  const handleShowChapterSources = useCallback(
+    (chapterId: string) => {
+      showSourceUpdates('detail', chapterId);
+    },
+    [showSourceUpdates],
+  );
+  const handleShowBatchSources = useCallback(() => {
+    showSourceUpdates('batch', writingChapterId ?? undefined);
+  }, [showSourceUpdates, writingChapterId]);
+  const batchSyncTooltip = t('writing.header.batchSyncTooltip');
 
   // 无 currentProject 守卫：工作区常开项目，此分支只防持久化 activePage 等边角路径。
   if (!currentProject) {
     return (
       <div className="writing-page writing-page--guarded">
-        <div className="writing-empty" data-writing-guard="no-project">
-          <span className="material-symbols-outlined writing-empty-icon" aria-hidden="true">edit_note</span>
-          <h3 className="writing-empty-title">{t('writing.noProject.title')}</h3>
-          <p className="writing-empty-body">{t('writing.noProject.body')}</p>
-        </div>
+        {/* W7a：共享 EmptyState（未开项目 = 真空态，保留星芒）。 */}
+        <EmptyState
+          className="writing-empty"
+          data-writing-guard="no-project"
+          iconName="edit"
+          title={t('writing.noProject.title')}
+          description={t('writing.noProject.body')}
+        />
       </div>
     );
   }
 
+  if (inspection)
+    return (
+      <div className="writing-page">
+        {inspection.target.projectId === currentProject.projectId &&
+        inspection.target.projectPath === currentProject.path ? (
+          <WritingManuscriptInspection selection={inspection} />
+        ) : (
+          <PanelEmpty decorated={false} title={t('workbench.manuscript.failure.identity')} />
+        )}
+      </div>
+    );
+
   const timeline = observedChainId !== null ? chainTimelineBySession[observedChainId] : undefined;
+
+  // F5（§7.5 零章态）：outline V2 phases 数（unknown seam 守卫读取——大纲缺/坏形态归 0，文案
+  // 走「先立大纲」如实行，不造卷数）。
+  const outlinePhases = (creativeFields as { outline?: { phases?: unknown } }).outline?.phases;
+  const outlineVolumeCount = Array.isArray(outlinePhases) ? outlinePhases.length : 0;
 
   // 章名派生（leader 路径 pause 后可判；stub 链/运行中 → null → fallback「写章链」）。
   let chapterTitle: string | null = null;
   let pausedChapterId: string | undefined;
   if (observedChainId !== null) {
     pausedChapterId = pausedReviewBySession[observedChainId]?.chapterId;
-    const chapter = pausedChapterId !== undefined ? novelChapters.find((ch) => ch.id === pausedChapterId) : undefined;
+    const chapter =
+      pausedChapterId !== undefined ? chapterIndexMap.get(pausedChapterId)?.chapter : undefined;
     if (chapter) {
       chapterTitle = t('writing.run.chapter', {
         n: Number.isFinite(chapter.sortOrder) ? chapter.sortOrder + 1 : chapter.id,
-        title: chapter.title || t('novelChapter.unnamed', { id: chapter.id }),
+        title:
+          resolvedChapterTitlesById[chapter.id] ??
+          (chapter.title || t('novelChapter.unnamed', { id: chapter.id })),
       });
     }
   }
 
-  const modelChip = modelChipView(run, modelConfig);
-  const inReview =
-    writingPhase === 'review'
-    && observedChainId !== null
-    && resolveReviewPauseKind({
-        paused: observedPaused,
-        pausedReview: pausedReviewBySession[observedChainId],
-        escalateFindings: escalateFindingsBySession[observedChainId],
-      }) !== null;
+  const modelChip = modelChipView(
+    run,
+    run
+      ? run.status === 'completed'
+        ? { modelConfig }
+        : { sessionActiveModel: observedSessionActiveModel, modelConfig }
+      : undefined,
+  );
+  const createFirstChapterButton =
+    novelChapters.length === 0 ? (
+      <Button
+        appearance="secondary"
+        disabled={creatingFirstChapter}
+        onClick={() => {
+          void createFirstNovelChapter().then((result) => {
+            if (result.error) useToastStore.getState().showToast(t(result.error), 'error');
+          });
+        }}
+      >
+        {t('novelChapter.createFirstChapter')}
+      </Button>
+    ) : null;
 
   return (
-    <div className="writing-page">
-      <aside className="writing-chapters">
-        <div className="writing-chapters-title">{t('writing.chapters.title')}</div>
-        {novelChapters.length === 0 ? (
-          <p className="writing-chapters-empty">{t('writing.chapters.empty')}</p>
-        ) : (
-          <ul className="writing-chapters-list">
-            {novelChapters.map((ch: NovelChapterMeta) => {
-              const derivationEntry = chapterDerivationByChapter[ch.id];
-              return (
-                <ChapterRow
-                  key={ch.id}
-                  chapterId={ch.id}
-                  ordinal={Number.isFinite(ch.sortOrder) ? String(ch.sortOrder + 1) : '?'}
-                  label={ch.title || t('novelChapter.unnamed', { id: ch.id })}
-                  chainDot={observedPaused && pausedChapterId === ch.id ? 'paused' : undefined}
-                  derivation={derivationEntry !== undefined
-                    ? { stale: derivationEntry.stale === true, busy: chapterReExtracting[ch.id] === true }
-                    : undefined}
-                  staleLabel={t('writing.chapters.staleBadge')}
-                  reExtractLabel={
-                    chapterReExtracting[ch.id] === true
-                      ? t('writing.chapters.reExtractBusy')
-                      : t('writing.chapters.reExtract')
-                  }
-                  onOpen={() => { void openWriting(ch); }}
-                  onReExtract={() => { void reExtractChapterDerivation(ch.id); }}
-                />
-              );
-            })}
-          </ul>
-        )}
-        <p className="writing-chapters-hint">{t('writing.chapters.hint')}</p>
-      </aside>
-      <div className="writing-main">
-        {/* W6：多会话条（chip 列表 = chainRunBySession × sessionProjectPaths 项目过滤；无 chip 不渲染）。 */}
-        <ChainSessionBar observedChainId={observedChainId} />
-        {/* W3：运行摘要条（无观察链不渲染——无物可汇总，空态卡承载引导）。
-            CR-4②（09-18 CR 批 B）：观察链 paused 但相位在 run（手动收起审阅后的场景）→ 摘要条
-            显「进审阅」入口钮——单链收起后页内保持手动再入口（手动优先语义的对称出口）。 */}
-        {observedChainId !== null ? (
-          <ChainRunMetaBar
-            run={run}
-            timeline={timeline}
-            chapterTitle={chapterTitle}
-            modelChip={modelChip}
-            enterReview={observedPaused && writingPhase !== 'review'
-              ? { label: t('writing.run.enterReview'), onClick: () => { useAppStore.getState().setWritingPhase('review'); } }
-              : null}
+    <div className="writing-page closure-detail-host" data-tour-target="tour-writing-stage">
+      <div
+        className="writing-preserved"
+        hidden={sourceUpdatesMode === 'batch'}
+        inert={sourceUpdatesMode === 'batch' || undefined}
+      >
+        {/* F5 CR-1（§7.5「空章节列收起」）：零章态整列收起不渲染——空列（标题+空文案+提示）
+          对主区引导卡是死重（该态引导卡承载引导，flex 布局主区自然占满）；有章节时列照常。 */}
+        {novelChapters.length > 0 ? (
+          <WritingChapterSidebar
+            projectPath={currentProject.path}
+            novelChapters={novelChapters}
+            chapterPositionMap={chapterPositionMap}
+            writingChapterId={writingChapterId}
+            chapterDerivationByChapter={chapterDerivationByChapter}
+            chapterStorySyncDrafts={chapterStorySyncDrafts}
+            observedPaused={observedPaused}
+            pausedChapterId={pausedChapterId}
+            chaptersTitle={t('writing.chapters.title')}
+            chaptersHint={t('writing.chapters.hint')}
+            staleLabel={t('writing.chapters.staleBadge')}
+            storySyncDraftLabel={t('workbench.drafts.openSaved')}
+            sourcesLabel={t('sourceUpdates.details')}
+            batchSyncTooltip={batchSyncTooltip}
+            batchSourcesTitle={t('sourceUpdates.title')}
+            resolvedTitlesById={resolvedChapterTitlesById}
+            formatUnnamedChapter={formatUnnamedChapter}
+            onOpenChapter={handleOpenChapter}
+            onOpenStorySyncDraft={openWorkbenchDraft}
+            onShowChapterSources={handleShowChapterSources}
+            onShowBatchSources={handleShowBatchSources}
           />
         ) : null}
-        {/* W5：主区双相位——审阅相位（暂停卡随 pauseKind 切换）/ 运行相位（时间线；无链空态卡）。 */}
-        <div className="writing-phase" data-writing-phase={inReview ? 'review' : 'run'}>
-          {inReview && observedChainId !== null ? (
-            <ReviewPhaseView
-              sessionId={observedChainId}
-              run={run}
-              timeline={timeline}
-              chapterTitle={chapterTitle}
-            />
-          ) : observedChainId !== null && run !== undefined ? (
-            <>
-              <ChainTimelineFeed timeline={timeline} run={run} />
-              {/* W6：终态产物区（completed/error/aborted 三态卡钉时间线底部；children = W4 的
-                  chapter_candidate 待落盘审阅——产物区顶部，链在跑窗口由 --pending 槽承接）。 */}
-              <ChainOutcome sessionId={observedChainId} run={run} timeline={timeline}>
-                {chapterCandidateSids.map((sid) => (
-                  <PatchReviewPanel key={sid} sessionId={sid} />
-                ))}
-              </ChainOutcome>
-            </>
-          ) : (
-            <div className="writing-empty" data-writing-empty="no-chain">
-              <span className="material-symbols-outlined writing-empty-icon" aria-hidden="true">monitoring</span>
-              <h3 className="writing-empty-title">{t('writing.empty.title')}</h3>
-              <p className="writing-empty-body">{t('writing.empty.body')}</p>
+        <div className="writing-main" data-writing-view={effectiveView}>
+          {/* W11a（design §16.2）：主区分段切换「稿件 / 写作运行」（Win11 SegmentedControl 同款）。
+            有观察链时「写作运行」带静态状态点（同屏循环动画预算归时间线运行节点）；进审阅
+            （上升沿 / 进审阅钮 / 通知跳转）由 setWritingPhase('review') 统一切回运行视图。
+            零章不渲染（无稿件可编辑）。 */}
+          {novelChapters.length > 0 ? (
+            <div className="writing-viewbar">
+              <TabList
+                className="writing-viewtabs"
+                size="small"
+                selectedValue={effectiveView}
+                aria-label={t('writing.view.label')}
+                onTabSelect={(_, data) => setWritingView(data.value as 'manuscript' | 'run')}
+              >
+                <Tab value="manuscript" data-writing-view-tab="manuscript">
+                  {t('writing.view.manuscript')}
+                </Tab>
+                <Tab value="run" data-writing-view-tab="run">
+                  <span className="writing-viewtab-label">{t('writing.view.run')}</span>
+                  {observedChainId !== null && run !== undefined ? (
+                    <StatusIndicator
+                      status={mapChainStatusToIndicator(run.status)}
+                      static
+                      className="writing-viewtab-dot"
+                      data-writing-run-dot={run.status}
+                      role="img"
+                      aria-label={t(`writing.run.status.${run.status}`)}
+                    />
+                  ) : manuscriptEnhancedGoals.length > 0 ? (
+                    <StatusIndicator
+                      status={hasPausedChapterEnhancedGoal ? 'warning' : 'running'}
+                      static
+                      className="writing-viewtab-dot"
+                      data-writing-run-dot={hasPausedChapterEnhancedGoal ? 'paused' : 'running'}
+                      role="img"
+                      aria-label={t(
+                        hasPausedChapterEnhancedGoal
+                          ? 'writing.run.status.paused'
+                          : 'writing.run.status.running',
+                      )}
+                    />
+                  ) : null}
+                </Tab>
+              </TabList>
+              {effectiveView === 'manuscript' && openChapter !== undefined ? (
+                <div className="writing-header-chapter" data-testid="writing-header-chapter">
+                  <span className="writing-header-chapter-title" title={openChapterDisplayTitle}>
+                    {openChapterDisplayTitle}
+                  </span>
+                  {manuscriptDirty ? (
+                    <span
+                      className="closure-embedded-editor__dirty"
+                      data-embedded-dirty
+                      role="img"
+                      aria-label={t('fileEditor.unsavedDot')}
+                      title={t('fileEditor.unsavedDot')}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+              {(openChapterRating || openChapterPersistedRating) && (
+                <ContentRatingBadge
+                  rating={openChapterRating}
+                  persistedTag={openChapterPersistedRating}
+                  isStale={openChapterDerivation?.stale === true}
+                  density="header"
+                  locale={resolvedLocale}
+                />
+              )}
+              <div className="writing-viewbar-actions">
+                {effectiveView === 'manuscript' &&
+                openChapter !== undefined &&
+                manuscriptLoaded &&
+                manuscriptPath !== null ? (
+                  <>
+                    <Tooltip
+                      label={t('writing.header.findTooltip', {
+                        shortcut: formatShortcut({ mod: true, key: 'F' }),
+                      })}
+                    >
+                      <Button
+                        appearance="subtle"
+                        size="small"
+                        icon={<FluentIcon name="search" width={14} height={14} />}
+                        aria-label={t('writing.header.find')}
+                        data-testid="writing-header-find-btn"
+                        onClick={() => requestFind('find')}
+                      />
+                    </Tooltip>
+                    <WritingOutlinePopover
+                      manuscriptPath={manuscriptPath}
+                      manuscriptAreaRef={manuscriptAreaRef}
+                      effectiveView={effectiveView}
+                      outlineLabel={t('writing.header.outline')}
+                      outlineTooltip={t('writing.header.outlineTooltip')}
+                      outlineEmpty={t('writing.header.outlineEmpty')}
+                      navAria={t('writing.docOutline.navAria')}
+                    />
+                    <Tooltip label={t('fileEditor.openInTab')}>
+                      <Button
+                        appearance="subtle"
+                        size="small"
+                        icon={<FluentIcon name="openInNew" width={14} height={14} />}
+                        data-embedded-open-in-tab
+                        aria-label={t('fileEditor.openInTab')}
+                        onClick={() => {
+                          const guard = useAppStore.getState().guardStaleChapterLeave;
+                          if (typeof guard === 'function') {
+                            guard(() => openFileInTab(manuscriptPath), { targetMainView: 'files' });
+                          } else {
+                            openFileInTab(manuscriptPath);
+                          }
+                        }}
+                      />
+                    </Tooltip>
+                  </>
+                ) : null}
+                <Tooltip
+                  label={t('writingReferenceDrawer.toggleTooltip', {
+                    shortcut: formatShortcut({ alt: true, key: 'R' }),
+                  })}
+                >
+                  <Button
+                    className="writing-viewbar-toggle"
+                    appearance={activeRightDrawer !== 'closed' ? 'primary' : 'subtle'}
+                    size="small"
+                    aria-pressed={activeRightDrawer !== 'closed'}
+                    aria-label={t('writingReferenceDrawer.toggleButton')}
+                    data-testid="toggle-reference-drawer-btn"
+                    onClick={toggleRefDrawer}
+                  >
+                    <FluentIcon name="sidebar" width={14} height={14} />
+                    <span className="writing-viewbar-btn-label">
+                      {t('writingReferenceDrawer.toggleButton')}
+                    </span>
+                  </Button>
+                </Tooltip>
+                {openChapter !== undefined &&
+                (openChapterNeedsReExtract || openChapterReExtracting) ? (
+                  <Tooltip label={openChapterReExtractTooltip}>
+                    <Button
+                      className="writing-reextract-btn"
+                      appearance={
+                        openChapterHasStaleEdits && !openChapterReExtracting ? 'primary' : 'subtle'
+                      }
+                      size="small"
+                      disabled={openChapterReExtracting}
+                      aria-busy={openChapterReExtracting}
+                      aria-label={openChapterReExtractLabel}
+                      data-testid="writing-reextract-chapter-btn"
+                      onClick={() => {
+                        void handleReExtractOpenChapter();
+                      }}
+                    >
+                      {openChapterReExtracting ? (
+                        <Spinner size="extra-tiny" aria-hidden="true" />
+                      ) : (
+                        <FluentIcon name="refresh" width={14} height={14} />
+                      )}
+                      {openChapterHasStaleEdits && !openChapterReExtracting ? (
+                        <PresenceBadge
+                          size="extra-small"
+                          status="away"
+                          className="writing-reextract-dot"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span className="writing-viewbar-btn-label">{openChapterReExtractLabel}</span>
+                    </Button>
+                  </Tooltip>
+                ) : null}
+                <WritingCocreationToolbarSlot
+                  chapterId={effectiveOpenChapter?.id}
+                  chapterTitle={openChapterDisplayTitle}
+                  chapterOrder={openChapterOrder}
+                  chapterContentFile={
+                    effectiveOpenChapter?.sections?.find((s) => s.contentFile)?.contentFile
+                  }
+                  manuscriptPath={manuscriptPath}
+                  manuscriptText={manuscriptSavedContent}
+                />
+                <TavernScriptButtonsMenu
+                  projectPath={currentProject?.path ?? null}
+                  scene="chapter_draft"
+                  positioning="below-end"
+                  variant="toolbar"
+                />
+              </div>
             </div>
-          )}
+          ) : null}
+          <ContentTransition transitionKey={effectiveView} className="writing-view-transition">
+            {effectiveView === 'manuscript' ? (
+              <div
+                className="writing-manuscript-area"
+                ref={manuscriptAreaRef}
+                onCopyCapture={handleManuscriptCopyCapture}
+              >
+                {savedReturn && (
+                  <Button
+                    appearance="subtle"
+                    size="small"
+                    onClick={() => {
+                      if (!returnFromManuscriptInspection(savedReturn))
+                        useToastStore
+                          .getState()
+                          .showToast(
+                            t('workbench.manuscript.failure.origin-unavailable'),
+                            'warning',
+                          );
+                    }}
+                  >
+                    {t('workbench.manuscript.back')}
+                  </Button>
+                )}
+                {(writingEnhancedError || manuscriptEnhancedGoals.length > 0) && (
+                  <div
+                    className="enhanced-goal-strip-stack enhanced-goal-strip-stack--manuscript"
+                    data-testid="writing-manuscript-enhanced-stack"
+                  >
+                    {writingEnhancedError && (
+                      <EnhancedRuntimeErrorBanner
+                        locale={resolvedLocale}
+                        onRetry={() => {
+                          void enhancedChainRuntime.refresh();
+                          void enhancedProjectRuntime.refresh();
+                        }}
+                      />
+                    )}
+                    <EnhancedGoalStripList
+                      entries={manuscriptEnhancedGoals}
+                      projectPath={currentProject?.path}
+                      fallbackPersistedRatings={fallbackOpenChapterRatings}
+                      locale={resolvedLocale}
+                    />
+                  </div>
+                )}
+                {effectiveOpenChapter !== undefined && manuscriptPath !== null ? (
+                  <div className="writing-manuscript-sheet">
+                    <ChapterRuleCapsuleBar
+                      chapter={effectiveOpenChapter}
+                      manuscriptPath={manuscriptPath}
+                      reference={alignedReference}
+                      externalCopyGuardNotice={copyGuardNotice}
+                      onDismissExternalCopyGuard={() => setCopyGuardNotice(null)}
+                    />
+                    <ContentTransition
+                      transitionKey={manuscriptLoaded ? 'loaded' : 'loading'}
+                      distance={0}
+                      className="writing-manuscript-transition"
+                    >
+                      {manuscriptLoaded ? (
+                        <EmbeddedFileEditor
+                          key={manuscriptPath}
+                          path={manuscriptPath}
+                          hideHeader
+                          hideOutline
+                          className="writing-manuscript"
+                          title={openChapterDisplayTitle}
+                        />
+                      ) : (
+                        <PanelLoading
+                          className="writing-manuscript-state"
+                          data-writing-manuscript="loading"
+                          label={t('writing.manuscript.loading')}
+                          rows={4}
+                        />
+                      )}
+                    </ContentTransition>
+                  </div>
+                ) : (
+                  // 未选章（或所选章已删 / 无稿件文件）= 提示性空态，不加星芒。
+                  <PanelEmpty
+                    className="writing-manuscript-state"
+                    data-writing-manuscript="none"
+                    iconName="edit"
+                    decorated={false}
+                    title={t('writing.manuscript.selectHint')}
+                  />
+                )}
+              </div>
+            ) : (
+              <>
+                {/* W6：多会话条（chip 列表 = chainRunBySession × sessionProjectPaths 项目过滤；无 chip 不渲染）。 */}
+                <ChainSessionBar observedChainId={observedChainId} />
+                {observedChainId !== null ? createFirstChapterButton : null}
+                {/* W3：运行摘要条（无观察链不渲染——无物可汇总，空态卡承载引导）。
+            CR-4②（09-18 CR 批 B）：观察链 paused 但相位在 run（手动收起审阅后的场景）→ 摘要条
+            显「进审阅」入口钮——单链收起后页内保持手动再入口（手动优先语义的对称出口）。 */}
+                {observedChainId !== null ? (
+                  <ChainRunMetaBar
+                    run={run}
+                    timeline={timeline}
+                    chapterTitle={chapterTitle}
+                    modelChip={modelChip}
+                    enterReview={null}
+                  />
+                ) : null}
+                {/* W5：主区双相位——审阅相位（暂停卡随 pauseKind 切换）/ 运行相位（时间线；无链空态卡）。 */}
+                <div className="writing-phase" data-writing-phase="run">
+                  {(observedChainId !== null && run !== undefined) ||
+                  writingEnhancedGoals.length > 0 ||
+                  writingEnhancedError ? (
+                    <div className="enhanced-writing-run-stack">
+                      {writingEnhancedError ? (
+                        <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
+                          <EnhancedRuntimeErrorBanner
+                            locale={resolvedLocale}
+                            onRetry={() => {
+                              void enhancedChainRuntime.refresh();
+                              void enhancedProjectRuntime.refresh();
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                      {writingEnhancedGoals.length > 0 ? (
+                        <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
+                          <EnhancedGoalStripList
+                            entries={writingEnhancedGoals}
+                            projectPath={currentProject?.path}
+                            fallbackPersistedRatings={fallbackOpenChapterRatings}
+                            locale={resolvedLocale}
+                          />
+                        </div>
+                      ) : null}
+                      {observedChainId !== null && run !== undefined ? (
+                        <ChainTimelineFeed timeline={timeline} run={run} />
+                      ) : null}
+                      {/* W6：终态产物区（completed/error/aborted 三态卡钉时间线底部；children = W4 的
+                  chapter_candidate 待落盘审阅——产物区顶部，链在跑窗口由 --pending 槽承接）。 */}
+                      {observedChainId !== null && run !== undefined ? (
+                        <WritingPausedRun
+                          sessionId={observedChainId}
+                          run={run}
+                          suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
+                        />
+                      ) : null}
+                      {observedChainId !== null && run !== undefined ? (
+                        <ChainOutcome sessionId={observedChainId} run={run} timeline={timeline} />
+                      ) : null}
+                    </div>
+                  ) : (
+                    // F5（§7.5 空态上下文动作——真数据分支）：有章 = 「打开最近稿件」（sortOrder 末章，
+                    // openWriting 无参语义）+「讨论下一章」（预填工作台草稿由作者发送，不自动调模型）；
+                    // 零章有大纲 = 「查看大纲」+「讨论首章」（卷数走 outline.phases 实数）；零章无大纲 =
+                    // 如实引导立结构。按钮不虚称稿件已存在、不直接触发模型生成。
+                    // W7a：共享 EmptyState。星芒预算（design-system §10）：零章 = 真空态（保留装饰）；
+                    // 有章无链 = 空闲提示（decorated={false}）。动作仍是普通按钮——不触发模型生成。
+                    <EmptyState
+                      className="writing-empty"
+                      data-writing-empty={novelChapters.length > 0 ? 'no-chain' : 'no-chapters'}
+                      iconName="dataUsage"
+                      decorated={novelChapters.length === 0}
+                      title={
+                        novelChapters.length > 0
+                          ? t('writing.empty.idleTitle')
+                          : outlineVolumeCount > 0
+                            ? t('writing.empty.plannedTitle', { n: outlineVolumeCount })
+                            : t('writing.empty.title')
+                      }
+                      description={
+                        novelChapters.length > 0
+                          ? t('writing.empty.idleBody')
+                          : outlineVolumeCount > 0
+                            ? t('writing.empty.plannedBody')
+                            : t('writing.empty.body')
+                      }
+                      primaryAction={
+                        novelChapters.length > 0
+                          ? {
+                              label: t('writing.empty.openRecent'),
+                              onClick: () => {
+                                void openWriting();
+                              },
+                            }
+                          : {
+                              label: t('writing.empty.viewOutline'),
+                              onClick: () => {
+                                setActivePage('outline');
+                              },
+                            }
+                      }
+                      actions={createFirstChapterButton}
+                      secondaryAction={{
+                        label: t(
+                          novelChapters.length > 0
+                            ? 'writing.empty.discussNext'
+                            : 'writing.empty.discussFirst',
+                        ),
+                        onClick: () => {
+                          presetDraft(
+                            t(
+                              novelChapters.length > 0
+                                ? 'writing.empty.discussNextDraft'
+                                : 'writing.empty.discussFirstDraft',
+                            ),
+                          );
+                          setAgentPanelOpen(true);
+                        },
+                      }}
+                    />
+                  )}
+                </div>
+              </>
+            )}
+          </ContentTransition>
+          <WritingCocreationFooterSlot
+            chapterId={effectiveOpenChapter?.id}
+            chapterOrder={openChapterOrder}
+          />
         </div>
+        <WritingReferenceDrawer
+          open={novelChapters.length > 0 && activeRightDrawer === 'reference'}
+          onClose={() => setRightDrawer('closed')}
+          onSelectTab={setRightDrawer}
+          canUseChapterTools={effectiveOpenChapter !== undefined}
+          reference={alignedReference}
+          chapterId={effectiveOpenChapter?.id}
+          chapterTitle={openChapterDisplayTitle || effectiveOpenChapter?.title}
+        />
+        <AuditRescueDrawer
+          open={
+            novelChapters.length > 0 &&
+            activeRightDrawer === 'rescue' &&
+            effectiveOpenChapter !== undefined
+          }
+          onClose={() => setRightDrawer('closed')}
+          onSelectTab={setRightDrawer}
+          chapter={effectiveOpenChapter ?? null}
+          manuscriptPath={manuscriptPath}
+          reference={alignedReference}
+          manuscriptAreaRef={manuscriptAreaRef}
+        />
+        {novelChapters.length > 0 &&
+        activeRightDrawer === 'review' &&
+        effectiveOpenChapter !== undefined ? (
+          <Suspense fallback={null}>
+            <LazyChapterReviewDrawerPane
+              open
+              onClose={() => setRightDrawer('closed')}
+              onSelectTab={setRightDrawer}
+              chapter={effectiveOpenChapter}
+              chapterTitle={openChapterDisplayTitle || effectiveOpenChapter.title}
+              manuscriptPath={manuscriptPath}
+              reference={alignedReference}
+              hasActiveChainRun={observedChainId !== null && run !== undefined}
+              onSwitchToRunView={() => setWritingView('run')}
+            />
+          </Suspense>
+        ) : null}
       </div>
+      {sourceUpdatesMode !== 'closed' && <SourceUpdatesWorkspace />}
     </div>
   );
 }

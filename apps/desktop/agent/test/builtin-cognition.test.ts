@@ -37,9 +37,7 @@ describe('registerBuiltinTools — Story 6.1 cognition + info_release_map builti
     expect(noAt.at).toBeUndefined();
 
     // missing characterSubjectId → throws (required)
-    expect(() =>
-      (tool!.parameters as z.ZodType<unknown>).parse({ at: 10 }),
-    ).toThrow();
+    expect(() => (tool!.parameters as z.ZodType<unknown>).parse({ at: 10 })).toThrow();
   });
 
   it('registers query_cognition_graph with optional at', () => {

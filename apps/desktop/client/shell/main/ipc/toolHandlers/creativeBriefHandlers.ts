@@ -1,57 +1,53 @@
 /**
- * creative_brief_update tool handler (Story 8.6 R2, design D2 / §3.1).
- *
- * 冷启动第一问的灵感入档 + 创作基调（genre/theme/tone/audience/length/
- * structure_pattern/taboos/userConstraints/rawRequirement）写通道。此前这些字段无任何
- * leader 写通道（研究 B §3：genre_contract_update 只覆盖 genre_tags/commitments）。
- *
- * **partial merge bounded（单对象非数组——无数组 projector，字段级 set）**，merge 逻辑
- * mirror genreContractHandlers:140-151 + 补 autoApply 档（家族语义 mirror assetCardsHandlers
- * 三层 trust-boundary）：
- *
- *   1. fresh read：creative_brief 缺省 = 合法空（新项目尚未 seed），以 rawRequirement:''
- *      兜底起步 merge；loadProject 返 null / 字段整体非对象 = corrupt 拒（不向空基底
- *      merge 后 action:'set' 覆盖真实不可读数据，mirror readAssetCards）；
- *   2. updates 逐字段覆盖（allowlist 显式挑选，undefined 不覆盖）；**不含**
- *      genre_tags/commitments/world_constitution——那是 genre_contract_update 的领地
- *      （2.5 题材承诺域有专属协议，合并会丢语义，design §7 拒选）；updates 里混入时
- *      忽略 + 输出路由提示（防双写通道静默断）；
- *   3. creativeBriefSchema.safeParse 全量校验（merge 出的整对象）——fail 拒返错（belt-
- *      and-suspenders：既拦本次 updates 的坏值，也拦盘上既有坏数据——错误消息区分两者
- *      来源，前者改参数重发，后者须先手修 project.yaml）；
- *   4. autoApply 双档（mirror assetCardsHandlers DW-4）：true → withProjectLock 内 fresh
- *      read + merge + onFieldEdited('creative_brief', source:'agent') 直接落盘（version
- *      bump + stale 传播 + parse + save 全走既有链）；locked 拒 / 落盘失败 → **降级**
- *      field_patch envelope + 顶部说明（提议不丢，交人审）。缺省/false → 返
- *      `{type:'field_patch', field:'creative_brief', action:'set', data: merged}` envelope
- *      → UI PatchReview 人审 → syncField → onFieldEdited(source:'user')。
- *
- * autoApply 自审闸门（shouldGateAutoApply）在 agent runLoop 派发段（toolPolicy），本 handler
- * 不校验 selfReviewConfirmed（mirror 既有 autoApply handler 家族）。
- *
- * Handlers NEVER throw（never-throws 契约）：malformed param / corrupt project / onFieldEdited
- * throw 全部降级为友好输出。
+ * Bounded creative-field projection. Formal landing uses the native occurrence,
+ * immutable source basis, actual author grant and held project lock. Model flags
+ * select no authority; post-write failures remain possible partial effects.
  */
 import type { ToolHandler } from './types';
-import { creativeBriefSchema } from '@orison/shared-contracts';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import {
+  creativeBriefSchema,
+  inferCreativePhilosophyCandidates,
+  type CreativePhilosophy,
+  type CreativePhilosophyDetectionCandidate,
+} from '@closure/shared-contracts';
+import { applyNativeCreativeField } from './nativeCreativeFieldApply';
+import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 import { getLogger } from '../../logger';
 
-/** 本工具的 updates allowlist（字段级 set 语义；undefined 不覆盖）。genre-contract 三字段不在内（见文件头）。 */
+/**
+ * 本工具的 updates allowlist（字段级 set 语义；undefined 不覆盖）。
+ * - world_constitution 不在内（归 genre_contract_update 领地）；
+ * - commitments（e9-followup D-B1）与 genre_tags（Wave U3：对齐 PreWriteReadinessValve 建议工具）已入列；
+ * - Wave 8 P0-02：放行 core_selling_point / reader_desire_substitute / primary_plot_modes
+ *   与真源 creativeBriefSchema 已纳入的 plot_ruler_profile / structure_strictness。
+ */
 const BRIEF_UPDATE_FIELDS = [
   'genre',
+  'genre_tags',
   'theme',
   'tone',
   'audience',
   'length',
   'structure_pattern',
+  'narrative_perspective',
   'rawRequirement',
   'taboos',
   'userConstraints',
+  'commitments',
+  'emotion_arc_template',
+  'shuangdian_preferences',
+  'power_system_type',
+  'core_selling_point',
+  'reader_desire_substitute',
+  'primary_plot_modes',
+  'plot_ruler_profile',
+  'structure_strictness',
+  'selling_point_keywords',
+  'creative_philosophy',
 ] as const;
 
-/** genre_contract_update 领地字段——updates 混入时忽略 + 路由提示（防双写通道）。 */
-const GENRE_CONTRACT_FIELDS = ['genre_tags', 'commitments', 'world_constitution'] as const;
+/** genre_contract_update 领地字段——updates 混入时忽略 + 路由提示（防双写通道）。commitments 与 genre_tags 已入 BRIEF_UPDATE_FIELDS，此处仅留 world_constitution。 */
+const GENRE_CONTRACT_FIELDS = ['world_constitution'] as const;
 
 type BriefUpdates = Partial<Record<(typeof BRIEF_UPDATE_FIELDS)[number], unknown>>;
 
@@ -69,7 +65,7 @@ type BriefReadResult =
 async function readCreativeBriefBase(projectDir: string): Promise<BriefReadResult> {
   let doc: Record<string, unknown> | null;
   try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
+    const { loadProject } = await import('../../sync');
     doc = loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -94,6 +90,29 @@ async function readCreativeBriefBase(projectDir: string): Promise<BriefReadResul
     };
   }
   return { status: 'ok', brief: raw as Record<string, unknown> };
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Non-intrusively detect philosophy candidates when brief lacks author-confirmed archetypes (Wave 21A). */
+export function detectUnconfirmedBriefPhilosophyCandidates(
+  brief: Record<string, unknown>,
+): CreativePhilosophyDetectionCandidate[] {
+  const phil = isPlainObject(brief.creative_philosophy)
+    ? (brief.creative_philosophy as CreativePhilosophy)
+    : undefined;
+  const hasConfirmedArchetypes =
+    Array.isArray(phil?.archetypes) && phil.archetypes.length > 0 && phil.authorConfirmed !== false;
+  if (hasConfirmedArchetypes) return [];
+  return inferCreativePhilosophyCandidates({
+    rawColloquialSeed:
+      typeof phil?.rawColloquialSeed === 'string' ? phil.rawColloquialSeed : undefined,
+    premise: typeof brief.rawRequirement === 'string' ? brief.rawRequirement : undefined,
+    logline: typeof brief.core_selling_point === 'string' ? brief.core_selling_point : undefined,
+    synopsis: typeof brief.theme === 'string' ? brief.theme : undefined,
+  });
 }
 
 /**
@@ -127,15 +146,35 @@ async function computeMergedBrief(
     const value = updates[field];
     // CR-005（8.6 BMad CR）：trim 后空串视为未提供跳过——防 LLM/宽松 provider 的空串静默清空既有
     // 字段（rawRequirement 等无 min(1) 门，灵感原文被 '' 覆盖即丢）。数组字段语义不变：显式 [] =
-    // 合法的「清空列表」（taboos/userConstraints）。
+    // 合法的「清空列表」（taboos/userConstraints/commitments——与 genre 通道 intentional clear 一致）。
     if (typeof value === 'string' && value.trim() === '') continue;
     if (value !== undefined) {
-      merged[field] = value;
+      if (
+        field === 'creative_philosophy' &&
+        isPlainObject(existing.creative_philosophy) &&
+        isPlainObject(value)
+      ) {
+        const existingPhil = existing.creative_philosophy;
+        const nextTriage =
+          isPlainObject(existingPhil.triageNotes) || isPlainObject(value.triageNotes)
+            ? {
+                ...(isPlainObject(existingPhil.triageNotes) ? existingPhil.triageNotes : {}),
+                ...(isPlainObject(value.triageNotes) ? value.triageNotes : {}),
+              }
+            : undefined;
+        merged[field] = {
+          ...existingPhil,
+          ...value,
+          ...(nextTriage !== undefined ? { triageNotes: nextTriage } : {}),
+        };
+      } else {
+        merged[field] = value;
+      }
       updatedFields.push(field);
     }
   }
 
-  // 全量校验（belt-and-suspenders）：拦本次坏值 + 盘上既有坏数据（错误消息区分来源）。
+  // 全量校验（belt-and-suspenders）：直接消费真源 creativeBriefSchema，拦本次坏值 + 盘上既有坏数据。
   const validated = creativeBriefSchema.safeParse(merged);
   if (!validated.success) {
     const issue = validated.error.issues[0];
@@ -147,10 +186,11 @@ async function computeMergedBrief(
     return {
       ok: false,
       message:
-        `创作简报更新被拒：合并后的简报数据校验失败（${where ?? '?'}：${issue?.message ?? '未知'}）。` +
+        `创作简报更新被拒：合并后的简报数据校验失败（${where === undefined ? '?' : String(where)}：${issue?.message ?? '未知'}）。` +
         `出问题的部分是${origin}。`,
     };
   }
+
   return { ok: true, brief: validated.data as Record<string, unknown>, updatedFields };
 }
 
@@ -159,11 +199,9 @@ function findGenreContractKeys(updates: Record<string, unknown>): string[] {
   return GENRE_CONTRACT_FIELDS.filter((k) => updates[k] !== undefined);
 }
 
-/**
- * creative_brief_update：partial merge bounded 字段级 set → autoApply 双档（见文件头）。
- * suggest 档输出说人话：默认修改先呈现给作者，由作者决定是否采纳。
- */
-export const creativeBriefUpdateHandler: ToolHandler = async ({ params, projectDir }) => {
+/** Current projections are retained; the native adapter owns formal persistence. */
+export const creativeBriefUpdateHandler: ToolHandler = async (ctx) => {
+  const { params, projectDir } = ctx;
   // CR-008 mirror：宽松 provider / 畸形 arguments 可送达 null/undefined params——头部归一守卫。
   const p = (params ?? {}) as { updates?: unknown; autoApply?: unknown };
   const autoApply = p.autoApply === true;
@@ -177,7 +215,7 @@ export const creativeBriefUpdateHandler: ToolHandler = async ({ params, projectD
   const genreContractKeys = findGenreContractKeys(updatesObj);
   const routingNote =
     genreContractKeys.length > 0
-      ? ` 注意：${genreContractKeys.join(' / ')} 属于 genre_contract_update 工具的领地（题材承诺域），本次已忽略——请改用该工具提交。`
+      ? ` 注意：${genreContractKeys.join(' / ')} 属于 genre_contract_update 工具的领地（世界规则种子），本次已忽略——请改用该工具提交。`
       : '';
 
   // P16 mirror：allowlist 内无任何字段 = caller bug——友好 no-op 不产零变更 patch。
@@ -188,64 +226,58 @@ export const creativeBriefUpdateHandler: ToolHandler = async ({ params, projectD
       output:
         '创作简报更新已跳过：没有提供可更新字段。请在 updates 中至少提供 ' +
         `${BRIEF_UPDATE_FIELDS.join(' / ')} 之一。${routingNote}`,
+      ...(autoApply
+        ? {
+            metadata: {
+              ok: false,
+              applied: false,
+              reason: 'no_change',
+              nativeLeafDisposition: { status: 'failed-no-effect' },
+            },
+          }
+        : {}),
     };
   }
 
-  // ── autoApply 路径：直接落盘（mirror assetCardsUpdateHandler，withProjectLock 串行化 read-modify-write）──
-  // mergedForDegrade 在 onFieldEdited 前捕获，供 catch 降级产 envelope——locked 拒自动落盘时提议不静默丢。
+  const trackGuard = checkCreativeFieldWriteAllowedForTrack({
+    projectDir,
+    doc: null,
+    payload: updates,
+    readContext: ctx.readContext,
+    checkPayloadReferencedIds: false,
+    fieldLabel: 'creative_brief_update',
+  });
+  if (!trackGuard.allowed) {
+    return {
+      title: 'creative_brief_update',
+      output: trackGuard.message!,
+      isError: true,
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: trackGuard.reason,
+        ...(autoApply ? { nativeLeafDisposition: { status: 'failed-no-effect' } } : {}),
+      },
+    };
+  }
+
+  // Native formal landing; the central shell path selects this branch after authorization.
   if (autoApply) {
-    let mergedForDegrade: Record<string, unknown> | null = null;
-    try {
-      return await withProjectLock(projectDir, async () => {
-        const result = await computeMergedBrief(projectDir, updates);
-        if (!result.ok) {
-          return { title: 'creative_brief_update', output: result.message };
-        }
-        const merged = result.brief;
-        mergedForDegrade = merged;
-        // dynamic import local-bff（mirror assetCardsUpdateHandler，避 shell 静态依赖）。
-        const { onFieldEdited } = await import('@orison/desktop-local-bff');
-        onFieldEdited(projectDir, 'creative_brief', merged, {
-          source: 'agent',
-          reason: '创作简报更新（auto 档）',
-        });
-        return {
-          title: 'creative_brief_update',
-          output:
-            `创作简报已直接生效（本次更新字段：${result.updatedFields.join(', ')}；版本号随之更新）。` +
-            `${routingNote}`,
-          metadata: {
-            ok: true,
-            applied: true,
-            updatedFields: result.updatedFields,
-            summary: `creative_brief · ${result.updatedFields.join(', ')} 已更新（自动应用）`,
-          },
-        };
-      });
-    } catch (err) {
-      // onFieldEdited throws on locked field / save failure → graceful，永不破 tool。
-      // 提议不丢：整体降级为 field_patch envelope + 顶部说明（人审裁决；mirror assetCardsHandlers:243-271）。
-      const reason = err instanceof Error ? err.message : String(err);
-      getLogger().warn({ err: reason, projectDir }, '[creative_brief] autoApply landing failed');
-      if (mergedForDegrade !== null) {
-        return {
-          title: 'creative_brief_update',
-          output:
-            `自动生效被拒（${reason}）。提议没有丢失——已转为呈给作者审阅，由作者决定是否采纳` +
-            '（被锁定的字段拒绝自动生效是设计行为）。' + routingNote,
-          metadata: {
-            type: 'field_patch',
-            field: 'creative_brief',
-            action: 'set',
-            data: mergedForDegrade,
-          },
-        };
-      }
+    return applyNativeCreativeField(ctx, 'creative_brief_update', async () => {
+      const result = await computeMergedBrief(projectDir, updates);
+      if (!result.ok) return { ok: false, output: result.message };
+      const detectedPhilosophyCandidates = detectUnconfirmedBriefPhilosophyCandidates(result.brief);
       return {
-        title: 'creative_brief_update',
-        output: `创作简报自动生效失败：${reason}。更新已通过校验，但未做任何改动。`,
+        ok: true,
+        data: result.brief,
+        output: `创作简报已生效（本次更新字段：${result.updatedFields.join(', ')}）。${routingNote}`,
+        metadata: {
+          updatedFields: result.updatedFields,
+          summary: `创作简报 · ${result.updatedFields.join(', ')} 已更新`,
+          ...(detectedPhilosophyCandidates.length > 0 ? { detectedPhilosophyCandidates } : {}),
+        },
       };
-    }
+    });
   }
 
   // ── suggest 路径（默认）：只投影不落盘，返 field_patch envelope 人审 ──
@@ -254,6 +286,7 @@ export const creativeBriefUpdateHandler: ToolHandler = async ({ params, projectD
     return { title: 'creative_brief_update', output: result.message };
   }
 
+  const detectedPhilosophyCandidates = detectUnconfirmedBriefPhilosophyCandidates(result.brief);
   return {
     title: 'creative_brief_update',
     output:
@@ -264,6 +297,7 @@ export const creativeBriefUpdateHandler: ToolHandler = async ({ params, projectD
       field: 'creative_brief',
       action: 'set',
       data: result.brief,
+      ...(detectedPhilosophyCandidates.length > 0 ? { detectedPhilosophyCandidates } : {}),
     },
   };
 };

@@ -46,7 +46,15 @@ const CHAPTER_FILE = `---\norder: 0\n---\n\n# 第一章\n\n艾莉娜走进酒馆
 /** story-sync LLM 提取合法产出（world_setting ∈ 白名单；fixture project.yaml 无 field_metadata → 版本锁空放行）。 */
 const STORY_SYNC_OUTPUT = JSON.stringify({
   summary: '提取新规则',
-  patches: [{ field: 'world_setting', action: 'merge', data: { newRule: '禁飞区' }, fieldVersion: 0, generatedBy: 'story-sync-agent' }],
+  patches: [
+    {
+      field: 'world_setting',
+      action: 'merge',
+      data: { newRule: '禁飞区' },
+      fieldVersion: 0,
+      generatedBy: 'story-sync-agent',
+    },
+  ],
 });
 
 /**
@@ -54,9 +62,7 @@ const STORY_SYNC_OUTPUT = JSON.stringify({
  * arc 段2（「弧节拍登记专家」）→ 合法 add_beat action；story-sync（system 含「story-sync-agent」）
  * → 合法 envelope。
  */
-function makeReExtractGenerate(
-  storyTime = 5,
-): ReturnType<typeof vi.fn<GenerateFn>> {
+function makeReExtractGenerate(storyTime = 5): ReturnType<typeof vi.fn<GenerateFn>> {
   return vi.fn<GenerateFn>(async (_msgs, system) => {
     const sys = system ?? '';
     if (sys.includes('story-sync-agent')) {
@@ -67,7 +73,18 @@ function makeReExtractGenerate(
       return {
         content: JSON.stringify({
           actions: [
-            { type: 'add_beat', beat: { id: 'l1::ep1::advance', arcRef: 'l1', arcKind: 'line', episodeId: 'ep1', episodeIndex: 0, action: 'advance', note: '主角进城推进主线' } },
+            {
+              type: 'add_beat',
+              beat: {
+                id: 'l1::ep1::advance',
+                arcRef: 'l1',
+                arcKind: 'line',
+                episodeId: 'ep1',
+                episodeIndex: 0,
+                action: 'advance',
+                note: '主角进城推进主线',
+              },
+            },
           ],
         }),
         toolCalls: [],
@@ -80,7 +97,14 @@ function makeReExtractGenerate(
       title: 'reextract-extract',
       subjects: [{ id: 'erina', type: 'character', name: '艾莉娜', sourceCardId: 'char_erina' }],
       patches: [
-        { subjectId: 'erina', path: '/hp', op: 'increment', value: -10, summary: '受伤', axis: 'physical' },
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'increment',
+          value: -10,
+          summary: '受伤',
+          axis: 'physical',
+        },
       ],
     });
     return { content, toolCalls: [], usage: null };
@@ -108,11 +132,16 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
   });
 
   async function makeRuntime(generate: ReturnType<typeof vi.fn<GenerateFn>>) {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     return createWorkflowRuntime({ generate });
   }
 
-  async function makeParent(runtime: { createSession: (input: { agentName: string; projectPath: string }) => Promise<{ id: string }> | { id: string } }) {
+  async function makeParent(runtime: {
+    createSession: (input: {
+      agentName: string;
+      projectPath: string;
+    }) => Promise<{ id: string }> | { id: string };
+  }) {
     return runtime.createSession({ agentName: 'chapter-reextract', projectPath });
   }
 
@@ -120,9 +149,20 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
   function writeProject(opts?: { prose?: string; chapterId?: string }): void {
     const chapterId = opts?.chapterId ?? 'ch1';
     mkdirSync(path.join(projectPath, 'chapters'), { recursive: true });
-    writeFileSync(path.join(projectPath, `chapters/${chapterId}.md`), opts?.prose ?? CHAPTER_FILE, 'utf8');
+    writeFileSync(
+      path.join(projectPath, `chapters/${chapterId}.md`),
+      opts?.prose ?? CHAPTER_FILE,
+      'utf8',
+    );
     const doc: Record<string, unknown> = {
-      meta: { id: 'p1', name: 'test', type: 'novel', version: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+      meta: {
+        id: 'p1',
+        name: 'test',
+        type: 'novel',
+        version: 1,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
       episode_outlines: [{ id: 'ep1', index: 0, title: '第一章' }],
       novel: {
         chapters: [
@@ -130,12 +170,22 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
             id: chapterId,
             title: '第一章',
             sort_order: 0,
-            sections: [{ id: `${chapterId}_s1`, sort_order: 0, content_file: `chapters/${chapterId}.md` }],
+            sections: [
+              { id: `${chapterId}_s1`, sort_order: 0, content_file: `chapters/${chapterId}.md` },
+            ],
           },
         ],
       },
       scene_graph: {
-        nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 5, presentationOrder: { chapter: 0, pos: 0 }, lineTags: ['l1'] }],
+        nodes: [
+          {
+            id: 's1',
+            episodeId: 'ep1',
+            storyTime: 5,
+            presentationOrder: { chapter: 0, pos: 0 },
+            lineTags: ['l1'],
+          },
+        ],
         edges: [],
         lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
         art_overrides: [],
@@ -152,10 +202,21 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
     const parent = await makeParent(runtime);
 
     const writeCalls: unknown[] = [];
-    mockWriteWorld = { execute: vi.fn().mockImplementation(async (req: unknown) => { writeCalls.push(req); }) };
+    mockWriteWorld = {
+      execute: vi.fn().mockImplementation(async (req: unknown) => {
+        writeCalls.push(req);
+      }),
+    };
     const materializeCalls: Array<{ episodeId: string }> = [];
-    mockMaterialize = { execute: vi.fn().mockImplementation(async (params: { episodeId: string }) => { materializeCalls.push(params); return { title: 'm', output: 'ok', metadata: { ok: true } }; }) };
-    mockRecordMentions = { execute: vi.fn().mockResolvedValue({ title: 'm', output: 'ok', metadata: { ok: true } }) };
+    mockMaterialize = {
+      execute: vi.fn().mockImplementation(async (params: { episodeId: string }) => {
+        materializeCalls.push(params);
+        return { title: 'm', output: 'ok', metadata: { ok: true } };
+      }),
+    };
+    mockRecordMentions = {
+      execute: vi.fn().mockResolvedValue({ title: 'm', output: 'ok', metadata: { ok: true } }),
+    };
     writeProject();
 
     const result = await runtime.reExtractChapter(parent.id, { chapterId: 'ch1' });
@@ -178,8 +239,8 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
     expect(result.storySync?.summary).toBe('提取新规则');
     // 弧节拍声明（E5 段2 对终稿声明 1 beat）。
     expect(result.stats?.arcBeats).toBe(1);
-    // 五轴 extractor 各 1 次 + arc 段2 1 次 + story-sync 1 次（promise 段2 query_* 未注册 graceful 不达）。
-    expect(generate).toHaveBeenCalledTimes(7);
+    // 五轴 extractor 各 1 次 + promise 段2 1 次（无 world patches 时仍对终稿正文跑文本线索提取）+ arc 段2 1 次 + story-sync 1 次。
+    expect(generate).toHaveBeenCalledTimes(8);
   });
 
   // ── 2. 幂等：重跑同章 → 同 slice.id（W0-2 替换不累积）──
@@ -189,14 +250,21 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
     const parent = await makeParent(runtime);
 
     const writeCalls: unknown[] = [];
-    mockWriteWorld = { execute: vi.fn().mockImplementation(async (req: unknown) => { writeCalls.push(req); }) };
+    mockWriteWorld = {
+      execute: vi.fn().mockImplementation(async (req: unknown) => {
+        writeCalls.push(req);
+      }),
+    };
     writeProject();
 
     await runtime.reExtractChapter(parent.id, { chapterId: 'ch1' });
     await runtime.reExtractChapter(parent.id, { chapterId: 'ch1' });
 
     // 两次产同 slice.id（mergeWorldEvents 稳定 slice.id；insertWorldSlice source='derived' 替换不累积）。
-    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual(['ep1:7', 'ep1:7']);
+    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual([
+      'ep1:7',
+      'ep1:7',
+    ]);
   });
 
   // ── 3. frontmatter 剥离：E 段 prompt 收纯正文（order 登记行不进提取）──
@@ -223,7 +291,8 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
     const parent = await makeParent(runtime);
     mockWriteWorld = { execute: vi.fn().mockResolvedValue(undefined) };
     writeProject({
-      prose: '---\r\norder: 0\r\n---\r\n\r\n# 第一章\r\n\r\n艾莉娜走进酒馆。RE_EXTRACT_PROSE_MARKER\r\n',
+      prose:
+        '---\r\norder: 0\r\n---\r\n\r\n# 第一章\r\n\r\n艾莉娜走进酒馆。RE_EXTRACT_PROSE_MARKER\r\n',
     });
 
     const result = await runtime.reExtractChapter(parent.id, { chapterId: 'ch1' });
@@ -300,7 +369,12 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
     const parent = await makeParent(runtime);
     mockWriteWorld = { execute: vi.fn().mockResolvedValue(undefined) };
     const materializeCalls: Array<{ episodeId: string }> = [];
-    mockMaterialize = { execute: vi.fn().mockImplementation(async (params: { episodeId: string }) => { materializeCalls.push(params); return { title: 'm', output: 'ok', metadata: { ok: true } }; }) };
+    mockMaterialize = {
+      execute: vi.fn().mockImplementation(async (params: { episodeId: string }) => {
+        materializeCalls.push(params);
+        return { title: 'm', output: 'ok', metadata: { ok: true } };
+      }),
+    };
     writeProject();
 
     const result = await runtime.reExtractChapter(parent.id, { chapterId: 'ch1' });
@@ -320,13 +394,24 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
 
     // 章文件在但 project.yaml 不带 sections（历史裸注册形态）。
     mkdirSync(path.join(projectPath, 'chapters'), { recursive: true });
-    writeFileSync(path.join(projectPath, 'chapters/ch9.md'), '# 第九章\n\n正文明写。FALLBACK_MARKER\n', 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'chapters/ch9.md'),
+      '# 第九章\n\n正文明写。FALLBACK_MARKER\n',
+      'utf8',
+    );
     writeFileSync(
       path.join(projectPath, 'project.yaml'),
       JSON.stringify({
-        meta: { id: 'p1', name: 'test', type: 'novel', version: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+        meta: {
+          id: 'p1',
+          name: 'test',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
         episode_outlines: [{ id: 'ep9', index: 8, title: '第九章' }],
-        novel: { chapters: [{ id: 'ch9', title: '第九章', sort_order: 8, sections: [] }] },
+        novel: { chapters: [{ id: 'ch9', title: '第九章', sort_order: 0, sections: [] }] },
       }),
       'utf8',
     );
@@ -370,6 +455,8 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
     expect(userContent).toContain('BOM_BODY_MARKER');
     expect(userContent.includes(BOM)).toBe(false); // 修前 BOM 泄入 prompt/字数
     // wordCount 同步不含 BOM（非空白口径：# 第一章艾莉娜走进酒馆。BOM_BODY_MARKER 的非空白字符数）。
-    expect(result.wordCount).toBe('# 第一章\n\n艾莉娜走进酒馆。BOM_BODY_MARKER\n'.replace(/\s+/g, '').length);
+    expect(result.wordCount).toBe(
+      '# 第一章\n\n艾莉娜走进酒馆。BOM_BODY_MARKER\n'.replace(/\s+/g, '').length,
+    );
   });
 });

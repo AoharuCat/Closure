@@ -2,16 +2,27 @@ import { describe, expect, it } from 'vitest';
 import {
   COMPLETENESS_VERIFY_CONTRACT,
   COMPLETENESS_VERIFY_RESULT_KEY,
+  ANTI_FORMULAIC_MONOTONY_LABEL,
   collectArcCandidates,
   collectEmotionArcCandidates,
   collectLineCandidates,
   collectPromiseCandidates,
   collectThemeCandidates,
+  collectAntiDeflationCandidates,
+  collectSellingPointStarvationCandidate,
+  collectAntiFormulaicMonotonyCandidates,
+  auditGoldenOpeningNamedCast,
   completenessCandidateReportSchema,
   completenessVerifyResultSchema,
   computeCompletenessCandidates,
+  type EpisodeOutlineForCompleteness,
+  type StoryUnitForCompleteness,
 } from '../src/contracts/completeness-candidates';
-import { growthCurveSchema, promiseRegistrySchema, sceneGraphSchema } from '../src/contracts/creative-fields';
+import {
+  growthCurveSchema,
+  promiseRegistrySchema,
+  sceneGraphSchema,
+} from '../src/contracts/creative-fields';
 import type { EmotionCurve, PromiseRegistry, SceneGraph } from '../src/contracts/creative-fields';
 import type { EmotionVerifyResult } from '../src/contracts/emotion-verify';
 
@@ -92,22 +103,57 @@ describe('collectArcCandidates', () => {
 describe('collectLineCandidates', () => {
   it('空 scene_graph → 空候选', () => {
     expect(collectLineCandidates(undefined, ['ep1'])).toEqual([]);
-    expect(collectLineCandidates(sceneGraphSchema.parse({ nodes: [], edges: [], lines: [] }), ['ep1'])).toEqual([]);
+    expect(
+      collectLineCandidates(sceneGraphSchema.parse({ nodes: [], edges: [], lines: [] }), ['ep1']),
+    ).toEqual([]);
   });
 
   it('多 line + lineTags 场分布 + themeRef 锚定 → 候选含机械事实', () => {
     const sg = sceneGraphSchema.parse({
       nodes: [
-        { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal', lineTags: ['main'] },
-        { id: 's2', episodeId: 'ep1', storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', lineTags: ['main'] },
-        { id: 's3', episodeId: 'ep2', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal', lineTags: ['dark'] },
+        {
+          id: 's1',
+          episodeId: 'ep1',
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          lineTags: ['main'],
+        },
+        {
+          id: 's2',
+          episodeId: 'ep1',
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          lineTags: ['main'],
+        },
+        {
+          id: 's3',
+          episodeId: 'ep2',
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          lineTags: ['dark'],
+        },
         // 未写章节场（ep3 不在 written）
-        { id: 's4', episodeId: 'ep3', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal', lineTags: ['main'] },
+        {
+          id: 's4',
+          episodeId: 'ep3',
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          lineTags: ['main'],
+        },
       ],
       edges: [],
       lines: [
         { id: 'main', name: '主线', topology_role: 'converging', themeRef: '救赎' },
-        { id: 'dark', name: '暗线', topology_role: 'converging', visibility: { status: 'hidden-until', target: 'ep5' } },
+        {
+          id: 'dark',
+          name: '暗线',
+          topology_role: 'converging',
+          visibility: { status: 'hidden-until', target: 'ep5' },
+        },
       ],
     }) as SceneGraph;
     const candidates = collectLineCandidates(sg, ['ep1', 'ep2']);
@@ -154,13 +200,21 @@ describe('collectEmotionArcCandidates', () => {
     const verifyResult = {
       flags: ['character_setpoint_violation', 'dtw_distance_high'],
       characterArcs: [],
-      readerTopology: { directions: [], maxConsecutiveRise: 0, maxConsecutiveFlat: 0, degraded: false },
+      readerTopology: {
+        directions: [],
+        maxConsecutiveRise: 0,
+        maxConsecutiveFlat: 0,
+        degraded: false,
+      },
       adjustedSetpoints: [],
       degraded: false,
     } as EmotionVerifyResult;
 
     const candidate = collectEmotionArcCandidates(curve, verifyResult)!;
-    expect(candidate.emotionVerifyFlags).toEqual(['character_setpoint_violation', 'dtw_distance_high']);
+    expect(candidate.emotionVerifyFlags).toEqual([
+      'character_setpoint_violation',
+      'dtw_distance_high',
+    ]);
     expect(candidate.targetPointCount).toBe(4);
     // '爆发' 命中 + '高潮释放' 命中 '高潮' + '释放' → 2 payoff 点
     expect(candidate.targetPayoffPointCount).toBe(2);
@@ -171,7 +225,12 @@ describe('collectEmotionArcCandidates', () => {
     const verifyResult = {
       flags: [],
       characterArcs: [],
-      readerTopology: { directions: [], maxConsecutiveRise: 0, maxConsecutiveFlat: 0, degraded: true },
+      readerTopology: {
+        directions: [],
+        maxConsecutiveRise: 0,
+        maxConsecutiveFlat: 0,
+        degraded: true,
+      },
       adjustedSetpoints: [],
       degraded: true,
       degradationNote: 'emotion_curve 缺失',
@@ -188,7 +247,16 @@ describe('collectEmotionArcCandidates', () => {
 
 describe('collectPromiseCandidates', () => {
   it('空 registry → 空候选', () => {
-    expect(collectPromiseCandidates(undefined, 'ep2', new Map([['ep1', 0], ['ep2', 1]]))).toEqual([]);
+    expect(
+      collectPromiseCandidates(
+        undefined,
+        'ep2',
+        new Map([
+          ['ep1', 0],
+          ['ep2', 1],
+        ]),
+      ),
+    ).toEqual([]);
     const empty: PromiseRegistry = { promises: [], beats: [], version: 0, updatedBy: 'agent' };
     expect(collectPromiseCandidates(empty, 'ep2', new Map([['ep1', 0]]))).toEqual([]);
   });
@@ -319,8 +387,8 @@ describe('collectPromiseCandidates', () => {
 
   it('Story 8.3 S5 预索引（groupBy）行为等价：大 P×B 交错 fixture 计数/派生态/去重序不漂移', () => {
     // 60 promises × 每 promise 3-4 条交错 beats（promiseId 非连续——预索引分组必须正确归位）。
-    // 手算锚定：plant 同章重复 → 去重保首现序 / payoff+echo 计数 / derivedStatus 混合
-    // （fulfilled 回退 open / abandoned 直通 / autoFulfill=false 手管）/ 孤儿 beat 不产候选。
+    // 手算锚定：plant 同章重复 → 去重保首现序 / payoff+echo 计数；
+    // derivedStatus 保留作者状态，计划 beat 不证明实际兑现；孤儿 beat 不产候选。
     const promises = Array.from({ length: 60 }, (_, i) => ({
       id: `p-${String(i).padStart(2, '0')}`,
       title: `线 ${i}`,
@@ -330,15 +398,39 @@ describe('collectPromiseCandidates', () => {
       autoFulfill: i % 5 !== 0,
       ...(i === 3 ? { deadlineEpisodeId: 'ep-01' } : {}),
     }));
-    type Beat = { id: string; promiseId: string; sceneRef: string; episodeId: string; kind: string };
+    type Beat = {
+      id: string;
+      promiseId: string;
+      sceneRef: string;
+      episodeId: string;
+      kind: string;
+    };
     const perPromise: Beat[][] = promises.map((p, i) => {
       const epA = `ep-${String(i % 10).padStart(2, '0')}`;
       const epB = `ep-${String((i + 3) % 10).padStart(2, '0')}`;
       const beats: Beat[] = [
-        { id: `${p.id}-plant1`, promiseId: p.id, sceneRef: `${p.id}-s1`, episodeId: epA, kind: 'plant' },
+        {
+          id: `${p.id}-plant1`,
+          promiseId: p.id,
+          sceneRef: `${p.id}-s1`,
+          episodeId: epA,
+          kind: 'plant',
+        },
         // 同章重复 plant（去重保首现）：
-        { id: `${p.id}-plant2`, promiseId: p.id, sceneRef: `${p.id}-s2`, episodeId: epA, kind: 'plant' },
-        { id: `${p.id}-adv`, promiseId: p.id, sceneRef: `${p.id}-s3`, episodeId: epB, kind: 'advance' },
+        {
+          id: `${p.id}-plant2`,
+          promiseId: p.id,
+          sceneRef: `${p.id}-s2`,
+          episodeId: epA,
+          kind: 'plant',
+        },
+        {
+          id: `${p.id}-adv`,
+          promiseId: p.id,
+          sceneRef: `${p.id}-s3`,
+          episodeId: epB,
+          kind: 'advance',
+        },
       ];
       if (i % 2 === 0) {
         beats.push({
@@ -359,7 +451,13 @@ describe('collectPromiseCandidates', () => {
       }
     }
     // 孤儿 beat（promiseId 不在 promises——不产候选，也不崩）。
-    beats.push({ id: 'orphan-1', promiseId: 'p-orphan', sceneRef: 's', episodeId: 'ep-00', kind: 'payoff' });
+    beats.push({
+      id: 'orphan-1',
+      promiseId: 'p-orphan',
+      sceneRef: 's',
+      episodeId: 'ep-00',
+      kind: 'payoff',
+    });
 
     const registry = promiseRegistrySchema.parse({ promises, beats, version: 1 });
     const indexByEpisodeId = new Map(
@@ -370,19 +468,15 @@ describe('collectPromiseCandidates', () => {
 
     for (let i = 0; i < 60; i++) {
       const c = candidates.find((x) => x.id === `p-${String(i).padStart(2, '0')}`)!;
-      const autoFulfill = i % 5 !== 0;
       const hasPayoff = i % 2 === 0;
       expect(c.payoffBeatCount).toBe(hasPayoff ? 1 : 0);
       expect(c.echoedBeatCount).toBe(1); // advance
       expect(c.plantEpisodeIds).toEqual([`ep-${String(i % 10).padStart(2, '0')}`]); // 去重保首现
-      // derivedStatus：手管（autoFulfill=false）直通存储态；否则有 payoff → fulfilled；
-      // 无 payoff 且存 fulfilled → 回退 open（payoff 被删语义）；无 payoff 存 open → open。
-      if (!autoFulfill) expect(c.derivedStatus).toBe(i % 7 === 0 ? 'fulfilled' : 'open');
-      else if (hasPayoff) expect(c.derivedStatus).toBe('fulfilled');
-      else expect(c.derivedStatus).toBe('open');
+      // 不论 autoFulfill 偏好及计划 payoff 是否存在，兼容状态都不覆盖作者意图。
+      expect(c.derivedStatus).toBe(i % 7 === 0 ? 'fulfilled' : 'open');
       if (i !== 3) expect(c.deadlinePassed).toBe(false); // 除 p-03 外无 deadline
     }
-    // p-03：open + autoFulfill + 无 payoff（奇数）+ deadline ep-01 idx=1 < current ep-05 idx=5 → passed。
+    // p-03：作者状态 open + deadline ep-01 idx=1 < current ep-05 idx=5 → passed。
     const p03 = candidates.find((x) => x.id === 'p-03')!;
     expect(p03.deadlinePassed).toBe(true);
     expect(p03.deadlineEpisodeId).toBe('ep-01');
@@ -397,7 +491,10 @@ describe('collectThemeCandidates', () => {
   it('两源都缺 → null', () => {
     expect(collectThemeCandidates(undefined, undefined)).toBeNull();
     expect(
-      collectThemeCandidates(undefined, sceneGraphSchema.parse({ nodes: [], edges: [], lines: [] }) as SceneGraph),
+      collectThemeCandidates(
+        undefined,
+        sceneGraphSchema.parse({ nodes: [], edges: [], lines: [] }) as SceneGraph,
+      ),
     ).toBeNull();
   });
 
@@ -411,24 +508,22 @@ describe('collectThemeCandidates', () => {
     const sg = sceneGraphSchema.parse({
       nodes: [],
       edges: [],
-      lines: [
-        { id: 'main', name: '主线', topology_role: 'converging', themeRef: '救赎' },
-      ],
+      lines: [{ id: 'main', name: '主线', topology_role: 'converging', themeRef: '救赎' }],
     }) as SceneGraph;
     const candidate = collectThemeCandidates(projectTheme, sg)!;
     expect(candidate.declaredThemes).toEqual(['救赎', '成长']);
     expect(candidate.themeMappings).toHaveLength(1);
     expect(candidate.themeMappings[0].deep).toBe('重生');
-    expect(candidate.linesAnchoringTheme).toEqual([{ lineId: 'main', lineName: '主线', themeRef: '救赎' }]);
+    expect(candidate.linesAnchoringTheme).toEqual([
+      { lineId: 'main', lineName: '主线', themeRef: '救赎' },
+    ]);
   });
 
   it('仅 scene_graph 含 themeRef 线 → 候选仍产出（declaredThemes 空但 linesAnchoringTheme 非空）', () => {
     const sg = sceneGraphSchema.parse({
       nodes: [],
       edges: [],
-      lines: [
-        { id: 'l1', name: '主题线', topology_role: 'parallel-worldview', themeRef: '孤独' },
-      ],
+      lines: [{ id: 'l1', name: '主题线', topology_role: 'parallel-worldview', themeRef: '孤独' }],
     }) as SceneGraph;
     const candidate = collectThemeCandidates(undefined, sg)!;
     expect(candidate.declaredThemes).toEqual([]);
@@ -476,15 +571,34 @@ describe('computeCompletenessCandidates', () => {
         }),
       ],
       sceneGraph: sceneGraphSchema.parse({
-        nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal', lineTags: ['l1'] }],
+        nodes: [
+          {
+            id: 's1',
+            episodeId: 'ep1',
+            storyTime: 0,
+            presentationOrder: { chapter: 0, pos: 0 },
+            role: 'normal',
+            lineTags: ['l1'],
+          },
+        ],
         edges: [],
         lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
       }) as SceneGraph,
-      emotionCurve: { unit: 'scene', points: [], emotional_promises: [], catharsis_points: [] } as unknown as EmotionCurve,
+      emotionCurve: {
+        unit: 'scene',
+        points: [],
+        emotional_promises: [],
+        catharsis_points: [],
+      } as unknown as EmotionCurve,
       emotionVerifyResult: {
         flags: [],
         characterArcs: [],
-        readerTopology: { directions: [], maxConsecutiveRise: 0, maxConsecutiveFlat: 0, degraded: false },
+        readerTopology: {
+          directions: [],
+          maxConsecutiveRise: 0,
+          maxConsecutiveFlat: 0,
+          degraded: false,
+        },
         adjustedSetpoints: [],
         degraded: false,
       } as EmotionVerifyResult,
@@ -753,7 +867,9 @@ describe('contract shape', () => {
   it('COMPLETENESS_VERIFY_CONTRACT: nodeId / requiredArtifactKeys=[] / producedArtifactKeys', () => {
     expect(COMPLETENESS_VERIFY_CONTRACT.nodeId).toBe('completeness-verify-node');
     expect(COMPLETENESS_VERIFY_CONTRACT.requiredArtifactKeys).toEqual([]);
-    expect(COMPLETENESS_VERIFY_CONTRACT.producedArtifactKeys).toEqual(['completeness_verify_result']);
+    expect(COMPLETENESS_VERIFY_CONTRACT.producedArtifactKeys).toEqual([
+      'completeness_verify_result',
+    ]);
     expect(COMPLETENESS_VERIFY_CONTRACT.sideEffects).toContain('call_model');
   });
 
@@ -764,5 +880,710 @@ describe('contract shape', () => {
   it('completenessCandidateReportSchema 守卫报告形态（L1 产出可被 schema parse）', () => {
     const report = computeCompletenessCandidates({ writtenEpisodeIds: [] });
     expect(() => completenessCandidateReportSchema.parse(report)).not.toThrow();
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// 9. Wave 8A.1 四大纯代码信号 + auditGoldenOpeningNamedCast（严格 ADR-3）
+// ════════════════════════════════════════════════════════════════════════════
+
+describe('Wave 8A.1 — 防贤者时间 / 提前泄气拦截（post_climax_void_risk & premature_desire_deflation）', () => {
+  it('高权重期待（importance >= 0.75）兑现且无续命种子/跨单元 open 持续延时线/新悬念锚 → 触发 premature_desire_deflation + post_climax_void_risk', () => {
+    const episodes: EpisodeOutlineForCompleteness[] = [
+      { id: 'ep1', index: 0, title: '起势', unit_ref: 'u1', unit_phase: 'setup' },
+      { id: 'ep2', index: 1, title: '反杀清算', unit_ref: 'u1', unit_phase: 'climax' },
+    ];
+    const storyUnits: StoryUnitForCompleteness[] = [
+      { id: 'u1', title: '外门复仇单元', plot_mode: '冲突对抗' },
+    ];
+    const promiseRegistry = promiseRegistrySchema.parse({
+      promises: [
+        {
+          id: 'p-main-revenge',
+          title: '清算叛徒长老',
+          summary: '主角复仇大目标',
+          status: 'fulfilled',
+          importance: 0.85,
+          resolvedChapter: 'ep2',
+        },
+      ],
+      beats: [
+        { id: 'b1', promiseId: 'p-main-revenge', sceneRef: 's1', episodeId: 'ep1', kind: 'plant' },
+        { id: 'b2', promiseId: 'p-main-revenge', sceneRef: 's2', episodeId: 'ep2', kind: 'payoff' },
+      ],
+    });
+
+    const signals = collectAntiDeflationCandidates({
+      currentEpisodeId: 'ep2',
+      episodes,
+      storyUnits,
+      promiseRegistry,
+    });
+    expect(signals.some((s) => s.code === 'premature_desire_deflation')).toBe(true);
+    expect(signals.some((s) => s.code === 'post_climax_void_risk')).toBe(true);
+    const deflation = signals.find((s) => s.code === 'premature_desire_deflation')!;
+    expect(deflation.fulfilledHighImportancePromiseIds).toEqual(['p-main-revenge']);
+    expect(deflation.missingRenewalSignals.hasNextDesireSeed).toBe(false);
+    expect(deflation.missingRenewalSignals.hasOpenContinuationLine).toBe(false);
+    expect(deflation.missingRenewalSignals.hasNewHighSuspenseAnchor).toBe(false);
+  });
+
+  it('存在 next_desire_seed、跨单元 open 持续/延时线、或本拍新埋高悬念锚时均不误报', () => {
+    const episodes: EpisodeOutlineForCompleteness[] = [
+      { id: 'ep1', index: 0, unit_ref: 'u1', unit_phase: 'setup' },
+      { id: 'ep2', index: 1, unit_ref: 'u1', unit_phase: 'climax' },
+    ];
+    const baseRegistry = promiseRegistrySchema.parse({
+      promises: [
+        {
+          id: 'p-hi',
+          title: '高权重大目标',
+          summary: '...',
+          status: 'fulfilled',
+          importance: 0.8,
+          resolvedChapter: 'ep2',
+        },
+      ],
+      beats: [
+        { id: 'b1', promiseId: 'p-hi', sceneRef: 's1', episodeId: 'ep1', kind: 'plant' },
+        { id: 'b2', promiseId: 'p-hi', sceneRef: 's2', episodeId: 'ep2', kind: 'payoff' },
+      ],
+    });
+
+    // ① 填了 anti_deflation_renewal.next_desire_seed
+    const withSeed = collectAntiDeflationCandidates({
+      currentEpisodeId: 'ep2',
+      episodes,
+      storyUnits: [
+        {
+          id: 'u1',
+          title: '单元1',
+          anti_deflation_renewal: { next_desire_seed: '血玉指向中州暗阁' },
+        },
+      ],
+      promiseRegistry: baseRegistry,
+    });
+    expect(withSeed).toEqual([]);
+
+    // ② 存在跨单元 open 态持续线 / 延时线
+    const sgWithOpenLine = sceneGraphSchema.parse({
+      nodes: [
+        {
+          id: 's1',
+          episodeId: 'ep1',
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          lineTags: ['L-cont'],
+        },
+        {
+          id: 's3',
+          episodeId: 'ep3',
+          storyTime: 2,
+          presentationOrder: { chapter: 2, pos: 0 },
+          role: 'normal',
+          lineTags: ['L-cont'],
+        },
+      ],
+      edges: [],
+      lines: [
+        {
+          id: 'L-cont',
+          name: '宗门大劫倒计时',
+          topology_role: 'converging',
+          line_function: '延时线·任务延迟',
+          visibility: { status: 'open' },
+        },
+      ],
+    }) as SceneGraph;
+    const withLine = collectAntiDeflationCandidates({
+      currentEpisodeId: 'ep2',
+      episodes: [...episodes, { id: 'ep3', index: 2, unit_ref: 'u2', unit_phase: 'setup' }],
+      storyUnits: [
+        { id: 'u1', title: '单元1' },
+        { id: 'u2', title: '单元2' },
+      ],
+      sceneGraph: sgWithOpenLine,
+      promiseRegistry: baseRegistry,
+    });
+    expect(withLine).toEqual([]);
+
+    // ③ 本拍（ep2）新埋高悬念锚
+    const registryWithNewAnchor = promiseRegistrySchema.parse({
+      promises: [
+        {
+          id: 'p-hi',
+          title: '高权重大目标',
+          summary: '...',
+          status: 'fulfilled',
+          importance: 0.8,
+          resolvedChapter: 'ep2',
+        },
+        {
+          id: 'p-new',
+          title: '禁地七日倒计时',
+          summary: '新危机',
+          status: 'open',
+          importance: 0.65,
+          category: 'countdown_crisis',
+        },
+      ],
+      beats: [
+        { id: 'b1', promiseId: 'p-hi', sceneRef: 's1', episodeId: 'ep1', kind: 'plant' },
+        { id: 'b2', promiseId: 'p-hi', sceneRef: 's2', episodeId: 'ep2', kind: 'payoff' },
+        { id: 'b3', promiseId: 'p-new', sceneRef: 's2', episodeId: 'ep2', kind: 'plant' },
+      ],
+    });
+    const withNewAnchor = collectAntiDeflationCandidates({
+      currentEpisodeId: 'ep2',
+      episodes,
+      storyUnits: [{ id: 'u1', title: '单元1' }],
+      promiseRegistry: registryWithNewAnchor,
+    });
+    expect(withNewAnchor).toEqual([]);
+  });
+
+  it('literary_freeform 直接静默跳过；单章/单元 freeform_override 或 intentional_variance_reason 自动豁免', () => {
+    const episodes: EpisodeOutlineForCompleteness[] = [
+      { id: 'ep2', index: 1, title: '尘埃落定', unit_ref: 'u1', unit_phase: 'climax' },
+    ];
+    const promiseRegistry = promiseRegistrySchema.parse({
+      promises: [
+        {
+          id: 'p1',
+          title: '终局目标',
+          summary: '...',
+          status: 'fulfilled',
+          importance: 0.9,
+          resolvedChapter: 'ep2',
+        },
+      ],
+      beats: [{ id: 'b1', promiseId: 'p1', sceneRef: 's2', episodeId: 'ep2', kind: 'payoff' }],
+    });
+
+    expect(
+      collectAntiDeflationCandidates({
+        structureStrictness: 'literary_freeform',
+        currentEpisodeId: 'ep2',
+        episodes,
+        storyUnits: [{ id: 'u1', title: '单元1' }],
+        promiseRegistry,
+      }),
+    ).toEqual([]);
+
+    expect(
+      collectAntiDeflationCandidates({
+        currentEpisodeId: 'ep2',
+        episodes: [{ ...episodes[0], freeform_override: true }],
+        storyUnits: [{ id: 'u1', title: '单元1' }],
+        promiseRegistry,
+      }),
+    ).toEqual([]);
+
+    expect(
+      collectAntiDeflationCandidates({
+        currentEpisodeId: 'ep2',
+        episodes,
+        storyUnits: [
+          { id: 'u1', title: '单元1', intentional_variance_reason: '大仇得报后的彻底留白余韵' },
+        ],
+        promiseRegistry,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('Wave 8A.1 — 连续 N 章核心卖点断粮候选（SellingPointStarvationCandidate，严格 ADR-3）', () => {
+  const makeStarvedEpisodes = (count: number): EpisodeOutlineForCompleteness[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `ep${i + 1}`,
+      index: i,
+      title: `日常水章 ${i + 1}：炼丹与闲聊`, // 故意包含 keywords 文字以验证 ADR-3 绝不做关键词否决门禁！
+      unit_ref: 'u-side',
+      unit_phase: 'setup',
+    }));
+
+  it('按松紧度默认阈值（commercial_tight=3 / balanced_organic=5）严格结构计数；selling_point_keywords 仅透传绝不否决', () => {
+    const episodes = makeStarvedEpisodes(4);
+    const storyUnits: StoryUnitForCompleteness[] = [
+      { id: 'u-side', title: '闲逛日常', plot_mode: '情感关系' },
+    ];
+
+    // balanced_organic 默认 5 章 → 4 章未达阈值不触发
+    expect(
+      collectSellingPointStarvationCandidate({
+        episodes,
+        storyUnits,
+        primaryPlotModes: ['冲突对抗'],
+        coreSellingPoint: '废柴炼丹逆袭打脸',
+        sellingPointKeywords: ['炼丹', '闲聊'],
+        structureStrictness: 'balanced_organic',
+      }),
+    ).toBeNull();
+
+    // commercial_tight 默认 3 章 → 4 >= 3 触发，且即使标题含 selling_point_keywords 也绝不否决（ADR-3！）
+    const tightHit = collectSellingPointStarvationCandidate({
+      episodes,
+      storyUnits,
+      primaryPlotModes: ['冲突对抗'],
+      coreSellingPoint: '废柴炼丹逆袭打脸',
+      sellingPointKeywords: ['炼丹', '闲聊'],
+      structureStrictness: 'commercial_tight',
+    });
+    expect(tightHit).not.toBeNull();
+    expect(tightHit?.code).toBe('selling_point_starvation');
+    expect(tightHit?.consecutiveStarvationChapters).toBe(4);
+    expect(tightHit?.thresholdChapters).toBe(3);
+    expect(tightHit?.starvedEpisodeIds).toEqual(['ep1', 'ep2', 'ep3', 'ep4']);
+    expect(tightHit?.sellingPointKeywords).toEqual(['炼丹', '闲聊']);
+  });
+
+  it('命中 selling_point_beat / primary_plot_modes / core 期待节拍均重置连续断粮计数；plotRuler 阈值生效', () => {
+    const episodes = makeStarvedEpisodes(5);
+    // ep3 命中 selling_point_beat → 末尾仅 ep4, ep5 连续 2 章断粮
+    episodes[2].selling_point_beat = true;
+    expect(
+      collectSellingPointStarvationCandidate({
+        episodes,
+        storyUnits: [{ id: 'u-side', plot_mode: '情感关系' }],
+        primaryPlotModes: ['冲突对抗'],
+        plotRuler: { sellingPointMaxStarvationChapters: 3 },
+      }),
+    ).toBeNull();
+
+    // 标尺收紧为 2 章 → ep4, ep5 命中
+    const hit2 = collectSellingPointStarvationCandidate({
+      episodes,
+      storyUnits: [{ id: 'u-side', plot_mode: '情感关系' }],
+      primaryPlotModes: ['冲突对抗'],
+      plotRuler: { sellingPointMaxStarvationChapters: 2 },
+    });
+    expect(hit2?.starvedEpisodeIds).toEqual(['ep4', 'ep5']);
+  });
+
+  it('literary_freeform 与单章/全局 freeform_override 自动豁免断粮警告', () => {
+    const episodes = makeStarvedEpisodes(6);
+    expect(
+      collectSellingPointStarvationCandidate({
+        episodes,
+        structureStrictness: 'literary_freeform',
+      }),
+    ).toBeNull();
+
+    const withTrailingFreeform = makeStarvedEpisodes(6);
+    withTrailingFreeform[5].freeform_override = true;
+    expect(
+      collectSellingPointStarvationCandidate({
+        episodes: withTrailingFreeform,
+        structureStrictness: 'commercial_tight',
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('Wave 8A.1 — 反套路同质化检测器（collectAntiFormulaicMonotonyCandidates）', () => {
+  it('连续 3 个单元章数相同 + 四拍比例复制 + 波峰高度/位置一致 + 同 plot_mode + 全强断章 → 发射温和提示', () => {
+    const candidates = collectAntiFormulaicMonotonyCandidates({
+      unitTelemetry: [
+        {
+          unitId: 'u1',
+          chapterCount: 6,
+          phaseDistribution: { setup: 1, escalate: 3, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.84,
+          reboundPeakPosition: 0.8,
+          plotMode: '冲突对抗',
+          endsWithHardCliffhanger: true,
+        },
+        {
+          unitId: 'u2',
+          chapterCount: 6,
+          phaseDistribution: { setup: 1, escalate: 3, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.86,
+          reboundPeakPosition: 0.8,
+          plotMode: '冲突对抗',
+          endsWithHardCliffhanger: true,
+        },
+        {
+          unitId: 'u3',
+          chapterCount: 6,
+          phaseDistribution: { setup: 1, escalate: 3, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.82,
+          reboundPeakPosition: 0.8,
+          plotMode: '冲突对抗',
+          endsWithHardCliffhanger: true,
+        },
+      ],
+    });
+
+    const patterns = candidates.map((c) => c.pattern);
+    expect(patterns).toContain('rigid_cadence_clone');
+    expect(patterns).toContain('repeated_plot_mode');
+    expect(patterns).toContain('repeated_hard_cliffhanger');
+    for (const c of candidates) {
+      expect(c.code).toBe('anti_formulaic_monotony');
+      expect(c.severity).toBe('info');
+      expect(c.label).toBe(ANTI_FORMULAIC_MONOTONY_LABEL);
+      expect(c.unitIds).toEqual(['u1', 'u2', 'u3']);
+    }
+  });
+
+  it('有机节奏变奏（错落章幅/波峰差异/切换模式）或作者标注 intentional_variance_reason 豁免 → 零报警', () => {
+    // 1. 有机变奏：章数与波峰错落、模式交替
+    const varied = collectAntiFormulaicMonotonyCandidates({
+      unitTelemetry: [
+        {
+          unitId: 'u1',
+          chapterCount: 4,
+          phaseDistribution: { setup: 1, escalate: 1, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.65,
+          reboundPeakPosition: 0.66,
+          plotMode: '冲突对抗',
+          endsWithHardCliffhanger: true,
+        },
+        {
+          unitId: 'u2',
+          chapterCount: 8,
+          phaseDistribution: { setup: 2, escalate: 4, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.92,
+          reboundPeakPosition: 0.86,
+          plotMode: '悬疑解谜',
+          endsWithHardCliffhanger: false,
+        },
+        {
+          unitId: 'u3',
+          chapterCount: 3,
+          phaseDistribution: { setup: 1, escalate: 0, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.52,
+          reboundPeakPosition: 0.5,
+          plotMode: '建设养成',
+          endsWithHardCliffhanger: false,
+        },
+      ],
+    });
+    expect(varied).toEqual([]);
+
+    // 2. 中间单元声明 intentional_variance_reason → 打断连续 3 单元同质化
+    const exempted = collectAntiFormulaicMonotonyCandidates({
+      unitTelemetry: [
+        {
+          unitId: 'u1',
+          chapterCount: 6,
+          phaseDistribution: { setup: 1, escalate: 3, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.85,
+          reboundPeakPosition: 0.8,
+          plotMode: '冲突对抗',
+          endsWithHardCliffhanger: true,
+        },
+        {
+          unitId: 'u2',
+          chapterCount: 6,
+          phaseDistribution: { setup: 1, escalate: 3, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.85,
+          reboundPeakPosition: 0.8,
+          plotMode: '冲突对抗',
+          endsWithHardCliffhanger: true,
+          intentionalVarianceReason: '三连擂台对称递进结构',
+        },
+        {
+          unitId: 'u3',
+          chapterCount: 6,
+          phaseDistribution: { setup: 1, escalate: 3, climax: 1, harvest: 1 },
+          reboundPeakHeight: 0.85,
+          reboundPeakPosition: 0.8,
+          plotMode: '冲突对抗',
+          endsWithHardCliffhanger: true,
+        },
+      ],
+    });
+    expect(exempted).toEqual([]);
+  });
+});
+
+describe('Wave 8A.1 — 黄金前三章具名人物审计（auditGoldenOpeningNamedCast）', () => {
+  it('统计前 3 章去重具名人物，自动排除 C 级与无名龙套及非角色卡，超 5 人发射 golden_opening_cast_overload 并排序降格候选', () => {
+    const episodes: EpisodeOutlineForCompleteness[] = [
+      {
+        id: 'ep1',
+        index: 0,
+        unit_ref: 'u1',
+        character_progressions: [{ characterId: 'c-hero' }, { characterId: 'c-rival' }],
+      },
+      {
+        id: 'ep2',
+        index: 1,
+        unit_ref: 'u1',
+        character_progressions: [{ characterId: 'c-mentor' }, { characterId: 'c-extra-c' }],
+      },
+      {
+        id: 'ep3',
+        index: 2,
+        unit_ref: 'u1',
+        character_progressions: [{ characterId: 'c-bystander' }, { characterId: 'c-guard-b' }],
+      },
+      // 第 4 章角色不计入前 3 章预算
+      {
+        id: 'ep4',
+        index: 3,
+        unit_ref: 'u2',
+        character_progressions: [{ characterId: 'c-late-ch4' }],
+      },
+    ];
+    const sg = sceneGraphSchema.parse({
+      nodes: [
+        {
+          id: 's1',
+          episodeId: 'ep1',
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          lineTags: [],
+          // c-hero 与 character_progressions 去重；loc-sect 非角色卡排除；c-extra-tag 无名群演排除；c-spy 新计入
+          assetRefs: ['c-hero', 'c-spy', 'c-extra-tag', 'loc-sect'],
+        },
+      ],
+      edges: [],
+      lines: [],
+    }) as SceneGraph;
+
+    const audit = auditGoldenOpeningNamedCast({
+      episodes,
+      sceneGraph: sg,
+      assetCards: [
+        {
+          id: 'c-hero',
+          type: 'character',
+          name: '林渊',
+          characterTier: 'S',
+          basics: { functionalRole: '情绪人物' },
+        },
+        {
+          id: 'c-rival',
+          type: 'character',
+          name: '赵无极',
+          characterTier: 'A',
+          basics: { functionalRole: '冲突人物' },
+        },
+        {
+          id: 'c-mentor',
+          type: 'character',
+          name: '青玄子',
+          characterTier: 'A',
+          basics: { functionalRole: '方法人物' },
+        },
+        {
+          id: 'c-spy',
+          type: 'character',
+          name: '沈清秋',
+          characterTier: 'A',
+          basics: { functionalRole: '伪装人物' },
+        },
+        {
+          id: 'c-bystander',
+          type: 'character',
+          name: '王胖子',
+          characterTier: 'B',
+          basics: { functionalRole: '背景人物' },
+        },
+        {
+          id: 'c-guard-b',
+          type: 'character',
+          name: '李执事',
+          characterTier: 'B',
+          basics: { functionalRole: '任务人物' },
+        },
+        {
+          id: 'c-extra-c',
+          type: 'character',
+          name: '茶馆小二',
+          characterTier: 'C',
+          basics: { functionalRole: '背景人物' },
+        },
+        { id: 'c-extra-tag', type: 'character', name: '围观路人甲', tags: ['无名群演'] },
+        { id: 'c-late-ch4', type: 'character', name: '第四章新角', characterTier: 'A' },
+        { id: 'loc-sect', type: 'location', name: '青云宗外门' },
+      ],
+    });
+
+    // 前 3 章去重具名共 6 人（林渊/赵无极/青玄子/沈清秋/王胖子/李执事），排除 c-extra-c (Tier C)、c-extra-tag (龙套标签)、loc-sect (地点)、c-late-ch4 (第4章)
+    expect(audit.overloaded).toBe(true);
+    expect(audit.signalCode).toBe('golden_opening_cast_overload');
+    expect(audit.namedCount).toBe(6);
+    expect(audit.maxAllowed).toBe(5);
+    expect(audit.excessCount).toBe(1);
+    expect(audit.openingEpisodeIds).toEqual(['ep1', 'ep2', 'ep3']);
+    expect(audit.excludedExtras.map((e) => e.characterId).sort()).toEqual([
+      'c-extra-c',
+      'c-extra-tag',
+    ]);
+    // 降格候选优先排序：背景人物（王胖子）排首位，其次 B 级点状功能人物（李执事），绝不建议降格 S 级主角
+    expect(audit.demoteCandidates[0].characterId).toBe('c-bystander');
+    expect(audit.demoteCandidates.some((c) => c.characterId === 'c-hero')).toBe(false);
+  });
+
+  it('兼容 1-based 章序（index 1..3），预算内（<=5）不触发 overload；computeCompletenessCandidates 聚合输出通过 schema 校验', () => {
+    const episodes: EpisodeOutlineForCompleteness[] = [
+      {
+        id: 'ch1',
+        index: 1,
+        unit_ref: 'u1',
+        unit_phase: 'setup',
+        character_progressions: [{ characterId: 'c1' }, { characterId: 'c2' }],
+      },
+      {
+        id: 'ch2',
+        index: 2,
+        unit_ref: 'u1',
+        unit_phase: 'escalate',
+        character_progressions: [{ characterId: 'c3' }],
+      },
+      {
+        id: 'ch3',
+        index: 3,
+        unit_ref: 'u1',
+        unit_phase: 'climax',
+        character_progressions: [{ characterId: 'c4' }],
+      },
+      {
+        id: 'ch4',
+        index: 4,
+        unit_ref: 'u2',
+        unit_phase: 'setup',
+        character_progressions: [{ characterId: 'c5' }, { characterId: 'c6' }],
+      },
+    ];
+    const audit = auditGoldenOpeningNamedCast({ episodes });
+    expect(audit.openingEpisodeIds).toEqual(['ch1', 'ch2', 'ch3']);
+    expect(audit.namedCount).toBe(4);
+    expect(audit.overloaded).toBe(false);
+    expect(audit.signalCode).toBeUndefined();
+
+    // 聚合进 computeCompletenessCandidates 并通过 completenessCandidateReportSchema 往返校验
+    const report = computeCompletenessCandidates({
+      episodes,
+      storyUnits: [{ id: 'u1', title: '开篇单元', plot_mode: '冲突对抗' }],
+      projectTheme: {
+        declaredThemes: ['逆袭'],
+        themeMappings: [],
+        coreSellingPoint: '退婚逆袭',
+        primaryPlotModes: ['冲突对抗'],
+      },
+      writtenEpisodeIds: ['ch1', 'ch2', 'ch3'],
+      currentEpisodeId: 'ch3',
+    });
+    expect(report.goldenOpeningCast?.namedCount).toBe(4);
+    expect(report.theme?.coreSellingPoint).toBe('退婚逆袭');
+    expect(() => completenessCandidateReportSchema.parse(report)).not.toThrow();
+  });
+
+  it('Wave 8A Major #5 回归：4 个 V3 收集器任一抛异常时透明写入 degradationNotes 且 degraded=true（绝不静默吞错）', () => {
+    const baseValidInput = {
+      growthCurveRaw: [],
+      sceneGraph: sceneGraphSchema.parse({ nodes: [], edges: [], lines: [] }) as SceneGraph,
+      emotionCurve: {
+        unit: 'episode' as const,
+        points: [{ refId: 'ep1', characters: [] }],
+        emotional_promises: [],
+        catharsis_points: [],
+      },
+      promiseRegistry: promiseRegistrySchema.parse({ promises: [], beats: [] }) as PromiseRegistry,
+      projectTheme: { declaredThemes: ['逆袭'], themeMappings: [] },
+      writtenEpisodeIds: ['ep1'],
+    };
+
+    // 基线：5 类来源齐全且 V3 未抛错时，degraded=false
+    const baseline = computeCompletenessCandidates(baseValidInput);
+    expect(baseline.degraded).toBe(false);
+    expect(baseline.degradationNote).toBe('');
+
+    // 1. antiDeflation 抛错：通过 indexByEpisodeId 畸形代理触发
+    const throwingIndexMap = new Proxy(new Map<string, number>(), {
+      get(_target, prop) {
+        if (prop === Symbol.iterator) {
+          throw new Error('anti-deflation proxy boom');
+        }
+        return undefined;
+      },
+    });
+    const antiDeflationReport = computeCompletenessCandidates({
+      ...baseValidInput,
+      episodes: [{ id: 'ep1', index: 0 }],
+      indexByEpisodeId: throwingIndexMap,
+    });
+    expect(antiDeflationReport.degraded).toBe(true);
+    expect(antiDeflationReport.degradationNote).toContain('anti-deflation:');
+    expect(antiDeflationReport.degradationNote).toContain('anti-deflation proxy boom');
+    expect(antiDeflationReport.antiDeflation).toEqual([]);
+    expect(() => completenessCandidateReportSchema.parse(antiDeflationReport)).not.toThrow();
+
+    // 2. sellingPointStarvation 抛错：通过 plotRuler 畸形代理触发
+    const throwingPlotRuler = new Proxy(
+      {},
+      {
+        get(_target, prop) {
+          if (prop === 'sellingPointMaxStarvationChapters') {
+            throw new Error('selling-point proxy boom');
+          }
+          return undefined;
+        },
+      },
+    );
+    const starvationReport = computeCompletenessCandidates({
+      ...baseValidInput,
+      episodes: [{ id: 'ep1', index: 0 }],
+      plotRuler: throwingPlotRuler as NonNullable<
+        Parameters<typeof computeCompletenessCandidates>[0]['plotRuler']
+      >,
+    });
+    expect(starvationReport.degraded).toBe(true);
+    expect(starvationReport.degradationNote).toContain('selling-point-starvation:');
+    expect(starvationReport.degradationNote).toContain('selling-point proxy boom');
+    expect(starvationReport.sellingPointStarvation).toBeNull();
+    expect(() => completenessCandidateReportSchema.parse(starvationReport)).not.toThrow();
+
+    // 3. antiFormulaicMonotony 抛错：通过 unitTelemetry 畸形代理触发
+    const throwingUnitTelemetry = [
+      new Proxy(
+        {},
+        {
+          get() {
+            throw new Error('monotony proxy boom');
+          },
+        },
+      ),
+    ];
+    const monotonyReport = computeCompletenessCandidates({
+      ...baseValidInput,
+      unitTelemetry: throwingUnitTelemetry as unknown as NonNullable<
+        Parameters<typeof computeCompletenessCandidates>[0]['unitTelemetry']
+      >,
+    });
+    expect(monotonyReport.degraded).toBe(true);
+    expect(monotonyReport.degradationNote).toContain('anti-formulaic-monotony:');
+    expect(monotonyReport.degradationNote).toContain('monotony proxy boom');
+    expect(monotonyReport.antiFormulaicMonotony).toEqual([]);
+    expect(() => completenessCandidateReportSchema.parse(monotonyReport)).not.toThrow();
+
+    // 4. goldenOpeningCast 抛错：通过 assetCards 畸形代理触发
+    const throwingAssetCards = [
+      new Proxy(
+        {},
+        {
+          get() {
+            throw new Error('golden-cast proxy boom');
+          },
+        },
+      ),
+    ];
+    const goldenCastReport = computeCompletenessCandidates({
+      ...baseValidInput,
+      assetCards: throwingAssetCards as unknown as NonNullable<
+        Parameters<typeof computeCompletenessCandidates>[0]['assetCards']
+      >,
+    });
+    expect(goldenCastReport.degraded).toBe(true);
+    expect(goldenCastReport.degradationNote).toContain('golden-opening-cast:');
+    expect(goldenCastReport.degradationNote).toContain('golden-cast proxy boom');
+    expect(goldenCastReport.goldenOpeningCast).toBeUndefined();
+    expect(() => completenessCandidateReportSchema.parse(goldenCastReport)).not.toThrow();
   });
 });

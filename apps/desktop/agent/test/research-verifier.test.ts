@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import type { AppearanceGapStat, ResearchBrief, SceneGraph, VerificationVerdict } from '@orison/shared-contracts';
+import {
+  UNIFIED_RETRIEVAL_TOOL_IDS,
+  type AppearanceGapStat,
+  type ResearchBrief,
+  type SceneGraph,
+  type VerificationVerdict,
+} from '@closure/shared-contracts';
 import {
   buildAmmoText,
   createResearchVerifier,
@@ -9,9 +15,13 @@ import {
   VERIFIER_MAX_ROUNDS,
   VERIFIER_TOOL_IDS,
   type VerifierAmmo,
-} from '../src/nodes/research-verifier';
-import { applyEscalateBelt, WRITER_READONLY_TOOL_IDS, type WriterVerifyInput } from '../src/nodes/writer-node';
-import { classifyTool } from '../src/runtime/toolPolicy';
+} from './nativeVerifierFixture';
+import {
+  applyEscalateBelt,
+  WRITER_READONLY_TOOL_IDS,
+  type WriterVerifyInput,
+} from './nativeWriterFixture';
+import { CHAIN_CONSULTATION_TOOL_IDS, classifyTool } from '../src/runtime/toolPolicy';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { GenerateResult } from '../src/provider/ipc-provider';
 import type { ToolDefinition } from '../src/types';
@@ -26,7 +36,13 @@ import type { ToolDefinition } from '../src/types';
 /** 简报 fixture（无矛盾无偏离——机械 belt 不触发形态）。 */
 const CLEAN_BRIEF: ResearchBrief = {
   plan: '城门对峙后入城收束',
-  entries: [{ ref: 'char-lin', kind: 'asset', key_facts: [{ fact: '林昭左臂旧伤', source: '人物卡 char-lin' }] }],
+  entries: [
+    {
+      ref: 'char-lin',
+      kind: 'asset',
+      key_facts: [{ fact: '林昭左臂旧伤', source: '人物卡 char-lin' }],
+    },
+  ],
   issues: [],
   execution_plan: [{ scene_ref: 's_gate', beat_coverage: '对峙', notes: '短句提速' }],
   deviations: [],
@@ -34,7 +50,12 @@ const CLEAN_BRIEF: ResearchBrief = {
 
 function passVerdict(overrides: Partial<VerificationVerdict> = {}): VerificationVerdict {
   return {
-    checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+    checklist: {
+      entities_checked: true,
+      sources_grounded: true,
+      gaps_cleared: true,
+      contradictions_zero: true,
+    },
     pass: true,
     gaps: [],
     suggestions: [],
@@ -45,7 +66,12 @@ function passVerdict(overrides: Partial<VerificationVerdict> = {}): Verification
 
 function gapsVerdict(): VerificationVerdict {
   return {
-    checklist: { entities_checked: false, sources_grounded: true, gaps_cleared: false, contradictions_zero: true },
+    checklist: {
+      entities_checked: false,
+      sources_grounded: true,
+      gaps_cleared: false,
+      contradictions_zero: true,
+    },
     pass: false,
     gaps: [{ desc: '未核查王五行踪', source_hint: 'query_story 搜「王五」' }],
     suggestions: [],
@@ -59,10 +85,7 @@ function gapsVerdict(): VerificationVerdict {
 // 双源取数（出场账优先/退世界状态/工具缺失降级）的 fetch 路径测试见 mention-query.test.ts。
 // ════════════════════════════════════════════════════════════════════════════
 
-function gap(
-  entryId: string,
-  over: Partial<AppearanceGapStat> = {},
-): AppearanceGapStat {
+function gap(entryId: string, over: Partial<AppearanceGapStat> = {}): AppearanceGapStat {
   return {
     entryId,
     basis: 'mention',
@@ -77,9 +100,27 @@ describe('resolveAnchorStoryTime — 本章开场 storyTime 锚', () => {
   const sceneGraph = {
     lines: [],
     nodes: [
-      { id: 's1', lineTags: [], storyTime: 30, presentationOrder: { chapter: 2, pos: 0 }, episodeId: 'ep-12' },
-      { id: 's2', lineTags: [], storyTime: 22, presentationOrder: { chapter: 2, pos: 1 }, episodeId: 'ep-12' },
-      { id: 's3', lineTags: [], storyTime: 45, presentationOrder: { chapter: 3, pos: 0 }, episodeId: 'ep-13' },
+      {
+        id: 's1',
+        lineTags: [],
+        storyTime: 30,
+        presentationOrder: { chapter: 2, pos: 0 },
+        episodeId: 'ep-12',
+      },
+      {
+        id: 's2',
+        lineTags: [],
+        storyTime: 22,
+        presentationOrder: { chapter: 2, pos: 1 },
+        episodeId: 'ep-12',
+      },
+      {
+        id: 's3',
+        lineTags: [],
+        storyTime: 45,
+        presentationOrder: { chapter: 3, pos: 0 },
+        episodeId: 'ep-13',
+      },
     ],
   } as unknown as SceneGraph;
 
@@ -98,7 +139,12 @@ describe('buildAmmoText — 弹药文本（说人话：报机械事实不下创�
     const ammo: VerifierAmmo = {
       intervals: [
         gap('char-mei', { lastEpisodeId: 'ep-1', lastStoryTime: 5, storyTimeGap: 95 }),
-        gap('char-lin', { basis: 'patches', lastEpisodeId: 'ep-9', lastStoryTime: 60, storyTimeGap: 40 }),
+        gap('char-lin', {
+          basis: 'patches',
+          lastEpisodeId: 'ep-9',
+          lastStoryTime: 60,
+          storyTimeGap: 40,
+        }),
       ],
       stagnantArcs: [
         {
@@ -129,7 +175,11 @@ describe('buildAmmoText — 弹药文本（说人话：报机械事实不下创�
   });
 
   it('空弹药成「无」句式 + 降级注记可见', () => {
-    const text = buildAmmoText({ intervals: [], stagnantArcs: [], degradedReasons: ['出场账查询不可用（退世界状态口径）'] });
+    const text = buildAmmoText({
+      intervals: [],
+      stagnantArcs: [],
+      degradedReasons: ['出场账查询不可用（退世界状态口径）'],
+    });
     expect(text).toContain('出场间隔统计：无');
     expect(text).toContain('弧停滞信号：无');
     expect(text).toContain('出场账查询不可用');
@@ -152,12 +202,17 @@ describe('mapVerdictToOutcome — 三态映射', () => {
     const without = passVerdict();
     const withSuggestions = passVerdict({
       suggestions: [
-        { text: '让 15 章没出场的少女 C 背景露一面', basis: '出场间隔统计：char-c 距本章 storyTime 差 88' },
+        {
+          text: '让 15 章没出场的少女 C 背景露一面',
+          basis: '出场间隔统计：char-c 距本章 storyTime 差 88',
+        },
         { text: '复仇线可给一拍远景', basis: '弧停滞信号：line-revenge 连续 12 章无新节拍' },
       ],
     });
     // outcome 的 kind 判定一致（suggestions 随 verdict 原样透传，不参与判定）。
-    expect(mapVerdictToOutcome(CLEAN_BRIEF, withSuggestions).kind).toBe(mapVerdictToOutcome(CLEAN_BRIEF, without).kind);
+    expect(mapVerdictToOutcome(CLEAN_BRIEF, withSuggestions).kind).toBe(
+      mapVerdictToOutcome(CLEAN_BRIEF, without).kind,
+    );
     expect(mapVerdictToOutcome(CLEAN_BRIEF, withSuggestions).kind).toBe('pass');
   });
 });
@@ -175,7 +230,9 @@ describe('applyEscalateBelt — 写手节点侧机械兜底', () => {
   it('deviations 非空 → 升级；无矛盾无偏离 → 原样透传（gaps 形态不改）', () => {
     const deviating: ResearchBrief = {
       ...CLEAN_BRIEF,
-      deviations: [{ scene_ref: 's_gate', plan_says: '正面强攻', brief_says: '智取', reason: '人物动机' }],
+      deviations: [
+        { scene_ref: 's_gate', plan_says: '正面强攻', brief_says: '智取', reason: '人物动机' },
+      ],
     };
     expect(applyEscalateBelt(deviating, { kind: 'pass' }).kind).toBe('escalate');
     const gaps = { kind: 'gaps' as const, verdict: gapsVerdict() };
@@ -202,7 +259,9 @@ describe('applyEscalateBelt — 写手节点侧机械兜底', () => {
 
   it('R2-盲2：对拍键不同（plan_says 变了 = 新偏离身份）→ 照常升级（批准的是具体偏离不是通行证）', () => {
     const newDeviation = { ...D1, plan_says: '围城困守' };
-    expect(applyEscalateBelt(deviatingWith(newDeviation), { kind: 'pass' }, [D1]).kind).toBe('escalate');
+    expect(applyEscalateBelt(deviatingWith(newDeviation), { kind: 'pass' }, [D1]).kind).toBe(
+      'escalate',
+    );
     // 空批准清单（改卡决断 / 首跑）= 无过滤。
     expect(applyEscalateBelt(deviatingWith(D1), { kind: 'pass' }, []).kind).toBe('escalate');
     expect(applyEscalateBelt(deviatingWith(D1), { kind: 'pass' }).kind).toBe('escalate');
@@ -263,7 +322,10 @@ function verifyInput(overrides: Partial<WriterVerifyInput> = {}): WriterVerifyIn
   };
 }
 
-function makeVerifierDeps(generate: GenerateFn, opts: { fetchAmmo?: () => Promise<VerifierAmmo> } = {}) {
+function makeVerifierDeps(
+  generate: GenerateFn,
+  opts: { fetchAmmo?: () => Promise<VerifierAmmo> } = {},
+) {
   return {
     generate,
     resolveTool: (id: string) => makeAllTools().get(id),
@@ -279,8 +341,11 @@ function makeVerifierDeps(generate: GenerateFn, opts: { fetchAmmo?: () => Promis
 }
 
 describe('createResearchVerifier — 核实子循环', () => {
-  it('工具集 = 写手同款只读十三件（同引用）且全 classifyTool=read（AC-4：无档案写权限）', () => {
-    expect([...VERIFIER_TOOL_IDS]).toEqual([...WRITER_READONLY_TOOL_IDS]);
+  it('工具集 = 6 个统一只读检索门面（排除会诊工具）且全 classifyTool=read（AC-4：无档案写权限）', () => {
+    expect([...VERIFIER_TOOL_IDS]).toEqual([...UNIFIED_RETRIEVAL_TOOL_IDS]);
+    for (const consultId of CHAIN_CONSULTATION_TOOL_IDS) {
+      expect(VERIFIER_TOOL_IDS).not.toContain(consultId);
+    }
     for (const id of VERIFIER_TOOL_IDS) {
       expect(classifyTool(id), `${id} 应为 read`).toBe('read');
     }
@@ -298,7 +363,15 @@ describe('createResearchVerifier — 核实子循环', () => {
         textRound(`${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`),
       );
     const verifier = createResearchVerifier(makeVerifierDeps(generate));
-    const outcome = await verifier(verifyInput());
+    const memory = {
+      actual: {
+        state: { injury: 'TEST-old-injury-still-valid' },
+        gaps: ['TEST-reader-disclosure-unrecorded'],
+      },
+    };
+    const outcome = await verifier(
+      verifyInput({ chapterBrief: { goal: '抵达 B 城', writingMemory: memory } }),
+    );
 
     expect(outcome).toEqual({ kind: 'pass', verdict: passVerdict() });
     expect(generate).toHaveBeenCalledTimes(2);
@@ -307,15 +380,22 @@ describe('createResearchVerifier — 核实子循环', () => {
     expect(firstMessages[0].role).toBe('user');
     expect(firstMessages[0].content).toContain('抵达 B 城'); // 任务卡
     expect(firstMessages[0].content).toContain('林昭左臂旧伤'); // 简报
+    expect(firstMessages[0].content).toContain('TEST-old-injury-still-valid');
+    expect(firstMessages[0].content).toContain('TEST-reader-disclosure-unrecorded');
+    expect(firstMessages[0].content).toContain('未记录不等于不知道');
     expect(firstMessages[0].content).toContain('char-mei'); // 弹药
-    // 只读十三件给 LLM；工具真执行（抽查出处）。
-    expect(generate.mock.calls[0][2].map((t) => t.id).sort()).toEqual([...VERIFIER_TOOL_IDS].sort());
+    // 只读十四件给 LLM；工具真执行（抽查出处）。
+    expect(generate.mock.calls[0][2].map((t) => t.id).sort()).toEqual(
+      [...VERIFIER_TOOL_IDS].sort(),
+    );
   });
 
   it('gaps verdict → gaps outcome（缺什么+线索透传）', async () => {
     const generate = vi
       .fn<GenerateFn>()
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(gapsVerdict())}\n<VERIFICATION_VERDICT_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(gapsVerdict())}\n<VERIFICATION_VERDICT_READY>`),
+      );
     const verifier = createResearchVerifier(makeVerifierDeps(generate));
     const outcome = await verifier(verifyInput());
     expect(outcome.kind).toBe('gaps');
@@ -324,18 +404,20 @@ describe('createResearchVerifier — 核实子循环', () => {
 
   it('onDelta 注入（09-13 子2 W1）：reasoning 增量经 deps.onDelta 上行；text 滤除（verdict JSON 不开正文流）', async () => {
     const seenOpts: Array<{ onDelta?: unknown }> = [];
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
-    ) => {
-      seenOpts.push(opts ?? {});
-      opts?.onDelta?.({ type: 'reasoning', delta: '核对中' });
-      opts?.onDelta?.({ type: 'text', delta: '{"checklist"' }); // 裸 JSON text——滤除
-      return textRound(`${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`);
-    });
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
+      ) => {
+        seenOpts.push(opts ?? {});
+        opts?.onDelta?.({ type: 'reasoning', delta: '核对中' });
+        opts?.onDelta?.({ type: 'text', delta: '{"checklist"' }); // 裸 JSON text——滤除
+        return textRound(`${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`);
+      },
+    );
     const deltas: Array<{ messageId: string; channel: string; delta: string }> = [];
     const verifier = createResearchVerifier({
       ...makeVerifierDeps(generate as never as GenerateFn),
@@ -346,7 +428,9 @@ describe('createResearchVerifier — 核实子循环', () => {
     expect(outcome).toEqual({ kind: 'pass', verdict: passVerdict() });
     // makeAgentLoop 收到 onDelta（开流选中流式路径）；回调只收 reasoning。
     expect(typeof seenOpts[0]?.onDelta).toBe('function');
-    expect(deltas).toEqual([{ messageId: expect.any(String), channel: 'reasoning', delta: '核对中' }]);
+    expect(deltas).toEqual([
+      { messageId: expect.any(String), channel: 'reasoning', delta: '核对中' },
+    ]);
   });
 
   it('verdict parse 失败 → 回纠错重发 → 合法 verdict 收束（不崩不静默）', async () => {
@@ -362,20 +446,22 @@ describe('createResearchVerifier — 核实子循环', () => {
     expect(generate).toHaveBeenCalledTimes(2);
     // 重发指令带回执（mirror runPhaseWithParse error-feedback）。
     const retryMessages = generate.mock.calls[1][0];
-    expect(retryMessages.some((m) => m.role === 'user' && m.content.includes('无法解析'))).toBe(true);
+    expect(retryMessages.some((m) => m.role === 'user' && m.content.includes('无法解析'))).toBe(
+      true,
+    );
   });
 
-  it('parse 两试失败 → graceful pass 无 verdict + degraded 标记（增强层缺失不假 gaps/escalate；R2-盲3 降级直通非真许可）', async () => {
+  it('parse 两试失败 → Fail-Closed 阻断（不再 degraded pass 放行写正文）', async () => {
     const generate = vi
       .fn<GenerateFn>()
       .mockResolvedValueOnce(textRound('废输出一'))
       .mockResolvedValueOnce(textRound('废输出二'));
     const verifier = createResearchVerifier(makeVerifierDeps(generate));
     const outcome = await verifier(verifyInput());
-    expect(outcome).toEqual({ kind: 'pass', degraded: true });
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'verifier_parse_failed' });
   });
 
-  it('工具环境全 miss → graceful pass + degraded 标记（不残缺开跑核实）', async () => {
+  it('工具环境全 miss → Fail-Closed 阻断（不再 degraded pass 放行写正文）', async () => {
     const generate = vi.fn<GenerateFn>();
     const verifier = createResearchVerifier({
       generate,
@@ -383,8 +469,15 @@ describe('createResearchVerifier — 核实子循环', () => {
       projectPath: '/test',
     });
     const outcome = await verifier(verifyInput());
-    expect(outcome).toEqual({ kind: 'pass', degraded: true });
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'verifier_tools_unavailable' });
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('LLM 错误 / 循环熔断 → Fail-Closed 阻断（不 fail-open 放行）', async () => {
+    const generate = vi.fn<GenerateFn>().mockRejectedValue(new Error('gateway 502'));
+    const verifier = createResearchVerifier(makeVerifierDeps(generate));
+    const outcome = await verifier(verifyInput());
+    expect(outcome.kind).toBe('failed');
   });
 
   it('AC-3（子循环级）：建议存在/不存在，pass 判定输出一致', async () => {
@@ -393,7 +486,9 @@ describe('createResearchVerifier — 核实子循环', () => {
     });
     const genA = vi
       .fn<GenerateFn>()
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`),
+      );
     const genB = vi
       .fn<GenerateFn>()
       .mockResolvedValueOnce(
@@ -407,11 +502,13 @@ describe('createResearchVerifier — 核实子循环', () => {
   });
 
   it('fetchAmmo seam 注入生效（弹药来自机械统计，随请求递入非核实期自算）', async () => {
-    const fetchAmmo = vi.fn(async (): Promise<VerifierAmmo> => ({
-      intervals: [],
-      stagnantArcs: [],
-      degradedReasons: ['世界状态查询不可用'],
-    }));
+    const fetchAmmo = vi.fn(
+      async (): Promise<VerifierAmmo> => ({
+        intervals: [],
+        stagnantArcs: [],
+        degradedReasons: ['世界状态查询不可用'],
+      }),
+    );
     const generate = vi
       .fn<GenerateFn>()
       .mockResolvedValueOnce(

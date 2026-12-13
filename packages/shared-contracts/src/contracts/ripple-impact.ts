@@ -27,11 +27,20 @@ import { z } from 'zod';
 
 export const IMPACT_TYPE_VOCAB = [
   { value: 'conflict', gloss: '冲突：改动与既有正文/状态直接矛盾（如角色已死但后文活着）' },
-  { value: 'contradiction', gloss: '矛盾：改动与设定/结构字段不自洽（如能力上限被改但已有超越场景）' },
-  { value: 'stale-derivative', gloss: '过时派生：改动让下游派生数据失效（如规则改了但依赖它的场景未更新）' },
+  {
+    value: 'contradiction',
+    gloss: '矛盾：改动与设定/结构字段不自洽（如能力上限被改但已有超越场景）',
+  },
+  {
+    value: 'stale-derivative',
+    gloss: '过时派生：改动让下游派生数据失效（如规则改了但依赖它的场景未更新）',
+  },
   { value: 'opportunity', gloss: '机会：改动创造了新的创作可能（如新设定可丰富后续场景）' },
   { value: 'no-impact', gloss: '无影响：改动经诊断不影响该候选场（L2 判实际无冲突）' },
-  { value: 'no-events', gloss: '无实际轨数据：该场无 world state events，无法诊断实际影响（degraded）' },
+  {
+    value: 'no-events',
+    gloss: '无实际轨数据：该场无 world state events，无法诊断实际影响（degraded）',
+  },
 ] as const;
 
 /** 格式化 impactType 词表为 prompt 注入串（mirror formatCraftTypeVocab）。 */
@@ -146,7 +155,8 @@ function tryParseRippleImpacts(candidate: string): RippleImpactResult | null {
   if (!summary) return null; // 硬要求：summary 非空
 
   const degraded = typeof o.degraded === 'boolean' ? o.degraded : false;
-  const degradationNote = typeof o.degradationNote === 'string' ? o.degradationNote.trim() : undefined;
+  const degradationNote =
+    typeof o.degradationNote === 'string' ? o.degradationNote.trim() : undefined;
 
   // findings 逐条 shape 校验——单条畸形丢弃保其余（mirror revision-guard filterValidFindings）。
   const findingsRaw = Array.isArray(o.findings) ? o.findings : [];
@@ -156,7 +166,10 @@ function tryParseRippleImpacts(candidate: string): RippleImpactResult | null {
     const fe = f as Record<string, unknown>;
     const code = typeof fe.code === 'string' ? fe.code.trim() : '';
     const severityRaw = typeof fe.severity === 'string' ? fe.severity.trim() : '';
-    const severity = severityRaw === 'error' || severityRaw === 'warning' || severityRaw === 'info' ? severityRaw : null;
+    const severity =
+      severityRaw === 'error' || severityRaw === 'warning' || severityRaw === 'info'
+        ? severityRaw
+        : null;
     const impactType = typeof fe.impactType === 'string' ? fe.impactType.trim() : '';
     const message = typeof fe.message === 'string' ? fe.message.trim() : '';
     if (!code || !severity || !impactType || !message) continue; // 硬要求字段齐
@@ -168,7 +181,8 @@ function tryParseRippleImpacts(candidate: string): RippleImpactResult | null {
       if (!t || typeof t !== 'object' || Array.isArray(t)) continue;
       const te = t as Record<string, unknown>;
       const kindRaw = typeof te.kind === 'string' ? te.kind.trim() : '';
-      const kind = kindRaw === 'scene' || kindRaw === 'line' || kindRaw === 'field' ? kindRaw : null;
+      const kind =
+        kindRaw === 'scene' || kindRaw === 'line' || kindRaw === 'field' ? kindRaw : null;
       const id = typeof te.id === 'string' ? te.id.trim() : '';
       if (!kind || !id) continue;
       targets.push({ kind, id });

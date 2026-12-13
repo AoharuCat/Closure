@@ -23,7 +23,9 @@ function ToolEventsHarness() {
 
 /** 切换流本身也会调 refreshProjectDocument（无 options 参数）；增量分支按 hydrate:false 过滤。 */
 const incrementalCalls = () =>
-  refreshMock.mock.calls.filter((call) => (call[2] as { hydrate?: boolean } | undefined)?.hydrate === false);
+  refreshMock.mock.calls.filter(
+    (call) => (call[2] as { hydrate?: boolean } | undefined)?.hydrate === false,
+  );
 
 describe('useToolEvents outline:changed 收敛刷新', () => {
   let emitToolEvent: ((event: { type: string; [key: string]: unknown }) => void) | null = null;
@@ -38,12 +40,14 @@ describe('useToolEvents outline:changed 收敛刷新', () => {
       openFiles: [],
       activeFilePath: null,
     } as any);
-    (window as any).orisonDesktop = {
-      onToolEvent: vi.fn((callback) => {
-        emitToolEvent = callback;
-        return vi.fn();
-      }),
-      wordCount: vi.fn(async () => 0),
+    (window as any).closureDesktop = {
+      agent: {
+        onToolEvent: vi.fn((callback) => {
+          emitToolEvent = callback;
+          return vi.fn();
+        }),
+      },
+      fs: { wordCount: vi.fn(async () => 0) },
     };
   });
 

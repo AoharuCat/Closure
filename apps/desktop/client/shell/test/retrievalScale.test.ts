@@ -3,14 +3,19 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  buildCognitionSnapshot,
-  buildPresenceSignal,
-  chunkChapter,
+  projectDocumentSchema,
   type ChapterStateSummary,
   type ResolvedModel,
   type WorldPatchInput,
   type WorldSubject,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { buildCognitionSnapshot, buildPresenceSignal } from '@closure/shared-contracts/agent-tools';
+import { chunkChapter } from '@closure/shared-contracts/server';
+import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import {
+  closeVectorIntegration,
+  installSyntheticVectorOwner,
+} from './helpers/syntheticVectorOwner';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.3 S6：检索规模压测 suite（design §7 / prd AC-1/2/7）——「百万字规模下检索不崩」
@@ -86,7 +91,9 @@ import {
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror worldStateScale.test.ts / chapterChunkIndexer.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-retrieval-scale');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-retrieval-scale',
+);
 const PROJECT_DIR = path.join(TEST_HOME, 'scale-proj');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -114,7 +121,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 // loadProject mock（mirror chapterChunkIndexer.test.ts）：episode↔chapter 映射 + asset_cards
 // 都在合成 DOC 上锚定（免写盘 project.yaml 整档）。
 const { loadProject } = vi.hoisted(() => ({ loadProject: vi.fn() }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/sync')>();
+  return { ...actual, loadProject };
+});
 
 import { closeDb, getDb } from '../main/db/index';
 import {
@@ -126,17 +136,15 @@ import { reindexChapterSummaryEntry } from '../main/db/chapterSummaryIndexer';
 import { reindexAssetCards } from '../main/db/assetCardsIndexer';
 import { reindexSettingMd } from '../main/db/settingMdIndexer';
 import { searchClosure } from '../main/db/closureRetrieval';
-import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
+import { floatArrayToBuffer } from '../main/db/closureIndexer';
 import { getCatalogEntry, listCatalogEntries } from '../main/db/catalogRepository';
-import {
-  evaluateRetrievalScaleGate,
-  SCALE_GATE_THRESHOLDS,
-} from '../main/db/retrievalScaleGate';
+import { evaluateRetrievalScaleGate, SCALE_GATE_THRESHOLDS } from './helpers/retrievalScaleGate';
 import {
   insertWorldSlice,
   listEpisodeStoryTimeWindows,
   listLastPatchFacts,
   listWorldPatches,
+  publishWorldGeneration,
   upsertChapterSummary,
 } from '../main/db/worldStateRepository';
 import {
@@ -144,8 +152,14 @@ import {
   upsertEpisodeMentions,
   type MentionRowInsert,
 } from '../main/db/mentionLedgerRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
+import {
+  isSqliteVecAvailable,
+  loadSqliteVec,
+  resetSqliteVecState,
+} from '../main/db/sqliteVecLoader';
 import { ensureProject, getProject } from '../main/db/projectRepository';
+const SCALE_EMBED_DIM = 128;
 
 // better-sqlite3 ABI gate（mirror worldStateScale.test.ts）：plain-Node vitest 下原生 addon
 // ABI 不匹配时 skip 而非 fail。
@@ -206,8 +220,26 @@ function p95(xs: number[]): number {
 // ── 合成中文文本生成器（词池 + seeded rng；词池不含任何保留标记词，针语/章标甲/卡档/设定档编号 唯一）──
 
 const WORDS = [
-  '孤城', '钟声', '旧约', '血债', '渡鸦', '枢机', '蛰伏', '集市', '王座', '密信',
-  '当铺', '铁盒', '雨夜', '掌柜', '玉珏', '灯笼', '更夫', '码头', '盐商', '镖师',
+  '孤城',
+  '钟声',
+  '旧约',
+  '血债',
+  '渡鸦',
+  '枢机',
+  '蛰伏',
+  '集市',
+  '王座',
+  '密信',
+  '当铺',
+  '铁盒',
+  '雨夜',
+  '掌柜',
+  '玉珏',
+  '灯笼',
+  '更夫',
+  '码头',
+  '盐商',
+  '镖师',
 ] as const;
 const ENDERS = ['。', '。', '。', '！', '？', '…'] as const;
 
@@ -294,7 +326,9 @@ function summaryFor(i: number): ChapterStateSummary {
     episodeIndex: i,
     storyTimeStart: i * 100 + 5,
     storyTimeEnd: i * 100 + 10,
-    characterEndStates: [{ subjectId: HERO_ID, name: '临', type: 'character', state: { '/mood': '疑' } }],
+    characterEndStates: [
+      { subjectId: HERO_ID, name: '临', type: 'character', state: { '/mood': '疑' } },
+    ],
     oracleDormant: [],
     relationshipChanges: [],
     foreshadowChanges: [],
@@ -361,7 +395,16 @@ const SETTING_DOCS: Array<{ file: string; id: string; title: string }> = [
 function settingDocContent(doc: { id: string; title: string }): string {
   const rng = makeRng(hashString(doc.id));
   const paras = Array.from({ length: 4 }, () => buildParagraph(rng, 120 + Math.floor(rng() * 120)));
-  return [`---`, `id: ${doc.id}`, `type: world_rule`, `---`, ``, `# ${doc.title}`, ``, paras.join('\n\n')].join('\n');
+  return [
+    `---`,
+    `id: ${doc.id}`,
+    `type: world_rule`,
+    `---`,
+    ``,
+    `# ${doc.title}`,
+    ``,
+    paras.join('\n\n'),
+  ].join('\n');
 }
 
 // ── F 块 fixture（patches / mentions）──
@@ -369,9 +412,29 @@ function settingDocContent(doc: { id: string; title: string }): string {
 /** 每 episode 12 patches：cognitive×7（带 evidenceSceneId）/ physical×2（presence_scene + hp）/ emotional×1 / relational×2。 */
 function fixturePatches(i: number): WorldPatchInput[] {
   const patches: WorldPatchInput[] = [
-    { subjectId: HERO_ID, path: '/knows/旧约', op: 'replace', value: '知', axis: 'cognitive', evidenceSceneId: `sc-${i}-odd` },
-    { subjectId: HERO_ID, path: `/knows/线索${i % 3}`, op: 'replace', value: '疑', axis: 'cognitive', evidenceSceneId: `sc-${i}-odd` },
-    { subjectId: HERO_ID, path: '/presence_scene', op: 'replace', value: `sc-${i}-even`, axis: 'physical' },
+    {
+      subjectId: HERO_ID,
+      path: '/knows/旧约',
+      op: 'replace',
+      value: '知',
+      axis: 'cognitive',
+      evidenceSceneId: `sc-${i}-odd`,
+    },
+    {
+      subjectId: HERO_ID,
+      path: `/knows/线索${i % 3}`,
+      op: 'replace',
+      value: '疑',
+      axis: 'cognitive',
+      evidenceSceneId: `sc-${i}-odd`,
+    },
+    {
+      subjectId: HERO_ID,
+      path: '/presence_scene',
+      op: 'replace',
+      value: `sc-${i}-even`,
+      axis: 'physical',
+    },
     { subjectId: HERO_ID, path: '/hp', op: 'replace', value: 40, axis: 'physical' },
     { subjectId: HERO_ID, path: '/mood', op: 'replace', value: '怒', axis: 'emotional' },
     ...CORE_IDS.map(
@@ -385,8 +448,22 @@ function fixturePatches(i: number): WorldPatchInput[] {
           evidenceSceneId: `sc-${i}-odd`,
         }) satisfies WorldPatchInput,
     ),
-    { subjectId: 'core-01', path: '/trust', op: 'increment', value: 1, axis: 'relational', summary: '信任加深' },
-    { subjectId: 'core-02', path: '/trust', op: 'increment', value: -1, axis: 'relational', summary: '生出嫌隙' },
+    {
+      subjectId: 'core-01',
+      path: '/trust',
+      op: 'increment',
+      value: 1,
+      axis: 'relational',
+      summary: '信任加深',
+    },
+    {
+      subjectId: 'core-02',
+      path: '/trust',
+      op: 'increment',
+      value: -1,
+      axis: 'relational',
+      summary: '生出嫌隙',
+    },
   ];
   return patches;
 }
@@ -416,13 +493,16 @@ let chapterEmbedBatches = 0; // reindexChapter 的 embedBatch 调用数（⑥ ha
 let summaryEmbedBatches = 0; // reindexChapterSummaryEntry 的 embedBatch 调用数
 let singleEmbedCalls = 0; // 卡 / setting_md 的单条 embed 调用数
 let unknownClusterTexts = 0; // stub 收到无法分类的文本数（⑥ 断言 = 0——标记布放零漂移）
+let activeEmbedPhase: 'chapter' | 'summary' | 'single' | 'query' = 'query';
+let activeQueryCluster: string | undefined;
+let forceFtsOnly = false;
 
 const centroidCache = new Map<string, number[]>();
 function centroid(key: string): number[] {
   let c = centroidCache.get(key);
   if (c === undefined) {
     const rng = makeRng(hashString(key));
-    c = Array.from({ length: EMBED_DIM }, () => (rng() < 0.5 ? -1 : 1));
+    c = Array.from({ length: SCALE_EMBED_DIM }, () => (rng() < 0.5 ? -1 : 1));
     centroidCache.set(key, c);
   }
   return c;
@@ -430,7 +510,7 @@ function centroid(key: string): number[] {
 
 function noiseVec(seedKey: string, scale: number): number[] {
   const rng = makeRng(hashString(seedKey));
-  return Array.from({ length: EMBED_DIM }, () => (rng() * 2 - 1) * scale);
+  return Array.from({ length: SCALE_EMBED_DIM }, () => (rng() * 2 - 1) * scale);
 }
 
 interface ClusterAssignment {
@@ -497,7 +577,9 @@ function stubModel(): ResolvedModel {
 // 扩量部分直接 INSERT」预案）。
 
 const EXP_CLUSTERS = 40;
-const expNoisePool: number[][] = Array.from({ length: 128 }, (_, j) => noiseVec(`exp-noise:${j}`, 0.08));
+const expNoisePool: number[][] = Array.from({ length: 128 }, (_, j) =>
+  noiseVec(`exp-noise:${j}`, 0.08),
+);
 
 function expVec(n: number): number[] {
   const base = centroid(`exp:${n % EXP_CLUSTERS}`);
@@ -548,7 +630,7 @@ function expandVecPoolTo(targetTotal: number): void {
           'known',
           `expansion-${n}`,
           'text-embedding-3-test',
-          EMBED_DIM,
+          SCALE_EMBED_DIM,
           stem,
           null,
         );
@@ -580,7 +662,17 @@ function seedCurvePartition(pid: string, rows: number): void {
   db.transaction(() => {
     for (let n = 0; n < rows; n++) {
       const id = `${pid}:c${n}`;
-      insVec.run(id, pid, id, 'chapter', 'chapter', 'chunk', '', 'known', floatArrayToBuffer(expVec(500000 + n)));
+      insVec.run(
+        id,
+        pid,
+        id,
+        'chapter',
+        'chapter',
+        'chunk',
+        '',
+        'known',
+        floatArrayToBuffer(expVec(500000 + n)),
+      );
     }
   })();
 }
@@ -608,24 +700,60 @@ let chapterLoopMs = 0;
 let fixtureTotalChunks = 0;
 let baseVecRows = 0; // 基础档向量行数（beforeAll 末快照——⑤ 扩容后 afterAll 仍报基础档）
 
-function clean(): void {
+function ensureBenchmarkEntryVec(): void {
+  const db = getDb();
+  loadSqliteVec(db);
+  expect(isSqliteVecAvailable()).toBe(true);
+  db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS entry_vec USING vec0(
+    vector_id TEXT PRIMARY KEY,
+    project_id TEXT partition key,
+    entry_id TEXT,
+    entry_type TEXT,
+    source_kind TEXT,
+    vector_kind TEXT,
+    status TEXT,
+    visibility TEXT,
+    embedding float[${SCALE_EMBED_DIM}] distance_metric=cosine
+  )`);
+}
+
+async function clean(): Promise<void> {
+  await closeVectorIntegration();
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
 }
 
-describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 检索不崩 + ANN 记档）', () => {
-  beforeAll(
-    async () => {
-      clean();
-      mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+describe.skipIf(!sqliteUsable)(
+  'retrieval 合成规模压测（Story 8.3 S6 — 检索不崩 + ANN 记档）',
+  () => {
+    beforeAll(async () => {
+      await clean();
+      mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
       mkdirSync(path.join(PROJECT_DIR, 'chapters'), { recursive: true });
       mkdirSync(path.join(PROJECT_DIR, 'settings'), { recursive: true });
       getDb();
-      // vec 扩展是本 suite 的核心对象：Electron 真跑下缺失 = 打包回归（sqliteVecLoader
-      // best-effort 契约），响亮失败而非静默降级后全 suite 假红。
-      expect(isSqliteVecAvailable()).toBe(true);
 
+      const doc = projectDocumentSchema.parse({
+        ...createEmptyProjectDocument('ScaleFixture', 'novel'),
+        episode_outlines: Array.from({ length: EPISODES }, (_, i) => ({
+          id: episodeId(i),
+          index: i,
+          title: `第${i + 1}章`,
+        })),
+        novel: {
+          chapters: Array.from({ length: EPISODES }, (_, i) => ({
+            id: chapterId(i),
+            title: `第${i + 1}章`,
+            sort_order: i,
+            sections: [
+              { id: `s-${i}`, sort_order: 0, content_file: `chapters/${chapterId(i)}.md` },
+            ],
+          })),
+        },
+        asset_cards: fixtureCards(),
+      });
+      saveProject(PROJECT_DIR, doc);
       ensureProject({
         name: 'ScaleFixture',
         type: 'novel',
@@ -633,32 +761,49 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
         path: path.resolve(PROJECT_DIR),
       });
       PID = getProject(path.resolve(PROJECT_DIR))!.projectId;
-      loadProject.mockReturnValue({
-        episode_outlines: Array.from({ length: EPISODES }, (_, i) => ({ id: episodeId(i), index: i })),
-        novel: { chapters: Array.from({ length: EPISODES }, (_, i) => ({ id: chapterId(i), sort_order: i })) },
-        asset_cards: fixtureCards(),
+      loadProject.mockReturnValue(doc);
+
+      installSyntheticVectorOwner(path.join(TEST_HOME, 'vec-owner'), {
+        dimension: 128,
+        embed: (texts, _ctx, inputs) => {
+          if (inputs.some((input) => input.kind === 'query')) {
+            if (forceFtsOnly) throw new Error('fts-only-forced-for-test');
+            if (activeQueryCluster !== undefined)
+              return texts.map(() => queryVec(activeQueryCluster!));
+            return texts.map(stubVec);
+          }
+          if (
+            activeEmbedPhase === 'chapter' ||
+            (activeEmbedPhase === 'summary' && texts[0]?.startsWith('[梗概：'))
+          ) {
+            chapterEmbedBatches += 1;
+          } else if (activeEmbedPhase === 'summary') {
+            summaryEmbedBatches += 1;
+          } else if (activeEmbedPhase === 'single') {
+            singleEmbedCalls += texts.length;
+          }
+          return texts.map(stubVec);
+        },
       });
 
-      const chapterDeps = {
-        resolveModel: () => stubModel(),
-        embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-          chapterEmbedBatches += 1;
-          return texts.map(stubVec);
-        },
-      };
-      const summaryDeps = {
-        resolveModel: () => stubModel(),
-        embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-          summaryEmbedBatches += 1;
-          return texts.map(stubVec);
-        },
-      };
+      const work = resolveProjectWorkIdentity(PROJECT_DIR);
+      if (!work.ok) throw new Error('scale fixture work identity unavailable');
+      const docObs = observeSourceLive(PROJECT_DIR, {
+        work: work.identity,
+        domain: 'project-document',
+        sourceId: 'project.yaml',
+      });
+      if (!docObs.ok) throw new Error('scale fixture project document unavailable');
 
       // 章文件 + 期望分块单源（S2 分块器直跑——索引器行为对拍基准）。
       const chapterTexts: string[] = [];
       for (let i = 0; i < EPISODES; i++) {
         chapterTexts[i] = genChapter(i);
-        writeFileSync(path.join(PROJECT_DIR, 'chapters', `${chapterId(i)}.md`), chapterTexts[i], 'utf-8');
+        writeFileSync(
+          path.join(PROJECT_DIR, 'chapters', `${chapterId(i)}.md`),
+          chapterTexts[i],
+          'utf-8',
+        );
         expectedChunkCounts[i] = chunkChapter(chapterTexts[i]).length;
       }
       fixtureTotalChunks = expectedChunkCounts.reduce((a, b) => a + b, 0);
@@ -666,17 +811,45 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
       // 逐章交错（级联失效时序，见文件头）：slice → summary → chunk 索引 → 摘要行。
       const subjects: WorldSubject[] = [
         { id: HERO_ID, type: 'character', name: '临', firstSeenStoryTime: 10 },
-        ...CORE_IDS.map((id, k) => ({ id, type: 'character', name: `枢${k + 1}`, firstSeenStoryTime: 10 })),
+        ...CORE_IDS.map((id, k) => ({
+          id,
+          type: 'character',
+          name: `枢${k + 1}`,
+          firstSeenStoryTime: 10,
+        })),
       ];
       const t0 = performance.now();
       for (let i = 0; i < EPISODES; i++) {
-        insertWorldSlice(
+        publishWorldGeneration(
           PID!,
-          { id: `${episodeId(i)}:${i * 100 + 10}`, storyTime: i * 100 + 10, title: `第${i + 1}章切面`, episodeId: episodeId(i) },
-          fixturePatches(i),
-          i === 0 ? subjects : [],
-          'derived',
+          episodeId(i),
+          [
+            {
+              slice: {
+                id: `${episodeId(i)}:${i * 100 + 10}`,
+                storyTime: i * 100 + 10,
+                title: `第${i + 1}章切面`,
+                episodeId: episodeId(i),
+              },
+              patches: fixturePatches(i),
+              subjects: i === 0 ? subjects : [],
+            },
+          ],
+          {
+            cognitive: { outcome: 'succeeded' },
+            emotional: { outcome: 'succeeded' },
+            factional: { outcome: 'not-run' },
+            physical: { outcome: 'succeeded' },
+            relational: { outcome: 'succeeded' },
+          },
+          { basis: { sourceRefs: [docObs.observation.ref] } },
         );
+        const wgObs = observeSourceLive(PROJECT_DIR, {
+          work: work.identity,
+          domain: 'world-generation',
+          sourceId: episodeId(i),
+        });
+        if (!wgObs.ok) throw new Error('scale fixture world generation unavailable');
         upsertChapterSummary(PID!, {
           episodeId: episodeId(i),
           episodeIndex: i,
@@ -685,65 +858,58 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
           tokenEstimate: 120,
           truncated: false,
           patchRowidHigh: 0,
+          basis: { sourceRefs: [wgObs.observation.ref] },
         });
-        const res = await reindexChapter(PID!, PROJECT_DIR, chapterId(i), chapterDeps);
-        expect(res.outcome).toBe('written');
-        await reindexChapterSummaryEntry(PID!, PROJECT_DIR, episodeId(i), summaryDeps);
+        activeEmbedPhase = 'summary';
+        await reindexChapterSummaryEntry(PID!, PROJECT_DIR, episodeId(i));
       }
       chapterLoopMs = performance.now() - t0;
 
       // 条目：卡（reindexAssetCards 全量真索引器）+ setting_md（双向量）+ mention 账。
-      const singleDeps = {
-        resolveModel: () => stubModel(),
-        embed: async (_m: ResolvedModel, body: string) => {
-          singleEmbedCalls += 1;
-          return stubVec(body);
-        },
-      };
-      const cardReport = await reindexAssetCards(path.resolve(PROJECT_DIR), singleDeps);
+      activeEmbedPhase = 'single';
+      const cardReport = await reindexAssetCards(path.resolve(PROJECT_DIR));
       expect(cardReport.reindexed).toBe(PAWN_ACTIVE + PAWN_DEPRECATED + MISC_CARDS);
-      for (const doc of SETTING_DOCS) {
-        const filePath = path.join(PROJECT_DIR, 'settings', doc.file);
-        writeFileSync(filePath, settingDocContent(doc), 'utf-8');
+      for (const settingDoc of SETTING_DOCS) {
+        const filePath = path.join(PROJECT_DIR, 'settings', settingDoc.file);
+        writeFileSync(filePath, settingDocContent(settingDoc), 'utf-8');
         const ok = await reindexSettingMd(PROJECT_DIR, filePath, {
-          ...singleDeps,
           resolveSummaryModel: () => null,
         });
         expect(ok).toBe(true);
       }
+      activeEmbedPhase = 'query';
       for (let k = 0; k < 5; k++) {
         upsertEpisodeMentions(PID!, episodeId(k * 80), miscCardIds.map(mentionRow));
       }
-      baseVecRows = vecRowCount(PID!);
-    },
-    300_000,
-  );
+      baseVecRows = (
+        getDb()
+          .prepare(
+            "SELECT COUNT(*) AS n FROM closure_vector_payload WHERE lane='entry' AND retired=0 AND owner_hash IS NOT NULL",
+          )
+          .get() as { n: number }
+      ).n;
+    }, 300_000);
 
-  afterAll(() => {
-    if (sqliteUsable && PID !== undefined) {
-      console.log(
-        `[retrievalScale] fixture：${EPISODES} 章 → ${fixtureTotalChunks} chunks（slice+summary+chunk+摘要行 交错灌库 ${Math.round(chapterLoopMs)}ms，` +
-          `stub embed：章批 ${chapterEmbedBatches} + 摘要 ${summaryEmbedBatches} + 单条 ${singleEmbedCalls}）` +
-          `；基础档向量行 ${baseVecRows}（50k 扩量仅 ⑤ 内）`,
-      );
-    }
-    clean();
-  });
+    afterAll(async () => {
+      if (sqliteUsable && PID !== undefined) {
+        console.log(
+          `[retrievalScale] fixture：${EPISODES} 章 → ${fixtureTotalChunks} chunks（slice+summary+chunk+摘要行 交错灌库 ${Math.round(chapterLoopMs)}ms，` +
+            `stub embed：章批 ${chapterEmbedBatches} + 摘要 ${summaryEmbedBatches} + 单条 ${singleEmbedCalls}）` +
+            `；基础档向量行 ${baseVecRows}（50k 扩量仅 ⑤ 内）`,
+        );
+      }
+      await clean();
+    }, 60_000);
 
-  it(
-    '① 构造最近邻召回：同章 chunk 簇 recall@10=100%（暴力精确）+ per-chunk 各占席 + 摘要/卡独立簇 + setting_md 双向量单席（dedupe 双语义）',
-    async () => {
+    it('① 构造最近邻召回：同章 chunk 簇 recall@10=100%（暴力精确）+ per-chunk 各占席 + 摘要/卡独立簇 + setting_md 双向量单席（dedupe 双语义）', async () => {
       const target = 42;
       const expected = Array.from({ length: expectedChunkCounts[target]! }, (_, n) =>
         chapterEntryId(PID!, chapterId(target), n),
       );
       expect(expected.length).toBeGreaterThanOrEqual(4); // 非空转：目标章有足量 chunk
 
-      const hits = await searchClosure(PID!, '*', { k: 10 }, {
-        resolveModel: () => stubModel(),
-        embed: async () => queryVec(`ch:${pad3(target)}`),
-        resolveRerankModel: () => null,
-      });
+      activeQueryCluster = `ch:${pad3(target)}`;
+      const hits = await searchClosure(PID!, '*', { k: 10 });
       // recall@10 = 100%（暴力精确——构造性最近邻）+ 同章多 chunk 各占席（per-chunk 独立排名）。
       const hitIds = hits.map((h) => h.entryId);
       expect(hitIds.filter((id) => expected.includes(id))).toHaveLength(expected.length);
@@ -763,37 +929,38 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
       }
 
       // 摘要独立簇：摘要行查询命中 source_kind='chapter_summary'（与章 chunk 簇分离）。
-      const sumHits = await searchClosure(PID!, '*', { k: 10 }, {
-        resolveModel: () => stubModel(),
-        embed: async () => queryVec('summaries'),
-        resolveRerankModel: () => null,
-      });
+      activeQueryCluster = 'summaries';
+      const sumHits = await searchClosure(PID!, '*', { k: 10 });
       expect(sumHits).toHaveLength(10);
       expect(sumHits.every((h) => h.sourceKind === 'chapter_summary')).toBe(true);
       expect(sumHits.every((h) => h.vectorKind === 'body')).toBe(true);
 
       // 卡独立簇：当铺卡簇命中卡行（status 过滤面归 ③）。
-      const cardHits = await searchClosure(PID!, '*', { k: 10 }, {
-        resolveModel: () => stubModel(),
-        embed: async () => queryVec('card:misc'),
-        resolveRerankModel: () => null,
-      });
+      activeQueryCluster = 'card:misc';
+      const cardHits = await searchClosure(PID!, '*', { k: 10 });
       expect(cardHits.length).toBeGreaterThanOrEqual(MISC_CARDS);
-      expect(cardHits.slice(0, MISC_CARDS).every((h) => miscCardIds.includes(h.entryId))).toBe(true);
+      expect(cardHits.slice(0, MISC_CARDS).every((h) => miscCardIds.includes(h.entryId))).toBe(
+        true,
+      );
 
-      // setting_md 双向量单席：entry_vec 两行（#body + #identity）→ vec_best per-entry dedupe →
+      // setting_md 双向量单席：closure_vector_payload 两行（#body + #identity）→ vec_best per-entry dedupe →
       // 结果一席（卡类单 #body 的对偶面——dedupe 双语义）。
       const settingEntryId = `${PID}:pawnshop-rules`;
-      const vecRows = getDb()
-        .prepare('SELECT vector_id, vector_kind FROM entry_vec WHERE entry_id = ?')
-        .all(settingEntryId) as Array<{ vector_id: string; vector_kind: string }>;
+      const vecRows = (
+        getDb()
+          .prepare(
+            "SELECT vector_id, payload_json FROM closure_vector_payload WHERE lane='entry' AND entry_id = ? AND retired=0 AND owner_hash IS NOT NULL",
+          )
+          .all(settingEntryId) as Array<{ vector_id: string; payload_json: string }>
+      ).map((r) => ({
+        vector_id: r.vector_id,
+        vector_kind: (JSON.parse(r.payload_json) as { vectorKind?: string }).vectorKind ?? '',
+      }));
       expect(vecRows).toHaveLength(2);
       expect(new Set(vecRows.map((r) => r.vector_kind))).toEqual(new Set(['body', 'identity']));
-      const setHits = await searchClosure(PID!, '*', { k: 10 }, {
-        resolveModel: () => stubModel(),
-        embed: async () => queryVec('setting:0'),
-        resolveRerankModel: () => null,
-      });
+      activeQueryCluster = 'setting:0';
+      const setHits = await searchClosure(PID!, '*', { k: 10 });
+      activeQueryCluster = undefined;
       expect(setHits.filter((h) => h.entryId === settingEntryId)).toHaveLength(1);
       expect(setHits[0]!.entryId).toBe(settingEntryId);
 
@@ -801,20 +968,17 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
         `[retrievalScale] ① 召回：ch42 ${expected.length} chunks recall@10=${(hitIds.filter((id) => expected.includes(id)).length / expected.length) * 100}%；` +
           `摘要簇 top10 全 chapter_summary；setting_md 双向量 → 单席（vec_kind=${setHits[0]!.vectorKind}）`,
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    '② FTS trigram：正文原句唯一命中 + 梗概语义词经 prefix 命中正文段（返回原文非组料）+ RRF 双臂 score > 单臂',
-    async () => {
+    it('② FTS trigram：正文原句唯一命中 + 梗概语义词经 prefix 命中正文段（返回原文非组料）+ RRF 双臂 score > 单臂', async () => {
       const target = 42;
       const expected = Array.from({ length: expectedChunkCounts[target]! }, (_, n) =>
         chapterEntryId(PID!, chapterId(target), n),
       );
 
       // 正文原句（needle）唯一命中：`针语042` 全库一处 → 恰一 chunk。
-      const needleHits = await searchClosure(PID!, `针语${pad3(target)}`, { k: 10 }, { resolveModel: () => null });
+      forceFtsOnly = true;
+      const needleHits = await searchClosure(PID!, `针语${pad3(target)}`, { k: 10 });
       const needleMatched = needleHits.filter((h) => h.bodyText.includes(`针语${pad3(target)}`));
       expect(needleMatched).toHaveLength(1);
       expect(needleMatched[0]!.chapterId).toBe(chapterId(target));
@@ -822,7 +986,8 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
 
       // 梗概语义词路径：`章标甲042` 只存在于 synopsis → 正文段经 index_text prefix 命中（返回
       // 原文不含该词）+ 摘要行本体以 synopsis 领衔直接命中（body 含词）——两路径一并锁死。
-      const prefixHits = await searchClosure(PID!, `章标甲${pad3(target)}`, { k: 20 }, { resolveModel: () => null });
+      const prefixHits = await searchClosure(PID!, `章标甲${pad3(target)}`, { k: 20 });
+      forceFtsOnly = false;
       const summaryEntryId = `${PID}:${episodeId(target)}#summary`;
       expect(prefixHits.map((h) => h.entryId).sort()).toEqual([...expected, summaryEntryId].sort());
       for (const h of prefixHits) {
@@ -836,16 +1001,14 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
       }
 
       // RRF 融合序：needle chunk 双臂命中（FTS 唯一 rank1 + vec 臂同章簇）→ score > 任何单臂项。
-      const dual = await searchClosure(PID!, `针语${pad3(target)}`, { k: 10 }, {
-        resolveModel: () => stubModel(),
-        embed: async () => queryVec(`ch:${pad3(target)}`),
-        resolveRerankModel: () => null,
-      });
+      activeQueryCluster = `ch:${pad3(target)}`;
+      const dual = await searchClosure(PID!, `针语${pad3(target)}`, { k: 10 });
+      activeQueryCluster = undefined;
       const dualItem = dual.find((h) => h.bodyText.includes(`针语${pad3(target)}`))!;
       expect(dualItem).toBeDefined();
-      // ftsRank 暴露的是 FTS5 bm25 原始 rank（负值，越小越好——非 1-based rn）；needle 是
-      // 唯一 FTS 命中 → rn=1，此处断言「双臂齐备」：bm25 rank 存在（<0）+ vec 距离存在。
-      expect(dualItem.ftsRank).toBeLessThan(0);
+      // ftsRank 暴露的是 1-based 词法臂名次（1 = 词法臂最优命中）；needle 是
+      // 唯一 FTS 命中 → ftsRank=1，此处断言「双臂齐备」：ftsRank=1 + vec 距离存在。
+      expect(dualItem.ftsRank).toBe(1);
       expect(dualItem.vecDistance).toBeDefined();
       const singleArmMax = Math.max(...dual.filter((h) => h !== dualItem).map((h) => h.score));
       expect(dualItem.score).toBeGreaterThan(singleArmMax);
@@ -855,30 +1018,22 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
         `[retrievalScale] ② FTS：needle 唯一命中（${needleMatched[0]!.entryId}）；prefix 路径 ${expected.length} chunk（bodyText 原文零 prefix 词）+ 1 摘要行（body 本体含词）双路径命中；` +
           `RRF 双臂 score=${dualItem.score.toFixed(5)} > 单臂 max=${singleArmMax.toFixed(5)}`,
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    '③ CR-005：deprecated 多数簇（48:4）上 status:active 的 vec 召回 = 基线（4/4 完全，KNN 内预剪枝；sentinel 行不混入）',
-    async () => {
+    it('③ CR-005：deprecated 多数簇（48:4）上 status:active 的 vec 召回 = 基线（4/4 完全，KNN 内预剪枝；sentinel 行不混入）', async () => {
       // 饥饿几何实锤：deprecated 噪声 0.02 ≪ active 0.08 → 未过滤 KNN top-40 全被 48 张
       // deprecated 占据——8.7「post-KNN 过滤 + vecK 补偿」形态在此几何下必然塌缩（补偿耗尽
       // 也捞不回 active）。本断言证明下方「active 全命中」有牙齿（不是随便都能过）。
-      const raw = getDb()
-        .prepare('SELECT entry_id FROM entry_vec WHERE embedding MATCH ? AND k = ? AND project_id = ?')
-        .all(floatArrayToBuffer(queryVec('card:pawn')), 40, PID!) as Array<{ entry_id: string }>;
+      activeQueryCluster = 'card:pawn';
+      const raw = await searchClosure(PID!, '枢纽问询', { k: 40 });
       expect(raw).toHaveLength(40);
       const deprecatedSet = new Set(pawnDeprecatedIds);
-      expect(raw.every((r) => deprecatedSet.has(r.entry_id))).toBe(true);
+      expect(raw.every((r) => deprecatedSet.has(r.entryId))).toBe(true);
 
-      // 修复后（S4：status 进 vec0 metadata，KNN 内预剪枝）：k 预算只花在匹配行上——
+      // 修复后（S4：status 预剪枝）：k 预算只花在匹配行上——
       // active 检索召回 = 基线（4/4 完全）；FTS 词零命中（'枢纽问询' 不在任何索引文本）→ 纯 vec 臂。
-      const activeHits = await searchClosure(PID!, '枢纽问询', { k: 10, status: 'active' }, {
-        resolveModel: () => stubModel(),
-        embed: async () => queryVec('card:pawn'),
-        resolveRerankModel: () => null,
-      });
+      const activeHits = await searchClosure(PID!, '枢纽问询', { k: 10, status: 'active' });
+      activeQueryCluster = undefined;
       expect(activeHits.map((h) => h.entryId).sort()).toEqual(pawnActiveIds.slice().sort());
       // '' sentinel（chunk/setting_md/摘要）与 deprecated 都不混入——sourceKind 全卡行。
       expect(activeHits.every((h) => h.sourceKind === 'setting_card')).toBe(true);
@@ -887,50 +1042,48 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
         `[retrievalScale] ③ CR-005：未过滤 KNN top-40 全 deprecated（饥饿几何实锤，8.7 补偿形态必塌缩）；` +
           `status:'active' 检索召回 ${activeHits.length}/${PAWN_ACTIVE} = 基线（完全）——KNN 内 metadata 预剪枝生效`,
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it('③b 目录面排除：catalog total 只含实体行（chunk/摘要不淹没）+ get_entry 对 chunk id miss', () => {
-    const catalog = listCatalogEntries(PID!, { offset: 0, limit: 100 });
-    // 实体 = 60 卡 + 2 setting_md；数百 chunk 行 + 400 摘要行不进目录。
-    expect(catalog.total).toBe(PAWN_ACTIVE + PAWN_DEPRECATED + MISC_CARDS + SETTING_DOCS.length);
-    expect(catalog.rows).toHaveLength(catalog.total);
-    expect(catalog.rows.every((r) => r.entryType !== 'chapter' && r.entryType !== 'chapter_summary')).toBe(true);
+    it('③b 目录面排除：catalog total 只含实体行（chunk/摘要不淹没）+ get_entry 对 chunk id miss', () => {
+      const catalog = listCatalogEntries(PID!, { offset: 0, limit: 100 });
+      // 实体 = 60 卡 + 2 setting_md；数百 chunk 行 + 400 摘要行不进目录。
+      expect(catalog.total).toBe(PAWN_ACTIVE + PAWN_DEPRECATED + MISC_CARDS + SETTING_DOCS.length);
+      expect(catalog.rows).toHaveLength(catalog.total);
+      expect(
+        catalog.rows.every((r) => r.entryType !== 'chapter' && r.entryType !== 'chapter_summary'),
+      ).toBe(true);
 
-    // get_entry：chunk entry_id 友好 miss（正文核对走 chapter_read + 段级出处）；卡正常下钻。
-    expect(getCatalogEntry(PID!, chapterEntryId(PID!, chapterId(42), 0))).toBeUndefined();
-    const card = getCatalogEntry(PID!, miscCardIds[0]!);
-    expect(card).toBeDefined();
-    expect(card!.status).toBe('draft');
+      // get_entry：chunk entry_id 友好 miss（正文核对走 chapter_read + 段级出处）；卡正常下钻。
+      expect(getCatalogEntry(PID!, chapterEntryId(PID!, chapterId(42), 0))).toBeUndefined();
+      const card = getCatalogEntry(PID!, miscCardIds[0]!);
+      expect(card).toBeDefined();
+      expect(card!.status).toBe('draft');
 
-    console.log(
-      `[retrievalScale] 3b 目录排除：total=${catalog.total}（${fixtureTotalChunks} chunk 行 + ${EPISODES} 摘要行之外）；get_entry(chunk id) miss / get_entry(card) ok`,
-    );
-  });
+      console.log(
+        `[retrievalScale] 3b 目录排除：total=${catalog.total}（${fixtureTotalChunks} chunk 行 + ${EPISODES} 摘要行之外）；get_entry(chunk id) miss / get_entry(card) ok`,
+      );
+    });
 
-  it('④ gap_stats 取数规模：per-subject/per-entry 聚合行 vs 全量行数量级（行为对拍归 S5 parity suite）', () => {
-    const totalPatches = listWorldPatches(PID!).length;
-    const facts = listLastPatchFacts(PID!);
-    expect(facts).toHaveLength(6); // hero + 5 cores
-    expect(totalPatches).toBeGreaterThan(6 * 100); // 数量级差：聚合行 ≪ 全量行
+    it('④ gap_stats 取数规模：per-subject/per-entry 聚合行 vs 全量行数量级（行为对拍归 S5 parity suite）', () => {
+      const totalPatches = listWorldPatches(PID!).length;
+      const facts = listLastPatchFacts(PID!);
+      expect(facts).toHaveLength(6); // hero + 5 cores
+      expect(totalPatches).toBeGreaterThan(6 * 100); // 数量级差：聚合行 ≪ 全量行
 
-    const windows = listEpisodeStoryTimeWindows(PID!);
-    expect(windows).toHaveLength(EPISODES); // 轻列窗行 = 章数（非 summary JSON 全文行）
+      const windows = listEpisodeStoryTimeWindows(PID!);
+      expect(windows).toHaveLength(EPISODES); // 轻列窗行 = 章数（非 summary JSON 全文行）
 
-    const mentionAggs = aggregateMentionAppearance(PID!);
-    expect(mentionAggs).toHaveLength(MISC_CARDS); // per-entry 行 vs 40 全量 mention 行
+      const mentionAggs = aggregateMentionAppearance(PID!);
+      expect(mentionAggs).toHaveLength(MISC_CARDS); // per-entry 行 vs 40 全量 mention 行
 
-    console.log(
-      `[retrievalScale] ④ gap_stats 取数规模：patches ${totalPatches} 行 → per-subject ${facts.length} 行；` +
-        `章摘要 ${windows.length} 轻列窗行；mention ${MISC_CARDS * 5} 行 → per-entry ${mentionAggs.length} 行` +
-        `（deep-equal 对拍由 gapStatsFetchParity.test.ts 守，本站只证规模）`,
-    );
-  });
+      console.log(
+        `[retrievalScale] ④ gap_stats 取数规模：patches ${totalPatches} 行 → per-subject ${facts.length} 行；` +
+          `章摘要 ${windows.length} 轻列窗行；mention ${MISC_CARDS * 5} 行 → per-entry ${mentionAggs.length} 行` +
+          `（deep-equal 对拍由 gapStatsFetchParity.test.ts 守，本站只证规模）`,
+      );
+    });
 
-  it(
-    '⑥ chunk 索引管线：行数 = Σ分块数 + hash-skip 零重嵌（embed 计数）+ 章删除 orphan 清行',
-    async () => {
+    it('⑥ chunk 索引管线：行数 = Σ分块数 + hash-skip 零重嵌（embed 计数）+ 章删除 orphan 清行', async () => {
       const db = getDb();
       // 行数一致性：真 reindexChapter 灌库行数 = S2 分块器期望（ch_ 前缀章，不含扩量 xpad 行）。
       const chapterRows = (
@@ -944,32 +1097,25 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
       const chapterVecRows = (
         db
           .prepare(
-            "SELECT COUNT(*) AS n FROM entry_vec WHERE project_id=? AND source_kind='chapter' AND substr(entry_id, ?, 4)=':ch_'",
+            "SELECT COUNT(*) AS n FROM closure_vector_payload WHERE lane='entry' AND retired=0 AND owner_hash IS NOT NULL AND substr(entry_id, ?, 4)=':ch_'",
           )
-          .get(PID!, PID!.length + 1) as { n: number }
+          .get(PID!.length + 1) as { n: number }
       ).n;
       expect(chapterVecRows).toBe(fixtureTotalChunks);
 
-      // 章重写幂等：同组料重跑 → hash-skip，embedBatch 零新增（stub 调用计数）。
+      // 章重写幂等：同组料重跑 → hash-skip，embed 零新增（stub 调用计数）。
       const batchesBefore = chapterEmbedBatches;
+      activeEmbedPhase = 'chapter';
       for (const i of [0, 100, 200]) {
-        const res = await reindexChapter(PID!, PROJECT_DIR, chapterId(i), {
-          resolveModel: () => stubModel(),
-          embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-            chapterEmbedBatches += 1;
-            return texts.map(stubVec);
-          },
-        });
+        const res = await reindexChapter(PID!, PROJECT_DIR, chapterId(i));
         expect(res.outcome).toBe('hash-skip');
       }
       expect(chapterEmbedBatches).toBe(batchesBefore);
 
       // 章删除 orphan 清行：文件 unlink → reindex → 行清（entry + vec + FTS trigger）。
       rmSync(path.join(PROJECT_DIR, 'chapters', `${chapterId(398)}.md`));
-      const del = await reindexChapter(PID!, PROJECT_DIR, chapterId(398), {
-        resolveModel: () => stubModel(),
-        embedBatch: async (_m: ResolvedModel, texts: string[]) => texts.map(stubVec),
-      });
+      const del = await reindexChapter(PID!, PROJECT_DIR, chapterId(398));
+      activeEmbedPhase = 'query';
       expect(del.outcome).toBe('missing');
       const afterRows = (
         db
@@ -980,10 +1126,11 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
       ).n;
       expect(afterRows).toBe(0);
       const afterVec = (
-        db.prepare('SELECT COUNT(*) AS n FROM entry_vec WHERE project_id=? AND entry_id LIKE ?').get(
-          PID!,
-          `${PID}:${chapterId(398)}#%`,
-        ) as { n: number }
+        db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM closure_vector_payload WHERE lane='entry' AND retired=0 AND owner_hash IS NOT NULL AND entry_id LIKE ?",
+          )
+          .get(`${PID}:${chapterId(398)}#%`) as { n: number }
       ).n;
       expect(afterVec).toBe(0);
 
@@ -994,13 +1141,9 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
         `[retrievalScale] ⑥ chunk 管线：${EPISODES} 章 → ${fixtureTotalChunks} 行（= Σ分块数，entry+vec+FTS 三面一致）；` +
           `hash-skip 零重嵌（embed 批 ${batchesBefore} 不变）；ch_398 unlink → 清行；交错灌库循环 ${Math.round(chapterLoopMs)}ms（${(chapterLoopMs / EPISODES).toFixed(1)}ms/章，stub embed，记录性）`,
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    '⑦ F 块观测与判定：cognition/presence 折叠输入量 + P95 + 载波 payload/fetch → 阈值闸结论（S7 条件站依据）',
-    () => {
+    it('⑦ F 块观测与判定：cognition/presence 折叠输入量 + P95 + 载波 payload/fetch → 阈值闸结论（S7 条件站依据）', () => {
       // 投影采样：20 个 at 点（fetch〔S5 轴预过滤〕+ fold 合计 = 消费者真实成本形态）。
       const ats = Array.from({ length: 20 }, (_, k) => (k * 20 + 19) * 100 + 10);
       const cognitionMs: number[] = [];
@@ -1042,7 +1185,12 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
       const payloadBytes = Buffer.byteLength(JSON.stringify(allPatches), 'utf8');
       expect(allPatches.length).toBe(EPISODES * 12);
 
-      const verdict = evaluateRetrievalScaleGate({ cognitionP95Ms: cognitionP95, presenceP95Ms: presenceP95, payloadBytes, fullFetchMs });
+      const verdict = evaluateRetrievalScaleGate({
+        cognitionP95Ms: cognitionP95,
+        presenceP95Ms: presenceP95,
+        payloadBytes,
+        fullFetchMs,
+      });
       console.log(
         `[retrievalScale] F-block: projection P95=cognition ${cognitionP95.toFixed(2)}ms / presence ${presenceP95.toFixed(2)}ms ` +
           `(>20ms? ${verdict.checkpointNeeded ? 'YES → S7 checkpoint' : 'no → checkpoint 不触发'}), ` +
@@ -1064,12 +1212,20 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
 
       // 判定闸牙齿（纯函数边界：超阈输入必翻转——供 S7 复用时的行为锚）。
       expect(
-        evaluateRetrievalScaleGate({ cognitionP95Ms: 999, presenceP95Ms: 0, payloadBytes: 1, fullFetchMs: 1 })
-          .checkpointNeeded,
+        evaluateRetrievalScaleGate({
+          cognitionP95Ms: 999,
+          presenceP95Ms: 0,
+          payloadBytes: 1,
+          fullFetchMs: 1,
+        }).checkpointNeeded,
       ).toBe(true);
       expect(
-        evaluateRetrievalScaleGate({ cognitionP95Ms: 0, presenceP95Ms: 0, payloadBytes: 6 * 1024 * 1024, fullFetchMs: 1 })
-          .windowNarrowingNeeded,
+        evaluateRetrievalScaleGate({
+          cognitionP95Ms: 0,
+          presenceP95Ms: 0,
+          payloadBytes: 6 * 1024 * 1024,
+          fullFetchMs: 1,
+        }).windowNarrowingNeeded,
       ).toBe(true);
       expect(
         evaluateRetrievalScaleGate({
@@ -1079,17 +1235,15 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
           fullFetchMs: SCALE_GATE_THRESHOLDS.fullFetchMs,
         }).maintainDefer,
       ).toBe(true); // 恰等阈值 = 达标（> 才触发）
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    '⑤ 延迟 + 规模曲线（1k/实际/5k/20k/50k）+ 50k 全查询比率宽上限（≤ max(5k×15, 5s)）+ ANN 记档外推',
-    async () => {
+    it('⑤ 延迟 + 规模曲线（1k/实际/5k/20k/50k）+ 50k 全查询比率宽上限（≤ max(5k×15, 5s)）+ ANN 记档外推', async () => {
+      ensureBenchmarkEntryVec();
       const q = floatArrayToBuffer(queryVec('curve:q')); // 独立簇心（不命中任何实体——纯扫描成本）
 
       // 曲线点 1k：专属 partition（vec0 KNN 按 project_id 隔离扫描面；raw KNN 不 JOIN）。
       seedCurvePartition(PID_K1, 1000);
+      expandVecPoolTo(baseVecRows);
       const curve: Array<{ label: string; rows: number; ms: number }> = [
         { label: '1k', rows: vecRowCount(PID_K1), ms: knnMedianMs(PID_K1, q) },
         { label: `实际档(${EPISODES}章)`, rows: vecRowCount(PID!), ms: knnMedianMs(PID!, q) },
@@ -1098,16 +1252,14 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
       const medianFullSearchMs = async (): Promise<{ medianMs: number; hits: number }> => {
         const times: number[] = [];
         let hits = 0;
+        activeQueryCluster = 'ch:007';
         for (let r = 0; r < 5; r++) {
           const t0 = performance.now();
-          const res = await searchClosure(PID!, '针语007', { k: 10 }, {
-            resolveModel: () => stubModel(),
-            embed: async () => queryVec('ch:007'),
-            resolveRerankModel: () => null,
-          });
+          const res = await searchClosure(PID!, '针语007', { k: 10 });
           times.push(performance.now() - t0);
           hits = res.length;
         }
+        activeQueryCluster = undefined;
         return { medianMs: median(times), hits };
       };
 
@@ -1149,7 +1301,6 @@ describe.skipIf(!sqliteUsable)('retrieval 合成规模压测（Story 8.3 S6 — 
         `[retrievalScale] ANN 记档：sqlite-vec 暴力 50k×1024 实测 ${knn50k.toFixed(1)}ms，线性外推 100k≈${extrapolate(100_000).toFixed(0)}ms / 1M≈${extrapolate(1_000_000).toFixed(0)}ms —— ` +
           `引 2026-07-23 选型复核裁决（维持 sqlite-vec 暴力、不换不等）+ 本次实测背书 → 「ANN 不需要」（数据供 8.3 定案注记落 epics，本站不写 epics）`,
       );
-    },
-    300_000,
-  );
-});
+    }, 300_000);
+  },
+);

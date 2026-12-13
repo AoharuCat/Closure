@@ -10,11 +10,7 @@
  * Run: `cd apps/desktop/client/ui && npx vitest run linePalette`
  */
 import { describe, expect, it } from 'vitest';
-import {
-  LINE_PALETTE_SIZE,
-  hashLineId,
-  lineHueIndex,
-} from '../src/features/structure/linePalette';
+import { LINE_PALETTE_SIZE, hashLineId, lineHueIndex } from '../src/features/structure/linePalette';
 
 describe('linePalette（08-26 批 1.1：12 hue 等响度线色板）', () => {
   it('色板大小 = 12（镜像 structure.css --viz-line-0..11——改一处须同步另一处）', () => {
@@ -54,7 +50,7 @@ describe('linePalette（08-26 批 1.1：12 hue 等响度线色板）', () => {
       Array.from({ length: len }, () => String.fromCodePoint(base + (next() % 200))).join('');
     const corpus = [
       ...Array.from({ length: 400 }, () => sample(1 + (next() % 60), 0x4e00)),
-      ...Array.from({ length: 100 }, () => sample(120, 0xd800 - 512)),   // 代理区附近
+      ...Array.from({ length: 100 }, () => sample(120, 0xd800 - 512)), // 代理区附近
       ...Array.from({ length: 50 }, () => `${next()}`.repeat(1 + (next() % 40))),
     ];
     for (const id of corpus) {

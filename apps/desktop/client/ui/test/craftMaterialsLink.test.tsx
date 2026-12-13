@@ -31,7 +31,12 @@ import { MaterialRow } from '../src/features/materials/MaterialRow';
 import { MaterialsPage } from '../src/features/materials/MaterialsPage';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import type { CraftDistillLedger, CraftDistillRunInput, CraftDistillRunResult, MaterialSummary } from '@orison/shared-contracts';
+import type {
+  CraftDistillLedger,
+  CraftDistillRunInput,
+  CraftDistillRunResult,
+  MaterialSummary,
+} from '@closure/shared-contracts';
 import type { CraftDistillBadge } from '../src/features/craft/craftView';
 
 function summaryFixture(over: Partial<MaterialSummary> = {}): MaterialSummary {
@@ -70,21 +75,25 @@ const runDistillSpy = vi.fn(
 );
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    listMaterials: vi.fn(async () => [summaryFixture()]),
-    getMaterial: vi.fn(async () => null),
-    deleteMaterial: vi.fn(async () => ({ ok: true })),
-    reingestMaterial: vi.fn(async () => ({ ok: true, outcome: 'reused', materialId: 'm' })),
-    importMaterials: vi.fn(),
-    updateMaterialProvenance: vi.fn(),
-    updateMaterialName: vi.fn(),
-    onMaterialChanged: () => () => {},
-    pathForFile: vi.fn(() => ''),
-    readFile: vi.fn(async () => null),
-    showItemInFolder: vi.fn(),
-    craftDistillRun: runDistillSpy,
-    craftDistillStatus: vi.fn(async () => []),
-    onCraftDistillProgress: () => () => {},
+  (window as any).closureDesktop = {
+    assets: {
+      getGlobalMaterialLibraryStatus: vi.fn(async () => ({ state: 'ready' as const })),
+      listMaterials: vi.fn(async () => [summaryFixture()]),
+      getMaterial: vi.fn(async () => null),
+      deleteMaterial: vi.fn(async () => ({ ok: true })),
+      reingestMaterial: vi.fn(async () => ({ ok: true, outcome: 'reused', materialId: 'm' })),
+      importMaterials: vi.fn(),
+      updateMaterialProvenance: vi.fn(),
+      updateMaterialName: vi.fn(),
+      onMaterialChanged: () => () => {},
+    },
+    fs: { pathForFile: vi.fn(() => ''), readFile: vi.fn(async () => null) },
+    system: { showItemInFolder: vi.fn() },
+    craft: {
+      craftDistillRun: runDistillSpy,
+      craftDistillStatus: vi.fn(async () => []),
+      onCraftDistillProgress: () => () => {},
+    },
   };
 }
 

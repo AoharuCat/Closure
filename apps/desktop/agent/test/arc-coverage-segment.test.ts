@@ -36,7 +36,11 @@ function capabilityOnly(system: string): string {
 
 /** 合法 character 卡（过 assetCardsSchema discriminatedUnion）。 */
 const CHAR_CARD = {
-  id: 'char-1', type: 'character', name: '林昭', tier: 'core', summary: '落魄贵女',
+  id: 'char-1',
+  type: 'character',
+  name: '林昭',
+  tier: 'core',
+  summary: '落魄贵女',
   narrative: { storyFunction: '主角' },
   desireAndBottomline: { coreDesire: '夺回家产' },
   personality: { coreTraits: ['隐忍'] },
@@ -79,12 +83,33 @@ describe('Story 8.5 — 角色弧设计引导段 + 弧覆盖三态段注入', { 
   /** runLoop generate 捕获投影：1 参 messages（取注记）+ 2 参 system（取能力段隔离段）。 */
   type TurnMessage = { kind?: string; content: string };
 
-  async function runTurn(expectTurn: (system: string, note: TurnMessage | undefined) => void): Promise<void> {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn(async (messages: TurnMessage[], system: string) => {
-      expectTurn(system, messages.find((m) => m.kind === 'session_state_note'));
-      return { content: 'ok', finishReason: 'stop' };
-    });
+  async function runTurn(
+    expectTurn: (system: string, note: TurnMessage | undefined) => void,
+  ): Promise<void> {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    // 9.6 W4：研究预检判定车道（taskType='research-precheck'）先于 runLoop——回非 JSON 降级
+    //（零占位），不进 expectTurn 捕获；计数锚对话车道（dialogueCalls）非 generate 总调用
+    //（methodology-judge 车道零候选本就不触发）。
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: TurnMessage[],
+        system: string,
+        _tools: unknown,
+        _abort: unknown,
+        opts?: { taskType?: string },
+      ) => {
+        if (opts?.taskType === 'research-precheck') {
+          return { content: 'not-json', finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        expectTurn(
+          system,
+          messages.find((m) => m.content.includes('<session_state readonly=\"true\">')),
+        );
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
     await runtime.sendMessage({
@@ -92,7 +117,7 @@ describe('Story 8.5 — 角色弧设计引导段 + 弧覆盖三态段注入', { 
       content: 'Design arc.',
       abortSignal: new AbortController().signal,
     });
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   }
 
   // ── 能力段（system 恒定区常驻，AC7：主动提议指令 + timing 双态行 + 婉拒克制指令）──
@@ -178,7 +203,9 @@ describe('Story 8.5 — 角色弧设计引导段 + 弧覆盖三态段注入', { 
       name: 'Test',
       asset_cards: [CHAR_CARD],
       growth_curve: [curve('char-1')],
-      episode_outlines: [episode('ep1', 0, ['char-2', 'char-3', 'char-4', 'char-5', 'char-6', 'char-7', 'char-8'])],
+      episode_outlines: [
+        episode('ep1', 0, ['char-2', 'char-3', 'char-4', 'char-5', 'char-6', 'char-7', 'char-8']),
+      ],
     });
     await runTurn((_system, note) => {
       expect(note?.content).toContain('此处列前 5 条 / 共 7 条');

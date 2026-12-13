@@ -1,5 +1,8 @@
-import { Agent } from 'undici';
+import { Agent, ProxyAgent } from 'undici';
+import { safeJsonParse } from '@closure/shared-contracts';
 import { ProtocolHttpError } from './errors';
+import { mergeHeadersCaseInsensitive } from './headers';
+import { adaptUndiciDispatcherForRuntimeFetch } from './unifiedTransport';
 
 export type JsonRequestOptions = {
   url: string;
@@ -15,6 +18,8 @@ export type JsonRequestOptions = {
    * byte-identical to the pre-子3 shape (zero passthrough when unused).
    */
   dispatcher?: unknown;
+  /** Optional per-request fetch override (e.g. Electron `systemFetch` for OS proxy / Keychain CA). */
+  fetch?: typeof globalThis.fetch;
 };
 
 /**
@@ -24,17 +29,170 @@ export type JsonRequestOptions = {
  * only as the per-request `dispatcher` init field of keys that explicitly set
  * verifySsl / requests that pass insecure. Pure JS (no native rebuild face).
  */
+export type ProtocolHttpProxyDecision =
+  | { readonly mode: 'direct' }
+  | { readonly mode: 'proxy'; readonly proxyUrl: string; readonly token?: string };
+
+export type ProtocolHttpProxyResolver = (
+  targetUrl: string,
+) => ProtocolHttpProxyDecision | undefined;
+
 let insecureAgent: Agent | undefined;
+let protocolFetchOverride: typeof globalThis.fetch | undefined;
+let protocolHttpProxyResolver: ProtocolHttpProxyResolver | undefined;
+const proxyAgentCache = new Map<string, ProxyAgent>();
 
 export function getInsecureDispatcher(): Agent {
-  insecureAgent ??= new Agent({ connect: { rejectUnauthorized: false } });
+  insecureAgent ??= adaptUndiciDispatcherForRuntimeFetch(
+    new Agent({ connect: { rejectUnauthorized: false } }),
+  );
   return insecureAgent;
+}
+
+/**
+ * Installs an optional process-wide HTTP/HTTPS proxy resolver (wired by desktop shell's
+ * `appProxyManager`) so `verifySsl: true` (`insecure` dispatcher) requests do not drop
+ * app-level HTTP/HTTPS proxies or credentials when falling back to undici/Node fetch.
+ */
+export function setProtocolHttpProxyResolver(
+  resolver: ProtocolHttpProxyResolver | undefined,
+): void {
+  protocolHttpProxyResolver = resolver;
+  if (!resolver) {
+    proxyAgentCache.clear();
+  }
+}
+
+/**
+ * Installs an optional process-wide fetch hook (e.g. Electron `systemFetch` so
+ * macOS CFNetwork system proxy and Keychain custom root CAs are honored).
+ * Pass `undefined` to restore default `globalThis.fetch`.
+ */
+export function setProtocolFetch(fetchFn: typeof globalThis.fetch | undefined): void {
+  protocolFetchOverride = fetchFn;
+}
+
+function matchesEnvNoProxy(targetHost: string, rawNoProxy: string | undefined): boolean {
+  if (!rawNoProxy) return false;
+  const host = targetHost.replace(/^\[|\]$/g, '').toLowerCase();
+  for (const rawPattern of rawNoProxy.split(/[\s,]+/)) {
+    const pattern = rawPattern.trim().toLowerCase();
+    if (!pattern) continue;
+    if (pattern === '*') return true;
+    const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(pattern);
+    const singleColonPort = !bracketed ? /^([^:]+):\d+$/.exec(pattern) : null;
+    const pHost = bracketed ? bracketed[1]! : singleColonPort ? singleColonPort[1]! : pattern;
+    if (!pHost) continue;
+    if (pHost === host) return true;
+    if (pHost.startsWith('*.') && (host.endsWith(pHost.slice(1)) || host === pHost.slice(2)))
+      return true;
+    if (pHost.startsWith('.') && (host.endsWith(pHost) || host === pHost.slice(1))) return true;
+    if (host.endsWith(`.${pHost}`)) return true;
+  }
+  return false;
+}
+
+function getCachedProxyAgent(proxyUrl: string, insecure: boolean, token?: string): ProxyAgent {
+  const cacheKey = `${proxyUrl}|insecure=${insecure ? '1' : '0'}|auth=${token ? Buffer.from(token).toString('base64url') : ''}`;
+  let agent = proxyAgentCache.get(cacheKey);
+  if (!agent) {
+    if (proxyAgentCache.size >= 8) {
+      const oldest = proxyAgentCache.keys().next().value;
+      if (oldest !== undefined) proxyAgentCache.delete(oldest);
+    }
+    agent = adaptUndiciDispatcherForRuntimeFetch(
+      new ProxyAgent({
+        uri: proxyUrl,
+        ...(token ? { token } : {}),
+        ...(insecure ? { requestTls: { rejectUnauthorized: false } } : {}),
+      }),
+    );
+    proxyAgentCache.set(cacheKey, agent);
+  }
+  return agent;
+}
+
+/**
+ * Resolves a cached undici `ProxyAgent` from standard `HTTPS_PROXY`/`HTTP_PROXY`
+ * environment variables (honoring `NO_PROXY`) for non-Electron Node callers.
+ * Returns `undefined` when no HTTP/HTTPS proxy applies so `init` stays clean.
+ */
+export function resolveProxyDispatcherForUrl(
+  url: string,
+  opts: { env?: NodeJS.ProcessEnv; insecure?: boolean; token?: string } = {},
+): ProxyAgent | undefined {
+  const env = opts.env ?? process.env;
+  if (!opts.env && env.VITEST) return undefined;
+  let parsedTarget: URL;
+  try {
+    parsedTarget = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') return undefined;
+  if (matchesEnvNoProxy(parsedTarget.hostname, env.NO_PROXY ?? env.no_proxy)) return undefined;
+  const rawProxy =
+    parsedTarget.protocol === 'https:'
+      ? (env.HTTPS_PROXY ?? env.https_proxy ?? env.HTTP_PROXY ?? env.http_proxy)
+      : (env.HTTP_PROXY ?? env.http_proxy ?? env.HTTPS_PROXY ?? env.https_proxy);
+  if (!rawProxy?.trim()) return undefined;
+  let parsedProxy: URL;
+  try {
+    parsedProxy = new URL(rawProxy.trim());
+  } catch {
+    return undefined;
+  }
+  if (parsedProxy.protocol !== 'http:' && parsedProxy.protocol !== 'https:') return undefined;
+  return getCachedProxyAgent(parsedProxy.href, opts.insecure === true, opts.token);
+}
+
+/**
+ * Upgrades an insecure (`verifySsl: true`) undici dispatcher to a proxy-aware
+ * insecure `ProxyAgent` when an HTTP/HTTPS proxy applies (app-level resolver or env),
+ * so disabling SSL verification never drops HTTP/HTTPS proxies.
+ */
+export function resolveEffectiveDispatcherForUrl(url: string, dispatcher: unknown): unknown {
+  if (dispatcher === undefined) return undefined;
+  if (insecureAgent && dispatcher === insecureAgent) {
+    const decision = protocolHttpProxyResolver?.(url);
+    if (decision?.mode === 'direct') {
+      return dispatcher;
+    }
+    if (decision?.mode === 'proxy') {
+      try {
+        const parsedProxy = new URL(decision.proxyUrl);
+        if (parsedProxy.protocol === 'http:' || parsedProxy.protocol === 'https:') {
+          return getCachedProxyAgent(parsedProxy.href, true, decision.token);
+        }
+      } catch {
+        // Fall through to insecure direct dispatcher on malformed proxy URL
+      }
+    }
+    const envProxyAgent = resolveProxyDispatcherForUrl(url, { insecure: true });
+    if (envProxyAgent) return envProxyAgent;
+  }
+  return dispatcher;
+}
+
+export function resolveActiveFetch(
+  explicitFetch: typeof globalThis.fetch | undefined,
+  hasDispatcher: boolean,
+): typeof globalThis.fetch {
+  if (hasDispatcher) return globalThis.fetch;
+  if (explicitFetch) return explicitFetch;
+  return protocolFetchOverride ?? globalThis.fetch;
 }
 
 /** Attach the non-standard `dispatcher` field onto a fetch init (mutates; no-op for undefined). */
 function applyDispatcher(init: RequestInit, dispatcher: unknown): void {
   if (dispatcher === undefined) return;
-  (init as { dispatcher?: unknown }).dispatcher = dispatcher;
+  const adapted =
+    dispatcher &&
+    typeof dispatcher === 'object' &&
+    typeof (dispatcher as { dispatch?: unknown }).dispatch === 'function'
+      ? adaptUndiciDispatcherForRuntimeFetch(dispatcher as { dispatch: (...args: any[]) => any })
+      : dispatcher;
+  (init as { dispatcher?: unknown }).dispatcher = adapted;
 }
 
 function trimTrailingSlash(value: string): string {
@@ -58,21 +216,32 @@ export async function postJson<T>({
   body,
   signal,
   dispatcher,
+  fetch: fetchOverride,
 }: JsonRequestOptions): Promise<T> {
   const init: RequestInit = {
     method,
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: mergeHeadersCaseInsensitive({ 'content-type': 'application/json' }, headers),
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   };
-  applyDispatcher(init, dispatcher);
-  const response = await fetch(url, init);
+  const effectiveDispatcher =
+    resolveEffectiveDispatcherForUrl(url, dispatcher) ??
+    (!fetchOverride && !protocolFetchOverride ? resolveProxyDispatcherForUrl(url) : undefined);
+  applyDispatcher(init, effectiveDispatcher);
+  const response = await resolveActiveFetch(fetchOverride, effectiveDispatcher !== undefined)(
+    url,
+    init,
+  );
 
   const text = await response.text();
   const parsed = text ? safeParseJson(text) : null;
 
   if (!response.ok) {
-    throw new ProtocolHttpError(httpErrorMessage(parsed, response.status), response.status, text.slice(0, 500));
+    throw new ProtocolHttpError(
+      httpErrorMessage(parsed, response.status),
+      response.status,
+      text.slice(0, 500),
+    );
   }
 
   return parsed as T;
@@ -83,10 +252,23 @@ export async function getJson<T>({
   headers = {},
   signal,
   dispatcher,
-}: { url: string; headers?: Record<string, string>; signal?: AbortSignal; dispatcher?: unknown }): Promise<T> {
+  fetch: fetchOverride,
+}: {
+  url: string;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  dispatcher?: unknown;
+  fetch?: typeof globalThis.fetch;
+}): Promise<T> {
   const init: RequestInit = { method: 'GET', headers, signal };
-  applyDispatcher(init, dispatcher);
-  const response = await fetch(url, init);
+  const effectiveDispatcher =
+    resolveEffectiveDispatcherForUrl(url, dispatcher) ??
+    (!fetchOverride && !protocolFetchOverride ? resolveProxyDispatcherForUrl(url) : undefined);
+  applyDispatcher(init, effectiveDispatcher);
+  const response = await resolveActiveFetch(fetchOverride, effectiveDispatcher !== undefined)(
+    url,
+    init,
+  );
   const text = await response.text();
   const parsed = text ? safeParseJson(text) : null;
 
@@ -101,13 +283,7 @@ export async function getJson<T>({
   return parsed as T;
 }
 
-function safeParseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
+const safeParseJson = safeJsonParse;
 
 /**
  * Shared non-2xx message extraction: prefer the OpenAI-style
@@ -115,7 +291,10 @@ function safeParseJson(text: string): unknown {
  */
 function httpErrorMessage(parsed: unknown, status: number): string {
   const looksLikeError =
-    typeof parsed === 'object' && parsed !== null && 'error' in parsed && (parsed as any).error &&
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    'error' in parsed &&
+    (parsed as any).error &&
     typeof (parsed as any).error === 'object';
   if (looksLikeError && typeof (parsed as any).error.message === 'string') {
     return (parsed as any).error.message;
@@ -134,12 +313,14 @@ export async function postMultipart<T>({
   formData,
   signal,
   dispatcher,
+  fetch: fetchOverride,
 }: {
   url: string;
   headers?: Record<string, string>;
   formData: FormData;
   signal?: AbortSignal;
   dispatcher?: unknown;
+  fetch?: typeof globalThis.fetch;
 }): Promise<T> {
   const init: RequestInit = {
     method: 'POST',
@@ -147,14 +328,24 @@ export async function postMultipart<T>({
     body: formData,
     signal,
   };
-  applyDispatcher(init, dispatcher);
-  const response = await fetch(url, init);
+  const effectiveDispatcher =
+    resolveEffectiveDispatcherForUrl(url, dispatcher) ??
+    (!fetchOverride && !protocolFetchOverride ? resolveProxyDispatcherForUrl(url) : undefined);
+  applyDispatcher(init, effectiveDispatcher);
+  const response = await resolveActiveFetch(fetchOverride, effectiveDispatcher !== undefined)(
+    url,
+    init,
+  );
 
   const text = await response.text();
   const parsed = text ? safeParseJson(text) : null;
 
   if (!response.ok) {
-    throw new ProtocolHttpError(httpErrorMessage(parsed, response.status), response.status, text.slice(0, 500));
+    throw new ProtocolHttpError(
+      httpErrorMessage(parsed, response.status),
+      response.status,
+      text.slice(0, 500),
+    );
   }
 
   return parsed as T;
@@ -195,6 +386,8 @@ export type SseRequestOptions = {
   signal?: AbortSignal;
   /** undici dispatcher passthrough (09-12 子3 verifySsl) — see JsonRequestOptions.dispatcher. */
   dispatcher?: unknown;
+  /** Optional per-request fetch override. */
+  fetch?: typeof globalThis.fetch;
   /**
    * Called for every complete frame. Return `'stop'` to gracefully end the
    * read loop early (CR-T1-003): terminal frames like Anthropic's
@@ -218,21 +411,35 @@ export async function postSse({
   body,
   signal,
   dispatcher,
+  fetch: fetchOverride,
   onEvent,
 }: SseRequestOptions): Promise<void> {
   const init: RequestInit = {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...headers },
+    headers: mergeHeadersCaseInsensitive(
+      { 'content-type': 'application/json', accept: 'text/event-stream' },
+      headers,
+    ),
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   };
-  applyDispatcher(init, dispatcher);
-  const response = await fetch(url, init);
+  const effectiveDispatcher =
+    resolveEffectiveDispatcherForUrl(url, dispatcher) ??
+    (!fetchOverride && !protocolFetchOverride ? resolveProxyDispatcherForUrl(url) : undefined);
+  applyDispatcher(init, effectiveDispatcher);
+  const response = await resolveActiveFetch(fetchOverride, effectiveDispatcher !== undefined)(
+    url,
+    init,
+  );
 
   if (!response.ok) {
     const text = await response.text();
     const parsed = text ? safeParseJson(text) : null;
-    throw new ProtocolHttpError(httpErrorMessage(parsed, response.status), response.status, text.slice(0, 500));
+    throw new ProtocolHttpError(
+      httpErrorMessage(parsed, response.status),
+      response.status,
+      text.slice(0, 500),
+    );
   }
   if (!response.body) {
     throw new ProtocolHttpError('Provider returned an empty SSE body', 502);
@@ -322,8 +529,7 @@ class SseFramer {
 function findLineTerminator(buffer: string): { end: number; next: number } | null {
   const nl = buffer.indexOf('\n');
   const cr = buffer.indexOf('\r');
-  let earliest: { end: number; next: number } | null =
-    nl === -1 ? null : { end: nl, next: nl + 1 };
+  let earliest: { end: number; next: number } | null = nl === -1 ? null : { end: nl, next: nl + 1 };
   if (cr !== -1 && (earliest === null || cr < earliest.end)) {
     if (cr === buffer.length - 1) return null; // possible `\r\n` split across chunks
     earliest = buffer[cr + 1] === '\n' ? { end: cr, next: cr + 2 } : { end: cr, next: cr + 1 };

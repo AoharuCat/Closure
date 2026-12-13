@@ -1,0 +1,228 @@
+[
+  {
+    "id": "closure.audit-redline.explicit-genitalia-fluid",
+    "namespace": "audit.platform-redline",
+    "title": "机审红线：露骨生理直白词",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "all" },
+    "note": "公开发布平台（起点/晋江/番茄等）一级封禁高危词。公开章建议使用环境意象比喻或肩颈手腕安全区错位转译；内部观赏可切换 12.5 解限章或纯 R18 模式。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "audit-redline:explicit-organ-fluid",
+      "importedFrom": "closure-platform-compliance"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["阴茎|阴道|肉棒|蜜穴|花穴|嫩穴|淫穴|龟头|阴蒂|肉壁|精液|爱液|淫水|射精|内射|潮吹"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "相贴处传来的灼人温度",
+        "指节陷进锦缎被面的力道",
+        "屏风内骤然急促的呼吸声",
+        "烛火在帐幔上晃出的交叠暗影",
+        "攥紧衣袖时颤抖的指尖"
+      ]
+    },
+    "suggestions": [
+      "相贴处传来的灼人温度",
+      "指节陷进锦缎被面的力道",
+      "屏风内骤然急促的呼吸声",
+      "烛火在帐幔上晃出的交叠暗影",
+      "攥紧衣袖时颤抖的指尖"
+    ]
+  },
+  {
+    "id": "closure.audit-redline.below-neck-intimate-cooccur",
+    "namespace": "audit.platform-redline",
+    "title": "机审红线：部位×动作共现",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "all" },
+    "note": "30字窗口内出现“颈部以下敏感部位词 × 露骨抚弄/摩擦动词”共现簇，极易触发平台机审卡章打回。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "audit-redline:body-action-cooccurrence",
+      "importedFrom": "closure-platform-compliance"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "(?:酥胸|雪乳|乳尖|乳晕|双峰|大腿内侧|腿根|腿心|臀缝|私处|下体|小腹下方)[^。！？!?\\n]{0,24}(?:揉捏|吮吸|舔舐|顶弄|摩挲|挺身|抽送|厮磨|探入)",
+        "(?:揉捏|吮吸|舔舐|顶弄|挺身撞击|探入)[^。！？!?\\n]{0,20}(?:酥胸|雪乳|乳尖|大腿内侧|腿心|私处|下体)"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "温热的指腹擦过她腕间急促跳动的脉搏，隔着薄薄衣袖轻轻拢紧",
+        "气息拂过耳廓与后颈碎发，惹得她猛地攥紧了身侧的衣角",
+        "掌心扣在她肩头将人带近半寸，衣料摩挲间全是压不住的热意",
+        "窗外急雨打得芭蕉叶阵阵轻颤，室内的烛芯啪地爆开一朵灯花",
+        "他低头抵着她的额角，指尖顺着手背滑入指缝寸寸扣紧"
+      ]
+    },
+    "suggestions": [
+      "温热的指腹擦过她腕间急促跳动的脉搏，隔着薄薄衣袖轻轻拢紧",
+      "气息拂过耳廓与后颈碎发，惹得她猛地攥紧了身侧的衣角",
+      "掌心扣在她肩头将人带近半寸，衣料摩挲间全是压不住的热意",
+      "窗外急雨打得芭蕉叶阵阵轻颤，室内的烛芯啪地爆开一朵灯花",
+      "他低头抵着她的额角，指尖顺着手背滑入指缝寸寸扣紧"
+    ]
+  },
+  {
+    "id": "closure.audit-redline.full-nudity-undressing",
+    "namespace": "audit.platform-redline",
+    "title": "机审预警：全裸褪尽衣衫词",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "all" },
+    "note": "公开发布章写“褪尽衣衫/一丝不挂”极易触发人工复审打回，建议改用“衣饰半遮与阻力留白法”。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "audit-redline:full-nudity",
+      "importedFrom": "closure-platform-compliance"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["一丝不挂|赤身裸体|寸缕不着|褪尽(?:了)?衣衫|剥光(?:了)?衣物|浑身赤裸"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "外袍松散地搭在臂弯，只余单薄中衣贴着温热的脊背",
+        "领口微敞开半寸，露出一截泛红的锁骨",
+        "散开的衣带垂落榻沿，随呼吸轻轻晃动",
+        "雨水洇湿了薄衫袖口，隔着衣料也能触到滚烫的体温",
+        "屏风上挂着解下的外衫，内里灯影半明半昧"
+      ]
+    },
+    "suggestions": [
+      "外袍松散地搭在臂弯，只余单薄中衣贴着温热的脊背",
+      "领口微敞开半寸，露出一截泛红的锁骨",
+      "散开的衣带垂落榻沿，随呼吸轻轻晃动",
+      "雨水洇湿了薄衫袖口，隔着衣料也能触到滚烫的体温",
+      "屏风上挂着解下的外衫，内里灯影半明半昧"
+    ]
+  },
+  {
+    "id": "closure.audit-redline.explicit-act-moaning",
+    "namespace": "audit.platform-redline",
+    "title": "机审红线：露骨交欢呻吟词",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "all" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "audit-redline:explicit-act-moan",
+      "importedFrom": "closure-platform-compliance"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "翻云覆雨|鱼水之欢|交欢|云雨一番|抽插|律动撞击|娇喘连连|淫叫|浪叫|靡靡之音|春光乍泄"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "压在喉间未曾出口的破碎尾音，很快被夜雨声掩了过去",
+        "帐钩轻晃了半宿，直到窗外更漏渐歇才归于平静",
+        "红烛燃尽半截蜡泪，次日天光微亮时，他嗓音里还带着未散的沙哑",
+        "呼吸交错间谁也没再说话，只剩衣料摩挲的细碎声响",
+        "再醒来时晨光已透进窗棂，她系衣扣时才发觉错了一颗"
+      ]
+    },
+    "suggestions": [
+      "压在喉间未曾出口的破碎尾音，很快被夜雨声掩了过去",
+      "帐钩轻晃了半宿，直到窗外更漏渐歇才归于平静",
+      "红烛燃尽半截蜡泪，次日天光微亮时，他嗓音里还带着未散的沙哑",
+      "呼吸交错间谁也没再说话，只剩衣料摩挲的细碎声响",
+      "再醒来时晨光已透进窗棂，她系衣扣时才发觉错了一颗"
+    ]
+  },
+  {
+    "id": "closure.audit-redline.nonconsensual-aphrodisiac",
+    "namespace": "audit.platform-redline",
+    "title": "公开机审：药物与敏感词提示",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "all" },
+    "note": "大众网文平台公开连载高频机审敏感词提示（仅在公开连载章生效，纯 R18 与 12.5 解限章物理关闭）；公开发布章可转译为寒毒反噬、醉意微醺或契约周旋。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "audit-redline:aphrodisiac-noncon",
+      "importedFrom": "closure-platform-compliance"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["春药|催情药|合欢散|淫毒|迷奸|强奸|轮奸|下药迷晕"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "旧伤引动的烈性寒毒反噬，令他神思滚烫难抑",
+        "酒意后劲涌上来，脚步虚浮地扶住了桌沿",
+        "熏香里暗混了令人四肢倦怠的安神散",
+        "一纸契约攥在对方手里，逼得她不得不留下来周旋",
+        "内息逆行震得经脉发烫，只能借对方掌心寒意压制"
+      ]
+    },
+    "suggestions": [
+      "旧伤引动的烈性寒毒反噬，令他神思滚烫难抑",
+      "酒意后劲涌上来，脚步虚浮地扶住了桌沿",
+      "熏香里暗混了令人四肢倦怠的安神散",
+      "一纸契约攥在对方手里，逼得她不得不留下来周旋",
+      "内息逆行震得经脉发烫，只能借对方掌心寒意压制"
+    ]
+  },
+  {
+    "id": "closure.audit-redline.extreme-gore-anatomy",
+    "namespace": "audit.platform-redline",
+    "title": "机审预警：重度血腥虐杀词",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "all" },
+    "note": "番茄/晋江等平台对直观内脏脑浆血腥词有审核限制，建议改用侧面视觉留白表现凶险。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "audit-redline:gore-violence",
+      "importedFrom": "closure-platform-compliance"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["脑浆迸裂|肠穿肚烂|开膛破肚|掏出内脏|碎尸万段|剥皮抽筋"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "刀锋一闪而过，暗红血迹顺着青石砖缝迅速漫开",
+        "重重栽倒在地，甲叶碎裂，再没了一丝声息",
+        "屏风上溅开一道刺目的血痕，屋内顷刻死寂",
+        "一击之下护身法器寸寸崩裂，整个人倒飞出去口吐鲜血",
+        "提刀走出巷口时，刀尖还在往下滴着血珠"
+      ]
+    },
+    "suggestions": [
+      "刀锋一闪而过，暗红血迹顺着青石砖缝迅速漫开",
+      "重重栽倒在地，甲叶碎裂，再没了一丝声息",
+      "屏风上溅开一道刺目的血痕，屋内顷刻死寂",
+      "一击之下护身法器寸寸崩裂，整个人倒飞出去口吐鲜血",
+      "提刀走出巷口时，刀尖还在往下滴着血珠"
+    ]
+  }
+]

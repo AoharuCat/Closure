@@ -50,7 +50,7 @@ const RUN_BASE = {
 };
 
 const runOf = (status: string, over: Record<string, unknown> = {}): ChainRunState =>
-  ({ ...RUN_BASE, status, ...over } as ChainRunState);
+  ({ ...RUN_BASE, status, ...over }) as ChainRunState;
 
 const CHAPTERS = [
   {
@@ -63,7 +63,11 @@ const CHAPTERS = [
 ];
 
 /** E 段产出帧 fixture（append-only 到达序）。 */
-function entryOf(nodeId: string, summary: TimelineNodeEntry['summary'], status: TimelineNodeEntry['status'] = 'done'): TimelineNodeEntry {
+function entryOf(
+  nodeId: string,
+  summary: TimelineNodeEntry['summary'],
+  status: TimelineNodeEntry['status'] = 'done',
+): TimelineNodeEntry {
   return { nodeId, seq: -1, status, summary, tools: [], reasoning: [], at: 1_700_000_700_000 };
 }
 
@@ -76,7 +80,11 @@ const ENVELOPE_PATCH = {
         {
           field: 'chapter_candidate',
           action: 'set',
-          data: { chapterId: 'ch-12', runId: 'run-9', candidate: { chapterId: 'ch-12', title: '雨夜追凶', content: '正文', wordCount: 3000 } },
+          data: {
+            chapterId: 'ch-12',
+            runId: 'run-9',
+            candidate: { chapterId: 'ch-12', title: '雨夜追凶', content: '正文', wordCount: 3000 },
+          },
           fieldVersion: 1,
           generatedBy: 'write_chapter',
         },
@@ -98,9 +106,7 @@ function seedState(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   localStorage.clear();
   __clearAgentEventTracks();
-  (window as any).orisonDesktop = {
-    readFile: vi.fn(async () => '# 第12章\n\n正文'),
-  };
+  (window as any).closureDesktop = { fs: { readFile: vi.fn(async () => '# 第12章\n\n正文') } };
   Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } });
 });
 
@@ -120,7 +126,7 @@ afterEach(() => {
     activeFilePath: null,
     mainView: 'page',
   } as any);
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
 });
 
 describe('completed 落盘清单（按实际获得字段投影，缺不造数）', () => {
@@ -132,7 +138,11 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
       ...over,
     });
     return render(
-      <ChainOutcome sessionId="chain-1" run={runOf('completed')} timeline={useAppStore.getState().chainTimelineBySession['chain-1']} />,
+      <ChainOutcome
+        sessionId="chain-1"
+        run={runOf('completed')}
+        timeline={useAppStore.getState().chainTimelineBySession['chain-1']}
+      />,
     );
   }
 
@@ -140,13 +150,40 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
     // CR-2：envelope 挂载会话需有项目归属（归属未知保守排除——projectChainChips 先例同口径）。
     rememberSessionProject('leader-1', '/proj-1');
     const entries = [
-      entryOf('world-extractor-physical', { kind: 'items', label: 'physical 轴提取：5 条状态变化 · 3 主体', items: ['a'], total: 5 }),
-      entryOf('world-extractor-cognitive', { kind: 'items', label: 'cognitive 轴提取：7 条状态变化 · 2 主体', items: ['b'], total: 7 }),
-      entryOf('promise-emergence-node', { kind: 'items', label: 'Promise 涌现登记：2 项', items: ['x'], total: 2 }),
-      entryOf('chapter-summary-node', { kind: 'line', line: '章摘要已物化：~1200 tokens——林晚雨夜交出钥匙。' }),
-      entryOf('arc-emergence-node', { kind: 'line', line: '弧节拍声明：2 条（候选 线 1 / 卷 1 / 成长 0）' }),
-      entryOf('story-sync-agent', { kind: 'line', line: 'story-sync：3 条设定补丁——保险柜知情圈更新' }),
-      entryOf('feedback-ledger-node', { kind: 'line', line: '反馈台账：3/3 项已写（chapter、review、craft）' }),
+      entryOf('world-extractor-physical', {
+        kind: 'items',
+        label: 'physical 轴提取：5 条状态变化 · 3 主体',
+        items: ['a'],
+        total: 5,
+      }),
+      entryOf('world-extractor-cognitive', {
+        kind: 'items',
+        label: 'cognitive 轴提取：7 条状态变化 · 2 主体',
+        items: ['b'],
+        total: 7,
+      }),
+      entryOf('promise-emergence-node', {
+        kind: 'items',
+        label: 'Promise 涌现登记：2 项',
+        items: ['x'],
+        total: 2,
+      }),
+      entryOf('chapter-summary-node', {
+        kind: 'line',
+        line: '章摘要已物化：~1200 tokens——林晚雨夜交出钥匙。',
+      }),
+      entryOf('arc-emergence-node', {
+        kind: 'line',
+        line: '弧节拍声明：2 条（候选 线 1 / 卷 1 / 成长 0）',
+      }),
+      entryOf('story-sync-agent', {
+        kind: 'line',
+        line: 'story-sync：3 条设定补丁——保险柜知情圈更新',
+      }),
+      entryOf('feedback-ledger-node', {
+        kind: 'line',
+        line: '反馈台账：3/3 项已写（chapter、review、craft）',
+      }),
     ];
     const { container } = seedCompleted(entries, { pendingPatchBySession: ENVELOPE_PATCH });
 
@@ -159,22 +196,35 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
     expect(prose!.textContent).toContain('chapters/第12章.md');
     fireEvent.click(prose!.querySelector('.writing-disk-link')!);
     await Promise.resolve();
-    expect((window as any).orisonDesktop.readFile).toHaveBeenCalledWith('/proj-1/chapters/第12章.md');
-    expect(useAppStore.getState().activeFilePath).toBe('/proj-1/chapters/第12章.md');
+    expect((window as any).closureDesktop.fs.readFile).toHaveBeenCalledWith(
+      '/proj-1/chapters/第12章.md',
+    );
+    // W11a（design §16.2）：openWriting 页内打开——选中该章并切稿件视图，不切文件视图。
+    expect(useAppStore.getState().writingChapterId).toBe('ch-12');
+    expect(useAppStore.getState().writingView).toBe('manuscript');
 
     // 世界事件 = 五轴 items.total 求和（5+7，缺席三轴不造数不报错）。
     const world = zone!.querySelector('[data-disk-metric="worldEvents"]');
     expect(world?.querySelector('.writing-disk-cnt')?.textContent).toContain('12');
 
     // 伏笔计数 + line 帧透传（章摘要/反哺——预渲染串 verbatim）。
-    expect(zone!.querySelector('[data-disk-metric="promises"]')?.querySelector('.writing-disk-cnt')?.textContent).toContain('2');
-    expect(zone!.querySelector('[data-disk-metric="chapterSummary"]')?.textContent).toContain('章摘要已物化');
-    expect(zone!.querySelector('[data-disk-metric="storySync"]')?.textContent).toContain('story-sync：3 条设定补丁');
+    expect(
+      zone!.querySelector('[data-disk-metric="promises"]')?.querySelector('.writing-disk-cnt')
+        ?.textContent,
+    ).toContain('2');
+    expect(zone!.querySelector('[data-disk-metric="chapterSummary"]')?.textContent).toContain(
+      '章摘要已物化',
+    );
+    expect(zone!.querySelector('[data-disk-metric="storySync"]')?.textContent).toContain(
+      'story-sync：3 条设定补丁',
+    );
 
     // 跳转：世界面板（sidebar panel 切换）+ 设定卡审阅（对话栏打开）。
     fireEvent.click(world!.querySelector('.writing-disk-link')!);
     expect(useAppStore.getState().activeSidebarPanel).toBe('world');
-    fireEvent.click(zone!.querySelector('[data-disk-metric="storySync"]')!.querySelector('.writing-disk-link')!);
+    fireEvent.click(
+      zone!.querySelector('[data-disk-metric="storySync"]')!.querySelector('.writing-disk-link')!,
+    );
     expect(useAppStore.getState().agentPanelOpen).toBe(true);
   });
 
@@ -186,15 +236,23 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
     const first = seedCompleted(entries, { pausedReviewBySession: {} });
     const firstZone = first.container.querySelector('[data-outcome-kind="completed"]');
     expect(firstZone!.querySelector('[data-disk-metric="prose"]')).toBeNull();
-    expect(firstZone!.querySelector('[data-disk-metric="worldEvents"]')?.querySelector('.writing-disk-cnt')?.textContent).toContain('3');
+    expect(
+      firstZone!
+        .querySelector('[data-disk-metric="worldEvents"]')
+        ?.querySelector('.writing-disk-cnt')?.textContent,
+    ).toContain('3');
 
     // 回落源：pausedReview.chapterId（leader 路径 pause 记录——envelope 之外的可判面）。
     first.unmount();
     const second = seedCompleted(entries, {
-      pausedReviewBySession: { 'chain-1': { type: 'chapter_review', stage: 'final', chapterId: 'ch-12' } as any },
+      pausedReviewBySession: {
+        'chain-1': { type: 'chapter_review', stage: 'final', chapterId: 'ch-12' } as any,
+      },
     });
     const secondZone = second.container.querySelector('[data-outcome-kind="completed"]');
-    expect(secondZone?.querySelector('[data-disk-metric="prose"]')?.textContent).toContain('chapters/第12章.md');
+    expect(secondZone?.querySelector('[data-disk-metric="prose"]')?.textContent).toContain(
+      'chapters/第12章.md',
+    );
   });
 
   // CR-2（09-18 CR 批 B）：pendingPatchBySession 全局扫描加项目归属过滤——他项目 envelope 的
@@ -211,13 +269,19 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
           patch: {
             runId: 'leader-other-proj',
             createdAt: '2026-09-18T00:00:00.000Z',
-            patches: [{
-              field: 'chapter_candidate',
-              action: 'set',
-              data: { chapterId: 'ch-12', runId: 'run-x', candidate: { chapterId: 'ch-12', title: '别章', content: 'x', wordCount: 1 } },
-              fieldVersion: 1,
-              generatedBy: 'write_chapter',
-            }],
+            patches: [
+              {
+                field: 'chapter_candidate',
+                action: 'set',
+                data: {
+                  chapterId: 'ch-12',
+                  runId: 'run-x',
+                  candidate: { chapterId: 'ch-12', title: '别章', content: 'x', wordCount: 1 },
+                },
+                fieldVersion: 1,
+                generatedBy: 'write_chapter',
+              },
+            ],
           },
           selections: {},
         },
@@ -233,7 +297,11 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
       pendingPatchBySession: ENVELOPE_PATCH,
       pausedReviewBySession: {},
     });
-    expect(unknown.container.querySelector('[data-outcome-kind="completed"]')!.querySelector('[data-disk-metric="prose"]')).toBeNull();
+    expect(
+      unknown.container
+        .querySelector('[data-outcome-kind="completed"]')!
+        .querySelector('[data-disk-metric="prose"]'),
+    ).toBeNull();
   });
 
   it('零产出帧 → noRows 兜底文案，零行不造数', () => {
@@ -247,18 +315,34 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
 describe('error 失败卡（无断点重跑承诺）', () => {
   it('errorNodeId 定位 + 终态行明细 + 复制诊断（clipboard 机械组装）+ 回对话栏；无重跑钮', async () => {
     const entries = [
-      entryOf('multi-review-agent', { kind: 'line', line: '节点失败：provider 429 · retry×3 exhausted' }, 'error'),
-      entryOf('route-agent', { kind: 'line', line: '节点受阻：requiredArtifactKeys 缺失' }, 'blocked'),
+      entryOf(
+        'multi-review-agent',
+        { kind: 'line', line: '节点失败：provider 429 · retry×3 exhausted' },
+        'error',
+      ),
+      entryOf(
+        'route-agent',
+        { kind: 'line', line: '节点受阻：requiredArtifactKeys 缺失' },
+        'blocked',
+      ),
     ];
     seedState({
-      chainRunBySession: { 'chain-1': runOf('error', { errorNodeId: 'multi-review-agent', currentNodeId: 'multi-review-agent' }) },
+      chainRunBySession: {
+        'chain-1': runOf('error', {
+          errorNodeId: 'multi-review-agent',
+          currentNodeId: 'multi-review-agent',
+        }),
+      },
       chainTimelineBySession: { 'chain-1': { sessionId: 'chain-1', entries, updatedAt: 1 } },
     });
 
     const { container, getByText } = render(
       <ChainOutcome
         sessionId="chain-1"
-        run={runOf('error', { errorNodeId: 'multi-review-agent', currentNodeId: 'multi-review-agent' })}
+        run={runOf('error', {
+          errorNodeId: 'multi-review-agent',
+          currentNodeId: 'multi-review-agent',
+        })}
         timeline={useAppStore.getState().chainTimelineBySession['chain-1']}
       />,
     );
@@ -271,7 +355,8 @@ describe('error 失败卡（无断点重跑承诺）', () => {
     // 复制诊断：机械组装（session/status/errorNode/completedNodes/error 行）。
     fireEvent.click(getByText('writing.outcome.copyDiagnostics'));
     await Promise.resolve();
-    const written = (navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    const written = (navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as string;
     expect(written).toContain('chain session: chain-1');
     expect(written).toContain('errorNode: multi-review-agent');
     expect(written).toContain('节点失败：provider 429');
@@ -298,6 +383,80 @@ describe('error 失败卡（无断点重跑承诺）', () => {
     expect(zone?.textContent).toContain('writing.outcome.errorAtUnknown');
     expect(zone?.textContent).toContain('writing.outcome.noErrorDetail');
   });
+
+  it('显式 resumable: true 且权限有效时展示断点继续与放弃按钮', () => {
+    const entries = [
+      entryOf('prose-agent', { kind: 'line', line: '节点失败：upstream timeout' }, 'error'),
+    ];
+    const run = runOf('error', {
+      resumable: true,
+      completedNodes: ['route-agent', 'context-collector'],
+      errorNodeId: 'prose-agent',
+      currentNodeId: 'prose-agent',
+    });
+    seedState({
+      chainRunBySession: { 'chain-1': run },
+      chainTimelineBySession: { 'chain-1': { sessionId: 'chain-1', entries, updatedAt: 1 } },
+    });
+    const { container } = render(
+      <ChainOutcome
+        sessionId="chain-1"
+        run={run}
+        timeline={useAppStore.getState().chainTimelineBySession['chain-1']}
+      />,
+    );
+    const zone = container.querySelector('[data-outcome-kind="error"]');
+    expect(zone?.textContent).toContain('writing.outcome.continueFromStep');
+    expect(zone?.querySelectorAll('.writing-outcome-actions button')).toHaveLength(4);
+  });
+
+  it('父对话停止或运行时关闭导致授权失效时：汉化裸英文报错、隐藏无效继续按钮、诊断剪贴板保留原文', async () => {
+    const entries = [
+      entryOf(
+        'prose-agent',
+        { kind: 'line', line: '节点失败：native-original-request-live-owner-unavailable' },
+        'error',
+      ),
+      entryOf('context-collector', { kind: 'line', line: '节点失败：Harness is closed' }, 'error'),
+      entryOf(
+        'read-context',
+        { kind: 'line', line: '节点受阻：read-context-chapter-unresolved' },
+        'blocked',
+      ),
+    ];
+    const run = runOf('error', {
+      resumable: true,
+      completedNodes: ['route-agent'],
+      errorNodeId: 'prose-agent',
+      currentNodeId: 'prose-agent',
+    });
+    seedState({
+      chainRunBySession: { 'chain-1': run },
+      chainTimelineBySession: { 'chain-1': { sessionId: 'chain-1', entries, updatedAt: 1 } },
+    });
+    const { container, getByText } = render(
+      <ChainOutcome
+        sessionId="chain-1"
+        run={run}
+        timeline={useAppStore.getState().chainTimelineBySession['chain-1']}
+      />,
+    );
+    const zone = container.querySelector('[data-outcome-kind="error"]');
+    expect(zone?.textContent).toContain('writing.outcome.errAuthorityRevoked');
+    expect(zone?.textContent).toContain('writing.outcome.errHarnessClosed');
+    expect(zone?.textContent).toContain('writing.outcome.errChapterUnresolved');
+    expect(zone?.textContent).not.toContain('native-original-request-live-owner-unavailable');
+    expect(zone?.textContent).not.toContain('writing.outcome.continueFromStep');
+    expect(zone?.querySelectorAll('.writing-outcome-actions button')).toHaveLength(2);
+
+    fireEvent.click(getByText('writing.outcome.copyDiagnostics'));
+    await Promise.resolve();
+    const calls = (navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock.calls;
+    const written = calls[calls.length - 1]?.[0] as string;
+    expect(written).toContain('native-original-request-live-owner-unavailable');
+    expect(written).toContain('Harness is closed');
+    expect(written).toContain('read-context-chapter-unresolved');
+  });
 });
 
 describe('aborted 中断卡 + 非终态 children 槽', () => {
@@ -307,7 +466,11 @@ describe('aborted 中断卡 + 非终态 children 槽', () => {
       chainTimelineBySession: { 'chain-1': { sessionId: 'chain-1', entries: [], updatedAt: 1 } },
     });
     const { container, getByText } = render(
-      <ChainOutcome sessionId="chain-1" run={runOf('aborted')} timeline={useAppStore.getState().chainTimelineBySession['chain-1']} />,
+      <ChainOutcome
+        sessionId="chain-1"
+        run={runOf('aborted')}
+        timeline={useAppStore.getState().chainTimelineBySession['chain-1']}
+      />,
     );
 
     const zone = container.querySelector('[data-outcome-kind="aborted"]');
@@ -327,7 +490,9 @@ describe('aborted 中断卡 + 非终态 children 槽', () => {
       </ChainOutcome>,
     );
     expect(container.querySelector('[data-outcome-kind]')).toBeNull();
-    expect(container.querySelector('.writing-outcome--pending [data-testid="candidate-slot"]')).not.toBeNull();
+    expect(
+      container.querySelector('.writing-outcome--pending [data-testid="candidate-slot"]'),
+    ).not.toBeNull();
   });
 
   it('children 槽随 completed 卡顶部渲染（产物区顶部——W4 挂载位迁入）', () => {

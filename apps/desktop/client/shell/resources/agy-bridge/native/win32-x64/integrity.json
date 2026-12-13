@@ -1,0 +1,21 @@
+﻿{
+  "inputs": [
+    {
+      "sha256": "8ceaef3588dcfa1371a3179c66140f6c8cb968626eeea2d0833362fd3a30ec6e",
+      "path": "RestrictedTokenCore.c"
+    },
+    {
+      "sha256": "51524fbeda500cd97f8af64110867937cb05c274940e9a287ca8b7302a2fec4f",
+      "path": "entry.c"
+    },
+    {
+      "sha256": "838af311a9b0b69ae99131e7c0d7c59ddfa93627671daf79a1be624e9f40f58a",
+      "path": "build.ps1"
+    }
+  ],
+  "name": "closure-agy-launch.exe",
+  "sha256": "3ef09ea53777119f271f515491c0e2f2bd5974e6518c0a1fffae695d118e600a",
+  "arch": "x64",
+  "platform": "win32",
+  "protocol": 2
+}

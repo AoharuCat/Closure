@@ -21,7 +21,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { handle, safeStorage, setProxy, reindexAll, reindexAllCraft, reindexAssetCards, reindexAllSettingMd, getProjectById, getProject, getDb, warn, info, runVisionAnalysis } = vi.hoisted(() => ({
+const {
+  handle,
+  safeStorage,
+  setProxy,
+  reindexAll,
+  reindexAllCraft,
+  reindexAssetCards,
+  reindexAllSettingMd,
+  getProjectById,
+  getProject,
+  getDb,
+  warn,
+  info,
+  runVisionAnalysis,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => false),
@@ -96,7 +110,10 @@ function visionResult(text: string): Extract<VisionAnalysisResult, { mode: 'visi
   return { mode: 'vision', text };
 }
 
-function manualResult(images: string[], suggestedPrompt: string): Extract<VisionAnalysisResult, { mode: 'manual' }> {
+function manualResult(
+  images: string[],
+  suggestedPrompt: string,
+): Extract<VisionAnalysisResult, { mode: 'manual' }> {
   return { mode: 'manual', images, suggestedPrompt };
 }
 
@@ -121,7 +138,7 @@ function handler(overrides: HandlerOverrides = {}) {
   return createAnalyzeImageHandler({
     fetchBinary: overrides.fetchBinary ?? (async () => binaryFixture()),
     guard: overrides.guard ?? (async () => {}),
-    loadConfig: () => ({ searxngLocalhostProbe: true }),
+    loadConfig: () => ({ jinaFallbackEnabled: false }),
     loadDocParserConfig: () => ({}),
     ...(overrides.analyze ? { analyze: overrides.analyze } : {}),
   });
@@ -137,8 +154,11 @@ beforeEach(() => {
 
 describe('coerceAnalyzeImageParams', () => {
   it('trims values, rejects blanks/non-strings', () => {
-    expect(coerceAnalyzeImageParams({ imagePath: ' a.png ', prompt: ' 描述 ' }))
-      .toEqual({ imagePath: 'a.png', imageUrl: undefined, prompt: '描述' });
+    expect(coerceAnalyzeImageParams({ imagePath: ' a.png ', prompt: ' 描述 ' })).toEqual({
+      imagePath: 'a.png',
+      imageUrl: undefined,
+      prompt: '描述',
+    });
     expect(coerceAnalyzeImageParams({ imagePath: '   ', prompt: 'x' }).imagePath).toBeUndefined();
     expect(coerceAnalyzeImageParams({ imagePath: 42, prompt: 'x' }).imagePath).toBeUndefined();
     expect(coerceAnalyzeImageParams({ imageUrl: IMAGE_URL, prompt: '   ' }).prompt).toBeUndefined();
@@ -159,7 +179,10 @@ describe('mimeFromImageExtension', () => {
 
 describe('buildManualOutput', () => {
   it('renders the D5 manual relay package (path + suggestedPrompt verbatim)', () => {
-    const out = buildManualOutput('a.png', manualResult(['/p/.orison/research-media/1.png'], '识别图中全部文字'));
+    const out = buildManualOutput(
+      'a.png',
+      manualResult(['/p/.orison/research-media/1.png'], '识别图中全部文字'),
+    );
     expect(out).toContain('/p/.orison/research-media/1.png');
     expect(out).toContain('剪贴板');
     expect(out).toContain('提示词：识别图中全部文字');
@@ -184,10 +207,17 @@ describe('analyze_image handler — imagePath', () => {
     writeFileSync(path.join(projectDir, 'ref.png'), pngBytes());
     const analyze = vi.fn(async (_opts: Parameters<AnalyzeFn>[0]) => visionResult('分析文本'));
 
-    const res = await handler({ analyze })(ctx({ imagePath: 'ref.png', prompt: '描述画面' }, projectDir));
+    const res = await handler({ analyze })(
+      ctx({ imagePath: 'ref.png', prompt: '描述画面' }, projectDir),
+    );
 
     expect(analyze).toHaveBeenCalledTimes(1);
-    const call = analyze.mock.calls[0]![0] as { imageB64: string; mimeType: string; prompt: string; projectDir: string };
+    const call = analyze.mock.calls[0]![0] as {
+      imageB64: string;
+      mimeType: string;
+      prompt: string;
+      projectDir: string;
+    };
     expect(Buffer.from(call.imageB64, 'base64')).toEqual(pngBytes());
     expect(call.mimeType).toBe('image/png');
     expect(call.prompt).toBe('描述画面');
@@ -201,9 +231,13 @@ describe('analyze_image handler — imagePath', () => {
 
   it('manual mode returns the relay protocol (kernel saved + copied; leader relays verbatim)', async () => {
     writeFileSync(path.join(projectDir, 'ref.png'), pngBytes());
-    const analyze = vi.fn(async () => manualResult([path.join(projectDir, '.orison', 'research-media', '1.png')], '识别图中文字'));
+    const analyze = vi.fn(async () =>
+      manualResult([path.join(projectDir, '.orison', 'research-media', '1.png')], '识别图中文字'),
+    );
 
-    const res = await handler({ analyze })(ctx({ imagePath: 'ref.png', prompt: '识别图中文字' }, projectDir));
+    const res = await handler({ analyze })(
+      ctx({ imagePath: 'ref.png', prompt: '识别图中文字' }, projectDir),
+    );
 
     expect(res.metadata).toMatchObject({
       mode: 'manual',
@@ -229,9 +263,9 @@ describe('analyze_image handler — imagePath', () => {
 
   it('path escape THROWS (pattern B invariant — not a graceful-degrade case)', async () => {
     const h = handler();
-    await expect(
-      h(ctx({ imagePath: '../outside.png', prompt: 'x' }, projectDir)),
-    ).rejects.toThrow(/escapes project directory/);
+    await expect(h(ctx({ imagePath: '../outside.png', prompt: 'x' }, projectDir))).rejects.toThrow(
+      /escapes project directory/,
+    );
   });
 });
 
@@ -242,7 +276,9 @@ describe('analyze_image handler — imageUrl', () => {
     const analyze = vi.fn(async (_opts: Parameters<AnalyzeFn>[0]) => visionResult('ok'));
     const guard = vi.fn(async () => {});
 
-    const res = await handler({ analyze, guard })(ctx({ imageUrl: IMAGE_URL, prompt: '看图' }, '/proj/alpha'));
+    const res = await handler({ analyze, guard })(
+      ctx({ imageUrl: IMAGE_URL, prompt: '看图' }, '/proj/alpha'),
+    );
 
     expect(guard).toHaveBeenCalledWith(IMAGE_URL, []);
     expect(analyze).toHaveBeenCalledTimes(1);
@@ -256,7 +292,9 @@ describe('analyze_image handler — imageUrl', () => {
     const guard = vi.fn(async (url: string) => {
       throw new SsrfBlockedError(url, 'private-ip', '目标 IP 127.0.0.1 是私网/环回地址，已拦截');
     });
-    const res = await handler({ guard })(ctx({ imageUrl: 'http://127.0.0.1/x.png', prompt: 'x' }, '/proj/alpha'));
+    const res = await handler({ guard })(
+      ctx({ imageUrl: 'http://127.0.0.1/x.png', prompt: 'x' }, '/proj/alpha'),
+    );
     expect(res.output).toContain('拦截');
     expect(res.output).toContain('研究与视觉');
     expect(res.metadata).toMatchObject({ blocked: true });
@@ -264,7 +302,8 @@ describe('analyze_image handler — imageUrl', () => {
 
   it('redirects are re-guarded per hop (netGuard caller-duty contract)', async () => {
     const guard = vi.fn(async () => {});
-    const fetchBinary: BinaryFetcher = async () => binaryFixture({ finalUrl: 'https://other.example.com/final.png' });
+    const fetchBinary: BinaryFetcher = async () =>
+      binaryFixture({ finalUrl: 'https://other.example.com/final.png' });
 
     await handler({ guard, fetchBinary })(ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'));
 
@@ -278,28 +317,40 @@ describe('analyze_image handler — imageUrl', () => {
         throw new SsrfBlockedError(url, 'private-ip', '重定向目标被拦截');
       }
     });
-    const fetchBinary: BinaryFetcher = async () => binaryFixture({ finalUrl: 'https://other.example.com/final.png' });
+    const fetchBinary: BinaryFetcher = async () =>
+      binaryFixture({ finalUrl: 'https://other.example.com/final.png' });
 
-    const res = await handler({ guard, fetchBinary })(ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'));
+    const res = await handler({ guard, fetchBinary })(
+      ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'),
+    );
     expect(res.metadata).toMatchObject({ blocked: true });
   });
 
   it('non-2xx degrades friendly', async () => {
     const fetchBinary: BinaryFetcher = async () => binaryFixture({ status: 404, ok: false });
-    const res = await handler({ fetchBinary })(ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'));
+    const res = await handler({ fetchBinary })(
+      ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'),
+    );
     expect(res.output).toContain('HTTP 404');
   });
 
   it('oversize download (>10MB) degrades friendly', async () => {
-    const fetchBinary: BinaryFetcher = async () => binaryFixture({ buffer: Buffer.alloc(ANALYZE_IMAGE_MAX_DOWNLOAD_BYTES + 1) });
-    const res = await handler({ fetchBinary })(ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'));
+    const fetchBinary: BinaryFetcher = async () =>
+      binaryFixture({ buffer: Buffer.alloc(ANALYZE_IMAGE_MAX_DOWNLOAD_BYTES + 1) });
+    const res = await handler({ fetchBinary })(
+      ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'),
+    );
     expect(res.output).toContain('过大');
     expect(runVisionAnalysis).not.toHaveBeenCalled();
   });
 
   it('transport failure degrades friendly with fallback guidance', async () => {
-    const fetchBinary: BinaryFetcher = async () => { throw new Error('boom'); };
-    const res = await handler({ fetchBinary })(ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'));
+    const fetchBinary: BinaryFetcher = async () => {
+      throw new Error('boom');
+    };
+    const res = await handler({ fetchBinary })(
+      ctx({ imageUrl: IMAGE_URL, prompt: 'x' }, '/proj/alpha'),
+    );
     expect(res.output).toContain('下载图片失败');
     expect(res.output).toContain('imagePath');
   });
@@ -325,7 +376,9 @@ describe('analyze_image handler — params + kernel failure', () => {
       const fetchBinary = vi.fn(async () => binaryFixture());
       const analyze = vi.fn(async () => visionResult('本地赢了'));
 
-      const res = await handler({ fetchBinary, analyze })(ctx({ imagePath: 'local.png', imageUrl: IMAGE_URL, prompt: 'x' }, projectDir));
+      const res = await handler({ fetchBinary, analyze })(
+        ctx({ imagePath: 'local.png', imageUrl: IMAGE_URL, prompt: 'x' }, projectDir),
+      );
 
       expect(fetchBinary).not.toHaveBeenCalled();
       expect(res.metadata).toMatchObject({ source: 'local.png' });
@@ -339,9 +392,13 @@ describe('analyze_image handler — params + kernel failure', () => {
     const projectDir = mkdtempSync(path.join(os.tmpdir(), 'analyze-image-throw-'));
     try {
       writeFileSync(path.join(projectDir, 'ref.png'), pngBytes());
-      const analyze = vi.fn(async () => { throw new Error('kernel blew up'); });
+      const analyze = vi.fn(async () => {
+        throw new Error('kernel blew up');
+      });
 
-      const res = await handler({ analyze })(ctx({ imagePath: 'ref.png', prompt: 'x' }, projectDir));
+      const res = await handler({ analyze })(
+        ctx({ imagePath: 'ref.png', prompt: 'x' }, projectDir),
+      );
       expect(res.output).toContain('视觉分析失败');
     } finally {
       rmBestEffort(projectDir);

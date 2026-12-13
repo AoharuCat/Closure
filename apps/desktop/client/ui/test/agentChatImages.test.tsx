@@ -29,7 +29,7 @@ vi.mock('../src/shared/api/chatImages', async (importOriginal) => {
 vi.hoisted(() => {
   const w = globalThis as unknown as { window?: unknown };
   const win = (w.window ??= globalThis) as Record<string, unknown>;
-  win.orisonDesktop = {};
+  win.closureDesktop = {};
 });
 
 import { useAppStore } from '../src/shared/store/appStore';
@@ -73,19 +73,23 @@ type Bridge = Record<string, any>;
 
 function installBridge(overrides: Bridge = {}): Bridge {
   // 原地改写（vi.hoisted 装的桥对象被 api/agent.ts 模块级捕获——替换引用即断链）。
-  const bridge = (window as any).orisonDesktop as Bridge;
+  const bridge = (window as any).closureDesktop as Bridge;
   for (const key of Object.keys(bridge)) delete bridge[key];
-  Object.assign(bridge, {
+  (bridge as any).agent = {
     abortAgentRun: vi.fn(),
+    streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
+    getAgentSession: vi.fn(async () => null),
+    ...(overrides?.agent ?? {}),
+  };
+  (bridge as any).fs = {
     saveBase64Image: vi.fn(async () => ({
       relativePath: 'inbox/images/photo.jpg',
       fullPath: `${PROJECT_PATH}/inbox/images/photo.jpg`,
       fileName: 'photo.jpg',
     })),
-    streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
-    getAgentSession: vi.fn(async () => null),
-    ...overrides,
-  });
+    ...(overrides.saveBase64Image ? { saveBase64Image: overrides.saveBase64Image } : {}),
+    ...(overrides?.fs ?? {}),
+  };
   return bridge;
 }
 
@@ -108,7 +112,9 @@ function seedStore(overrides: Record<string, unknown> = {}) {
 
 async function flushAsync(times = 6) {
   for (let i = 0; i < times; i += 1) {
-    await new Promise((r) => { setTimeout(r, 0); });
+    await new Promise((r) => {
+      setTimeout(r, 0);
+    });
   }
 }
 
@@ -146,8 +152,8 @@ describe('uploadChatImages 全链（uploading → ready + 指针挂载）', () =
     // 落盘参数（design §2.1 / R2.3）：directory='inbox/images' + notify=true（复查 M4——
     // 落盘后显式 file:changed）；fileName = 原名剥扩展名基干（createImageFileName 按落盘
     // mime 追加正确扩展，直传原名会产出 photo.png.jpg）。
-    expect(bridge.saveBase64Image).toHaveBeenCalledTimes(1);
-    expect(bridge.saveBase64Image).toHaveBeenCalledWith(PROJECT_PATH, {
+    expect(bridge.fs.saveBase64Image).toHaveBeenCalledTimes(1);
+    expect(bridge.fs.saveBase64Image).toHaveBeenCalledWith(PROJECT_PATH, {
       b64Json: B64,
       mimeType: 'image/jpeg',
       directory: 'inbox/images',
@@ -182,20 +188,31 @@ describe('uploadChatImages 全链（uploading → ready + 指针挂载）', () =
   it('多文件逐图串行（API 并发纪律）：按序全挂', async () => {
     seedStore();
     const bridge = installBridge({
-      saveBase64Image: vi.fn()
-        .mockResolvedValueOnce({ relativePath: 'inbox/images/a.jpg', fullPath: 'x', fileName: 'a.jpg' })
-        .mockResolvedValueOnce({ relativePath: 'inbox/images/b.jpg', fullPath: 'x', fileName: 'b.jpg' }),
+      saveBase64Image: vi
+        .fn()
+        .mockResolvedValueOnce({
+          relativePath: 'inbox/images/a.jpg',
+          fullPath: 'x',
+          fileName: 'a.jpg',
+        })
+        .mockResolvedValueOnce({
+          relativePath: 'inbox/images/b.jpg',
+          fullPath: 'x',
+          fileName: 'b.jpg',
+        }),
     });
     compressMock
       .mockResolvedValueOnce(compressOk({ dataUrl: 'data:image/jpeg;base64,QQ==' }))
       .mockResolvedValueOnce(compressOk({ dataUrl: 'data:image/jpeg;base64,WQ==' }));
 
-    await useAppStore.getState().uploadChatImages([
-      new File(['a'], 'a.png', { type: 'image/png' }),
-      new File(['b'], 'b.png', { type: 'image/png' }),
-    ]);
+    await useAppStore
+      .getState()
+      .uploadChatImages([
+        new File(['a'], 'a.png', { type: 'image/png' }),
+        new File(['b'], 'b.png', { type: 'image/png' }),
+      ]);
 
-    expect(bridge.saveBase64Image).toHaveBeenCalledTimes(2);
+    expect(bridge.fs.saveBase64Image).toHaveBeenCalledTimes(2);
     const atts = useAppStore.getState().pendingAttachments;
     expect(atts.map((a) => (a as any).path)).toEqual(['inbox/images/a.jpg', 'inbox/images/b.jpg']);
   });
@@ -207,7 +224,9 @@ describe('拒收与失败面', () => {
     const bridge = installBridge();
     compressMock.mockResolvedValueOnce({ ok: false, reason: 'not-image' });
 
-    await useAppStore.getState().uploadChatImages([new File(['<svg/>'], 'icon.svg', { type: 'image/svg+xml' })]);
+    await useAppStore
+      .getState()
+      .uploadChatImages([new File(['<svg/>'], 'icon.svg', { type: 'image/svg+xml' })]);
 
     const states = useAppStore.getState().attachmentUploadStates;
     expect(Object.values(states)[0]).toMatchObject({
@@ -217,14 +236,16 @@ describe('拒收与失败面', () => {
       label: 'icon.svg',
     });
     expect(useAppStore.getState().pendingAttachments).toHaveLength(0);
-    expect(bridge.saveBase64Image).not.toHaveBeenCalled();
+    expect(bridge.fs.saveBase64Image).not.toHaveBeenCalled();
   });
 
   it('两档压不动 too-large → error 条目（AC8「压不动拒收」）', async () => {
     seedStore();
     compressMock.mockResolvedValueOnce({ ok: false, reason: 'too-large' });
 
-    await useAppStore.getState().uploadChatImages([new File(['x'], 'huge.png', { type: 'image/png' })]);
+    await useAppStore
+      .getState()
+      .uploadChatImages([new File(['x'], 'huge.png', { type: 'image/png' })]);
 
     expect(Object.values(useAppStore.getState().attachmentUploadStates)[0]).toMatchObject({
       state: 'error',
@@ -235,11 +256,15 @@ describe('拒收与失败面', () => {
   it('落盘 IPC 失败 → error 条目（可移除重试），无附件', async () => {
     seedStore();
     installBridge({
-      saveBase64Image: vi.fn(async () => { throw new Error('disk full'); }),
+      saveBase64Image: vi.fn(async () => {
+        throw new Error('disk full');
+      }),
     });
     compressMock.mockResolvedValueOnce(compressOk());
 
-    await useAppStore.getState().uploadChatImages([new File(['x'], 'p.png', { type: 'image/png' })]);
+    await useAppStore
+      .getState()
+      .uploadChatImages([new File(['x'], 'p.png', { type: 'image/png' })]);
 
     expect(Object.values(useAppStore.getState().attachmentUploadStates)[0]).toMatchObject({
       state: 'error',
@@ -256,7 +281,9 @@ describe('在途移除与项目隔离（mirror A3 范式 / 复查 M3）', () => 
     const gate = deferred<ReturnType<typeof compressOk>>();
     compressMock.mockReturnValueOnce(gate.promise);
 
-    const run = useAppStore.getState().uploadChatImages([new File(['x'], 'p.png', { type: 'image/png' })]);
+    const run = useAppStore
+      .getState()
+      .uploadChatImages([new File(['x'], 'p.png', { type: 'image/png' })]);
     await waitFor(() => {
       expect(Object.keys(useAppStore.getState().attachmentUploadStates)).toHaveLength(1);
     });
@@ -277,7 +304,9 @@ describe('在途移除与项目隔离（mirror A3 范式 / 复查 M3）', () => 
     const gate = deferred<ReturnType<typeof compressOk>>();
     compressMock.mockReturnValueOnce(gate.promise);
 
-    const run = useAppStore.getState().uploadChatImages([new File(['x'], 'p.png', { type: 'image/png' })]);
+    const run = useAppStore
+      .getState()
+      .uploadChatImages([new File(['x'], 'p.png', { type: 'image/png' })]);
     await waitFor(() => {
       expect(Object.keys(useAppStore.getState().attachmentUploadStates)).toHaveLength(1);
     });
@@ -299,8 +328,12 @@ describe('在途移除与项目隔离（mirror A3 范式 / 复查 M3）', () => 
     installBridge();
     compressMock.mockResolvedValueOnce(compressOk());
 
-    await useAppStore.getState().uploadChatImages([new File(['x'], 'photo.png', { type: 'image/png' })]);
-    expect(useAppStore.getState().attachmentUploadStates['inbox/images/photo.jpg']).toMatchObject({ state: 'ready' });
+    await useAppStore
+      .getState()
+      .uploadChatImages([new File(['x'], 'photo.png', { type: 'image/png' })]);
+    expect(useAppStore.getState().attachmentUploadStates['inbox/images/photo.jpg']).toMatchObject({
+      state: 'ready',
+    });
 
     useAppStore.getState().removeAttachment('inbox/images/photo.jpg');
 
@@ -314,7 +347,9 @@ describe('发送时刻引用富化（R2.6：IPC 纯指针，乐观消息带 data
     seedStore();
     const bridge = installBridge();
     compressMock.mockResolvedValueOnce(compressOk());
-    await useAppStore.getState().uploadChatImages([new File(['x'], 'photo.png', { type: 'image/png' })]);
+    await useAppStore
+      .getState()
+      .uploadChatImages([new File(['x'], 'photo.png', { type: 'image/png' })]);
     expect(useAppStore.getState().pendingAttachments).toHaveLength(1);
 
     const dispatched = useAppStore.getState().sendAgentMessage('看这张图');
@@ -329,8 +364,8 @@ describe('发送时刻引用富化（R2.6：IPC 纯指针，乐观消息带 data
     expect((userMsg!.references![0] as any).path).toBe('inbox/images/photo.jpg');
 
     // IPC 载荷保持纯指针（不夹带 MB 级 b64 跨进程）。
-    expect(bridge.streamAgentMessage).toHaveBeenCalledTimes(1);
-    const payload = bridge.streamAgentMessage.mock.calls[0][0];
+    expect(bridge.agent.streamAgentMessage).toHaveBeenCalledTimes(1);
+    const payload = bridge.agent.streamAgentMessage.mock.calls[0][0];
     expect(payload.attachments).toHaveLength(1);
     expect(payload.attachments[0].dataUrl).toBeUndefined();
     expect(payload.attachments[0]).toMatchObject({

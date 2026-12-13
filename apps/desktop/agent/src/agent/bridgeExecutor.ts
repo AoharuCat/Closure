@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AgentBehaviorMode,
+  CanonicalVisualEvidence,
   GenerationLane,
   GenerationMessage,
   ModelProtocol,
   ThinkingControl,
-} from '@orison/shared-contracts';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+} from '@closure/shared-contracts';
+import { toolInputJsonSchema } from '../tool/jsonSchema';
+import {
+  buildVisualEvidenceInlineImages,
+  clampSessionInlineImages,
+  formatCanonicalVisualEvidenceTextBlock,
+  normalizeCanonicalVisualEvidence,
+} from '../nodes/visual-canon-evidence';
 import type {
   AgyBridgeNoticeData,
   SessionMessage,
@@ -14,84 +21,49 @@ import type {
   ToolDefinition,
 } from '../types';
 import type { GenerationDelta, GenerateTextUsage } from '../provider/ipc-provider';
-import {
-  filterToolsForPolicy,
-  type SessionPermissionMode,
-} from '../runtime/toolPolicy';
+import { filterToolsForPolicy, type SessionPermissionMode } from '../runtime/toolPolicy';
+import { compileDialogueAndInquiryRulesSummary } from '../writing-rules/projectRulesLoader';
 import { logger } from '../logger';
-
-// ── agy MCP 工具桥 dialogue 车道 executor（子4 W4，design §0/§5/§7/§8）──
-//
-// 循环控制权反转面：一个「桥 turn」内 agy 自主多步循环（工具经 MCP server novel-writing
-// 在 agy 侧闭环），Closure 只见 turn 边界。本模块 owns：
-//   - 桥工具面策展（09-20 W2 对等反转：registry 全集 − 排除表——Tier1/Tier2 首发策展
-//     分层保留为文档，对等扩面件单列 BRIDGE_TOOL_FACE_PARITY）；
-//   - 面装配 = 面常量 ∩ 当轮 filterToolsForPolicy 结果（同 toolPolicy 模块——第一层门；
-//     agy 侧预授权是第二层，方向不可写反）。本地工具（write_chapter / dispatch_* /
-//     spawn_agent 等）经进程内执行器可达（shell executeBridgeToolCall 分派），不再结构性
-//     排除；唯 skill 族因 confirm_required UI 回路缺失缓入面（BRIDGE_TOOL_FACE_EXCLUSIONS
-//     ——逐件文档化理由，非黑名单枚举）；
-//   - 持久化同构映射（design §5.6）：管道调用记录（live，result 回来即落）→ 标准
-//     SessionMessage 对（assistant.toolCalls + tool.toolResults）+ 终文 assistant 消息
-//     ——与 runLoop 产物同构，后续轮次（切回 HTTP 模型/压缩/summarizer）零特殊处理；
-//   - 事件发射（既有 RuntimeEventPayload 契约）：delta 文本流（messageId = 预分配
-//     assistantId，终帧同 id）+ tool 通道相位（「正在调用 X」，仅桥工具步）+ bridge-notice
-//     运行期通知（打回/二次未调/软拒——UI 消费面归 W6；R5 起含内置工具步「模型离开了桥
-//     工具族」呈报、R6 起含内置工具被权限拦下，两信号走通知面而非 tool 通道，防与桥工具
-//     相位混淆）；
-//   - abort 贯通 + 中断落盘门（mirror runLoop §3.3：!text && !reasoning 丢弃，text 已流
-//     → aborted_partial）。
-//
-// 桥 turn 经注入 seam（setBridgeTurnFn）直达 shell 桥基座——不经 generateText 分派点
-// （design §6 边界：generate.ts 两分派点零改动）。本包零 model-protocols 依赖（seam 类型
-// 本地声明，mirror GenerationDelta 先例；shell 侧实现按本包导出类型编译钉死 seam 不漂移）。
-
-// ── 工具面策展（09-20 W2 对等反转：registry 全集 − 排除表；design §2）──
 
 /**
  * 排除表（语义反转后的唯一策展面）：registry 全集里不上桥面的件，逐件文档化理由
  * （= design §7 差异表 / AC3 对拍基线的代码侧单源——新增排除必须先有文档化理由）。
  * 漂移护栏：bridgeExecutor.test.ts 钉死「BRIDGE_TOOL_FACE = registerBuiltinTools 全注册
  * id 集 − 本表」——新增注册件不更新面/排除表即红，逼一次显式决策。
+ *
+ * **F-501（2026-09-25，task 09-25-bridge-methodology-loop-parity）起本表为空**：桥面 =
+ * registry 全集，双车道工具面对等收官。此前六件排除的决议档案（revert 前先读）：
+ *   - skill / skill_resource_list / skill_resource_read：旧理由 = skill VM confirm UI 回路
+ *     缺失 + shell 同名 handler 只读实现。勘误：skill 工具加载路径零 requestConfirmation
+ *     （skill.ts execute 全文无 emitConfirmation）；三件均为本地件，桥本地分派走 agent
+ *     registry 定义（getLocalToolDefinition 命中在 handleToolExecute 之前——shell 只读
+ *     handler 不在路径上）。入面后 metadata.activeSkill → jsonl + record 会话级收窄
+ *     （agyBridge.ts 预埋消费）。
+ *   - ask_author / end_methodology：旧理由 = 提问通道只在 leader runLoop 车道接线。
+ *     F-501 修复 = ToolContext 经 SkillExecutorRef.questionChannel 接线（桥 ctx 同源）+
+ *     面装配按 activeSkill.kind 门控（filterToolsForPolicy 反向过滤对等）+ 闸1b kind 豁免
+ *     （D12 防死锁对等）。详 research/w1-ask-author-bridge.md。
+ *   - dispatch_council_member：旧理由 = 桥无协议段治理。勘误：协议段经 buildMainRunConfig
+ *     注入（councilSegment creationMode 门控），桥 systemPrompt 消费同一产物——唯一缺口是
+ *     面装配不透传 creationMode，本批补齐（filterToolsForPolicy CREATION_MODE_ONLY_TOOLS
+ *     门在桥面对等生效：creationMode off 恒剔，on 留面）。
  */
-export const BRIDGE_TOOL_FACE_EXCLUSIONS: readonly string[] = [
-  // skill 族三件：skill VM 的 requestConfirmation → confirm_required UI 回路在桥侧无对应
-  // 面（BridgeExecutorOptions 无 emitConfirmation），接入须先建 confirm 回路（defer 另批）；
-  // 且 shell 侧同名 `skill` handler 是只读文件实现（非 skill VM 执行）——同名不同义，不上面。
-  'skill',
-  'skill_resource_list',
-  'skill_resource_read',
-];
+export const BRIDGE_TOOL_FACE_EXCLUSIONS: readonly string[] = [];
 
 /**
- * Tier 1（首发策展层）：桥原生收尾 + 写章派发 + 只读十件主体 + 通用只读件 + 研究两件。
- * W2 语义反转后成员不变——作为 85 件全量面的分层文档保留（条目注释里的 F4b/F8 历史
- * 锚点仍有效）。
+ * Tier 1（首发策展层）：桥原生收尾 + 写章派发 + Wave 6 六大统一只读检索门面 + 研究两件。
+ * 38 个历史散只读工具已于 W3A 退役下沉至内部委托层，主对话桥面严格收口至六大统一门面。
  */
 export const BRIDGE_TOOL_FACE_TIER1: readonly string[] = [
   'present_result',
   'write_chapter',
-  // 只读十件主体（writer/资料员同款只读面的主体子集）。
-  'chapter_list',
-  'chapter_read',
-  'outline_read',
-  'query_story',
-  'query_relations',
-  'query_chapter_summary',
-  'query_arc_summary',
-  'scene_graph_read',
-  'query_promise',
-  'query_cognition_graph',
-  // 通用只读件（F4b）：对话附件/引用文件场景的唯一读路——没有它，模型面对文件路径在
-  // 桥工具面内无路可读（白名单 agent **收窄但未清零**内置工具面——F4b 时代「改用内置」
-  // 的岔路仍可能出现，见 BRIDGE_TOOL_FACE 注；本件在场正是让模型有正路可走）。
-  'read_file',
-  // 通用只读件补件（F8 同型复发——与 F4b 缺 read_file 同一类事故）：模型想「项目里哪里有
-  // X」「某个目录下有什么」时桥面内无件可答，于是伸手够 agy 内置检索/列目录件，被 headless
-  // 软拒 ⇒ 整轮空输出。两件与 read_file 同簇；classifyTool 对二者缺省归 read，readonly /
-  // suggest / auto 三档全可见（零 toolPolicy 登记）。
-  'search',
-  'list_files',
+  // Wave 6 六大统一只读检索门面（取代全部 38 个历史散只读工具）。
+  'recall_story',
+  'read_chapters',
+  'inspect_world',
+  'inspect_plot',
+  'inspect_atlas',
+  'search_craft',
   // 研究两件（近邻撞名注意：agy 内置是 search_web，词序互反——描述已写清归属）。
   'web_search',
   'wiki_search',
@@ -112,39 +84,25 @@ export const BRIDGE_TOOL_FACE_TIER2: readonly string[] = [
 ];
 
 /**
- * 对等扩面件（W2 语义反转新增，62 件）：Tier1/Tier2 之外的 registry 全集件——代理 48
- * （shell handler 全在场，入面即通）+ 本地 14（经进程内执行器执行）。与 HTTP 车道 leader
- * 的 registry.all() 面对齐（R2「不缩水」）；描述沿用 registry 原描述（同文即对等，
- * design §2——覆写仍走 BRIDGE_TOOL_DESCRIPTION_OVERRIDES，本批零新增）。顺序 =
- * builtin.ts 注册序（漂移护栏按集合对拍，顺序非契约）。
+ * 对等扩面件（Tier1/Tier2 之外的公开 registry 全集件，排除 38 个已退役内部旧读委托）。
+ * 顺序 = builtin.ts 注册序（漂移护栏按集合对拍，顺序非契约）。
  */
 export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
-  // 代理件 48。
+  // 代理件。
   'write_file',
-  'memory_query',
-  'generate_image',
-  'edit_image',
+  'assess_visual_opportunities',
+  'propose_visual_generation',
+  'studio_prompt_edit',
   'chapter_write',
   'story_decisions_update',
-  'project_meta',
   'list_stale_fields',
   'dismiss_stale_fields',
-  'catalog_entries',
-  'get_entry',
-  'query_mentions',
-  'query_craft',
-  'query_world_state',
-  'query_world_slice',
-  'find_world_refs',
+  'query_app_help',
   'write_world_events',
   'amend_world_state',
-  'build_world_snapshot',
   'materialize_chapter_summary',
   'record_episode_mentions',
   'degrade_episode_mentions',
-  'query_cognition',
-  'info_release_map_read',
-  'query_arc',
   'arc_ledger_update',
   'record_arc_audit',
   'growth_curve_update',
@@ -155,7 +113,6 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'creative_preferences_update',
   'author_profile_update',
   'feedback_ledger_write',
-  'feedback_ledger_read',
   'git_status',
   'git_log',
   'git_commit',
@@ -165,19 +122,23 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'render_page',
   'parse_document',
   'analyze_image',
+  'promote_research_cache',
   'save_craft_doc',
   'story_sync_apply',
   'request_style_input',
-  // 本地件 14（dispatch_* 规划员/研究员/文风师外派 + 批量四件 + 涟漪诊断 + 通用子代理
-  // ——L1 leader 的核心编排面，此前结构性不可达即 F17 主缺口。09-21-subagent-bg-decouple
-  // W1 增后台派发族四件：spawn_agent_bg 立返句柄 + status/result/cancel 配套——桥车道
-  // leader 同样得「你去查，我继续聊」能力；工具经进程内执行器分派，skillExecutor 已绑定）。
+  'configure_writing_style_and_rules',
+  'review_episode_batch',
+  'run_audit_rescue',
+  'sync_chapter_state',
+  'review_existing_chapter',
+  'relationship_graph_apply',
+  // 本地编排/子代理/批量/方法论/skill 族件。
   'spawn_agent',
   'spawn_agent_bg',
   'bg_tasks_status',
   'bg_task_result',
   'bg_task_cancel',
-  'diagnose_impacts',
+  'request_world_amendment',
   'start_batch',
   'batch_status',
   'end_batch',
@@ -186,14 +147,85 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'dispatch_story_planner',
   'dispatch_episode_planner',
   'dispatch_style_analyzer',
+  'dispatch_council_member',
+  'ask_author',
+  'end_methodology',
+  'skill',
+  'skill_resource_list',
+  'skill_resource_read',
+  // Stage 2（Misaka v0.19.29）：CardOwner 通用并行拆卡看板 + R40 已完成卡只读追问。
+  'card_board_dispatch',
+  'card_board_consult',
+  // Atlas 读写与同步工具（5 件；只读 5 件已收口至 inspect_atlas）。
+  'atlas_edit',
+  'atlas_operation',
+  'atlas_sync_propose',
+  'atlas_sync_review',
+  'atlas_sync_apply',
+  // 后台子代理续跑（1 件）。
+  'bg_task_resume',
+  // 浏览器与音视频研究证据工具（10 件）。
+  'browser_start',
+  'browser_observe',
+  'browser_action',
+  'browser_close',
+  'browser_list',
+  'media_observe',
+  'media_subtitles',
+  'media_transcribe',
+  'research_media_candidate',
+  'video_fetch_evidence',
+  // 工作台受控草稿/讨论/执行请求（7 件）。
+  'workbench_read',
+  'workbench_read_discussion',
+  'workbench_request_execution',
+  'workbench_write_draft',
+  'workbench_read_draft',
+  'workbench_discover_drafts',
+  'workbench_plan_discussion',
+  'deep_inquiry_start',
+  'deep_inquiry_read',
+  'deep_inquiry_apply',
+  'deep_inquiry_steer',
+  'deep_inquiry_plan_change',
+  'deep_inquiry_decide',
+  'deep_inquiry_control',
+  'deep_inquiry_merge',
+  'deep_inquiry_discard_branch',
+  'request_deep_research',
+  'consult_plot_council',
+  // Wave 7：设定卡 Schema/关系图（3 件）、自定义世界系统表（3 件）、安全删除/回退只读提议（3 件）、时间线里程碑与恢复只读提议（2 件）。
+  'card_schema_read',
+  'card_schema_update',
+  'relationship_graph_update',
+  'query_world_tables',
+  'world_table_define',
+  'world_table_mutate',
+  'delete_impact_preview',
+  'propose_safe_delete',
+  'propose_chapter_rollback',
+  'git_create_checkpoint',
+  'propose_git_restore',
+  // W3A：渐进工具披露、多候选抽卡、跨全书安全实体重命名（3 件）。
+  'discover_tools',
+  'draw_variants',
+  'safe_entity_rename',
+  // Wave 19B-2：对话式编剧蓝图原子提交与 Hindsight 作者创作意见沉淀（L2 按需披露）。
+  'screenwriting_blueprint_commit',
+  'record_author_opinion',
 ];
 
 /**
- * 全量桥面（Tier 1 + Tier 2 + 对等扩面 = registry 全集 − 排除表，89 件；W2 语义反转）。
- * read_file 入面（F4b）时与 agy 内置同名读文件工具并存，
+ * 全量桥面（Tier 1 + Tier 2 + 对等扩面 = registry 全集 − 排除表，F-501 起 95 件 = 全集；
+ * 排除表现为空，见其决议档案）。read_file 入面（F4b）时与 agy 内置同名读文件工具并存，
  * 曾靠描述归属句 + 桥指令硬禁令双面消歧（MCP 派发器 ServerName+ToolName 本就分命名
  * 空间，技术上无冲突）。09-19 白名单落地后桥 spawn 恒挂声明式 agent，消歧文案随 W5
  * 瘦身移除（CR-21 收口：不改名）。
+ *
+ * 可见性门（与 HTTP 车道 filterToolsForPolicy 对等，bridgeFaceToolIds 装配时生效）：
+ *   - ask_author / end_methodology 仅 activeSkillKind==='methodology' 时在面（CR-3 反向过滤）；
+ *   - dispatch_council_member 仅 creationMode===true 时在面（9.8 CR-1 CREATION_MODE_ONLY_TOOLS）；
+ *   - allowedTools 白名单收窄（ACTIVE_SKILL_SYSTEM_TOOLS / METHODOLOGY_ALWAYS_ALLOWED 豁免同源）。
  *
  * ⚠️ 归因纠正（2026-09-19 F8 真机实证）：零工具 agent **没有**把内置工具面从桥会话
  * 模型侧清零——agy 1.2.2 实测挂 agent（日志 agent=true、system prompt 被整体替换、
@@ -226,26 +258,11 @@ export const BRIDGE_TOOL_DESCRIPTION_OVERRIDES: Readonly<Record<string, string>>
   write_chapter:
     '为指定章节触发完整写作流程：编译写作简报 → 生成初稿 → 同步故事档案 → 五维审核 → 定稿路线判定与修订闭环。' +
     '只回摘要（标题/字数/判定结论）。写作简报传本章目标/参数/信息控制/节奏/禁写/情绪目标。',
-  // read_file（F4b 入面 / W5 简化）：归属消歧句删除（命名空间分派本无硬冲突 + CR-21 不改
-  // 名）——描述回归工具本义（路径契约、场景与章节正文指引保留）。
-  read_file:
-    '读取项目内的文件内容（对话附件、引用文件、设定/资料文档等场景），filePath 传相对项目根的相对路径' +
-    '（如 inbox/简介.txt、research/设定集.md）。章节正文优先用 chapter_read。',
-  // search / list_files（F8 同型补件）：builtin.ts 原描述是英文且只写「能做什么」的泛话——
-  // 桥面用中文写作域措辞写清「能回答什么问题」与路径/参数契约（agent-tools spec 说人话双规则）。
-  search:
-    '在项目内的文件里按文本检索，回答「某句话出现在哪里」——命中给出所在文件、第几行与该行内容。' +
-    'query 支持正则；glob 按文件名后缀过滤（如 *.md；**/*.md 这类路径式通配无效）；maxResults 限制命中条数。' +
-    '查故事设定与档案（人物、伏笔、章摘要等）用 query_story 等专项查询；读整份文件用 read_file。',
-  list_files:
-    '列出项目内某个目录下的文件与子目录，回答「这个目录里有什么」——dirPath 传相对项目根的相对路径' +
-    '（缺省即项目根），recursive 传 true 递归列出全部层级（条目多时先列浅层、再按需下钻）；' +
-    '点开头的条目（如 .orison、.git）不会列出，属正常现象。',
 };
 
 // ── seam 类型（本地声明——mirror GenerationDelta 先例；shell 实现按导出类型编译）──
 
-/** 桥面工具条目（tools.json 内容原形；inputSchema = zodToJsonSchema 的 JSON Schema 1:1）。 */
+/** 桥面工具条目（tools.json 内容原形；inputSchema = toolInputJsonSchema 的 JSON Schema 1:1）。 */
 export interface BridgeFaceEntry {
   name: string;
   description: string;
@@ -266,6 +283,8 @@ export interface BridgeToolCallRecord {
   output?: string;
   error?: string;
   metadata?: Record<string, unknown>;
+  /** Wave 9B：工具返回的受控有界正典视觉证据（<=3 张、as-of-T 防剧透）。 */
+  canonicalVisualEvidence?: CanonicalVisualEvidence;
   /** 三道闸拦截标记（生产侧 = shell executeBridgeToolCall 经管道调用记录透传）。 */
   gate?: 'face' | 'policy' | 'self-review';
 }
@@ -282,6 +301,7 @@ export type BridgeTurnPhaseEvent =
   | { kind: 'builtin-tool-denied'; toolName?: string; stepIndex?: number }
   | { kind: 'sendback' }
   | { kind: 'sendback-missed' }
+  | { kind: 'stall-nudged' }
   | { kind: 'soft-denied' };
 
 export interface BridgeTurnRequest {
@@ -290,14 +310,38 @@ export interface BridgeTurnRequest {
   /** 桥 turn 前置 system（不含 appendToolDescriptions——工具描述由 agy 经 MCP 注入）。 */
   system: string;
   messages: GenerationMessage[];
-  /** 逻辑会话键（池键派生 `<sessionKey>｜bridge｜face:<hash>`——D9）。 */
+  /** 逻辑会话键（池键派生 `<sessionKey>｜bridge`——G5 W2 去面 hash，面变更不再换进程）。 */
   sessionKey: string;
   /** 桥会话身份（假宿归属 + 注册表键）。 */
   sessionId: string;
   projectDir: string;
   permissionMode: SessionPermissionMode;
-  /** 本桥会话工具面（face hash 池键派生 + tools.json 内容）。 */
+  /** 本桥会话工具面（face_update 推帧载荷 + tools.json 冷启动初面）。 */
   face: BridgeFaceEntry[];
+  /**
+   * F-501：turn 装配时反扫所得 activeSkill 态（可缺）——shell 侧桥会话记录按本值做
+   * turn 入口快照覆写（闸1b kind/permission 豁免与收窄对等），见 agyBridgeIpc attach。
+   */
+  activeSkill?: BridgeFaceActiveSkill;
+  /**
+   * R8 时序闸：turn 装配时反扫所得当前 skill 轮已答 ask_author 计数（可缺 = 0 语义，老
+   * turn 生产者兼容）。shell 桥记录按本值 seed（record.answeredAskAuthorCount），turn 内
+   * ask_author 结果 candidate/write 逐次自增（executeBridgeToolCall 执行后同步）——时序闸
+   * 「已答 === 0 → 写类拒」的计数态。计数谓词单源 agent 侧 countAnsweredAskAuthors。
+   */
+  answeredAskAuthorCount?: number;
+  /**
+   * MR-1 AC-01（execution-path-audit 桥缺口）：规则 A 输入——turn 装配时 questionChannel
+   * 现查的挂起提问（可缺 = false 语义，老 turn 生产者兼容）。shell 桥记录按本值 seed
+   * （record.hasPendingQuestion）；HTTP 车道对应 loop 派发段 methodology.pendingQuestionAtDispatch。
+   */
+  hasPendingQuestion?: boolean;
+  /**
+   * MR-1 AC-01：规则 A 输入——turn 装配时反扫所得历史未答 ask_author（可缺 = false 语义）。
+   * seed 后 turn 内 aborted 答案累加（record.historyHasUnansweredAskAuthor）——HTTP 车道每批
+   * 重扫全史，桥按 turn 快照 + 增量，语义等价（candidate/write 清挂起、aborted 存缺口）。
+   */
+  historyHasUnansweredAskAuthor?: boolean;
   /** plan/discuss 档传 true（present_result 收尾强制）；normal/auto 传 false。 */
   requirePresentResult: boolean;
   lane?: GenerationLane;
@@ -315,6 +359,8 @@ export interface BridgeTurnOutcome {
   presentResultAwaiting: boolean | undefined;
   sentBack: boolean;
   secondPassMissedPresentResult: boolean;
+  /** W4/F-505：是否发生停摆轻推（结果面/测试判据，照 sentBack 先例 executor 不读——可见性走相位事件）。 */
+  stallNudged: boolean;
   mcpSoftDenied: boolean;
   bridgeToolCalls: number;
 }
@@ -333,7 +379,9 @@ export type AgyBridgeModeDecision =
   | { mode: 'bridge' }
   | { mode: 'rejected'; state: AgyBridgeConsentAskState; conflicts: string[] };
 
-export type AgyBridgeModeResolver = (input: { modelRef: { keyId: string; modelId: string } }) => AgyBridgeModeDecision;
+export type AgyBridgeModeResolver = (input: {
+  modelRef: { keyId: string; modelId: string };
+}) => AgyBridgeModeDecision;
 
 /**
  * 同意类型化拒绝（车道上抛 → 既有 error 事件面；机器可读前缀 mirror
@@ -389,10 +437,6 @@ export function __getAgyBridgeTurnFnForTest(): AgyBridgeTurnFn | undefined {
 export function __getAgyBridgeModeResolverForTest(): AgyBridgeModeResolver | undefined {
   return _modeResolver;
 }
-
-// ── C3.1 W2b：桥 turn 计量发射缝（mirror setGenerateTextFn 注入先例；shell
-// installUsageMeteringProduction 同点装配 dispatchGenerationCallRecord 适配——B1
-// 桥车道第 4 计量面：桥 turn 完全绕开协议层 wrapper，计量经本缝上抛落同一张账）──
 
 /**
  * 一次桥 turn 的计量记录。结构镜像 model-protocols `GenerationCallRecord`——本包零
@@ -479,10 +523,6 @@ function classifyBridgeTurnError(err: unknown, aborted: boolean): string {
     if (status >= 500) return 'server';
     return 'other';
   }
-  // CR-3（C3.1 复核）：mirror 词表补 timeout / network 两族（此前落 'other'——词表
-  // 子集非 mirror）。零 model-protocols import 约束不变：timeout 按 name duck 判
-  //（ProtocolTimeoutError 形态），network 走保守形态判（见下）。都不命中 → 'other'
-  // 保守兜底保留（词表外不猜）。
   if (err instanceof Error && err.name === 'ProtocolTimeoutError') return 'timeout';
   if (isBridgeNetworkFamilyError(err)) return 'network';
   return 'other';
@@ -496,7 +536,8 @@ function classifyBridgeTurnError(err: unknown, aborted: boolean): string {
  * network。签名族与协议层 NETWORK_ERROR_SIGNATURES 同词表（字面量镜像，跨包零依赖
  * 前提下以测试守门对齐）。
  */
-const BRIDGE_NETWORK_ERROR_SIGNATURES = /fetch failed|ECONNREFUSED|ETIMEDOUT|ECONNRESET|EPROTO|EAI_AGAIN|connect timeout/i;
+const BRIDGE_NETWORK_ERROR_SIGNATURES =
+  /fetch failed|ECONNREFUSED|ETIMEDOUT|ECONNRESET|EPROTO|EAI_AGAIN|connect timeout/i;
 
 function isBridgeNetworkFamilyError(err: unknown): boolean {
   let current: unknown = err;
@@ -509,7 +550,9 @@ function isBridgeNetworkFamilyError(err: unknown): boolean {
 }
 
 /** 桥 turn usage → ledger token 字段（条件展开——ABSENT 键不出现，两态纪律）。 */
-function bridgeUsageTokenFields(usage: BridgeTurnOutcome['usage']): Pick<
+function bridgeUsageTokenFields(
+  usage: BridgeTurnOutcome['usage'],
+): Pick<
   BridgeUsageRecord,
   'inputTokens' | 'outputTokens' | 'thinkingTokens' | 'cacheReadTokens' | 'totalTokens'
 > {
@@ -524,20 +567,98 @@ function bridgeUsageTokenFields(usage: BridgeTurnOutcome['usage']): Pick<
 
 // ── 工具面装配（纯函数）──
 
-/** 策展面 ∩ 当轮 policy 面（同 toolPolicy 模块调用——第一层门；便宜序：零 schema 编译）。 */
-export function bridgeFaceToolIds(tools: ToolDefinition[], sessionMode?: SessionPermissionMode): string[] {
-  const visible = new Set(filterToolsForPolicy({ tools, sessionMode }).map((t) => t.id));
+/**
+ * 桥面装配的 activeSkill 态（F-501：与 HTTP 车道 filterToolsForPolicy 入参对齐的最小面）。
+ * 数据源 = 会话历史反扫（loop.ts readLatest/resolveLatest——runLoop 启动恢复同源单据），
+ * workflow 桥分支在 lane 判定前现算一次透传。
+ */
+export interface BridgeFaceActiveSkill {
+  allowedTools?: string[];
+  permission?: SessionPermissionMode;
+  kind?: string;
+  /** 可选：非方法论单轮叠加层下方存在挂起方法论时透传其 kind 以保持 end_methodology 可达。 */
+  underlyingMethodologyKind?: string;
+  /**
+   * R8 时序闸：活跃 skill 的 produces（设计词表判据——闸纯函数 toolPolicy
+   * shouldBlockWriteBeforeFirstAnswer 单源消费）。数据源同三键：历史反扫（workflow 桥分支）
+   * 或 skill 工具结果 metadata（桥 record 写侧同步）。面级不消费（filterToolsForPolicy 非
+   * 输入）——随封包透传供 gate 层。
+   */
+  produces?: string;
+}
+
+/**
+ * G5 W1（2026-09-26）：桥面动态状态契约——filterToolsForPolicy 动态输入集的显式封包，
+ * 替逐件可选参全链穿透（此前每加一项动态状态触 6+ 文件）。装配单点 = workflow 桥分支：
+ * sessionMode/creationMode **门外恒装配**（session 现值免费读——保 CR-12 空面短路对等：
+ * readonly 会话全写工具面时 lane 判定仍走 empty-face 短路零 resolver 调用）；activeSkill
+ * 反扫留在 bridgePossible 门内（反射税纪律不动）。lane 判定 / face 构造 / executor 装配
+ * 三处消费同一对象；新增动态面状态只扩本封包字段 + filterToolsForPolicy 一处。
+ */
+export interface BridgeDynamicFaceState {
+  sessionMode?: SessionPermissionMode;
+  /** 既有四键封包复用（面级消费 allowedTools/permission/kind；produces 归 R8 时序闸）。 */
+  activeSkill?: BridgeFaceActiveSkill;
+  creationMode?: boolean;
+}
+
+/** 策展面 ∩ 当轮 policy 面（同 toolPolicy 模块调用——第一层门；便宜序：零 schema 编译）。
+ *  F-501：activeSkill / creationMode 透传——方法论回路件与议会件的可见性门与 HTTP 车道对等
+ *  （缺省 undefined = off 语义：ask_author/end_methodology 与 dispatch_council_member 均剔）。
+ *  G5 W1：动态输入经 BridgeDynamicFaceState 单封包（行为零变化——值等价对拍钉死）。 */
+export function bridgeFaceToolIds(
+  tools: ToolDefinition[],
+  state?: BridgeDynamicFaceState,
+): string[] {
+  const activeSkill = state?.activeSkill;
+  const visible = new Set(
+    filterToolsForPolicy({
+      tools,
+      sessionRole: 'primary',
+      ...(state?.sessionMode !== undefined ? { sessionMode: state.sessionMode } : {}),
+      ...(activeSkill?.allowedTools !== undefined
+        ? { activeSkillAllowedTools: activeSkill.allowedTools }
+        : {}),
+      ...(activeSkill?.permission !== undefined
+        ? { activeSkillPermission: activeSkill.permission }
+        : {}),
+      ...(activeSkill?.kind !== undefined ? { activeSkillKind: activeSkill.kind } : {}),
+      ...(activeSkill?.underlyingMethodologyKind !== undefined
+        ? { underlyingMethodologyKind: activeSkill.underlyingMethodologyKind }
+        : {}),
+      ...(state?.creationMode !== undefined ? { creationMode: state.creationMode } : {}),
+    }).map((t) => t.id),
+  );
   return BRIDGE_TOOL_FACE.filter((id) => visible.has(id));
 }
 
 /** 完整面条目（含 JSON Schema——resolver 判 bridge 后才调，省 HTTP 车道每 turn 编译）。 */
-export function buildBridgeFaceEntries(tools: ToolDefinition[], sessionMode?: SessionPermissionMode): BridgeFaceEntry[] {
-  const wanted = new Set(bridgeFaceToolIds(tools, sessionMode));
+export function buildBridgeFaceEntries(
+  tools: ToolDefinition[],
+  state?: BridgeDynamicFaceState,
+): BridgeFaceEntry[] {
+  const wanted = new Set(bridgeFaceToolIds(tools, state));
   const entries: BridgeFaceEntry[] = [];
   for (const tool of tools) {
     if (!wanted.has(tool.id)) continue;
-    // mirror messagesToPayload 的 toolDefs 映射（$schema 剥除——tools.json 消费方不需要）。
-    const { $schema: _$schema, ...schema } = zodToJsonSchema(tool.parameters, { target: 'jsonSchema7' }) as Record<string, unknown>;
+    // mirror messagesToPayload 的 toolDefs 映射（toolInputJsonSchema 单源编译，$schema 已剥）。
+    // 顶层 discriminatedUnion（如 atlas_operation）编译为 { oneOf: [...] } 缺顶层 type:'object'，
+    // 桥 MCP 契约要求顶层对象声明：仅当全部变体均为 object 时补齐 type:'object'（Draft-7 语义全等）。
+    const rawSchema = toolInputJsonSchema(tool.parameters);
+    const unionBranches = Array.isArray(rawSchema.oneOf)
+      ? rawSchema.oneOf
+      : Array.isArray(rawSchema.anyOf)
+        ? rawSchema.anyOf
+        : null;
+    const schema =
+      rawSchema.type === undefined &&
+      unionBranches !== null &&
+      unionBranches.length > 0 &&
+      unionBranches.every(
+        (b) => Boolean(b) && typeof b === 'object' && (b as { type?: unknown }).type === 'object',
+      )
+        ? { type: 'object', ...rawSchema }
+        : rawSchema;
     entries.push({
       name: tool.id,
       description: BRIDGE_TOOL_DESCRIPTION_OVERRIDES[tool.id] ?? tool.description,
@@ -546,8 +667,6 @@ export function buildBridgeFaceEntries(tools: ToolDefinition[], sessionMode?: Se
   }
   return entries;
 }
-
-// ── 车道判定（design §5.1 序：面空 → off；protocol/同意态 → shell resolver）──
 
 export type AgyBridgeLaneDecision =
   | { kind: 'off'; reason?: string }
@@ -560,16 +679,20 @@ export type AgyBridgeLaneDecision =
  * off（缺 wiring 时回 runLoop 纯文本路径——fail-safe 方向：不误入桥车道）。
  *
  * CR-12（子4 CR 批）：判定/构造分家——**判定路径零 schema 编译**（只走
- * bridgeFaceToolIds 集合交集）；完整面（含 zodToJsonSchema 编译）由车道分支点
+ * bridgeFaceToolIds 集合交集）；完整面（含 toolInputJsonSchema 编译）由车道分支点
  * （workflow streamMessage）单次构造经 `BridgeExecutorOptions.face` 注入 executor，
  * 消除「判定编译 → 丢弃 → executor 重编译」的三重计算。
  */
 export function resolveAgyBridgeDialogueLane(input: {
   tools: ToolDefinition[];
-  permissionMode: SessionPermissionMode | undefined;
   modelRef: { keyId: string; modelId: string } | undefined;
+  /**
+   * G5 W1：桥面动态状态契约封包（sessionMode/activeSkill/creationMode——替 permissionMode/
+   * activeSkill/creationMode 三散字段）。面 id 交集与 lane 分支装配处（workflow）同参。
+   */
+  state?: BridgeDynamicFaceState;
 }): AgyBridgeLaneDecision {
-  if (bridgeFaceToolIds(input.tools, input.permissionMode).length === 0) {
+  if (bridgeFaceToolIds(input.tools, input.state).length === 0) {
     return { kind: 'off', reason: 'empty-face' };
   }
   const resolver = _modeResolver;
@@ -584,24 +707,75 @@ export function resolveAgyBridgeDialogueLane(input: {
     return { kind: 'off', reason: decision.reason };
   }
   if (decision.mode === 'rejected') {
-    return { kind: 'rejected', error: new AgyBridgeConsentRequiredError(decision.state, decision.conflicts) };
+    return {
+      kind: 'rejected',
+      error: new AgyBridgeConsentRequiredError(decision.state, decision.conflicts),
+    };
   }
   return { kind: 'bridge' };
 }
 
+/**
+ * 9.5 W2（design D9）→ G4（09-26 判定站桥车道放行）：桥可能性轻量预检——resolver 未装配 /
+ * 判 off → 必非桥；判 bridge / rejected → 桥可能。消费点（workflow.ts 两处，判据各自独立
+ * 求值不互引）：① 判定站放行门 judgmentServable——探 **judge 档**（review-judge，缺席
+ * 回落 dialogue）能否被网关服务，agy-judge 拦 = 成本控制（CLI 文本车道**可服务**——网关
+ * generate 对 antigravity-cli 协议早退分派；旧表述「agy-only 配置下 generate 未初始化恒
+ * 失败空烧」仅单测语境成立，已订正）；② bridgePossible——探 **dialogue 档**，决定桥装配
+ * 反射税（activeSkill 反扫 / R8 时序闸计数 / 桥面装配）是否付费。与 resolveAgyBridgeDialogueLane
+ * 的分工：预检不做面 id 交集（tools 未在场），方向保守——face 空的误拦可接受，误放不可。
+ * resolver 是纯读（shell 侧每次现读 protocol/同意态），二次调用幂等零副作用。
+ *
+ * CR-3（9.5 CR 批）健壮性：① resolver 抛错 / 返回非对象 → 保守 = 桥可能（跳过判定）
+ * ——预检异常不得穿透 turn 装配（桥判定处的 infra 失败另有降级路，这里只需不炸）；
+ * ② modelRef 不可得 → 不再伪造 default 哨兵注入 resolver——哨兵答案未必代表实际 turn 将
+ * 用的模型（auto-pick 时机在 generate 侧），按「未知即保守」返桥可能。误拦代价 = 该 turn
+ * 无 LLM 判定推荐（措辞级兜底仍在）；误放代价 = CLI 车道真跑的延迟/配额（8s race 顶 +
+ * failed 缓存 15min）——方向维持「误拦可接受，误放不可」。
+ */
+export function probeAgyBridgePossible(
+  modelRef: { keyId: string; modelId: string } | undefined,
+): boolean {
+  if (_modeResolver === undefined) return false;
+  if (modelRef === undefined) return true;
+  try {
+    const decision = _modeResolver({ modelRef });
+    if (decision === null || typeof decision !== 'object' || typeof decision.mode !== 'string') {
+      return true;
+    }
+    return decision.mode !== 'off';
+  } catch (err) {
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'agy-bridge probe: mode resolver threw → conservatively treating as bridge-possible',
+    );
+    return true;
+  }
+}
+
 // ── SessionMessage → GenerationMessage wire 映射（mirror ipc-provider messagesToPayload 核心）──
+
+export interface SessionMessagesToWireOptions {
+  /** 当前模型/通道是否支持多模态看图；false 时优雅降级为纯文本外貌/场景锚点摘要，零图片字节。 */
+  supportsVision?: boolean;
+}
 
 /**
  * 会话历史 → 桥 turn 线格式。pinned context / 压缩摘要**不注入**（design §6：agy 自管
- * 上下文——Closure pinned context 不适用桥车道）；带图 user 消息以 parts 形态透传
- * （compose 侧渲染「本通道不支持图片输入」占位——不丢消息形状，mirror 纯文本 CLI 车道）。
+ * 上下文——Closure pinned context 不适用桥车道）；legacy 路径指针图片保留既有占位注记，
+ * Wave 9B 受控有界 `inlineImages` 与工具结果中的 `CanonicalVisualEvidence`（<=3 张、as-of-T
+ * 防剧透）安全透传为多模态 `user` parts；非视觉模型或 `text_anchor_fallback` 平滑降级为纯文本锚点。
  *
  * CR-6（子4 CR 批）：assistant.toolCalls **按已有 resultIds 过滤**——截断/崩溃落在
  * 工具对持久化之间时，历史会留下无对应 toolResults 的悬空 toolCall；wire 契约要求
  * toolCalls 与 tool 消息成对，悬空 call 上线 = CLI/协议拒收**整 turn**（一处历史损缺
  * 炸掉后续所有轮次）。过滤只影响上行 wire，不改动会话历史本身。
  */
-export function sessionMessagesToWire(messages: SessionMessage[]): GenerationMessage[] {
+export function sessionMessagesToWire(
+  messages: SessionMessage[],
+  options?: SessionMessagesToWireOptions,
+): GenerationMessage[] {
+  const supportsVision = options?.supportsVision !== false;
   // 先收集全部已有 toolResult 的 callId（tool 消息在 assistant 之后——须两遍扫描）。
   const answeredCallIds = new Set<string>();
   for (const m of messages) {
@@ -616,20 +790,90 @@ export function sessionMessagesToWire(messages: SessionMessage[]): GenerationMes
         role: 'assistant',
         content: m.content,
         ...(toolCalls.length
-          ? { toolCalls: toolCalls.map((tc) => ({ id: tc.id, name: tc.name, arguments: tc.arguments })) }
+          ? {
+              toolCalls: toolCalls.map((tc) => ({
+                id: tc.id,
+                name: tc.name,
+                arguments: tc.arguments,
+              })),
+            }
           : {}),
       });
     } else if (m.role === 'tool') {
+      // 保持所有 role:'tool' 结果紧跟 assistant.toolCalls 连续排列，再追加受控多模态/文本锚点 user 上下文。
+      const turnVisualBlocks: string[] = [];
+      const turnInlineImages: NonNullable<SessionMessage['inlineImages']> = [];
       for (const tr of m.toolResults ?? []) {
         wire.push({ role: 'tool', toolCallId: tr.toolCallId, content: tr.output });
+        const rawEvidence = tr.canonicalVisualEvidence ?? tr.metadata?.canonicalVisualEvidence;
+        if (rawEvidence !== undefined) {
+          const sanitized = normalizeCanonicalVisualEvidence(rawEvidence, {
+            modelSupportsVision: supportsVision,
+          });
+          if (sanitized && sanitized.mode !== 'disabled') {
+            const anchorText = formatCanonicalVisualEvidenceTextBlock(sanitized, 'brief');
+            if (anchorText) turnVisualBlocks.push(anchorText);
+            if (sanitized.mode === 'multimodal' && supportsVision) {
+              turnInlineImages.push(...buildVisualEvidenceInlineImages(sanitized));
+            }
+          }
+        }
+      }
+      const { kept: boundedImages } = supportsVision
+        ? clampSessionInlineImages(turnInlineImages)
+        : { kept: [] };
+      const combinedText = turnVisualBlocks.join('\n\n').trim();
+      if (boundedImages.length > 0) {
+        const parts: Array<
+          | { type: 'text'; text: string }
+          | { type: 'image'; image: { b64Json: string; mimeType: string } }
+        > = [];
+        if (combinedText.length > 0) {
+          parts.push({ type: 'text', text: combinedText });
+        }
+        for (const img of boundedImages) {
+          parts.push({ type: 'image', image: { b64Json: img.b64Json, mimeType: img.mimeType } });
+        }
+        wire.push({ role: 'user', content: parts });
+      } else if (combinedText.length > 0) {
+        wire.push({ role: 'user', content: combinedText });
       }
     } else if (m.role === 'user') {
-      if (m.images?.length) {
-        // 带图 user 消息：桥车道不经 generate 缝（resolveImageParts 的指针归一/转述面不在
-        // 路径上——wire 契约只认归一后 b64 part），图片以占位注记呈现（不丢消息形状，
-        // mirror compose 的 parts 占位措辞）。图片输入的桥面支持 = 模态后置项。
-        const notes = m.images.map(() => '[图片附件：本通道暂不支持图片输入，已省略]');
-        wire.push({ role: 'user', content: [m.content, ...notes].join('\n') });
+      const { kept: clampedInline } = m.inlineImages?.length
+        ? clampSessionInlineImages(m.inlineImages)
+        : { kept: [] };
+      const legacyNotes = m.images?.length
+        ? m.images.map(() => '[图片附件：本通道暂不支持图片输入，已省略]')
+        : [];
+      if (clampedInline.length > 0 && supportsVision) {
+        const textChunks = [m.content, ...legacyNotes].filter((part) => part.length > 0);
+        const textBody = textChunks.join('\n');
+        const parts: Array<
+          | { type: 'text'; text: string }
+          | { type: 'image'; image: { b64Json: string; mimeType: string } }
+        > = [];
+        if (textBody.length > 0) {
+          parts.push({ type: 'text', text: textBody });
+        }
+        for (const img of clampedInline) {
+          parts.push({ type: 'image', image: { b64Json: img.b64Json, mimeType: img.mimeType } });
+        }
+        wire.push({ role: 'user', content: parts });
+      } else if (clampedInline.length > 0 && !supportsVision) {
+        const fallbackLines = clampedInline.map((img, idx) => {
+          const title = img.label?.trim() || `视觉参考 #${idx + 1}`;
+          const anchor = img.visualSummaryAnchor?.trim() || '（纯文本降级，已省略图像字节）';
+          return `- [视觉锚点·纯文本降级] ${title}：${anchor}`;
+        });
+        wire.push({
+          role: 'user',
+          content: [m.content, ...legacyNotes, ...fallbackLines]
+            .filter((s) => s.length > 0)
+            .join('\n'),
+        });
+      } else if (legacyNotes.length > 0) {
+        // 既有 legacy 路径指针图片（未归一 b64）沿用原占位注记，保持历史契约零漂移。
+        wire.push({ role: 'user', content: [m.content, ...legacyNotes].join('\n') });
       } else {
         wire.push({ role: 'user', content: m.content });
       }
@@ -651,6 +895,8 @@ export interface BridgeExecutorOptions {
   tools: ToolDefinition[];
   modelRef: { keyId: string; modelId: string } | undefined;
   thinking?: ThinkingControl;
+  /** Wave 9B：可选显式告知当前桥模型是否支持多模态看图（false 时自动降级纯文本锚点）。 */
+  modelSupportsVision?: boolean;
   sessionKey: string;
   permissionMode: SessionPermissionMode | undefined;
   behaviorMode: AgentBehaviorMode | undefined;
@@ -664,9 +910,24 @@ export interface BridgeExecutorOptions {
   onMessage: (msg: SessionMessage) => void;
   /**
    * 本桥会话工具面（CR-12——车道判定处单次构造注入，消除 executor 重编译 schema）；
-   * 缺省由本模块按 tools+permissionMode 现算（测试直调/独立消费面形态）。
+   * 缺省由本模块按 faceState 现算（测试直调/独立消费面形态）。
    */
   face?: BridgeFaceEntry[];
+  /**
+   * G5 W1：桥面动态状态契约封包（sessionMode/activeSkill/creationMode——替 activeSkill/
+   * creationMode 两散参）。缺省现算 face 时参与可见性门；经 face 注入时 activeSkill 仍经
+   * BridgeTurnRequest 透传（shell 记录侧 turn 入口快照——F-501 语义不变）。缺省回退组合 =
+   * `faceState ?? { sessionMode: opts.permissionMode }`（直调测试只传 permissionMode——
+   * 面集合零漂移）。permissionMode 本体是 wire 级（BridgeTurnRequest 必填），与面级
+   * sessionMode 同源不同层，不合并。
+   */
+  faceState?: BridgeDynamicFaceState;
+  /** R8 时序闸：当前 skill 轮已答提问计数（gate 级非面级——透传语义不变，BridgeTurnRequest → shell 记录 seed）。 */
+  answeredAskAuthorCount?: number;
+  /** MR-1 AC-01 规则 A：挂起提问 turn 快照（透传语义同上——workflow 装配 → BridgeTurnRequest → shell 记录 seed）。 */
+  hasPendingQuestion?: boolean;
+  /** MR-1 AC-01 规则 A：历史未答 ask_author turn 快照（透传语义同上）。 */
+  historyHasUnansweredAskAuthor?: boolean;
   /** delta 事件发射钩子（messageId = 预分配 assistantId，终帧 assistant 同 id）。 */
   emitDelta?: (event: StreamDeltaData) => void;
   /** 运行期通知（打回/二次未调/软拒/内置工具步/内置工具被拒——bridge-notice 事件面，UI 消费归 W6/R5/R6）。 */
@@ -701,9 +962,6 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
   // 绝不改变 turn 结果/错误语义（mirror CR-8 消费者异常隔离 + 计量降级 hook 哲学）。
   const meteringStartedAt = Date.now();
   const meteringCallId = randomUUID();
-  // CR-2（C3.1 复核）：executor 有 emitDelta 流式路径——桥行 stream 按**实际流式路径**
-  // 落值（emitDelta/onDelta 在场即流式），不恒标非流（对话装配点带 delta 通道、测试
-  // 直调形态不带——两态照实）。
   const meteringStream = opts.emitDelta !== undefined;
   const emitBridgeUsage = (record: BridgeUsageRecord): void => {
     try {
@@ -718,22 +976,21 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
   const emitDelta = opts.emitDelta;
   const onDelta = emitDelta
     ? (d: GenerationDelta): void => {
-      if (d.type === 'text') streamedText += d.delta;
-      try {
-        emitDelta({
-          messageId: assistantId,
-          channel: d.type,
-          delta: d.delta,
-          ...(d.toolName !== undefined ? { toolName: d.toolName } : {}),
-        });
-      } catch (err) {
-        // mirror CR-8：消费者 throw 不逃逸成桥内未捕获异常；终文以 result 为权威。
-        logger.warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'bridgeExecutor: emitDelta consumer threw (ignored)',
-        );
+        if (d.type === 'text') streamedText += d.delta;
+        try {
+          emitDelta({
+            messageId: assistantId,
+            channel: d.type,
+            delta: d.delta,
+            ...(d.toolName !== undefined ? { toolName: d.toolName } : {}),
+          });
+        } catch (err) {
+          logger.warn(
+            { err: err instanceof Error ? err.message : String(err) },
+            'bridgeExecutor: emitDelta consumer threw (ignored)',
+          );
+        }
       }
-    }
     : undefined;
 
   const onPhase = (event: BridgeTurnPhaseEvent): void => {
@@ -741,7 +998,12 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
       // R2 #30 tool 通道：UI「正在调用 X」指示（占位流式消息上标记，终帧替换后消失）。
       if (emitDelta !== undefined) {
         try {
-          emitDelta({ messageId: assistantId, channel: 'tool', delta: '', toolName: event.toolName });
+          emitDelta({
+            messageId: assistantId,
+            channel: 'tool',
+            delta: '',
+            toolName: event.toolName,
+          });
         } catch {
           /* 同上：相位事件发射失败不阻桥 turn */
         }
@@ -749,7 +1011,8 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
       return;
     }
     // 其余相位 → bridge-notice 通知面（打回/二次未调/软拒，以及 R5/R6 的内置工具步与
-    // 内置工具被拒呈报）。
+    // 内置工具被拒呈报；W4 停推 stall-nudged 同经此 fallthrough 自动映射——无 toolName、
+    // 零新分支）。
     // R5（09-19 工具面修复批）：内置工具步与桥工具相位**分开**呈报——走通知条而非 tool
     // 通道的「正在调用 X」占位 chip（内置工具不是桥件，混用会给出错误的桥工具语义）。
     // R6：内置工具权限软拒（F13）同走通知面；工具名缺席时条件展开（stderr 兜底信号无
@@ -758,10 +1021,11 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
       event.kind === 'builtin-tool-started'
         ? { notice: 'builtin-tool-started', toolName: event.toolName }
         : event.kind === 'builtin-tool-denied'
-          ? { notice: 'builtin-tool-denied', ...(event.toolName !== undefined ? { toolName: event.toolName } : {}) }
+          ? {
+              notice: 'builtin-tool-denied',
+              ...(event.toolName !== undefined ? { toolName: event.toolName } : {}),
+            }
           : { notice: event.kind };
-    // CR-5（子4 CR 批）：onNotice 消费者 throw 不冒泡穿协议层中断整桥 turn（mirror
-    // driver onDelta catch 先例）——记 warn 后继续；异常处文本以 result 为权威。
     try {
       opts.onNotice?.(notice);
     } catch (err) {
@@ -793,6 +1057,27 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
       opts.onMessage(assistantMsg);
       // 失败输出对齐 runLoop 的 "Error: " 前缀惯例（gate 拒绝/执行异常同形）。
       const output = call.ok ? (call.output ?? '') : `Error: ${call.error ?? '工具调用失败'}`;
+      // Wave 9B：受控有界 CanonicalVisualEvidence 透传保留（防剧透裁剪失败则 fail-closed 丢弃，绝不盲剥合法证据）。
+      let persistedMetadata = call.ok ? call.metadata : undefined;
+      let persistedVisualEvidence: CanonicalVisualEvidence | undefined;
+      if (call.ok) {
+        const rawEvidence = call.canonicalVisualEvidence ?? call.metadata?.canonicalVisualEvidence;
+        if (rawEvidence !== undefined) {
+          const sanitized = normalizeCanonicalVisualEvidence(rawEvidence, {
+            modelSupportsVision: opts.modelSupportsVision,
+          });
+          if (sanitized) {
+            persistedVisualEvidence = sanitized;
+            persistedMetadata = {
+              ...(call.metadata ?? {}),
+              canonicalVisualEvidence: sanitized,
+            };
+          } else if (call.metadata !== undefined) {
+            const { canonicalVisualEvidence: _dropped, ...rest } = call.metadata;
+            persistedMetadata = Object.keys(rest).length > 0 ? rest : undefined;
+          }
+        }
+      }
       const toolMsg: SessionMessage = {
         id: randomUUID(),
         role: 'tool',
@@ -802,9 +1087,11 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
             toolCallId,
             toolName: call.toolId,
             output,
-            // metadata（含 Tier 2 envelope field_patch）随 tool result 透传——UI 捕获层
-            // （agentDiffSlice WRITE_TOOLS 门）消费面归 W6。
-            ...(call.ok && call.metadata !== undefined ? { metadata: call.metadata } : {}),
+            // metadata（含 Tier 2 envelope field_patch 与受控 canonicalVisualEvidence）随 tool result 透传。
+            ...(persistedMetadata !== undefined ? { metadata: persistedMetadata } : {}),
+            ...(persistedVisualEvidence !== undefined
+              ? { canonicalVisualEvidence: persistedVisualEvidence }
+              : {}),
           },
         ],
         createdAt: Date.now(),
@@ -821,23 +1108,49 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
   };
 
   const baseMessages = [...opts.messages];
-  // CR-12：face 单次构造——车道判定处（workflow）注入优先；缺省现算（测试直调形态）。
-  const face = opts.face ?? buildBridgeFaceEntries(opts.tools, opts.permissionMode);
-  // C3.1 W2b：计量行 modelRef 与 turn 请求同源（default 哨兵口径一致——modelRef 缺省时
-  // 两处同落 default/default，防两套缺省漂移）。
+  const effectiveFaceState = {
+    ...opts.faceState,
+    sessionMode: opts.faceState?.sessionMode ?? opts.permissionMode,
+  };
+  const face = opts.face ?? buildBridgeFaceEntries(opts.tools, effectiveFaceState);
   const turnModelRef = opts.modelRef ?? { keyId: 'default', modelId: 'default' };
+  const bridgeWritingRules =
+    opts.projectPath && !opts.systemPrompt.includes('【项目文风与尺度创作规则')
+      ? compileDialogueAndInquiryRulesSummary(opts.projectPath)
+      : '';
+  const effectiveBridgeSystem = bridgeWritingRules
+    ? `${opts.systemPrompt}\n\n---\n${bridgeWritingRules}`
+    : opts.systemPrompt;
   let outcome: BridgeTurnOutcome;
   try {
     outcome = await _bridgeTurn({
       modelRef: turnModelRef,
       thinking: opts.thinking,
-      system: opts.systemPrompt,
-      messages: sessionMessagesToWire(baseMessages),
+      system: effectiveBridgeSystem,
+      messages: sessionMessagesToWire(
+        baseMessages,
+        opts.modelSupportsVision !== undefined
+          ? { supportsVision: opts.modelSupportsVision }
+          : undefined,
+      ),
       sessionKey: opts.sessionKey,
       sessionId: opts.sessionId,
       projectDir: opts.projectPath,
       permissionMode: opts.permissionMode ?? 'suggest',
       face,
+      ...(opts.faceState?.activeSkill !== undefined
+        ? { activeSkill: opts.faceState.activeSkill }
+        : {}),
+      // R8 时序闸：已答计数随快照透传（shell 记录 seed——turn 内增量见 executeBridgeToolCall）。
+      ...(opts.answeredAskAuthorCount !== undefined
+        ? { answeredAskAuthorCount: opts.answeredAskAuthorCount }
+        : {}),
+      ...(opts.hasPendingQuestion !== undefined
+        ? { hasPendingQuestion: opts.hasPendingQuestion }
+        : {}),
+      ...(opts.historyHasUnansweredAskAuthor !== undefined
+        ? { historyHasUnansweredAskAuthor: opts.historyHasUnansweredAskAuthor }
+        : {}),
       // §5.3：plan/discuss 档强制 present_result 收尾（mirror runLoop behaviorMode 口径）。
       requirePresentResult: opts.behaviorMode === 'plan' || opts.behaviorMode === 'discuss',
       onDelta,
@@ -845,7 +1158,6 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
       onToolCall: persistToolCallPair,
       signal: opts.abort,
     });
-    // C3.1 W2b：成功行——usage 从桥 turn 结果如实映射（已知则记，ABSENT 键不出现）。
     emitBridgeUsage({
       ts: meteringStartedAt,
       protocol: 'antigravity-cli',
@@ -861,8 +1173,6 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
       latencyMs: Date.now() - meteringStartedAt,
     });
   } catch (err) {
-    // C3.1 W2b：失败行——usage 未知如实 ABSENT（abort 族同门——CR-18 v2「未知才
-    // ABSENT」；abort 不记已知消耗与协议层 attempt 记账 m2 defer 同口径）。
     emitBridgeUsage({
       ts: meteringStartedAt,
       protocol: 'antigravity-cli',
@@ -906,10 +1216,6 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
     throw err;
   }
 
-  // CR-15（子4 CR 批）：空终文且有工具对 → 跳过终文 assistant broadcast——agy 侧模型
-  // 只产工具调用不落正文时不再广播空气泡（工具对消息已是本 turn 的完整答案面）；
-  // delta 已流文本时仍 broadcast（空终帧落盘 settle UI 占位——与 delta 流同 messageId 锚，
-  // 跳过会让占位悬挂）。abort partial 路径在上方 catch 内，不受影响。
   const hasToolPair = result.some((m) => m.role === 'tool');
   if (outcome.text.length === 0 && hasToolPair && streamedText.length === 0) {
     return result;
@@ -921,8 +1227,6 @@ export async function runBridgeExecutor(opts: BridgeExecutorOptions): Promise<Se
     createdAt: Date.now(),
   };
   result.push(finalMsg);
-  // CR-4（子4 CR 批）：终文持久化 throw 不翻 error 态——turn 本身已成功，落盘管线
-  // 失败记日志后照常返回（mirror persistToolCallPair / aborted partial 纪律）。
   try {
     opts.onMessage(finalMsg);
   } catch (persistErr) {

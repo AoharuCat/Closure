@@ -28,7 +28,9 @@ function makeInput(extraArtifacts: Record<string, unknown> = {}): NodeRunInput {
 }
 
 describe('createStorySyncNode dispatcher (post-6.5 收缩：foreshadow 提取移除)', () => {
-  it('uses rules path when draft.initial.llmPatches is absent → 返空 patches（rules 收缩无提取）', { timeout: 15000 }, async () => {
+  it('uses rules path when draft.initial.llmPatches is absent → 返空 patches（rules 收缩无提取）', {
+    timeout: 15000,
+  }, async () => {
     const { createStorySyncNode } = await import('../src/nodes/story-sync-agent');
     const node = createStorySyncNode();
     const result = await node.run(makeInput());
@@ -129,7 +131,9 @@ describe('createStorySyncNode dispatcher (post-6.5 收缩：foreshadow 提取移
   });
 
   it('exposes AgentNode contract（requiredArtifactKeys=draft.initial / producedArtifactKeys=story.sync）', async () => {
-    const { createStorySyncNode, STORY_SYNC_CONTRACT } = await import('../src/nodes/story-sync-agent');
+    const { createStorySyncNode, STORY_SYNC_CONTRACT } = await import(
+      '../src/nodes/story-sync-agent'
+    );
     const node = createStorySyncNode();
     expect(node.contract).toBe(STORY_SYNC_CONTRACT);
     expect(node.contract?.nodeId).toBe('story-sync-agent');

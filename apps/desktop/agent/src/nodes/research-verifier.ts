@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { currentNativeChapterOperation } from './native-chapter-operation';
+import { archiveReadHash } from './research-archive-dependencies';
+import { WRITING_MEMORY_INSTRUCTIONS } from './writing-memory';
 import {
   detectArcStagnation,
   selectScenesForEpisode,
@@ -11,12 +14,18 @@ import {
   type SceneGraph,
   type ThinkingControl,
   type VerificationVerdict,
-} from '@orison/shared-contracts';
-import { makeAgentLoop } from './agent-loop';
+} from '@closure/shared-contracts';
+import {
+  NativeAgentLoopUnavailableError,
+  requireNativeAgentLoopSession,
+  type CreateNativeAgentLoopSession,
+} from './native-agent-loop';
+import { UNIFIED_RETRIEVAL_TOOL_IDS } from '@closure/shared-contracts';
+import { isChainConsultationTool } from '../runtime/toolPolicy';
 import {
   applyEscalateBelt,
+  isNonBlockingContradictionCategory,
   runPhaseWithParse,
-  WRITER_READONLY_TOOL_IDS,
   type WriterVerifier,
   type WriterVerifyInput,
   type WriterVerificationOutcome,
@@ -25,48 +34,12 @@ import { fetchExistingArcBeats, resolveEpisodeIndex } from './arc-emergence-node
 import { fetchAppearanceGapStatsViaTools } from './mention-query';
 import { loadAgentPrompt } from '../prompt/agentPrompt';
 import { renderTemplate } from '../prompt/template';
+import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { isAbortError, type GenerateFn } from './llm-node';
 import { extractJson } from './extract-json';
 import { registry } from '../tool/registry';
 import { logger } from '../logger';
 import type { SessionMessage, ToolDefinition } from '../types';
-
-// ── Story 8.4 Step 3（A4-A6，design §1.5/§1.6）：资料员转岗核实协议（代查 → 核实）──
-//
-// 资料（核实）员 = 独立子循环（makeAgentLoop 复用，design §1.1 同一机制底座）：输入 = 任务卡 + 写手调查
-// 简报 + **机械弹药包**（纯代码算好随请求递入），产出 verificationVerdict（四判定清单 + gaps + suggestions
-// + archive_issues）。**许可 = 四判定清单全过（机械可审计，非主观满足感）**——pass↔checklist 一致性由
-// shared-contracts verificationVerdictSchema refine 钉死；suggestions 不进 pass 计算（AC-3）。
-//
-// 🔑 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）：
-// - **纯代码（弹药段取数 + shared 单源纯函数）**：出场间隔统计（Story 8.7 S9 起双源——出场账 mention 行
-//   优先〔提及也算露面〕，无账/窗缺的 subject 退世界状态 patches 口径，`buildAppearanceGapStats` shared
-//   单源纯函数，取数腿 mention-query.ts 共用）+ 弧停滞信号（复用 8.2 detectArcStagnation 单源）+ 产出映射
-//   （pass/escalate 机械判定）。弹药只作**建议依据**（suggestions.basis），不进 pass 计算——「谁该出场」是
-//   创作判断，机械统计只供事实（「多久没露面」）。
-// - **LLM（retrieval-agent.yaml 转岗 prompt）**：对照任务卡反向找缺失（四判定）、抽查出处真伪、矛盾识别、
-//   建议的语义包装（「让 15 章没出场的少女 C 背景露一面」）、档案议题识别。
-// - **escalate 机械 belt（design §1.5）**：简报 issues 含 contradiction 或 deviations 非空 → escalate
-//   （机械判定非 LLM 判——verdict.escalate 是 LLM 可选信号，但写手节点侧对简报本身做机械检查兜底：
-//   偏离/矛盾必须人决断，不因核查清单全过而放行）。
-//
-// **口径注记（8.4 已知盲区的 S9 补全）**：间隔统计主口径 = 出场账（登场与被提及都算露面——「被提及但
-// 状态没变」的轻度出场 8.4 patches 口径看不见，8.7 mention 账补全）；出场账未覆盖的主体（建卡前/无桥/
-// 账未建立）退世界状态口径（实为「最后状态变化距今」，轻度出场会被高估间隔）——逐条 `basis` 标注，核实
-// 员可区分。
-//
-// graceful（增强层哲学，mirror Director/retrieval 既有姿态）：核实子循环失败（工具环境不可用 / 连续工具
-// 错误 / verdict parse 两试失败 / 熔断）→ 返 pass（无 verdict）+ `degraded: true`（R2-盲3：降级直通
-// 非真许可——写手节点据此**不置 verified**，档案标「曾降级」下轮核实重跑）+ warn——**不假 gaps 也不假
-// escalate**（infra 失败 ≠ 内容缺漏），写作照常（写手核心交付物是正文，mirror design §5「简报是增强层
-// 非硬约束」）。abort 例外——传播（取消语义不吞）。
-//
-// expected_downstream_consumers:
-// - Story 8.4 Step 3：chapter-chain.ts 装配 createWriterNode({...llmDeps, verifier: createResearchVerifier(...)})
-//   （生产接线）；写手节点消费 outcome 三态（pass 直进阶段二 / gaps 补查回合 / escalate 挂起族）。
-// - Story 8.4 Step 4（A7/A8，已接）：escalate / verify_exhausted 挂起 → writer 节点产 pause 型
-//   挂起载荷（research_brief.suspended → decideCheckpointPause 全档位暂停）。
-// - Story 8.4 Step 6（A3 存档）：verdict 全量写章档案（本 step 只落 research_brief artifact 内嵌）。
 
 /** 核实子循环轮数上限（独立保险丝——与写手 50 轮、核实 3 回合互不复用计数，design §2.3 三条预算线）。 */
 export const VERIFIER_MAX_ROUNDS = 20;
@@ -75,10 +48,15 @@ export const VERIFIER_MAX_ROUNDS = 20;
 const VERIFIER_STOP_MARKER = '<VERIFICATION_VERDICT_READY>';
 
 /**
- * 资料员工具集 = 写手同款只读十三件（Story 8.7 S8 扩 catalog/get_entry/query_mentions；含认知图——核实「角色此刻知道什么」对照）。
+ * 资料员工具集 = 写手同款只读十四件（Story 8.7 S8 扩 catalog/get_entry/query_mentions；E9.6 W2 加
+ * query_craft——核实 craft 出处回查；含认知图——核实「角色此刻知道什么」对照）。
  * **无档案写权限**（archive_issues 只报告不改卡）——classifyTool 全 'read' 测试钉死（AC-4）。
  */
-export const VERIFIER_TOOL_IDS = WRITER_READONLY_TOOL_IDS;
+// Keep the imported binding live: writer-node and native-chapter-operation
+// participate in the same module cycle, so an eager copy can capture undefined.
+export const VERIFIER_TOOL_IDS: readonly string[] = UNIFIED_RETRIEVAL_TOOL_IDS.filter(
+  (id) => !isChainConsultationTool(id),
+);
 
 // ── 机械弹药包（纯代码，dispatch 前算好随请求递入）──
 
@@ -156,6 +134,28 @@ export function buildAmmoText(ammo: VerifierAmmo): string {
   return lines.join('\n');
 }
 
+/** Only the actual selector/interpretation inputs consumed below; other scenes
+ * and outlines do not become a whole-project invalidation stamp. */
+function archiveAmmoInputBasis(input: {
+  episodeId?: unknown;
+  sceneGraph?: unknown;
+  episodeOutlines?: unknown;
+  approvedDeviations?: unknown;
+}) {
+  const episodeId = typeof input.episodeId === 'string' ? input.episodeId : undefined;
+  return {
+    episodeId,
+    anchor: resolveAnchorStoryTime(
+      input.sceneGraph && typeof input.sceneGraph === 'object'
+        ? (input.sceneGraph as SceneGraph)
+        : undefined,
+      episodeId,
+    ),
+    episodeIndex: resolveEpisodeIndex(input.episodeOutlines, episodeId ?? ''),
+    approvedDeviations: input.approvedDeviations ?? [],
+  };
+}
+
 /**
  * 默认弹药取数（builtin registry 工具路径，mirror fetchWorldPatchesViaTool / fetchExistingArcBeats 先例）。
  * 间隔统计走 mention-query 组合面（S9 双源单源腿：出场账 + 世界状态 + 章摘要窗 → buildAppearanceGapStats）；
@@ -168,38 +168,37 @@ export async function fetchAmmoViaTools(
   projectPath: string,
   input: WriterVerifyInput,
 ): Promise<VerifierAmmo> {
-  const degradedReasons: string[] = [];
+  const native = currentNativeChapterOperation();
+  const prepare = async (): Promise<VerifierAmmo> => {
+    const degradedReasons: string[] = [];
 
-  let intervals: AppearanceGapStat[] = [];
-  const anchor = resolveAnchorStoryTime(
-    input.sceneGraph && typeof input.sceneGraph === 'object'
-      ? (input.sceneGraph as SceneGraph)
-      : undefined,
-    input.episodeId,
-  );
-  if (anchor === undefined) {
-    degradedReasons.push('本章开场 storyTime 无法解析（scene_graph 缺或本章无场）');
-  } else {
-    const face = await fetchAppearanceGapStatsViaTools(projectPath, anchor, {
-      cap: AMMO_INTERVAL_CAP,
-      minGap: AMMO_INTERVAL_MIN_GAP,
-    });
-    intervals = face.stats;
-    degradedReasons.push(...face.degradedReasons);
-  }
+    let intervals: AppearanceGapStat[] = [];
+    const { anchor, episodeIndex } = archiveAmmoInputBasis(input);
+    if (anchor === undefined) {
+      degradedReasons.push('本章开场 storyTime 无法解析（scene_graph 缺或本章无场）');
+    } else {
+      const face = await fetchAppearanceGapStatsViaTools(projectPath, anchor, {
+        cap: AMMO_INTERVAL_CAP,
+        minGap: AMMO_INTERVAL_MIN_GAP,
+      });
+      intervals = face.stats;
+      degradedReasons.push(...face.degradedReasons);
+    }
 
-  let stagnantArcs: ArcStagnationInfo[] = [];
-  const beats = await fetchExistingArcBeats(projectPath);
-  const episodeIndex = resolveEpisodeIndex(input.episodeOutlines, input.episodeId ?? '');
-  if (beats === undefined) {
-    degradedReasons.push('弧节拍查询不可用');
-  } else if (episodeIndex === undefined) {
-    degradedReasons.push('本章 episodeIndex 无法解析（episode_outlines 缺或不含本章）');
-  } else {
-    stagnantArcs = detectArcStagnation(beats, episodeIndex);
-  }
+    let stagnantArcs: ArcStagnationInfo[] = [];
+    const beats = await fetchExistingArcBeats(projectPath);
+    if (beats === undefined) {
+      degradedReasons.push('弧节拍查询不可用');
+    } else if (episodeIndex === undefined) {
+      degradedReasons.push('本章 episodeIndex 无法解析（episode_outlines 缺或不含本章）');
+    } else {
+      stagnantArcs = detectArcStagnation(beats, episodeIndex);
+    }
 
-  return { intervals, stagnantArcs, degradedReasons };
+    const ammo = { intervals, stagnantArcs, degradedReasons };
+    return ammo;
+  };
+  return native ? native.prepareResearchArchiveAmmo(input, prepare) : prepare();
 }
 
 // ── 产出映射（机械判定，纯函数——AC-3 测试锚点）──
@@ -221,7 +220,11 @@ export function mapVerdictToOutcome(
   verdict: VerificationVerdict,
   approvedDeviations?: readonly ResearchBriefDeviation[],
 ): WriterVerificationOutcome {
-  if (verdict.escalate === true) {
+  if (
+    (verdict.escalate === true &&
+      !isNonBlockingContradictionCategory(verdict.contradictionCategory)) ||
+    verdict.contradictionCategory === 'fact_error'
+  ) {
     return { kind: 'escalate', verdict };
   }
   return applyEscalateBelt(
@@ -245,7 +248,7 @@ export interface ResearchVerifierDeps {
    */
   thinking?: ThinkingControl;
   /**
-   * S4c（design §4.1「makeAgentLoop 补闸门」）：核实子循环 pre-gate 窗口——selfcheck
+   * S4c（design §4.1「native conversation 补闸门」）：核实子循环 pre-gate 窗口——selfcheck
    * assignment 的模型 limits（装配处注入）。缺省 undefined → S4a 接收面回落 1M。
    */
   contextWindowTokens?: number;
@@ -272,7 +275,12 @@ export interface ResearchVerifierDeps {
    * 09-12 子2（design §7）：模型切换回调（chapter-chain 装配方注入，补 nodeId/role 转
    * ChainStreamEvent 'model-fallback' 事件）。缺省不传（网关 logger.warn 兜底）。
    */
-  onFallback?: (event: { from: { keyId: string; modelId: string }; to: { keyId: string; modelId: string }; reason: string; attempt: number }) => void;
+  onFallback?: (event: {
+    from: { keyId: string; modelId: string };
+    to: { keyId: string; modelId: string };
+    reason: string;
+    attempt: number;
+  }) => void;
   /**
    * 09-13 子2 W1（design §1 思考流）：核实子循环流回调——**reasoning-only**（verdict 是
    * JSON 产物，text 滤除不上行——mirror writer-node 通道政策「text 仅阶段二」）。chapter-chain
@@ -281,11 +289,22 @@ export interface ResearchVerifierDeps {
   onDelta?: (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => void;
   /**
    * 09-13 子2 W4（design §3）：链内工具调用观测回调（mirror WriterNodeDeps.onToolCall——
-   * 核实子循环的只读十三件工具调用上行，同节点位 draft-writer-agent）。chapter-chain 装配
+   * 核实子循环的只读十四件工具调用上行，同节点位 draft-writer-agent）。chapter-chain 装配
    * 注入（补 nodeId 转 ChainStreamEvent 'chain-tool'）。缺省不开（零回归）。
-   * CR 批 CR-11：payload 可携 `nodeId?`（下方 makeAgentLoop deps 注入归属节点位）。
+   * CR 批 CR-11：payload 可携 `nodeId?`（下方 native conversation deps 注入归属节点位）。
    */
-  onToolCall?: (d: { nodeId?: string; toolName: string; inputSummary: string; resultCount: number; status: 'ok' | 'error' }) => void;
+  onToolCall?: (d: {
+    nodeId?: string;
+    toolName: string;
+    inputSummary: string;
+    resultCount: number;
+    status: 'ok' | 'error';
+  }) => void;
+  /**
+   * MR-3 D3：native 会话工厂（Pi Durable Harness/Session native 车道——chapter-chain 装配
+   * 注入）。每次核实调用创建独立 native child conversation；返回 undefined（未注入 / 所用
+   */
+  createNativeLoop?: CreateNativeAgentLoopSession;
   /** 项目路径（弹药取数工具调用 + 核实循环 ToolContext）。 */
   projectPath: string;
   /** 弹药取数 seam（缺省 builtin registry 工具路径——测试注入 fake 免真实 IPC）。 */
@@ -299,8 +318,12 @@ const VERIFIER_PROMPT = [
   '请对照上方任务卡核查写手的调查简报，判定他是否可以出发动笔：',
   '- 任务卡点名的实体/场是否都有核查记录；关键事实的出处是否真实可查（可抽查）；简报之外你反向找一找',
   '  还缺什么——从任务卡出发想「写这一章不靠猜还需要知道什么」，而不是只看简报里写了什么。',
-  '- 发现缺漏 → 填 gaps（缺什么 + 去哪查的线索，不要替写手查好塞内容）；矛盾（任务卡与资料冲突）→',
-  '  checklist.contradictions_zero=false 且 escalate=true；设定卡疑似过时/矛盾 → archive_issues。',
+  '- 发现缺漏 → 填 gaps（缺什么 + 去哪查的线索，不要替写手查好塞内容）；设定卡疑似过时/矛盾 → archive_issues。',
+  '- 矛盾四分法判别（严禁把创作张力误杀为吃书阻断）：',
+  '  1) 客观事实吃书（时间线/生死/地理/硬设定冲突）→ contradictionCategory="fact_error"，checklist.contradictions_zero=false 且 escalate=true（阻断上报）；',
+  '  2) 结构性戏剧张力源（立场/利益/誓言冲突）→ contradictionCategory="dramatic_tension"，checklist.contradictions_zero=true 且 escalate=false（放行并保护张力）；',
+  '  3) 主观认知差或言不由衷（角色受视角局限/欺骗/偏见）→ contradictionCategory="subjective_cognition"，checklist.contradictions_zero=true 且 escalate=false（放行并隔离视点）；',
+  '  4) 刻意诗意留白与悬念 → contradictionCategory="poetic_ambiguity"，checklist.contradictions_zero=true 且 escalate=false（放行勿填死）。',
   '- 有叙事建议（依据弹药统计）填 suggestions——建议不影响判定，别因建议没用上而压许可。',
   '按系统说明输出核实结果 JSON，输出完另起一行单独写 ' + VERIFIER_STOP_MARKER + '。',
 ].join('\n');
@@ -308,7 +331,9 @@ const VERIFIER_PROMPT = [
 function verdictRetryPrompt(errorMessage: string): string {
   return [
     `你上次的核实结果无法解析为合法 verdict（错误：${errorMessage}）。`,
-    '请对照系统说明检查字段名与格式（pass 必须与四判定一致：全过才 true；pass=false 时 gaps 不得为空），重新输出完整 JSON，末尾另起一行单独写 ' + VERIFIER_STOP_MARKER + '。',
+    '请对照系统说明检查字段名与格式（pass 必须与四判定一致：全过才 true；pass=false 时 gaps 不得为空），重新输出完整 JSON，末尾另起一行单独写 ' +
+      VERIFIER_STOP_MARKER +
+      '。',
   ].join('\n');
 }
 
@@ -321,117 +346,198 @@ function tryParseVerdict(content: string): VerificationVerdict {
  * 构造资料（核实）员：WriterVerifier seam 的真实现（writer-node deps.verifier 注入；缺省 no-op 由
  * writer-node 自带）。独立上下文子循环——system = retrieval-agent.yaml（agent id 保留不改，design D4，
  * 语义转岗由 prompt 重写承载）；stablePrefix = 任务卡 + 调查简报 + 机械弹药包（yaml user 段三 var）；
- * 工具 = 写手同款只读十三件（同引用自动跟随）；轮数上限独立保险丝（VERIFIER_MAX_ROUNDS）。
+ * 工具 = 写手同款只读十四件（同引用自动跟随）；轮数上限独立保险丝（VERIFIER_MAX_ROUNDS）。
  */
 export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifier {
   const resolveTool = deps.resolveTool ?? ((id: string) => registry.get(id));
-  const fetchAmmo = deps.fetchAmmo ?? ((input: WriterVerifyInput) => fetchAmmoViaTools(deps.projectPath, input));
+  const fetchAmmo =
+    deps.fetchAmmo ?? ((input: WriterVerifyInput) => fetchAmmoViaTools(deps.projectPath, input));
   const maxRounds = deps.maxRounds ?? VERIFIER_MAX_ROUNDS;
 
-  return async (input) => {
+  const prepareInputs = async (
+    input: WriterVerifyInput,
+    beforeAmmo?: Parameters<NonNullable<WriterVerifier['prepareArchiveReuse']>>[1],
+  ) => {
+    const { system, userTemplate } = await loadAgentPrompt('retrieval-agent');
+    const tools = VERIFIER_TOOL_IDS.map(resolveTool).filter(
+      (tool): tool is ToolDefinition => tool !== undefined,
+    );
+    const missing = VERIFIER_TOOL_IDS.filter((id) => !tools.some((tool) => tool.id === id));
+    if (missing.length) return { missing };
+    await beforeAmmo?.({ systemPrompt: system, tools });
+    if (deps.fetchAmmo) currentNativeChapterOperation()?.recordUnqualifiedResearchArchiveInput();
+    const ammo = await fetchAmmo(input);
+    const stablePrefix: SessionMessage[] = [
+      {
+        id: randomUUID(),
+        role: 'user',
+        content: renderTemplate(userTemplate, {
+          chapterTask: formatCompactPromptKv(input.chapterBrief ?? {}),
+          researchBrief: formatCompactPromptKv(input.brief),
+          ammo: `${buildAmmoText(ammo)}\n\n${WRITING_MEMORY_INSTRUCTIONS}`,
+        }),
+        createdAt: Date.now(),
+      },
+    ];
+    if (!deps.fetchAmmo)
+      currentNativeChapterOperation()?.bindResearchArchivePreparedPrefix(ammo, stablePrefix);
+    return { system, tools, ammo, stablePrefix };
+  };
+  const verify: WriterVerifier = async (input) => {
+    const finish = async (
+      outcome: WriterVerificationOutcome,
+    ): Promise<WriterVerificationOutcome> => {
+      await currentNativeChapterOperation()?.completeResearchArchiveVerification(outcome);
+      return outcome;
+    };
     try {
-      const { system, userTemplate } = await loadAgentPrompt('retrieval-agent');
+      const prepared = await prepareInputs(input);
+      const missing = prepared.missing ?? [];
 
       // 工具环境预检（mirror writer-node 边界②）：部分 miss = 接线缺陷（响亮，不静默残缺开跑）；
       // 全 miss = 工具环境不可用 → graceful pass（核实增强缺失，写作照常；R2-盲3 degraded 标记）。
-      const missing = VERIFIER_TOOL_IDS.filter((id) => !resolveTool(id));
       if (missing.length === VERIFIER_TOOL_IDS.length) {
-        logger.warn('research-verifier: tools unavailable → graceful pass (verification enhancement skipped)');
-        return { kind: 'pass', degraded: true };
+        logger.error('research-verifier: tools unavailable → fail-closed (拒绝无工具假 pass)');
+        return finish({
+          kind: 'failed',
+          reason: 'verifier_tools_unavailable',
+          message: 'research-verifier 只读工具环境不可用，拒绝放行写正文',
+        });
       }
       if (missing.length > 0) {
-        logger.warn(
+        logger.error(
           { missing },
-          'research-verifier: partial tool wiring → graceful pass (拒绝静默残缺工具集开跑核实)',
+          'research-verifier: partial tool wiring → fail-closed (拒绝残缺工具集放行)',
         );
-        return { kind: 'pass', degraded: true };
+        return finish({
+          kind: 'failed',
+          reason: 'verifier_tools_partial',
+          message: `research-verifier 只读工具接线缺失：${missing.join(', ')}`,
+        });
       }
 
-      const ammo = await fetchAmmo(input);
-      // stablePrefix：任务卡 + 简报 + 弹药包（单条 user 消息 = yaml user 段渲染，ADR-4 单契约源）。
-      const stablePrefix: SessionMessage[] = [
-        {
-          id: randomUUID(),
-          role: 'user',
-          content: renderTemplate(userTemplate, {
-            chapterTask: JSON.stringify(input.chapterBrief ?? {}, null, 2),
-            researchBrief: JSON.stringify(input.brief, null, 2),
-            ammo: buildAmmoText(ammo),
-          }),
-          createdAt: Date.now(),
-        },
-      ];
+      if (!prepared.stablePrefix) throw new Error('research-verifier: preparation unavailable');
+      const { system, tools, stablePrefix } = prepared;
 
+      const nativeLoopSession = await requireNativeAgentLoopSession(deps.createNativeLoop, {
+        lane: 'verify',
+        modelRefs: [deps.modelRef],
+        signal: deps.signal,
+      });
+      // Verification JSON is not a prose stream.
+      const nativeOnDelta = deps.onDelta
+        ? (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => {
+            if (d.channel !== 'reasoning') return;
+            deps.onDelta!(d);
+          }
+        : undefined;
       const result = await runPhaseWithParse({
         buildLoop: (budget) =>
-          makeAgentLoop(
-            {
-              generate: deps.generate,
-              resolveTool,
-              modelRef: deps.modelRef,
-              thinking: deps.thinking,
-              signal: deps.signal,
-              // 09-12 agy provider CR-23：链 run 会话键随 deps（chapter-chain 装配注入）；
-              // '' 视同缺席（与 writer-node / agent-loop 同款 truthy 展开写法）。
-              ...(deps.sessionKey ? { sessionKey: deps.sessionKey } : {}),
-              // 09-12 子2（H2）：链 + 切换回调透传（空链不占位）。
-              ...(deps.fallbacks?.length ? { fallbacks: deps.fallbacks } : {}),
-              ...(deps.onFallback ? { onFallback: deps.onFallback } : {}),
-              // 09-13 子2 W4（design §3）：链内工具调用观测透传。CR 批 CR-11：携归属节点位——
-              // 核实子循环在 draft-writer 节点内跑（无独立链位），事件消费语义沿用
-              // draft-writer-agent（与 verifyDeltaEmit 的 phase='research' 归组锚同款——子3
-              // 时间线「调查层」与写手自查工具调用同卡归组）。
-              ...(deps.onToolCall ? { onToolCall: deps.onToolCall, nodeId: 'draft-writer-agent' } : {}),
-              // 09-12 usage-panel：taskType 透传（chapter-chain 装配 'writer-selfcheck'）。
-              ...(deps.taskType ? { taskType: deps.taskType } : {}),
-              // 09-13 子2 W1（design §1）：思考流透传——reasoning-only（verdict JSON 不开正文流，
-              // text 在此滤除；channel 投影归装配侧 withNodeStreaming 形态补 nodeId/role/phase）。
-              ...(deps.onDelta
-                ? {
-                    onDelta: (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => {
-                      if (d.channel !== 'reasoning') return;
-                      deps.onDelta!(d);
-                    },
-                  }
-                : {}),
+          nativeLoopSession.loop({
+            role: 'writer-selfcheck',
+            stopMarker: VERIFIER_STOP_MARKER,
+            systemPrompt: system,
+            tools,
+            stablePrefix,
+            modelRef: deps.modelRef,
+            thinking: deps.thinking,
+            fallbacks: deps.fallbacks,
+            onDelta: nativeOnDelta,
+            onFallback: deps.onFallback,
+            onToolCall: (event) => {
+              currentNativeChapterOperation()?.observeResearchArchiveTool(
+                event.toolName,
+                event.args,
+              );
+              const { args: _toolArgs, ...publicEvent } = event;
+              deps.onToolCall?.(publicEvent);
             },
-            {
-              toolIds: [...VERIFIER_TOOL_IDS],
-              systemPrompt: system,
-              stablePrefix,
-              stopMarkers: [VERIFIER_STOP_MARKER],
-              maxRounds: budget,
-              projectPath: deps.projectPath,
-              // S4c pre-gate（S4a AgentLoopConfig 接收面接线）：窗口随 selfcheck assignment，
-              // 红线全局一份；undefined 不带字段 = 缺省 1M / 95%。
-              ...(deps.contextWindowTokens !== undefined ? { contextWindowTokens: deps.contextWindowTokens } : {}),
-              ...(deps.redlinePercent !== undefined ? { redlinePercent: deps.redlinePercent } : {}),
-            },
-          ),
+            budget,
+          }),
         firstPrompt: VERIFIER_PROMPT,
         retryPrompt: verdictRetryPrompt,
         budget: maxRounds,
         parse: tryParseVerdict,
+        archivePhase: { purpose: 'verification', kind: 'initial' },
       });
+      currentNativeChapterOperation()?.recordResearchArchiveMessages(result.messages);
       if (!result.ok) {
-        // 核实增强缺失（连续工具错误 / verdict parse 两试失败）→ graceful pass（不假 gaps/escalate；
-        // R2-盲3 degraded 标记——降级直通非真许可，写手节点不置 verified）。
-        logger.warn(
+        logger.error(
           { kind: result.kind, lastError: result.lastError },
-          'research-verifier: verification loop failed → graceful pass (enhancement unavailable)',
+          'research-verifier: verification loop failed → fail-closed',
         );
-        return { kind: 'pass', degraded: true };
+        return finish({
+          kind: 'failed',
+          reason:
+            result.kind === 'consecutive_errors'
+              ? 'verifier_consecutive_errors'
+              : 'verifier_parse_failed',
+          message: result.lastError
+            ? `research-verifier 核实失败（${result.kind}：${result.lastError}）`
+            : `research-verifier 核实失败（${result.kind}）`,
+        });
       }
-      return mapVerdictToOutcome(input.brief, result.value, input.approvedDeviations);
-    } catch (err) {
-      if (isAbortError(err)) throw err; // 取消语义：传播（writer-node 重抛给 chainRunner）。
-      // ToolLoopFuseError（核实子循环熔断）/ loadAgentPrompt 失败 / 未预期 → graceful pass + warn
-      // （增强层，不阻断写作；熔断是 bug 保险丝——warn 可观测非静默；R2-盲3 degraded 标记同上）。
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'research-verifier: unexpected error → graceful pass (enhancement unavailable)',
+      const outcome = mapVerdictToOutcome(input.brief, result.value, input.approvedDeviations);
+      return finish(
+        outcome.kind === 'pass' && prepared.ammo.degradedReasons.length
+          ? { ...outcome, degraded: true }
+          : outcome,
       );
-      return { kind: 'pass', degraded: true };
+    } catch (err) {
+      if (isAbortError(err) || err instanceof NativeAgentLoopUnavailableError) throw err; // 取消语义：传播（writer-node 重抛给 chainRunner）。
+      const message = err instanceof Error ? err.message : String(err);
+      logger.error({ err: message }, 'research-verifier: unexpected error → fail-closed');
+      return finish({
+        kind: 'failed',
+        reason: 'verifier_error',
+        message: `research-verifier 核实异常中断：${message}`,
+      });
     }
   };
+  if (!deps.fetchAmmo)
+    verify.prepareArchiveReuse = async (input, beforeAmmo, retainedInput) => {
+      if (
+        !retainedInput ||
+        typeof retainedInput !== 'object' ||
+        Array.isArray(retainedInput) ||
+        archiveReadHash(archiveAmmoInputBasis(retainedInput)) !==
+          archiveReadHash(archiveAmmoInputBasis(input))
+      )
+        throw new Error('research-archive-prepared-input-changed');
+      const prepared = await prepareInputs(input, beforeAmmo);
+      if (!prepared.stablePrefix || prepared.ammo.degradedReasons.length)
+        throw new Error('research-archive-default-ammo-incomplete');
+      return {
+        systemPrompt: prepared.system,
+        tools: prepared.tools,
+        userContent:
+          prepared.stablePrefix.map((message) => message.content).join('\n\n') +
+          '\n\n' +
+          VERIFIER_PROMPT,
+        preparedResult: prepared.ammo,
+        reconstructPrompt: (record, previous) => {
+          if (record.attempt?.purpose !== 'verification' || record.attempt.kind !== 'initial')
+            throw new Error('research-archive-phase-unavailable');
+          if (record.attempt.parseAttempt === 1)
+            return (
+              prepared.stablePrefix.map((message) => message.content).join('\n\n') +
+              '\n\n' +
+              VERIFIER_PROMPT
+            );
+          if (
+            previous?.purpose !== 'verification' ||
+            previous.answerText === undefined ||
+            previous.attempt?.parseAttempt !== 1
+          )
+            throw new Error('research-archive-retry-answer-unavailable');
+          try {
+            tryParseVerdict(previous.answerText);
+          } catch (error) {
+            return verdictRetryPrompt(error instanceof Error ? error.message : String(error));
+          }
+          throw new Error('research-archive-retry-answer-was-valid');
+        },
+      };
+    };
+  return verify;
 }

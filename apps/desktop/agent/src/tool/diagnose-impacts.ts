@@ -1,56 +1,38 @@
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import yaml from 'js-yaml';
+import * as yaml from 'yaml';
 import { z } from 'zod';
 import {
   buildWorldStateSnapshot,
+  fieldMetadataSchema,
+  rippleDocumentWitness,
+  narrowReadContext,
+  computeAffectedFields,
   creativeFieldKeys,
-  formatImpactTypeVocab,
-  parseRippleImpacts,
   sceneGraphSchema,
-  scenesByAssetRef,
-  scenesByLine,
-  linesByAssetRef,
   type CreativeFieldKey,
   type RippleImpactFinding,
   type RippleImpactResult,
   type SceneGraph,
   type WorldStateSnapshot,
-} from '@orison/shared-contracts';
+  sameSourceRevision,
+  type SourceRef,
+} from '@closure/shared-contracts';
+import {
+  formatImpactTypeVocab,
+  parseRippleImpacts,
+  rippleSourceReadSchema,
+  rippleSourceSelectorSchema,
+} from '@closure/shared-contracts/agent-tools';
 import { defineTool } from './define';
 import { logger } from '../logger';
 import type { SkillExecutorRef } from '../types';
 import type { ToolContext } from '../types';
 import { fetchWorldPatchesViaTool } from '../nodes/world-state-query';
-
-// ── Story 3.4 Phase 2：涟漪语义诊断 leader tool（design §2.2-§2.3 / implement.md 2.1-2.4）──
-//
-// 作者改一处创作数据 → producer 侧 BFS 标下游 stale → leader 调本 tool 诊断实际影响。
-// tool = 编排层（mirror write_chapter）：L1 纯代码候选缩小 + world-state 取数 → L2 LLM 语义裁判
-// （dispatch ripple-diagnosis-agent 子 agent）→ 返回 ripple-impact findings 给 leader 呈现/导演。
-//
-// 🔑 范式判据（ADR-3 / creative-vs-mechanical.md §Story 3.4）：
-// - L1 候选缩小（stale 读 + reverse-ref + world-state snapshot 取数）= 纯代码（本文件内）。
-// - 「实际受影响 + 影响类型」= LLM 语义（ripple-diagnosis-agent yaml 子 agent，经 runAgentWithExplicitSystem）。
-// - finding = LLM 产；parse/汇编/降级 = 纯代码。
-//
-// 🔑 不进 CONTRACTS[]（leader 侧子 agent + tool，mirror write_chapter / retrieval / adjudicator）。
-// spawn depth：leader→ripple-diagnosis-agent（depth+1）兄弟于 leader→chain（depth+1），非嵌套。
-//
-// 工具限制（硬约束，spec agent-tools.md / orchestration-pattern.md §leader 侧工具子 agent）：
-// allowedTools=['query_world_state']——L2 可查 world state 辅助判断（mirror revision-optimizer
-// allowedTools=['query_story']），无写工具（无副作用风险）。
-//
-// graceful（mirror completeness-verify-node + adjudicator D5）：
-// - 无 stale 字段 → 友善告知「所有字段均为最新」，不跑 L1/L2。
-// - 无候选场（reverse-ref 空 / scene_graph 空）→ 告知「无可诊断候选」。
-// - 无 world state events（旧章未 backfill）→ degraded findings（AC6 永不假 pass，非静默跳过）。
-// - L2 dispatch 失败 / parse 失败 → findings=[] + degraded=true + summary 标失败。
-// - skillExecutor 缺（旧 runtime / mock）→ graceful 告知 leader。
-//
-// expected_downstream_consumers:
-// - Story 3.4 Phase 3：loadRippleImpactsForLeader 读 metadata.findings → leader prompt 注入。
-// - Story 3.7 InsightCard：metadata.findings = InsightCard 数据源。
+import { registry } from './registry';
+import { executeChainToolCall } from '../gateway';
+import { formatCompactPromptKv } from '../utils/compactPromptKv';
 
 const BOM_CHAR_CODE = 0xfeff;
 
@@ -70,14 +52,8 @@ const FIELD_DESCRIPTIONS: Record<string, string> = {
   scene_graph: '场景图（场节点/边/线/结构角色/时间戳）',
 };
 
-// 可经 reverse-ref 缩小的 stale 字段（design §2.2）：
-// asset_cards 改动 → scenesByAssetRef + linesByAssetRef(+scenesByLine) 缩小到涉及该卡的场。
-// 其他字段（world_setting/outline/relationship_graph/...）→ 缩不到具体场，全图场为候选（D2 trade-off，
-// 诚实归 LLM）。
-// BMad CR Fix 5（E9 NARROWABLE）：删 relationship_graph——无关系反查原语（scenesByAssetRef/linesByAssetRef
-// 经 scene.assetRefs / Line.thread_ref，皆 asset_card id 空间；relationship_graph 节点未接入 reverse-ref），
-// 保留是浪费 L2 narrowed=true（narrowed 分支跑但无缩小效果，assetCardIds 空 → 零候选 → 假「无可诊断」）。
-const NARROWABLE_STALE_FIELDS = new Set<CreativeFieldKey>(['asset_cards']);
+// Coarse recovery budget; omissions remain explicit diagnostic gaps.
+const MAX_DIAGNOSTIC_SCENES = 128;
 
 /** 单候选场诊断报告（喂 L2 prompt 的 candidateScenes var 元素）。 */
 interface CandidateSceneReport {
@@ -107,6 +83,30 @@ interface CandidateLineReport {
 
 /** L1 候选缩小 + world-state 取数结果。 */
 interface L1CandidateResult {
+  scope: {
+    kind: 'coarse' | 'reverse-reference';
+    reason: string;
+    totalScenes: number;
+    omittedScenes: number;
+    sourceField?: string;
+    sourceVersion?: number;
+    changedCardIds?: string[];
+    changedSceneIds?: string[];
+    changedLineIds?: string[];
+    sourceChange?: SourceRef;
+    sourceBefore?: SourceRef | null;
+    sourceCapture?: DiagnosticSource['impact'];
+    dependencyCoverage?: 'partial';
+    scannedScenes?: number;
+    scannedLines?: number;
+    scannedEdges?: number;
+    referenceWork?: number;
+    traversedEdges?: number;
+    visitedScenes?: number;
+    candidateScenes?: number;
+    candidateLines?: number;
+    omittedLines?: number;
+  };
   scenes: CandidateSceneReport[];
   lines: CandidateLineReport[];
   /** true = 缩小到子集（仅 narrowable stale）；false = 全图候选（含非 narrowable stale）。 */
@@ -117,16 +117,13 @@ interface L1CandidateResult {
   backfillNeeded: boolean;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // project.yaml 读取（mirror write-chapter.ts loadChainProjectInput）
-// ════════════════════════════════════════════════════════════════════════════
 
 /** diagnose_impacts 需的 project.yaml 子集。 */
 interface DiagnoseProjectInput {
+  document: Record<string, unknown>;
   fieldMetadata: Record<string, { stale?: unknown } | undefined>;
   sceneGraph: SceneGraph | undefined;
-  /** asset_card id 集合（raw array，仅取 id 字段做 reverse-ref seed）。 */
-  assetCardIds: string[];
   /** novel.chapters（判断是否有旧章正文，backfill precheck 用）。 */
   hasChapters: boolean;
 }
@@ -143,16 +140,22 @@ async function loadDiagnoseProjectInput(projectPath: string): Promise<DiagnosePr
   try {
     raw = await readFile(filePath, 'utf8');
   } catch (err) {
-    logger.warn({ err: err instanceof Error ? err.message : String(err), projectPath }, 'diagnose_impacts: project.yaml unreadable');
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err), projectPath },
+      'diagnose_impacts: project.yaml unreadable',
+    );
     return null;
   }
 
   const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
   let parsed: unknown;
   try {
-    parsed = yaml.load(bomStripped);
+    parsed = yaml.parse(bomStripped);
   } catch (err) {
-    logger.warn({ err: err instanceof Error ? err.message : String(err), projectPath }, 'diagnose_impacts: project.yaml malformed yaml');
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err), projectPath },
+      'diagnose_impacts: project.yaml malformed yaml',
+    );
     return null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
@@ -181,19 +184,6 @@ async function loadDiagnoseProjectInput(projectPath: string): Promise<DiagnosePr
     }
   }
 
-  // asset_card ids：reverse-ref seed。只取 id 字段（mirror WorldSubject.sourceCardId 同 id 空间）。
-  const assetCardIds: string[] = [];
-  if (Array.isArray(obj.asset_cards)) {
-    for (const card of obj.asset_cards) {
-      if (card && typeof card === 'object' && !Array.isArray(card)) {
-        const c = card as { id?: unknown };
-        if (typeof c.id === 'string' && c.id.length > 0) {
-          assetCardIds.push(c.id);
-        }
-      }
-    }
-  }
-
   // novel.chapters：backfill precheck（2.4）——判断是否有旧章正文。
   let hasChapters = false;
   if (obj.novel && typeof obj.novel === 'object' && !Array.isArray(obj.novel)) {
@@ -203,88 +193,378 @@ async function loadDiagnoseProjectInput(projectPath: string): Promise<DiagnosePr
     }
   }
 
-  return { fieldMetadata, sceneGraph, assetCardIds, hasChapters };
+  return { document: obj, fieldMetadata, sceneGraph, hasChapters };
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// L1 候选缩小 + world-state 取数（纯代码，design §2.2）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 读 stale 字段（mirror listStaleFieldsHandler 逻辑，field_metadata[*].stale===true）。
  *
  * 纯代码磁盘查询（ADR-3）。按 creativeFieldKeys enum 序保序（非 Object.entries 依赖 yaml 写入序）。
  */
-function findStaleFields(fieldMetadata: Record<string, { stale?: unknown } | undefined>): CreativeFieldKey[] {
+function findStaleFields(
+  fieldMetadata: Record<string, { stale?: unknown } | undefined>,
+): CreativeFieldKey[] {
   return creativeFieldKeys.filter((key) => fieldMetadata[key]?.stale === true);
 }
 
-/**
- * L1 候选缩小 + world-state 取数（design §2.2 / implement.md 2.1 L1）。
- *
- * 流程：
- *  1. stale 字段含非 narrowable → 全图场候选（D2 trade-off）；仅 narrowable → reverse-ref 缩小。
- *  2. fetchWorldPatchesViaTool 一次取全集 patches（mirror brief-compiler 模式）。
- *  3. 每候选场 buildWorldStateSnapshot(patches, scene.storyTime) → 累积状态。
- *  4. 无 patches（项目无 world state）→ 全场 degraded + backfill precheck。
- *
- * 范式判据（ADR-3）：reverse-ref + snapshot reduce = 纯代码；实际受影响判归 L2。
- */
-async function buildCandidateReport(
-  staleFields: CreativeFieldKey[],
-  input: DiagnoseProjectInput,
-  projectPath: string,
-): Promise<L1CandidateResult> {
-  const { sceneGraph, assetCardIds, hasChapters } = input;
+function findDiagnosticFields(
+  fieldMetadata: DiagnoseProjectInput['fieldMetadata'],
+): CreativeFieldKey[] {
+  return creativeFieldKeys.filter((key) => {
+    if (fieldMetadata[key]?.stale === true) return true;
+    const parsed = key === 'scene_graph' && fieldMetadataSchema.safeParse(fieldMetadata[key]);
+    return parsed && parsed.success && parsed.data.diagnosticBasis?.sourceField === key;
+  });
+}
 
-  // 判断缩小 vs 全图（design §2.2 / D2）。
-  const hasNonNarrowable = staleFields.some((f) => !NARROWABLE_STALE_FIELDS.has(f));
-  const narrowed = !hasNonNarrowable && staleFields.length > 0;
-
-  // 收集候选 scene ids（缩小：reverse-ref；全图：所有 nodes）。
-  const candidateSceneIds = new Set<string>();
-  const candidateLineIds = new Set<string>();
-
-  if (!sceneGraph) {
-    // 无 scene_graph → 无候选场（graceful，caller 据此告知 leader）。
-    return { scenes: [], lines: [], narrowed, noWorldState: false, backfillNeeded: false };
+/** One bounded index pass, then a visited-set walk of the existing directed scene edges.
+ * References select author-plan candidates only; they prove neither story truth nor read authority. */
+function reverseCandidates(
+  graph: SceneGraph,
+  basis: {
+    sourceField: string;
+    changedCardIds: string[];
+    changedSceneIds?: string[];
+    changedLineIds?: string[];
+  },
+  scope: L1CandidateResult['scope'],
+): { sceneIds: Set<string>; lineIds: Set<string> } | undefined {
+  if (graph.nodes.length > 4096 || graph.lines.length > 4096 || graph.edges.length > 8192) {
+    scope.reason = 'reverse-reference-graph-budget';
+    return;
   }
-
-  if (narrowed) {
-    // 仅 narrowable stale → reverse-ref 缩小（scenesByAssetRef + linesByAssetRef per asset_card id）。
-    // BMad CR Fix 5（E9 scenesByLine 零消费）：linesByAssetRef 拿到锚定该 asset 的线后，再经
-    // scenesByLine 收集线上所有场（含未直接 ref 该 asset 的场）覆 candidateSceneIds——消漏报
-    // （线上场虽未直接 ref 该 asset，但同线结构受 asset 变更影响，应进候选归 L2 判）。
-    for (const assetId of assetCardIds) {
-      for (const s of scenesByAssetRef(sceneGraph, assetId)) candidateSceneIds.add(s.id);
-      for (const l of linesByAssetRef(sceneGraph, assetId)) {
-        candidateLineIds.add(l.id);
-        for (const sl of scenesByLine(sceneGraph, l.id)) candidateSceneIds.add(sl.id);
+  const nodes = new Set<string>(),
+    lines = new Set<string>(),
+    edges = new Set<string>();
+  const scenesByCard = new Map<string, Set<string>>(),
+    scenesByLine = new Map<string, Set<string>>();
+  const linesByCard = new Map<string, Set<string>>(),
+    outgoing = new Map<string, string[]>();
+  const nodeLines = new Map<string, string[]>();
+  let work = 0;
+  Object.assign(scope, {
+    scannedScenes: 0,
+    scannedLines: 0,
+    scannedEdges: 0,
+    referenceWork: 0,
+    traversedEdges: 0,
+    visitedScenes: 0,
+  });
+  const spend = () => {
+    if (work >= 32768) return false;
+    scope.referenceWork = ++work;
+    return true;
+  };
+  const add = (index: Map<string, Set<string>>, key: string, value: string) => {
+    const refs = index.get(key) ?? new Set<string>();
+    refs.add(value);
+    index.set(key, refs);
+  };
+  const unavailable = (reason: string) => {
+    scope.reason = reason;
+    return undefined;
+  };
+  for (const line of graph.lines) {
+    if (!spend()) return unavailable('reverse-reference-work-budget');
+    scope.scannedLines!++;
+    if (lines.has(line.id)) return unavailable('reverse-reference-duplicate-id');
+    lines.add(line.id);
+    if (line.thread_ref) add(linesByCard, line.thread_ref, line.id);
+  }
+  for (const node of graph.nodes) {
+    if (!spend()) return unavailable('reverse-reference-work-budget');
+    scope.scannedScenes!++;
+    if (nodes.has(node.id)) return unavailable('reverse-reference-duplicate-id');
+    nodes.add(node.id);
+    nodeLines.set(node.id, node.lineTags);
+    if (basis.changedCardIds.length > 0 && node.assetRefs === undefined)
+      return unavailable('reverse-reference-scene-refs-unavailable');
+    for (const cardId of node.assetRefs ?? []) {
+      if (!spend()) return unavailable('reverse-reference-work-budget');
+      add(scenesByCard, cardId, node.id);
+    }
+    for (const lineId of node.lineTags) {
+      if (!spend()) return unavailable('reverse-reference-work-budget');
+      if (!lines.has(lineId)) return unavailable('reverse-reference-line-unavailable');
+      add(scenesByLine, lineId, node.id);
+    }
+  }
+  for (const edge of graph.edges) {
+    if (!spend()) return unavailable('reverse-reference-work-budget');
+    scope.scannedEdges!++;
+    if (edges.has(edge.id)) return unavailable('reverse-reference-duplicate-id');
+    edges.add(edge.id);
+    if (!nodes.has(edge.from) || !nodes.has(edge.to))
+      return unavailable('reverse-reference-scene-unavailable');
+    const refs = outgoing.get(edge.from) ?? [];
+    refs.push(edge.to);
+    outgoing.set(edge.from, refs);
+  }
+  const sceneIds = new Set(basis.changedSceneIds ?? []),
+    lineIds = new Set(basis.changedLineIds ?? []);
+  for (const cardId of basis.changedCardIds) {
+    for (const sceneId of scenesByCard.get(cardId) ?? []) {
+      if (!spend()) return unavailable('reverse-reference-work-budget');
+      sceneIds.add(sceneId);
+    }
+    for (const lineId of linesByCard.get(cardId) ?? []) {
+      if (!spend()) return unavailable('reverse-reference-work-budget');
+      lineIds.add(lineId);
+    }
+  }
+  for (const lineId of lineIds) {
+    if (!lines.has(lineId)) return unavailable('reverse-reference-removed-line');
+    for (const sceneId of scenesByLine.get(lineId) ?? []) {
+      if (!spend()) return unavailable('reverse-reference-work-budget');
+      sceneIds.add(sceneId);
+    }
+  }
+  if ([...sceneIds].some((id) => !nodes.has(id)))
+    return unavailable('reverse-reference-removed-scene');
+  // A scene's directed dependencies propagate only for a captured scene-source edit.
+  // Card/relationship navigation keeps the existing explicit scene/line reference contract.
+  if (basis.sourceField === 'scene_graph' || basis.sourceField === 'world-generation') {
+    const queue = [...sceneIds];
+    scope.visitedScenes = sceneIds.size;
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      for (const target of outgoing.get(queue[cursor]) ?? []) {
+        if (!spend()) return unavailable('reverse-reference-work-budget');
+        scope.traversedEdges!++;
+        if (!sceneIds.has(target)) {
+          sceneIds.add(target);
+          queue.push(target);
+          scope.visitedScenes = sceneIds.size;
+        }
       }
     }
-  } else {
-    // 含非 narrowable stale（world_setting/outline/...）→ 全图候选（D2 trade-off，全压 L2）。
-    for (const node of sceneGraph.nodes) candidateSceneIds.add(node.id);
   }
+  scope.visitedScenes = sceneIds.size;
+  for (const sceneId of sceneIds)
+    for (const id of nodeLines.get(sceneId) ?? []) {
+      if (!spend()) return unavailable('reverse-reference-work-budget');
+      lineIds.add(id);
+    }
+  return { sceneIds, lineIds };
+}
+
+/** Resolve the actual host child/turn, preserving its inherited parent scope. */
+async function requalifyDiagnosticContext(ctx: ToolContext): Promise<void> {
+  ctx.abort.throwIfAborted();
+  if (!ctx.readContext || !ctx.nativeTurnReference)
+    throw new Error('read-context-ripple-scope-unavailable');
+  if (!ctx.skillExecutor?.resolveNativeReadContext)
+    throw new Error('read-context-ripple-native-qualification-unavailable');
+  const current = await ctx.skillExecutor.resolveNativeReadContext(
+    ctx.sessionId,
+    ctx.nativeTurnReference,
+    ctx.readContext.target.episodeId,
+  );
+  ctx.abort.throwIfAborted();
+  if (
+    current?.status !== 'qualified' ||
+    current.context.contextSha256 !== ctx.readContext.contextSha256 ||
+    !narrowReadContext(ctx.readContext, current.context).ok ||
+    !narrowReadContext(current.context, ctx.readContext).ok
+  )
+    throw new Error('read-context-ripple-native-scope-changed');
+}
+
+/** Last delivery check is synchronous, after the final native authority await. */
+function assertDiagnosticDocumentCurrent(projectPath: string, input: DiagnoseProjectInput): void {
+  const raw = readFileSync(path.join(projectPath, 'project.yaml'), 'utf8');
+  const current = yaml.parse(raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw);
+  if (
+    !current ||
+    typeof current !== 'object' ||
+    Array.isArray(current) ||
+    rippleDocumentWitness(current as Record<string, unknown>) !==
+      rippleDocumentWitness(input.document)
+  )
+    throw new Error('diagnostic-source-changed');
+}
+
+type DiagnosticSource = z.infer<typeof rippleSourceReadSchema>;
+async function readDiagnosticSource(
+  ctx: ToolContext,
+  source: SourceRef,
+): Promise<DiagnosticSource> {
+  const tool = registry.get('query_world_slice');
+  if (!tool) throw new Error('ripple-source-reader-unavailable');
+  const result = await executeChainToolCall({
+    tool,
+    toolId: 'query_world_slice',
+    params: { sourceChange: source },
+    ctx,
+  });
+  ctx.abort.throwIfAborted();
+  if (result.metadata?.ok !== true)
+    throw new Error(
+      `ripple-source-read-unavailable:${String(result.metadata?.reason ?? 'missing-result')}`,
+    );
+  const read = rippleSourceReadSchema.parse(result.metadata.sourceChange);
+  if (!sameSourceRevision(source, read.source))
+    throw new Error('ripple-source-reader-selection-mismatch');
+  return read;
+}
+
+async function requalifyDiagnosticDelivery(
+  ctx: ToolContext,
+  input: DiagnoseProjectInput,
+  source?: DiagnosticSource,
+) {
+  await requalifyDiagnosticContext(ctx);
+  if (
+    source &&
+    JSON.stringify(await readDiagnosticSource(ctx, source.source)) !== JSON.stringify(source)
+  )
+    throw new Error('ripple-source-transition-changed');
+  assertDiagnosticDocumentCurrent(ctx.projectPath, input);
+}
+
+/** Bounded coarse candidates; exact changed-source identities are unavailable. */
+async function buildCandidateReport(
+  input: DiagnoseProjectInput,
+  projectPath: string,
+  ctx: ToolContext,
+  source?: DiagnosticSource,
+): Promise<L1CandidateResult> {
+  const { sceneGraph, hasChapters } = input;
+
+  if (!ctx.abort || !ctx.readContext || !ctx.nativeTurnReference)
+    throw new Error('read-context-ripple-scope-unavailable');
+  ctx.abort.throwIfAborted();
+  // The authored graph has no source-qualified historical/character projection.
+  // Never substitute the full plan for an unavailable narrower projection.
+  if (
+    ctx.readContext.h.kind !== 'whole-book-author-plan' ||
+    ctx.readContext.pov.kind !== 'author' ||
+    path.resolve(ctx.readContext.projectPath) !== path.resolve(projectPath) ||
+    ctx.readContext.workId !== (input.document.meta as { id?: unknown } | undefined)?.id
+  ) {
+    throw new Error('read-context-ripple-plan-projection-unavailable');
+  }
+  let narrowed = false;
+  const scope: L1CandidateResult['scope'] = {
+    kind: 'coarse',
+    reason: 'changed-source-identities-unavailable',
+    totalScenes: sceneGraph?.nodes.length ?? 0,
+    omittedScenes: Math.max(0, (sceneGraph?.nodes.length ?? 0) - MAX_DIAGNOSTIC_SCENES),
+  };
+  if (source)
+    Object.assign(scope, {
+      reason: source.reason,
+      sourceChange: source.source,
+      sourceBefore: source.impact?.before,
+      sourceCapture: source.impact,
+    });
+  if (!sceneGraph) {
+    scope.reason = 'diagnostic-scene-graph-unavailable';
+    return { scope, scenes: [], lines: [], narrowed, noWorldState: false, backfillNeeded: false };
+  }
+
+  const diagnosticFields = findDiagnosticFields(input.fieldMetadata);
+  const parsedMetadata = diagnosticFields.map((field) =>
+    fieldMetadataSchema.safeParse(input.fieldMetadata[field]),
+  );
+  const bases = parsedMetadata.map((meta) =>
+    meta.success ? meta.data.diagnosticBasis : undefined,
+  );
+  const fieldBasis = bases[0];
+  const basis = source
+    ? source.impact && {
+        sourceField: 'world-generation' as const,
+        changedCardIds: source.impact.changedCardIds,
+        changedSceneIds: source.impact.changedSceneIds,
+        changedLineIds: [] as string[],
+        sourceVersion: undefined,
+        coarse: source.impact.coverage !== 'explicit',
+      }
+    : fieldBasis;
+  const sourceMeta = fieldMetadataSchema.safeParse(
+    fieldBasis && input.fieldMetadata[fieldBasis.sourceField],
+  );
+  const witness = rippleDocumentWitness(input.document);
+  const tracked =
+    basis &&
+    !basis.coarse &&
+    (source
+      ? true
+      : sourceMeta.success &&
+        !sourceMeta.data.stale &&
+        sourceMeta.data.version === fieldBasis?.sourceVersion &&
+        bases.every(
+          (item) =>
+            item &&
+            item.documentWitness === witness &&
+            JSON.stringify(item) === JSON.stringify(fieldBasis),
+        ) &&
+        diagnosticFields.every(
+          (field) =>
+            fieldBasis &&
+            (computeAffectedFields(fieldBasis.sourceField).includes(field) ||
+              (field === 'scene_graph' && fieldBasis.sourceField === field)),
+        ));
+  let selectedNodes = sceneGraph.nodes.slice(0, MAX_DIAGNOSTIC_SCENES);
+  const candidateLineIds = new Set<string>();
+  if (tracked) {
+    const reverse = reverseCandidates(sceneGraph, basis, scope);
+    const referenced = reverse && sceneGraph.nodes.filter((node) => reverse.sceneIds.has(node.id));
+    // Full-graph enumeration is never presented as a precise narrowed result.
+    if (
+      reverse &&
+      referenced &&
+      (referenced.length < sceneGraph.nodes.length || (source && referenced.length === 0))
+    ) {
+      narrowed = true;
+      selectedNodes = referenced.slice(0, MAX_DIAGNOSTIC_SCENES);
+      for (const id of reverse.lineIds) candidateLineIds.add(id);
+      Object.assign(scope, {
+        kind: 'reverse-reference',
+        reason: `tracked-${basis.sourceField}-edit-explicit-scene-and-line-references`,
+        sourceField: basis.sourceField,
+        sourceVersion: basis.sourceVersion,
+        changedCardIds: basis.changedCardIds,
+        ...(basis.changedSceneIds ? { changedSceneIds: basis.changedSceneIds } : {}),
+        ...(basis.changedLineIds ? { changedLineIds: basis.changedLineIds } : {}),
+        dependencyCoverage: 'partial',
+        candidateScenes: referenced.length,
+        candidateLines: candidateLineIds.size,
+        omittedScenes: Math.max(0, referenced.length - MAX_DIAGNOSTIC_SCENES),
+      });
+    } else if (referenced) scope.reason = 'reverse-references-do-not-narrow';
+  } else if (!source && basis) scope.reason = 'diagnostic-basis-or-graph-coverage-unavailable';
+  scope.candidateScenes ??= sceneGraph.nodes.length;
+  scope.candidateLines ??= candidateLineIds.size;
+  const candidateSceneIds = new Set(selectedNodes.map((node) => node.id));
 
   // 无候选场（assetRefs 全未填 + 仅 narrowable stale → 空集 / scene_graph 无 nodes）。
   if (candidateSceneIds.size === 0 && candidateLineIds.size === 0) {
-    return { scenes: [], lines: [], narrowed, noWorldState: false, backfillNeeded: false };
+    return { scope, scenes: [], lines: [], narrowed, noWorldState: false, backfillNeeded: false };
   }
 
   // world-state 一次取（mirror fetchWorldPatchesViaTool「取一次 reduce N 次」DRY 模式）。
-  const patches = await fetchWorldPatchesViaTool(projectPath);
+  if (!ctx.abort || !ctx.readContext || !ctx.nativeTurnReference)
+    throw new Error('read-context-ripple-scope-unavailable');
+  const patches =
+    ctx.readContext.t.kind === 'ordinal-bound'
+      ? await fetchWorldPatchesViaTool(projectPath, {
+          sessionId: ctx.sessionId,
+          abort: ctx.abort,
+          readContext: ctx.readContext,
+          nativeTurnReference: ctx.nativeTurnReference,
+        })
+      : undefined;
   const noWorldState = !patches || patches.length === 0;
 
   // backfill precheck（2.4）：无 world state + 有旧章 → 建议补提取。
   // ⚠️ 实际 backfill 执行（跑 extractor）需 generate fn + prose 读取，跨 agent/shell 边界——
   // 本 tool 层无 generate 注入（defineTool execute 不收 generate），故只检测 + 标信号，
   // 执行归 TODO（design §3 / world-state-backfill.ts:35-49 注释已标 Phase 2 接线）。
-  const backfillNeeded = noWorldState && hasChapters;
+  const backfillNeeded = ctx.readContext.t.kind === 'ordinal-bound' && noWorldState && hasChapters;
 
   // 构建候选场报告（per-scene structure + world state snapshot）。
   const scenes: CandidateSceneReport[] = [];
-  for (const node of sceneGraph.nodes) {
+  for (const node of selectedNodes) {
     if (!candidateSceneIds.has(node.id)) continue;
     const storyTime = typeof node.storyTime === 'number' ? node.storyTime : 0;
 
@@ -292,11 +572,17 @@ async function buildCandidateReport(
     let worldStateSummary = '无';
     let degraded = false;
     if (!noWorldState && patches) {
-      const snapshot: WorldStateSnapshot = buildWorldStateSnapshot(patches, storyTime, { subjectCap: 8 });
+      const snapshot: WorldStateSnapshot = buildWorldStateSnapshot(patches, storyTime, {
+        subjectCap: 8,
+      });
       if (snapshot.subjects.length > 0) {
-        // 紧凑 JSON：subjectId + 关键属性（mirror brief-compiler stateAtT 紧凑形态）。
-        worldStateSummary = JSON.stringify(
-          snapshot.subjects.map((s) => ({ subject: s.subjectId, state: s.state, issues: s.issueCount })),
+        // 紧凑 KV：subjectId + 关键属性（mirror brief-compiler stateAtT 紧凑形态）。
+        worldStateSummary = formatCompactPromptKv(
+          snapshot.subjects.map((s) => ({
+            subject: s.subjectId,
+            state: s.state,
+            issues: s.issueCount,
+          })),
         );
       } else {
         // 该 storyTime 截断点无 populated 状态 → degraded（mirror fetchWorldStateSnapshotViaTool 空→undefined）。
@@ -323,38 +609,34 @@ async function buildCandidateReport(
   }
 
   // 候选线报告（结构 digest，mirror SceneLineDigest）。
-  const lines: CandidateLineReport[] = [];
-  if (candidateLineIds.size > 0) {
-    for (const line of sceneGraph.lines) {
-      if (!candidateLineIds.has(line.id)) continue;
-      lines.push({
-        lineId: line.id,
-        ...(line.name ? { name: line.name } : {}),
-        ...(line.topology_role ? { topology_role: line.topology_role } : {}),
-        ...(line.thread_ref ? { thread_ref: line.thread_ref } : {}),
-        ...(line.mice_type ? { mice_type: line.mice_type } : {}),
-      });
-    }
-  }
-
-  return { scenes, lines, narrowed, noWorldState, backfillNeeded };
+  scope.omittedLines = Math.max(0, candidateLineIds.size - MAX_DIAGNOSTIC_SCENES);
+  const lines: CandidateLineReport[] = sceneGraph.lines
+    .filter((line) => candidateLineIds.has(line.id))
+    .slice(0, MAX_DIAGNOSTIC_SCENES)
+    .map((line) => ({
+      lineId: line.id,
+      ...(line.name ? { name: line.name } : {}),
+      ...(line.topology_role ? { topology_role: line.topology_role } : {}),
+      ...(line.thread_ref ? { thread_ref: line.thread_ref } : {}),
+      ...(line.mice_type ? { mice_type: line.mice_type } : {}),
+    }));
+  return { scope, scenes, lines, narrowed, noWorldState, backfillNeeded };
 }
 
 /** 渲染 staleFields 为 L2 changeDiff var（字段名 + 描述，帮 LLM 理解改动性质）。 */
 function renderChangeDiff(staleFields: CreativeFieldKey[]): string {
-  return staleFields
-    .map((f) => `- ${f}：${FIELD_DESCRIPTIONS[f] ?? '创作数据字段'}`)
-    .join('\n');
+  return staleFields.map((f) => `- ${f}：${FIELD_DESCRIPTIONS[f] ?? '创作数据字段'}`).join('\n');
 }
 
-/** 渲染 candidateScenes 为 L2 var（JSON 串）。 */
-function renderCandidateScenes(scenes: CandidateSceneReport[], lines: CandidateLineReport[]): string {
-  return JSON.stringify({ scenes, lines });
+/** 渲染 candidateScenes 为 L2 var（扁平 KV 串）。 */
+function renderCandidateScenes(
+  scenes: CandidateSceneReport[],
+  lines: CandidateLineReport[],
+): string {
+  return formatCompactPromptKv({ scenes, lines });
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // L2 dispatch（mirror dispatchRevisionOptimizer / dispatchAdjudicator）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 派发 ripple-diagnosis-agent 子 agent + parse findings（design §2.3 / mirror dispatchRevisionOptimizer）。
@@ -432,9 +714,7 @@ export async function dispatchRippleDiagnosis(
   return parsed;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // graceful degraded findings（无 world state / L2 失败时 L1 纯代码产，mirror completeness-verify AC6）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 为 degraded 候选场产 no-events finding（graceful，design §2.3 / AC6 永不假 pass）。
@@ -442,7 +722,10 @@ export async function dispatchRippleDiagnosis(
  * 无 world state events 的场无法判实际冲突 → 标 degraded finding 告知作者「需补提取 / 人工核」，
  * **非静默跳过**（守 100% 无误报无漏报的「不漏报」侧）。
  */
-function buildDegradedFindings(scenes: CandidateSceneReport[], backfillNeeded: boolean): RippleImpactFinding[] {
+function buildDegradedFindings(
+  scenes: CandidateSceneReport[],
+  backfillNeeded: boolean,
+): RippleImpactFinding[] {
   return scenes
     .filter((s) => s.degraded)
     .map((s) => ({
@@ -460,20 +743,39 @@ function buildDegradedFindings(scenes: CandidateSceneReport[], backfillNeeded: b
     }));
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // diagnose_impacts tool（defineTool，mirror writeChapterTool）
-// ════════════════════════════════════════════════════════════════════════════
 
-const diagnoseImpactsParams = z.object({});
+const diagnoseImpactsParams = z.object({
+  sourceChange: rippleSourceSelectorSchema
+    .optional()
+    .describe(
+      '选择已发布世界状态返回的来源修订，诊断它对作者计划的明确引用影响；不据此判断故事事实或授予权限',
+    ),
+});
 
 export const diagnoseImpactsTool = defineTool({
   id: 'diagnose_impacts',
   description:
-    '诊断作者改动对下游的实际影响（涟漪语义诊断）。读 stale 字段 → 纯代码缩小候选场 → LLM 裁判「实际受影响 + 影响类型」' +
+    '诊断作者改动对下游的实际影响（涟漪语义诊断）。按已记录的卡片、关系或场景改动查找明确引用的候选场与线；改动依据不足时使用有界粗字段候选。由 LLM 判断「实际受影响 + 影响类型」' +
     '（查 world state 累积状态 + scene 结构，不读正文）。返回 ripple-impact findings（severity/impactType/targets/suggestion）。' +
     '找到了不是替你修了——finding 是诊断结果，作者导演如何传播。无 world state 的场标 degraded（建议补提取）。',
   parameters: diagnoseImpactsParams,
-  async execute(_params, ctx) {
+  async execute(params, ctx) {
+    try {
+      await requalifyDiagnosticContext(ctx);
+    } catch (error) {
+      ctx.abort?.throwIfAborted();
+      return {
+        title: 'diagnose_impacts',
+        output: '当前本机原始阅读依据不可用，未读取计划或运行诊断。',
+        metadata: {
+          ok: false,
+          degraded: true,
+          findings: [],
+          reason: error instanceof Error ? error.message : 'read-context-ripple-unavailable',
+        },
+      };
+    }
     // ── 1. 读 project.yaml（mirror write_chapter loadChainProjectInput）──
     const input = await loadDiagnoseProjectInput(ctx.projectPath);
     if (!input) {
@@ -485,92 +787,159 @@ export const diagnoseImpactsTool = defineTool({
 
     // ── 2. L1a：读 stale 字段（候选源）──
     const staleFields = findStaleFields(input.fieldMetadata);
-    if (staleFields.length === 0) {
+    const diagnosticFields = findDiagnosticFields(input.fieldMetadata);
+    if (diagnosticFields.length === 0 && !params.sourceChange) {
       return {
         title: 'diagnose_impacts',
-        output: '当前无 stale 字段（所有创作字段均为最新），无需涟漪诊断。',
-        metadata: { ok: true, findings: [], degraded: false, staleFields: [] },
+        output: '当前无 stale 字段标记；尚未核查源依赖，不能据此判定所有来源均为最新。',
+        metadata: {
+          ok: true,
+          findings: [],
+          degraded: true,
+          staleFields: [],
+          dependencyStatus: 'unknown',
+        },
       };
     }
 
     // ── 3. L1b：候选缩小 + world-state 取数（纯代码）──
-    let candidates = await buildCandidateReport(staleFields, input, ctx.projectPath);
-
-    // 无候选场（scene_graph 空 / reverse-ref 空集）→ 告知 leader。
-    if (candidates.scenes.length === 0 && candidates.lines.length === 0) {
+    let candidates: L1CandidateResult;
+    let source: DiagnosticSource | undefined;
+    try {
+      if (params.sourceChange) source = await readDiagnosticSource(ctx, params.sourceChange);
+      candidates = await buildCandidateReport(input, ctx.projectPath, ctx, source);
+    } catch (error) {
+      ctx.abort?.throwIfAborted();
+      const reason = error instanceof Error ? error.message : String(error);
       return {
         title: 'diagnose_impacts',
-        output:
-          `stale 字段（${staleFields.join(', ')}）无可缩小的候选场` +
-          (candidates.narrowed
-            ? '（仅设定类 stale 但 scene.assetRefs 未填——填 assetRefs 后可缩小诊断）'
-            : '（scene_graph 为空）') +
-          '。',
-        metadata: { ok: true, findings: [], degraded: false, staleFields },
+        output: '涟漪诊断来源资格不可用；保留 stale 标记，请在原请求范围内重新读取后诊断。',
+        metadata: {
+          ok: false,
+          findings: [],
+          degraded: true,
+          staleFields,
+          reason,
+          recovery: 'qualified-readonly-diagnosis',
+        },
       };
     }
 
-    // ── 3.5 backfill 执行（3.4 收尾 / design §3「诊断前置检查：若无 world state 则触发 backfill」）──
-    // 无 world state + 有旧章 → ctx.skillExecutor.runBackfill 触发补提取 → 成功后重新 buildCandidateReport
-    // （现在有 world state 数据，候选场不再全 degraded）→ 继续 L2。守 feedback-api-concurrency-no-parallel
-    // （backfill 内部已串行）。hasAnyWorldState 门控只在无 world state 时触发（backfillNeeded = noWorldState
-    // && hasChapters），故只调一次。
-    let backfillExecuted = false;
-    if (candidates.backfillNeeded && ctx.skillExecutor?.runBackfill) {
-      logger.info(
-        { projectPath: ctx.projectPath, staleFields },
-        'diagnose_impacts: project has chapters but no world state → triggering runBackfill before L2',
-      );
-      try {
-        const backfillResult = await ctx.skillExecutor.runBackfill(
-          ctx.sessionId,
-          ctx.abort ? { abort: ctx.abort } : undefined,
-        );
-        // BMad CR Fix 1（E1 静默假成功）：成功判定从只看 `ok` 收紧为 `ok && !degraded && !reason`。
-        // runBackfill 现在在 writeErrors / cap 截断 / 无落表 时返 degraded/reason（即便 ok:true）。
-        // degraded/reason/!ok 均表示 backfill 未全生效 → **不报成功**，走 degrade 路径（告知作者
-        // backfill 部分失败/未生效，候选场仍 degraded）。fresh 读 success 文案只在真成功时输出。
-        const backfillSucceeded = backfillResult.ok && !backfillResult.degraded && !backfillResult.reason;
-        if (backfillSucceeded) {
-          backfillExecuted = true;
-          // backfill 成功 → 重新跑 buildCandidateReport（重取 world patches，现在有数据了）。
-          candidates = await buildCandidateReport(staleFields, input, ctx.projectPath);
-          logger.info(
-            {
-              projectPath: ctx.projectPath,
-              episodesWritten: backfillResult.episodesWritten,
-              totalPatches: backfillResult.totalPatches,
-            },
-            'diagnose_impacts: backfill succeeded → re-ran buildCandidateReport with fresh world state',
-          );
-        } else {
-          logger.warn(
-            {
-              projectPath: ctx.projectPath,
-              ok: backfillResult.ok,
-              degraded: backfillResult.degraded,
-              reason: backfillResult.reason,
-            },
-            'diagnose_impacts: backfill did not fully succeed (degraded/reason/!ok) → keeping degrade path',
-          );
+    const diagnosticOrigin = source
+      ? {
+          sourceChange: source.source,
+          before: source.impact?.before,
+          coverage: source.impact?.coverage ?? 'coarse',
+          reason: source.reason,
         }
-      } catch (err) {
-        logger.warn(
-          { projectPath: ctx.projectPath, err: err instanceof Error ? err.message : String(err) },
-          'diagnose_impacts: runBackfill threw → keeping degrade path (degraded findings)',
-        );
+      : { fields: diagnosticFields };
+    const originLabel = source
+      ? `sourceChange ${JSON.stringify(source.source)}`
+      : `待诊断字段（${diagnosticFields.join(', ')}）`;
+
+    // 无候选场（scene_graph 空 / reverse-ref 空集）→ 告知 leader。
+    if (candidates.scenes.length === 0 && candidates.lines.length === 0) {
+      try {
+        await requalifyDiagnosticDelivery(ctx, input, source);
+      } catch (error) {
+        ctx.abort.throwIfAborted();
+        return {
+          title: 'diagnose_impacts',
+          output: '本次诊断阅读依据已变化，请重新读取。',
+          metadata: {
+            ok: false,
+            degraded: true,
+            findings: [],
+            reason: error instanceof Error ? error.message : 'read-context-ripple-unavailable',
+          },
+        };
       }
+      return {
+        title: 'diagnose_impacts',
+        output: `${originLabel} 无可诊断候选场；场图缺失或显式引用无命中，均不代表没有未记录的影响。`,
+        metadata: {
+          ok: true,
+          findings: [],
+          degraded: true,
+          staleFields,
+          diagnosticFields,
+          diagnosticOrigin,
+          candidateScope: candidates.scope,
+        },
+      };
+    }
+
+    // Missing world evidence is a diagnostic gap. A source change does not authorize extractor replay.
+
+    const current = await loadDiagnoseProjectInput(ctx.projectPath);
+    ctx.abort?.throwIfAborted();
+    if (
+      !current ||
+      rippleDocumentWitness(current.document) !== rippleDocumentWitness(input.document)
+    ) {
+      return {
+        title: 'diagnose_impacts',
+        output: '诊断来源已变化，请重新读取。',
+        metadata: { ok: false, degraded: true, findings: [], reason: 'diagnostic-source-changed' },
+      };
+    }
+
+    if (ctx.readContext?.t.kind === 'unknown') {
+      try {
+        await requalifyDiagnosticDelivery(ctx, input, source);
+      } catch (error) {
+        ctx.abort.throwIfAborted();
+        return {
+          title: 'diagnose_impacts',
+          output: '本次计划阅读依据已失效，请重新确定范围。',
+          metadata: {
+            ok: false,
+            degraded: true,
+            findings: [],
+            reason: error instanceof Error ? error.message : 'read-context-ripple-unavailable',
+          },
+        };
+      }
+      // Planned scene ordinals are navigation data, never an actual-world time bound.
+      // No semantic child can silently issue a world query without that bound.
+      const planCandidates = candidates.scenes.map((scene) => ({
+        sceneId: scene.sceneId,
+        episodeId: scene.episodeId,
+        assetRefs: scene.assetRefs,
+        plannedStoryOrdinal: scene.storyTime,
+        timeMeaning: 'author-plan-ordinal' as const,
+      }));
+      return {
+        title: 'diagnose_impacts',
+        output: `作者计划候选 ${planCandidates.length} 场（${candidates.scope.kind}）；故事时间范围未知，未查询实际世界状态，也未判定实际冲突。场景序数仅用于计划定位，不代表物理日期。请先指定故事时间范围，再诊断实际世界影响。`,
+        metadata: {
+          ok: true,
+          findings: [],
+          degraded: true,
+          staleFields,
+          diagnosticFields,
+          diagnosticOrigin,
+          candidateScope: candidates.scope,
+          diagnosticMode: 'author-plan-only',
+          worldStateStatus: 'time-unknown',
+          planCandidates,
+          recovery: 'choose-story-time-for-world-diagnosis',
+        },
+      };
     }
 
     // ── 4. L2：派发 ripple-diagnosis-agent（语义裁判）──
-    const result = await dispatchRippleDiagnosis(
-      ctx,
-      {
-        staleFields: staleFields.join(', '),
-        changeDiff: renderChangeDiff(staleFields),
-        candidateScenes: renderCandidateScenes(candidates.scenes, candidates.lines),
-      },
-    );
+    const result = await dispatchRippleDiagnosis(ctx, {
+      staleFields: source ? originLabel : diagnosticFields.join(', '),
+      changeDiff:
+        renderChangeDiff(diagnosticFields) +
+        (source ? `\n${JSON.stringify(diagnosticOrigin)}` : '') +
+        (candidates.narrowed
+          ? `\n改动来源：${candidates.scope.sourceField}；卡片：${candidates.scope.changedCardIds?.join(', ')}；场：${candidates.scope.changedSceneIds?.join(', ') ?? ''}；线：${candidates.scope.changedLineIds?.join(', ') ?? ''}。候选来自当前作者计划的显式引用；依赖覆盖仍不完整，不代表实际冲突或无遗漏。`
+          : '\n明确依赖不足或不能进一步缩小；以下仅为有界粗字段候选，不是精确受影响集合。') +
+        '不得据此自动重写或重放旧动作。',
+      candidateScenes: renderCandidateScenes(candidates.scenes, candidates.lines),
+    });
 
     // ── 5. 结果汇总 + graceful fallback（mirror completeness-verify-node AC6）──
     let findings: RippleImpactFinding[];
@@ -606,12 +975,42 @@ export const diagnoseImpactsTool = defineTool({
         ? '涟漪诊断未能完成（L2 不可用 / 失败），且项目无 world state 数据——所有候选场标 degraded。建议补提取 world state 后重诊。'
         : '涟漪诊断未能完成（L2 不可用 / 失败）——候选场标 degraded，建议人工核对或重试。';
       degraded = true;
-      degradationNote = 'L2 ripple-diagnosis-agent dispatch/parse failed → L1 degraded fallback (AC6)';
+      degradationNote =
+        'L2 ripple-diagnosis-agent dispatch/parse failed → L1 degraded fallback (AC6)';
     }
 
     // backfill 信号进 summary（2.4 告知作者）。
     if (candidates.backfillNeeded && !degradationNote?.includes('backfill')) {
-      degradationNote = (degradationNote ?? '') + ' 项目有旧章但无 world state 数据（backfill needed）。';
+      degradationNote =
+        (degradationNote ?? '') + ' 项目有旧章但无 world state 数据（backfill needed）。';
+    }
+
+    const finalInput = await loadDiagnoseProjectInput(ctx.projectPath);
+    ctx.abort?.throwIfAborted();
+    if (
+      !finalInput ||
+      rippleDocumentWitness(finalInput.document) !== rippleDocumentWitness(input.document)
+    ) {
+      return {
+        title: 'diagnose_impacts',
+        output: '诊断期间来源已变化，请重新读取。',
+        metadata: { ok: false, degraded: true, findings: [], reason: 'diagnostic-source-changed' },
+      };
+    }
+    try {
+      await requalifyDiagnosticDelivery(ctx, input, source);
+    } catch (error) {
+      ctx.abort.throwIfAborted();
+      return {
+        title: 'diagnose_impacts',
+        output: '诊断阅读依据已失效，请重新读取。',
+        metadata: {
+          ok: false,
+          degraded: true,
+          findings: [],
+          reason: error instanceof Error ? error.message : 'read-context-ripple-unavailable',
+        },
+      };
     }
 
     // ── 6. 呈 leader（output 文字 + metadata findings）──
@@ -620,20 +1019,33 @@ export const diagnoseImpactsTool = defineTool({
     const warnCount = findings.filter((f) => f.severity === 'warning').length;
     const degradedCount = findings.filter((f) => f.degraded).length;
     const outputLines = [
-      `涟漪诊断完成：${staleFields.length} 个 stale 字段 → ${candidates.scenes.length} 候选场 → ${findings.length} findings`,
+      candidates.narrowed
+        ? `改动来源 ${candidates.scope.sourceField} → 显式反向引用候选 ${candidates.scenes.length} 场；依赖覆盖仍不完整，不能断言其余场均不受影响。`
+        : `${originLabel}；粗字段诊断候选 ${candidates.scenes.length}/${candidates.scope.totalScenes}，预算省略 ${candidates.scope.omittedScenes} 场。未形成精确反向依赖结论。`,
+      `涟漪诊断完成：${source ? originLabel : `${diagnosticFields.length} 个待诊断字段`} → ${candidates.scenes.length} 候选场 → ${findings.length} findings`,
       `（${errorCount} error / ${warnCount} warning${degradedCount > 0 ? ` / ${degradedCount} degraded` : ''}）。`,
       summary,
     ];
     if (candidates.backfillNeeded) {
-      outputLines.push('⚠️ 项目有旧章但无 world state 数据——建议先补提取（backfill）以启用完整诊断。');
-    } else if (backfillExecuted) {
-      outputLines.push('✓ 已自动补提取旧章 world state 数据——诊断基于完整实际轨数据。');
+      outputLines.push(
+        '⚠️ 项目有旧章但无 world state 数据——建议先补提取（backfill）以启用完整诊断。',
+      );
     }
 
     return {
       title: 'diagnose_impacts',
       output: outputLines.join('\n'),
-      metadata: { ok: true, findings, summary, degraded, staleFields, ...(degradationNote ? { degradationNote } : {}) },
+      metadata: {
+        ok: true,
+        findings,
+        summary,
+        degraded: true,
+        staleFields,
+        diagnosticFields,
+        diagnosticOrigin,
+        candidateScope: candidates.scope,
+        ...(degradationNote ? { degradationNote } : {}),
+      },
     };
   },
 });

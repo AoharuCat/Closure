@@ -1,0 +1,177 @@
+.focused-repair-section {
+  margin-block-start: var(--space-lg);
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.focused-repair-section__trigger {
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--on-surface);
+}
+
+.focused-repair-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0 0;
+  min-width: 0;
+}
+
+.focused-repair-subtitle,
+.focused-repair-attempts,
+.focused-repair-summary,
+.focused-repair-rationale {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.focused-repair-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.focused-repair-field__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.focused-repair-label {
+  color: var(--on-surface);
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+}
+
+.focused-repair-counter {
+  color: var(--colorNeutralForeground3);
+  font-size: var(--fontSizeBase200);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.focused-repair-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.focused-repair-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.focused-repair-preview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-sm);
+}
+
+.focused-repair-preview__title {
+  margin: 0;
+  color: var(--on-surface);
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+}
+
+.focused-repair-preview__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200);
+  font-variant-numeric: tabular-nums;
+}
+
+.focused-repair-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.focused-repair-diff-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+  min-width: 0;
+}
+
+.focused-repair-diff-card[data-selected="false"] {
+  opacity: 0.72;
+}
+
+.focused-repair-diff-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.focused-repair-diff-card__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
+}
+
+.focused-repair-diff-values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+
+.focused-repair-diff-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: var(--radius-2xs);
+  font-size: var(--fontSizeBase200);
+  min-width: 0;
+}
+
+.focused-repair-diff-row--before {
+  background: var(--diff-remove-bg);
+}
+
+.focused-repair-diff-row--after {
+  background: var(--diff-add-bg);
+}
+
+.focused-repair-diff-row__label {
+  color: var(--on-surface-variant);
+  font-weight: var(--fontWeightSemibold);
+  flex-shrink: 0;
+}
+
+.focused-repair-diff-row__value {
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

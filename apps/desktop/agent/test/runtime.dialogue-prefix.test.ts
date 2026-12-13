@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionMessage } from '../src/types';
+import type { PiNativeChildInput, PiNativeTurnInput } from '@closure/shared-contracts';
 
 /**
  * system 稳定化（09-12）dialogue 车道验收测试（prd AC1/AC4 + 注记形态 + 容错 + 手钉共存）。
@@ -23,9 +24,17 @@ vi.mock('../src/skill/discovery', () => ({
 interface Captured {
   messages: SessionMessage[];
   system: string;
-  pinnedContent?: string;
-  /** C 批 W_c2：generate 实收 opts.cacheControl（dialogue 装配点断言面）。 */
-  cacheControl?: boolean;
+  nativeInput?: PiNativeChildInput | PiNativeTurnInput;
+}
+
+function readonlyNoteText(message: SessionMessage): string {
+  const start = message.content.indexOf(
+    '[session state note — system-injected status, not user input]',
+  );
+  const end = message.content.indexOf('</session_state>', start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThanOrEqual(start);
+  return message.content.slice(start, end + '</session_state>'.length);
 }
 
 function makeProjectYaml(genre: string, withDecision = false): string {
@@ -58,14 +67,16 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
     vi.resetModules();
   });
 
-  /** 两轮 sendMessage，捕获每轮 generate 实收（messages / system / cacheConfig.pinnedContent）。 */
-  async function runTwoTurns(yamlRound2: string): Promise<{ captured: Captured[]; sessionId: string }> {
+  /** Capture the actual native model view and each admitted turn input. */
+  async function runTwoTurns(
+    yamlRound2: string,
+  ): Promise<{ captured: Captured[]; sessionId: string }> {
     writeFileSync(path.join(projectPath, 'project.yaml'), makeProjectYaml('都市'), 'utf-8');
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const captured: Captured[] = [];
     const runtime = createWorkflowRuntime({
-      generate: vi.fn(async (messages: SessionMessage[], system: string, _tools: unknown, _abort: unknown, opts?: { cacheControl?: boolean }, cacheConfig?: { pinnedContent?: string }) => {
-        captured.push({ messages, system, pinnedContent: cacheConfig?.pinnedContent, cacheControl: opts?.cacheControl });
+      generate: vi.fn(async (messages: SessionMessage[], system: string) => {
+        captured.push({ messages, system });
         return { content: 'ok', finishReason: 'stop' };
       }),
     });
@@ -76,6 +87,9 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
       content: '第一轮',
       abortSignal: new AbortController().signal,
     });
+    captured[captured.length - 1].nativeInput = (
+      await import('./nativeWorkflowFixture')
+    ).lastNativeFixtureInput;
     // 第二轮前按需改盘（设定变更 / 状态变更 fixture 由 caller 决定）。
     writeFileSync(path.join(projectPath, 'project.yaml'), yamlRound2, 'utf-8');
     await runtime.sendMessage({
@@ -83,6 +97,9 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
       content: '第二轮',
       abortSignal: new AbortController().signal,
     });
+    captured[captured.length - 1].nativeInput = (
+      await import('./nativeWorkflowFixture')
+    ).lastNativeFixtureInput;
     return { captured, sessionId: session.id };
   }
 
@@ -99,50 +116,54 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
 
   it('AC1 配套：pinned 编译前缀两轮相同且设定在场（creative_brief → 设定核心前缀）', async () => {
     const { captured } = await runTwoTurns(makeProjectYaml('都市'));
-    expect(captured[0].pinnedContent).toContain('设定核心前缀');
-    expect(captured[0].pinnedContent).toContain('题材：都市');
-    expect(captured[1].pinnedContent).toBe(captured[0].pinnedContent);
+    expect(captured[0].system).toContain('设定核心前缀');
+    expect(captured[0].system).toContain('题材：都市');
+    expect(captured[1].system).toBe(captured[0].system);
   });
 
-  it('C 批 W_c2：dialogue 装配点置 cacheControl:true（generate 实收 opts——Anthropic 断点开关）', async () => {
-    // 三面同步的 agent 缝面验收：flag 经 GenerateOptions → body 构造点 → wire schema 到
-    // 协议层 buildAnthropicBody；dialogue 两轮恒 true（装配点静态置位，非状态门控）。
+  it('two explicit inputs use distinct native request IDs with the same complete instructions', async () => {
     const { captured } = await runTwoTurns(makeProjectYaml('都市'));
     expect(captured).toHaveLength(2);
-    expect(captured[0].cacheControl).toBe(true);
-    expect(captured[1].cacheControl).toBe(true);
+    expect(captured[0].nativeInput?.systemPrompt).toBe(captured[0].system);
+    expect(captured[1].nativeInput?.systemPrompt).toBe(captured[1].system);
+    expect(captured[0].nativeInput?.requestId).toEqual(expect.any(String));
+    expect(captured[1].nativeInput?.requestId).not.toBe(captured[0].nativeInput?.requestId);
   });
 
   it('AC4 落盘轮语义：状态变化轮只追加注记（append-only），system 恒定不被破坏', async () => {
     // 第二轮盘：设定不变（genre 同）+ 新增 open 决策 → 快照变（openDecisions loader 读到）。
     const { captured } = await runTwoTurns(makeProjectYaml('都市', true));
 
-    const notes1 = captured[0].messages.filter((m) => m.kind === 'session_state_note');
-    const notes2 = captured[1].messages.filter((m) => m.kind === 'session_state_note');
+    const notes1 = captured[0].messages.filter((m) =>
+      m.content.includes('<session_state readonly=\"true\">'),
+    );
+    const notes2 = captured[1].messages.filter((m) =>
+      m.content.includes('<session_state readonly=\"true\">'),
+    );
     // 首轮必发全量注记；状态变化第二轮追加一条（快照 diff）。
     expect(notes1).toHaveLength(1);
     expect(notes2).toHaveLength(2);
     // 追加语义 = append-only：第一轮的消息（user 输入 / assistant / 注记）在第二轮原样在位。
-    expect(captured[1].messages.slice(0, captured[0].messages.length)).toEqual(captured[0].messages);
+    expect(captured[1].messages.slice(0, captured[0].messages.length)).toEqual(
+      captured[0].messages,
+    );
     // system 恒定区不被状态变化破坏（状态不进 system——这正是迁出的意义）。
     expect(captured[1].system).toBe(captured[0].system);
     // 新注记内容含 open 决策信号（Story 2.6 段渲染产物）。
     expect(notes2[1].content).toContain('黑化线');
   });
 
-  it('AC4 设定变更轮：pinned 编译前缀重算 diverge 一次，恢复后稳定', async () => {
+  it('AC4 changed settings update the pinned content in native instructions', async () => {
     // 第二轮盘：genre 变（设定变更）→ syncDialogueSettingPrefix 重算 → pinned wire 字节变。
     const { captured } = await runTwoTurns(makeProjectYaml('仙侠'));
-    expect(captured[0].pinnedContent).toContain('题材：都市');
-    expect(captured[1].pinnedContent).not.toBe(captured[0].pinnedContent);
-    expect(captured[1].pinnedContent).toContain('题材：仙侠');
-    // system 恒定区不受设定变更影响（设定在 pinned 车道，不在 system）。
-    expect(captured[1].system).toBe(captured[0].system);
+    expect(captured[0].system).toContain('题材：都市');
+    expect(captured[1].system).not.toBe(captured[0].system);
+    expect(captured[1].system).toContain('题材：仙侠');
   });
 
   it('AC4 幂等门：同快照再轮不追加注记（hash 门）', async () => {
     writeFileSync(path.join(projectPath, 'project.yaml'), makeProjectYaml('都市'), 'utf-8');
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const captured: Captured[] = [];
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async (messages: SessionMessage[], system: string) => {
@@ -161,16 +182,18 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
       });
     }
     // 三轮同快照 → 恒一条注记（首轮全量），第二轮起 hash 门拦住零追加。
-    const allNotes = captured[captured.length - 1].messages.filter((m) => m.kind === 'session_state_note');
+    const allNotes = captured[captured.length - 1].messages.filter((m) =>
+      m.content.includes('<session_state readonly=\"true\">'),
+    );
     expect(allNotes).toHaveLength(1);
   });
 
-  it('CR-P1 自愈门：truncate 删尾后同快照重发（hash 残留不吞重发——流中在位判据）', async () => {
+  it('a missing business note is restored without erasing the native conversation note', async () => {
     // CR-P1（09-13 CR 批）配套：hash 同 **且** 流中最后一条注记 content === 本次产物 才跳过。
     // truncate 删尾 / 崩溃缝（jsonl 与 meta 持久化不同步）/ 压缩边界吃掉注记后，hash 残留若仍
     // 跳过 → leader 零状态广播；在位判据强制自愈重发。
     writeFileSync(path.join(projectPath, 'project.yaml'), makeProjectYaml('都市'), 'utf-8');
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const captured: Captured[] = [];
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async (messages: SessionMessage[], system: string) => {
@@ -184,7 +207,9 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
       content: '第一轮',
       abortSignal: new AbortController().signal,
     });
-    const note1 = captured[0].messages.find((m) => m.kind === 'session_state_note');
+    const note1 = captured[0].messages.find((m) =>
+      m.content.includes('<session_state readonly=\"true\">'),
+    );
     expect(note1).toBeDefined();
     // 模拟 truncate 删尾：把注记从 live session 消息流摘除——contextState.hash 残留不清理
     //（正是自愈门要覆盖的逐出形态）。
@@ -198,14 +223,21 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
       content: '第二轮',
       abortSignal: new AbortController().signal,
     });
-    const notes2 = captured[1].messages.filter((m) => m.kind === 'session_state_note');
-    expect(notes2).toHaveLength(1);
-    expect(notes2[0].content).toBe(note1!.content);
+    const notes2 = captured[1].messages.filter((m) =>
+      m.content.includes('<session_state readonly=\"true\">'),
+    );
+    expect(notes2).toHaveLength(2);
+    expect(readonlyNoteText(notes2[1])).toBe(readonlyNoteText(note1!));
+    expect(
+      runtime
+        .getSession(session.id)
+        ?.messages.filter((message) => message.kind === 'session_state_note'),
+    ).toHaveLength(1);
   });
 
   it('注记形态：kind + 头行 + <session_state readonly> 包裹在场', async () => {
     writeFileSync(path.join(projectPath, 'project.yaml'), makeProjectYaml('都市'), 'utf-8');
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const captured: Captured[] = [];
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async (messages: SessionMessage[], system: string) => {
@@ -219,10 +251,14 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
       content: 'hi',
       abortSignal: new AbortController().signal,
     });
-    const note = captured[0].messages.find((m) => m.kind === 'session_state_note');
+    const note = captured[0].messages.find((m) =>
+      m.content.includes('<session_state readonly=\"true\">'),
+    );
     expect(note).toBeDefined();
     expect(note?.role).toBe('user');
-    expect(note?.content.startsWith('[session state note — system-injected status, not user input]')).toBe(true);
+    expect(note?.content).toContain(
+      '[session state note — system-injected status, not user input]',
+    );
     expect(note?.content).toContain('<session_state readonly="true">');
     expect(note?.content).toContain('</session_state>');
     // 注记追加位在 user 输入之后（turn 尾垫底）。
@@ -231,11 +267,11 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
 
   it('syncDialogueSettingPrefix 容错：坏 yaml 归空不驻留、不抛（sendMessage 照常跑）', async () => {
     writeFileSync(path.join(projectPath, 'project.yaml'), '{{{ not yaml :::', 'utf-8');
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const captured: Captured[] = [];
     const runtime = createWorkflowRuntime({
-      generate: vi.fn(async (messages: SessionMessage[], system: string, _t: unknown, _a: unknown, cacheConfig?: { pinnedContent?: string }) => {
-        captured.push({ messages, system, pinnedContent: cacheConfig?.pinnedContent });
+      generate: vi.fn(async (messages: SessionMessage[], system: string) => {
+        captured.push({ messages, system });
         return { content: 'ok', finishReason: 'stop' };
       }),
     });
@@ -246,14 +282,14 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
       abortSignal: new AbortController().signal,
     });
     // 不抛（above await 已证）+ auto 项不驻留（pinnedContent 无设定核心前缀）。
-    expect(captured[0].pinnedContent ?? '').not.toContain('设定核心前缀');
+    expect(captured[0].system).not.toContain('设定核心前缀');
     // system 恒定区照常（path 行在场）。
     expect(captured[0].system).toContain(`Project path: ${projectPath}`);
   });
 
   it('用户手钉项共存：auto upsert 不触碰 source=user 项', async () => {
     writeFileSync(path.join(projectPath, 'project.yaml'), makeProjectYaml('都市'), 'utf-8');
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const captured: Captured[] = [];
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async (messages: SessionMessage[], system: string) => {
@@ -288,6 +324,8 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
     expect(autoItem?.source).toBe('auto');
     expect(autoItem?.content).toContain('题材：都市');
     // 注记照常追加（手钉共存不影响注记通道）。
-    expect(captured[0].messages.some((m) => m.kind === 'session_state_note')).toBe(true);
+    expect(
+      captured[0].messages.some((m) => m.content.includes('<session_state readonly=\"true\">')),
+    ).toBe(true);
   });
 });

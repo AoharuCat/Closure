@@ -47,7 +47,9 @@ export type StyleInputSlice = {
   clearStyleInputDraft: () => void;
 };
 
-export const createStyleInputSlice: StateCreator<StyleInputSlice, [], [], StyleInputSlice> = (set) => {
+export const createStyleInputSlice: StateCreator<StyleInputSlice, [], [], StyleInputSlice> = (
+  set,
+) => {
   // 切项目清空：pending 对话框只对发起它的项目有效（提交面是当前项目会话）；
   // 草稿同清（CR-012 项目隔离——片段是作者为特定项目准备的）。
   registerProjectReset(() => {

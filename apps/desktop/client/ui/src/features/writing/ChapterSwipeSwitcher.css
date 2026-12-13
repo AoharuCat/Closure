@@ -1,0 +1,84 @@
+.chapter-swipe-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px;
+  border-radius: var(--borderRadiusLarge);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-container-low);
+  flex-shrink: 0;
+}
+.chapter-swipe-switcher__trigger.chapter-swipe-switcher__trigger {
+  min-width: 0;
+  padding-inline: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chapter-swipe-popover.chapter-swipe-popover {
+  width: min(360px, 90vw);
+  max-height: min(440px, 70vh);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.chapter-swipe-popover__header,
+.chapter-swipe-item__top,
+.chapter-swipe-item__actions,
+.chapter-swipe-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.chapter-swipe-item__meta,
+.chapter-swipe-diff__header {
+  justify-content: flex-start;
+  margin: 0;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+.chapter-swipe-popover__title,
+.chapter-swipe-item__label {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--on-surface);
+  overflow-wrap: anywhere;
+}
+.chapter-swipe-popover__list,
+.chapter-swipe-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chapter-swipe-item {
+  padding: 8px 10px;
+  border-radius: var(--borderRadiusMedium);
+  border: 1px solid var(--border-subtle);
+}
+.chapter-swipe-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.chapter-swipe-diff {
+  padding: 8px;
+  border-radius: var(--borderRadiusSmall);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-container);
+  font-size: 12px;
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.chapter-swipe-diff__ins {
+  text-decoration: none;
+  background: var(--diff-add-bg);
+}
+.chapter-swipe-diff__del {
+  text-decoration: line-through;
+  background: var(--diff-remove-bg);
+}

@@ -1,0 +1,48 @@
+.closure-composer-beam {
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: visible;
+  opacity: 0;
+  transition: opacity 550ms var(--curve-easy-ease);
+}
+
+.closure-composer-beam.is-active {
+  opacity: 1;
+  transition: opacity 450ms var(--curve-easy-ease);
+}
+
+/* 4px outward canvas bleed (matches BEAM_CANVAS_PAD) preserves crisp outer rim AA without clipping;
+ * the subtle inward aura itself is strictly clipped inside the capsule's rounded silhouette in Canvas 2D. */
+
+.closure-composer-beam-canvas {
+  position: absolute;
+  inset: -4px;
+  display: block;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+}
+
+.closure-composer-beam-probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .closure-composer-beam,
+  .closure-composer-beam.is-active {
+    transition-duration: 0.01ms;
+  }
+}
+
+html[data-motion="reduced"] .closure-composer-beam,
+html[data-motion="reduced"] .closure-composer-beam.is-active {
+  transition-duration: 0.01ms;
+}

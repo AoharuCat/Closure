@@ -1,0 +1,1262 @@
+# ── imageStudio ──
+imageStudio:
+  title: '画像スタジオ'
+  dualTrackScope:
+    label: "生成トラック"
+    publicOption: "公開本編"
+    adultOption: "解禁番外"
+    chapterLabel: "対象章"
+    chapterNone: "章を指定しない（既定）"
+  noProject: 'プロジェクトを開いてからご利用ください。'
+  unavailable: 'スタジオホストを利用できません。リクエストは送信されませんでした。'
+  import: '画像をインポート'
+  legacy: '過去の生成画像'
+  tooLarge: '画像サイズは 25 MiB 以内にしてください。'
+  media: '管理対象画像'
+  useCover: '作品表紙に設定'
+  used: '表紙に設定中'
+  save: 'スタジオ下書きを保存'
+  retained: 'スタジオ下書きを保存できませんでした。このアプリセッション内では元のプロジェクト向けに保持されています。'
+  retryDraft: '保持された下書きを再保存'
+  discardDraft: '保持された下書きを破棄'
+  discardConfirm: 'この未保存の編集バッファのみ破棄しますか？保存済みの作品は変更されません。'
+  repairNeeded: 'ローカルインポートの修復が必要です'
+  managedReady: '管理対象画像'
+  useReference: '現在の作品の参照に追加'
+  selectWork: '先に作品を開き、Studio で参照画像対応の下書きモデルを明示的に選択してください。'
+  contextPrepared: 'ソースコンテキストを準備しました'
+  contextStale: 'ソースが変更されましたが、下書きは元のコンテキストを保持しています'
+  source: 'ソース / リビジョン'
+  horizonTimePov: '視界 / 時間 / 視点'
+  unknown: '不明'
+  returnTarget: 'コンテキストを返す'
+  notSent: 'ローカルで準備のみ行われました。入力は送信されておらず、ソース実行資格も宣言されていません。'
+  operation:
+    mode: '画像ワークスペース'
+    title: '画像を生成'
+    manual: '手動調整'
+    connections: '接続を管理'
+    savedWorkHint: 'Studio に保存された実作業バージョンから生成します。手動レシピや過去の画像も保持されます。'
+    noTarget: '対応画像モデルが未設定です。既存のモデル設定から選択してください。'
+    target: '画像接続とモデル'
+    chooseTarget: '保存済み画像モデルを選択'
+    prepare: 'ソースと設定を確認'
+    configuredUnverified: '設定は利用可能です。リモートモデルの権限とアカウント資格はまだ検証されていません。'
+    sampleLimit: 'このターゲットは 1 回のリクエストで最大 {count} 枚まで対応しています。'
+    workVersion: '保存済み作業バージョン'
+    chooseWork: '保存済みバージョンを選択'
+    loadWorks: '保存済みバージョンを読み込む'
+    purpose: '画像用途'
+    samples: '1 回あたりの生成枚数'
+    generate: '候補を生成'
+    unconfirmed: 'このリクエストには確認済みのネイティブ結果がまだありません。新規リクエストを送る前に、対応する保存済み画像ジョブを確認してください。'
+    refresh: '保存済み結果を更新'
+    stop: 'このジョブを停止'
+    activeTarget: '今回のジョブで使用'
+    costUnknown: '実際の費用は不明です。'
+    counts: 'リクエスト {requested} · 受信 {received} · 保存済み {imported}'
+    unknown: '上流の生成結果が不明です。保存修復のために再生成せず、このジョブの照合を行ってください。'
+    partial: '一部結果'
+    reviewInstruction: '画像のどの点を確認しますか？'
+    reviewDefault: '実際の画像を説明し、想定被写体・構図・明らかな破綻を確認して、不確実な点を明確に述べてください。'
+    noCandidates: '生成候補はまだありません'
+    noCandidatesHint: '保存済み作業と適格な接続を選択するか、既存のジョブに戻ってください。'
+    select: '調整マスターに設定'
+    selected: 'マスター選択済み'
+    review: '実ピクセルを確認'
+    notReviewed: '完了した実ピクセル確認結果はまだありません。'
+    refineTitle: '選択マスターを元に調整'
+    selectionSeparate: 'マスターを選択しても、小説内の画像用途が自動採用・置換されることはありません。'
+    keep: '変更しない要素'
+    keepHint: '1 行に 1 つの制約を入力してください。'
+    change: 'どこを変更しますか？'
+    referenceUnverified: 'このターゲットでは参照画像編集がまだ許可されていません。選択済みマスターと指示は保持されます。'
+    refine: '調整バリエーションを生成'
+    phase:
+      exploring: '候補を生成中'
+      awaiting-selection: '選択待ち'
+      selected: 'マスター選択済み'
+      refining: 'マスターを元に調整中'
+      stopped: '停止済み'
+      planning: '計画中'
+      queued: '待機中'
+    attempt:
+      pending: '待機中'
+      running: '生成中'
+      received: '画像を受信済み'
+      unknown: '結果不明'
+      failed: '試行失敗'
+      stopped: '試行停止'
+    candidate:
+      received: '受信済み・取り込み待ち'
+      imported: '保存済み候補'
+      missing: '画像欠落'
+      invalid: '画像利用不可'
+    purposeLabel:
+      portrait: 'キャラ立ち絵'
+      avatar: 'アバター'
+      costume: '衣装バリエーション'
+      era: '時期バリエーション'
+      reference-edit: '参照画像編集'
+      location: '地点'
+      prop: '小道具'
+      emblem: '紋章・エンブレム'
+      scene: 'シーン挿絵'
+      cover: '表紙アート'
+      passage: '抜粋挿絵'
+    sourceContext: 'ソースコンテキスト'
+    chooseSource: '本作からソースを選択'
+    projectSource: 'プロジェクト'
+    openSource: 'ソースコンテキストを開く'
+    history: '保存済み画像ジョブ'
+    chooseOperation: '保存済みジョブを選択'
+    restore: '保存済みジョブを復元'
+    historyUnavailable: '現在のドキュメントではジョブ履歴を読み込めません。'
+    historyEmpty: '保存済みの画像ジョブが見つかりません。'
+    historyWindow: '直近 50 件のジョブのみ表示され、それ以前のジョブはこの範囲外です。'
+    restoreHint: '復元は元のジョブを読み込みます。ソースや設定の変更により復元できない場合があります。'
+    method: '生成方式'
+    savedMethod: '保存済みレシピを使用'
+    intentMethod: '意図から計画'
+    intent: 'この画像で何を表現したいですか？'
+    intentHint: 'AI がこの意図と現在の適格ソースを組み合わせて計画し候補を生成します。保存済みの基本レシピは変更されません。'
+    directionCount: 'ビジュアル方向数'
+    variantsPerDirection: '各方向の枚数'
+    maxImages: '画像総数上限'
+    maxImagesHint: '探索と調整を含む新規ジョブの総枚数上限です。既定で調整用の枠を確保しますが変更可能で、アカウント利用枠ではありません。'
+    limitInvalid: '範囲内の整数を入力してください。画像上限は要求されたすべての探索画像枚数を満たす必要があります。'
+    planGenerate: '計画して候補を生成'
+    acceptedLimit: '受理上限 {maximum} · 残り {remaining}'
+    planTitle: 'ソース準拠ビジュアル計画'
+    directionsTitle: '保存済みビジュアル方向'
+    readRecipes: '保存済みの方向レシピを読み込む'
+    savedRecipe: '保存済みレシピ'
+    prompt: 'プロンプト'
+    negativePrompt: '生成時に除外'
+    requestedDirection: 'リクエスト枚数：{count}'
+    claimSources: 'ソース'
+    identity: '立場・正体'
+    outfit: '衣装'
+    style: 'スタイル'
+    era: '時期'
+    sceneState: 'シーン状態'
+    planKeep: '維持'
+    planAvoid: '回避'
+    planChecks: '確認項目'
+    directionChange: '変更点'
+    recipeSource:
+      agent: 'AI 保存バージョン'
+      user: '作者保存バージョン'
+    claimKind:
+      fact: '事実'
+      inference: '推論'
+      proposal: '提案'
+      temporary: '一時'
+    planningStatus:
+      planning: 'ソースを参照して計画中'
+      ready: 'ビジュアル計画を保存しました'
+      unknown: '計画結果が不明です。再送信する前に復元または照合してください。'
+      failed: '計画に失敗'
+    sceneSource: 'シーン'
+    usageTarget: 'その他の画像用途'
+    chooseUsageTarget: '画像用途を選択'
+    useTarget: '選択した用途に使用'
+    targetUsed: '選択した用途に使用済み'
+    usesUnavailable: '現在のドキュメントで利用可能な画像用途ターゲットがありません。'
+    usageKind:
+      project-cover: '作品表紙'
+      character-avatar: 'キャラアイコン'
+      scene-illustration: 'シーン挿絵'
+      atlas-base-image: '地図ベース画像'
+      atlas-landmark-visual: 'ランドマーク概念画'
+    applyCompiledToIntent: '意図欄へ反映'
+    deriveSourceAsset: '元画像アセット：{assetId}'
+    exportedMaskAttached: 'スケッチキャンバスから書き出した 1-bit インペイントマスクを添付済み'
+    proposePipelineWithHandoff: 'この設定で承認キューへ追加'
+    loadDirectionToTab: 'キャンバスタブで編集'
+  atlas:
+    handoffLandmarkBanner: '世界図鑑から「{name}」の雰囲気と現在状態を読み込みました。下書きの事前入力のみで、自動生成や課金は行われません。'
+    handoffBaseImageBanner: '世界図鑑から「{name}」のベース地図下書き案を読み込みました。モデルとプロンプトを確認のうえ手動で生成を押してください。'
+    handoffPromptLandmark: 'ランドマーク概念画：{name}。'
+    handoffPromptBaseMap: '世界地図ベース画像下書き：{name}。俯瞰の手描き古地図スタイルで地形階層を明確にし、ランドマーク配置用の余白を確保。'
+    handoffPromptState: '現在時点の状態：{state}。'
+    handoffPromptStoryTime: '物語時点：{time}。'
+    handoffPromptAtmosphere: '地点の雰囲気と環境特徴：{atmosphere}。'
+    returnToAtlas: '世界図鑑に戻る'
+    dismissBanner: '了解'
+    setAsBaseImage: '🗺️ 地図ベース画像に設定'
+    bindAsLandmark: '📍 ランドマーク概念画として紐付け'
+    selectMapTitle: '対象マップを選択'
+    selectMapLabel: 'この画像をどの地図のベース画像に設定しますか？'
+    selectMapConfirm: 'ベースに設定して四隅を合わせる'
+    bindLandmarkTitle: 'ランドマーク概念画として紐付け'
+    bindLandmarkLabel: '紐付ける地点または地図ランドマークを選択'
+    bindLandmarkPlaceholder: '対象地点を選択してください'
+    bindLandmarkConfirm: '紐付けを確定'
+    cancel: 'キャンセル'
+    noAtlasMap: 'このプロジェクトには世界地図がまだありません。先に世界図鑑で地図を作成してください。'
+    noAtlasLocation: '紐付け可能な地図ランドマークや地点カードがまだありません。'
+    baseImageAdopted: '地図のベース画像に設定しました。世界図鑑の四隅ドラッグ調整モードへ移動します。'
+    baseImageFailed: '地図ベース画像への設定に失敗しました：{reason}'
+    landmarkBound: '画像を「{name}」のランドマーク概念画として紐付けました。'
+    landmarkBindFailed: 'ランドマーク概念画の紐付けに失敗しました：{reason}'
+  managed:
+    references: '管理対象生成の参照画像'
+    savedRecipeHint: 'プロジェクトにインポート済みの画像を使用します。保存すると作業バージョンが作成され手動調整が再読み込みされます。生成前にその保存済みバージョンを読み込んで選択してください。'
+    prepareFirst: 'ローカル参照画像の対応を確認するため、まず選択した画像モデルを準備してください。'
+    referenceImage: '管理対象参照画像'
+    chooseImage: 'インポート済み画像を選択'
+    baseStrength: 'ベース画像強度'
+    baseNoise: 'ベース画像ノイズ'
+    saveBase: 'ベース画像として保存'
+    saveVibe: 'Vibe 参照として保存'
+    savePrecise: '精密参照として保存'
+    removeBase: 'ベース画像を削除'
+    removeReference: '参照画像を削除'
+    editMode: '調整方式'
+    wholeImage: '全体調整（img2img）'
+    inpaint: 'マスク部分再描画'
+    configuredRemoteUnknown: 'ローカルで調整モードを設定済みです。リモートモデルとアカウント利用可否は未検証です。'
+    maskHint: '手動調整で切り抜き領域と同じ縦横サイズのマスクをインポートしてください。切り抜き領域はマスター元画像のピクセル座標を使用し、Main がマスクを検証して完全な元画像を合成します。'
+    mask: '管理対象切り抜き領域マスク'
+    rect:
+      x: '切り抜き X'
+      'y': '切り抜き Y'
+      width: '切り抜き幅'
+      height: '切り抜き高さ'
+    inpaintStrength: '部分再描画強度'
+    fullSize: '切り抜きサイズで生成'
+    customSize: '生成領域サイズを指定'
+    size:
+      width: '生成領域の幅'
+      height: '生成領域の高さ'
+    invalidMask: '切り抜き領域に一致するマスクと、64 × 64 ピクセル以上の有効な元画像領域を選択してください。カスタム生成サイズは 64〜2048 の範囲で 64 の倍数とし、総面積は 1536 × 2048 ピクセル以下にしてください。'
+    localDerivative: 'ローカルで全体元画像を合成 · プロバイダーサンプル 1 点'
+    draftReferenceRestriction: '現在の下書きモデルでは Vibe 参照や精密参照を追加できません。手動調整で参照画像対応の下書きモデルを選択してください。保存済みレシピの対応済み実行方式には影響しません。'
+  workbench:
+    tabsLabel: 'ビジュアル作業台サブモード'
+    submode:
+      compose: '制作・画像生成'
+      director: 'ビジュアルディレクター＆表紙'
+      evolution: '画風進化ラボ'
+      batch: '一括キュー＆候補プール'
+      publish: '出版・関連パッケージ'
+    bossBlur:
+      'on': 'プライバシーぼかしオン'
+      'off': 'プライバシーぼかしオフ'
+      shieldTitle: 'プレビュー保護中'
+      shieldHint: 'プライバシー保護が有効なため、ホバーしても元画像は露出しません。'
+      revealOnce: 'この画像を仮表示'
+      hideAgain: '再度隠す'
+    detail:
+      title: 'ビジュアル資産の詳細とレシピ'
+      openButton: 'レシピ・詳細'
+      close: '詳細を閉じる'
+      resize: '詳細ペインの幅を調整'
+      tabOverview: 'レシピと採用'
+      tabStealth: 'ロスレス画像情報復元'
+      tabSpoiler: 'ネタバレ防止と注記'
+      noAsset: '画像を選択するか生成済み PNG をドロップしてレシピを確認してください。'
+      promptPositive: 'ポジティブプロンプト'
+      promptNegative: 'ネガティブプロンプト'
+      params: '生成パラメータ'
+      derivationChain: '派生系譜'
+      backlinks: '正典参照箇所'
+      noBacklinks: '現在どの設定や章にも紐付けられていません。'
+      adoptCanon: 'ワンクリックで正典に採用'
+      adoptTarget: '採用先スロット'
+      deriveVariant: 'バリエーション派生'
+      deriveInpaint: '部分再描画'
+      deriveLighting: 'ライティング派生'
+      deriveOutpaint: 'アウトペイント拡張'
+      stealthDropTitle: 'NovelAI 生成画像をドロップまたは選択（Stealth PNG・テキストチャンク対応）'
+      stealthChooseFile: '解析する PNG 画像を選択'
+      stealthFound: '生成レシピをロスレス解析しました'
+      stealthNotFound: 'NovelAI の隠しメタデータやテキストチャンクレシピが見つかりませんでした。'
+      stealthRestore: '制作ドックへ一括復元'
+      spoilerStageLabel: 'ネタバレ防止の有効時点／段階'
+      spoilerStagePlaceholder: '例：第 12 章覚醒後、第 3 巻戦損状態'
+      spoilerPublicMask: '公開用の偽装表示を許可（真の姿は非公開）'
+      spoilerBlurOverride: '個別画像のプライバシー方針'
+      blurAuto: 'グローバルボスキーに従う'
+      blurForceBlur: '常に隠す'
+      blurForceClear: '常に鮮明表示'
+      saveAnnotation: 'ネタバレ防止注記を保存'
+      spoilerSaveFailed: 'ネタバレ注釈の保存に失敗しました'
+      originKind:
+        generated: モデル生成
+        imported: ローカル読込
+        derived: 派生バリアント
+        cover: 表紙合成
+      derivationKind:
+        root: オリジナル原画
+        variant: バリアント
+        inpaint: 部分再描画
+        outpaint: 画面拡張
+        lighting_variant: 光影バリアント
+        upscale: 高画質拡大
+        enhance: 高画質仕上げ
+        director_op: 画像ツール処理
+        cover_composite: 表紙合成
+      metadataSource:
+        stealth_png: ステルスレシピ
+        png_text: 埋め込みレシピ
+        sidecar: 工房レシピ
+        none: 埋め込みレシピなし
+      targetKind:
+        project: 作品全体
+        volume: 巻
+        character: キャラクター
+        location: 場所
+        item: アイテム
+        organization: 組織
+        scene: シーン
+        chapter: 章
+        atlas_map: 世界地図
+        atlas_object: マップ目印
+      paramSeed: シード {value}
+      paramSteps: ステップ数 {value}
+      paramCfg: ガイダンス {value}
+      savedRecipeTitle: '保存済みの生成レシピ'
+      loadToTabBtn: 'キャンバスタブへ読込'
+      forkToTabBtn: 'ここから分岐'
+      reverseDnaBtn: 'キャラ DNA を抽出'
+      reverseDnaApplyBtn: 'キャラ DNA 枠へ入力'
+      reverseDnaEmpty: 'この画像のメタデータから再利用できるキャラクター外見タグが見つかりませんでした。'
+      reverseDnaFailed: 'キャラ DNA の抽出に失敗しました。画像に読取可能なレシピが含まれているか確認してください。'
+    canvas:
+      title: '簡易ラフ＆部分再描画キャンバス'
+      toolColorBlock: 'ソフト色面ペン'
+      toolLine: '細線ペン'
+      toolMask: 'マスクペン'
+      toolEraser: '消しゴム'
+      toolPin: '参照ピン'
+      brushSize: 'ブラシサイズ'
+      undo: '元に戻す'
+      redo: 'やり直し'
+      clear: 'レイヤーをクリア'
+      toggleGrid: '三分割ガイド線'
+      exportMask: 'マスクを書き出し'
+      exportSketch: 'ラフ画を書き出し'
+      seamWarning: 'マスク筆跡が端から 32px 未満のため継ぎ目が出る可能性があります。筆跡を絞るか再描画領域を外側へ広げてください。'
+      colorBlockGuide: '絵に自信がない場合は 6 色のソフト色面で人物・建物・光影の配置を示すのがおすすめです（崩れた線画より成功率が高く、推奨再描画強度は 0.62〜0.72 です）。'
+      semanticPalette: 'セマンティックパレット'
+      paletteSky: '空と雰囲気'
+      paletteCharacter: '前景キャラクター'
+      paletteTerrain: '地形・地面'
+      paletteWater: '水面・オーラ'
+      paletteArchitecture: '建築・器物'
+      paletteLight: '主光源・焦点'
+      pinsCount: '{count} 箇所の参照ピンを配置済み'
+      maskReady: '1-bit 部分再描画マスクを生成しました'
+    compare:
+      curtainMode: 'カーテン比較'
+      sideBySideMode: '左右並置'
+      backdropChecker: '市松模様'
+      backdropLight: '白背景'
+      backdropDark: '黒背景'
+      sliderLabel: 'ドラッグして前後を比較'
+      beforeLabel: '調整前'
+      afterLabel: '調整後'
+    compose:
+      viewStage: '単体プレビュー'
+      viewCompare: '前後比較'
+      viewSketch: 'ラフ＆マスク'
+      capsuleDna: 'キャラ DNA'
+      capsuleOutfit: '現在の衣装'
+      capsuleAtmosphere: 'シーン雰囲気'
+      intentPlaceholder: '例：雨夜の古びた東屋の下、主人公が提灯を掲げて振り返り、夜風が濃紺の袖を揺らし、冷たい月光が石畳に映る。'
+      assembleButton: 'プロンプト構築・検証'
+      assembling: '構築・検証中…'
+      verifiedBadge: 語句整理済み · ネタバレ防止有効
+      opusFreeBadge: 標準無料サイズ
+      estimatedAnlas: 推定消費：{count} ポイント
+      stopAnlasLabel: 残高保護下限
+      stopAnlasHint: ポイント残高がこの数値を下回る前に自動停止し、誤消費を防ぎます。
+      stopAnlasPill: 残高保護下限：{count} ポイント
+      textGuardTitle: 画像内の文字
+      dictSearchPlaceholder: 日本語・英語タグ、レシピ、バージョンのコツを検索…
+      dictTabTags: 'バイリンガル辞典'
+      dictTabRecipes: '内蔵レシピ'
+      dictTabGuides: 'バージョンガイド'
+      dictTabCodex: '個人法典'
+      dictCodexEmpty: '個人法典はまだ空です。「設定 → 視覚辞典＆法典」からノートやプロンプト集をインポートできます。'
+      coordsTitle: '複数キャラ 5×5 空間座標配置'
+      coordsBleedWarning: 'キャラ同士の距離が 0.18 未満のため、髪色や衣装の色移りが起きる可能性があります。距離を離すことを推奨します。'
+      coordsAutoSeparate: '安全距離へ自動分離'
+      addCharacterSlot: 'キャラスロットを追加'
+      engineLabel: '対象生成エンジン'
+      sizePresetLabel: 'キャンバスサイズ'
+      antiSplitLabel: コマ分割を防止
+      compiledPreview: 'コンパイル結果プレビュー'
+      droppedSlopNotice: '低品質な冗長語 {count} 件を除去し、正確な視覚アンカーへ置換しました。'
+      stealthQuickDrop: '画像ドロップでレシピ復元'
+      capsuleAtmospherePlaceholder: '例：夕暮れの窓辺、柔らかな暖色逆光（任意）'
+      capsuleDnaPlaceholder: '例：ショートヘア、琥珀色の瞳、柔らかな横顔（任意）'
+      capsuleOutfitPlaceholder: '例：普段着のジャケット、特徴的な小道具（任意）'
+      chapterPrefix: '章'
+      directProposalTitle: 'コンポーザー単体生成'
+      directProposeFailed: '生成提案の送信に失敗しました：{reason}'
+      directProposeSuccess: 整理したプロンプトを確認待ちキューに追加しました（推定 {estimated} ポイント · 保護下限 {stopAnlas} ポイント）
+      genderFemale: 女性キャラ
+      genderMale: 男性キャラ
+      genderNeutral: 汎用キャラクター
+      genderTagLabel: 主体の性別
+      locationPrefix: '場所'
+      pickCharacterCard: 'キャラクター設定カードを選択（枠ごとに独立）'
+      pickSceneOrChapter: '場所カードまたは章を選択（雰囲気を反映）'
+      styleUnlockedShort: 画風未設定 · 調整へ
+      emptyStageTitle: 'プレビュー画像はまだありません'
+      emptyStageDesc: '右側でシーンを描写して生成を開始するか、上部バーから既存画像をインポートしてください。'
+      sizeLandscape: '1216 × 832（横長挿絵 / 三面図）'
+      sizePortrait: 832 × 1216（縦長立ち絵 / 3:4 表紙）
+      sizeVertical916: 768 × 1344（9:16 縦長表紙 / ショート向け）
+      sizeSquare: '1024 × 1024（正方形アイコン）'
+      sizeWide: 1408 × 960（ワイド横長）
+      slotPrefix: '枠'
+      textGuardPlaceholderShort: 画像内に表示する文字（任意）
+      fallbackGuideTextTitle: 画像内文字の保護ヒント
+      fallbackGuideArtistTitle: 絵柄タグの重みガイド
+      engineCustomCompatible: カスタム互換エンジン
+      managedOpsDrawerTitle: '多方向 AI 計画＆管理履歴'
+      managedOpsDrawerSubtitle: 'オンデマンドの出典付き計画、複数方向の探索、実ピクセル検証、保存済みジョブの復旧'
+    tabs:
+      barLabel: '画像キャンバスタブ'
+      defaultTabTitle: 'キャンバス {index}'
+      renameLabel: 'キャンバスタブ名を変更'
+      tabActions: 'タブ操作'
+      rename: '名前を変更'
+      duplicate: 'タブを複製'
+      close: 'タブを閉じる'
+      newCanvas: '新規キャンバス'
+    tagEditor:
+      tagCount: '{active}/{total} タグ'
+      modeLabel: 'プロンプト編集モード'
+      modeBlocks: 'ブロック'
+      modeText: 'テキスト'
+      editTagLabel: 'タグブロックを編集'
+      chipHint: 'クリックで切替 · ダブルクリックで編集 · ドラッグまたは Alt+←/→ で並替え'
+      decreaseWeight: '重みを下げる'
+      increaseWeight: '重みを上げる'
+      removeTag: 'タグを削除'
+      addTagInputLabel: '新しいタグを追加'
+      emptyPlaceholder: 'タグをカンマまたは Enter で区切って入力、あるいは自然な文章を入力…'
+      appendPlaceholder: '+ タグを追加（カンマまたは Enter）'
+    aiDraft:
+      bannerPrefix: 'AI がプロンプトを更新：{summary}'
+      undoBtn: '元に戻す'
+    cabin:
+      tabsLabel: 'プロンプトドックのタブ'
+      tabPrompt: 'プロンプト'
+      tabParams: 'パラメータ'
+      tabRefs: '参照'
+      paramsModified: 'パラメータ調整済み'
+      styleLockChipActive: '画風ロック：{name}'
+      sceneChipDefault: '場所 / 章を取り込む'
+      dictBtn: '辞典'
+      v5ControlsBtn: '品質・演出'
+      ctrlVeryAesthetic: '美しい質感'
+      ctrlMasterpiece: '最高峰の品質'
+      ctrlHighComplexity: '高密度な描き込み'
+      ctrlCinematicLight: 'シネマティック光影'
+      ctrlDepthOfField: '被写界深度'
+      ctrlRimLight: 'リムライト'
+      ctrlDynamicAngle: 'ダイナミック広角'
+      ctrlDetailedBg: '精密な背景'
+      negativeDefaultHint: '低品質・崩れ対策の既定除外語が有効（クリックして編集）'
+      negativePlaceholder: '画面から除外したい要素をカンマ区切りで入力…'
+      charactersLabel: 'キャラクター'
+      addCharShort: 'キャラ追加'
+      spatialGridBtn: '5×5 配置'
+      samplerLabel: 'サンプラー'
+      stepsFreeHint: '28 ステップ以下は標準の無料生成範囲内です'
+      stepsPaidHint: '28 ステップを超えるとサイズと歩数に応じて追加ポイントが消費されます'
+      cfgLabel: 'ガイダンス ({value})'
+      managedOpsEntryHint: '多方向 AI 計画、ピクセル検証、過去の履歴復旧が必要ですか？'
+      managedOpsEntryBtn: '多方向 AI 計画＆管理履歴…'
+      managedOpsShort: '管理計画'
+      baseImageTitle: 'ベース画像（img2img）'
+      useCurrentStage: '現在のキャンバスを使用'
+      baseImageNone: 'ベース画像なし（テキストから生成）'
+      editMaskBtn: 'マスクを編集'
+      noMaskHint: 'インペイントマスクがまだありません。ステージを「ラフ＆マスク」に切り替えて描画してください。'
+      drawMaskBtn: 'ステージでマスクを描く'
+      aiAssistBtn: 'AI 整理'
+      aiAssistNoTextModelHint: 'タグの整形はオフラインで実行可能。推敲と翻訳にはテキストモデルの設定が必要です'
+      aiAssistTidy: 'ローカルでタグを整理・正規化'
+      aiAssistRewrite: 'AI で情景を推敲・拡張'
+      aiAssistTranslate: 'AI で英語視覚タグへ変換'
+      aiAssistEmpty: '整理や推敲を行う前に、ポジティブプロンプトを入力してください。'
+      aiAssistUnavailable: '推敲や翻訳に利用できるテキストモデルまたはサービス接続が見つかりません。'
+      aiAssistTidyDone: 'プロンプトのタグを整理・正規化しました。'
+      aiAssistRewriteDone: 'AI でプロンプトを推敲しました。'
+      aiAssistTranslateDone: 'プロンプトを英語の視覚タグへ変換しました。'
+    genBar:
+      seedLabel: 'シード'
+      seedRandomPlaceholder: 'ランダムシード'
+      randomizeSeed: 'シードをランダム化'
+      configureConnectionBtn: '接続を設定'
+      generateBtn: '生成'
+      moreGenerateActions: 'その他の生成操作'
+    stageBar:
+      collapseCanvas: 'キャンバスを隠す'
+      expandCanvas: 'キャンバスを表示'
+      adoptBtn: '採用先'
+      inpaintBtn: '部分再描画'
+      outpaintBtn: '画面拡張'
+      inspectBtn: '拡大 / 詳細'
+      managedMediaFoldTitle: '管理対象メディア＆クイック紐付け（{count}）'
+    director:
+      boardTitle: 'スマートビジュアルディレクター制作ボード'
+      coverTitle: '表紙セーフエリア＆組版スタジオ'
+      policyLabel: 'ディレクター関与レベル'
+      policyAutoPropose: 制作リストを自動提案
+      policyMilestoneOnly: 重要な節目のみ提案
+      policyManualOnly: '完全手動リストモード'
+      cadenceLabel: '作品のビジュアル配分'
+      cadenceBalanced: 'Web 小説連載バランス型'
+      cadenceLightNovel: 'ライトノベル挿絵配分'
+      cadenceMilestone: 名場面の挿絵のみ
+      cadenceMinimal: シンプル（表紙とアイコンのみ）
+      rescanButton: '作品全体の機会を再スキャン'
+      estimatedPointsShort: 推定 {count} ポイント
+      filterAll: 'すべての種別'
+      filterTierAll: すべての役割
+      tier:
+        S: メイン主人公
+        A: 主要キャラ
+        B: 常連サブキャラ
+        C: 脇役
+      dagTitle: おすすめの制作順
+      scoreLabel: '推奨度'
+      dependsOn: '先行制作を推奨'
+      enqueueDraft: 確認待ちキューに追加
+      loadToTabBtn: 'キャンバスタブで編集'
+      enqueuedNotice: 確認待ちキューに追加しました（確定後に生成されます）
+      dismiss: '今はスキップ'
+      emptyPlan: 「全書の機会を再スキャン」をクリックすると、設定や章の流れに合わせて制作候補を整理します。
+      classLabel:
+        character_sheet_multi_view: 'キャラ三面図'
+        character_portrait: 'キャラ立ち絵・アイコン'
+        master_background: '地点マスター背景'
+        lighting_variant: 'ライティング差分再利用'
+        event_cg: '章イベントスチル'
+        book_cover: '作品メイン表紙'
+        volume_cover: '巻別表紙'
+      defaultChapterTitle: '第 {index} 章'
+      defaultLightingLabel: '雨夜の提灯ライティング'
+      defaultVolumeTitle: '第 {index} 巻'
+      unnamedCharacter: '無題キャラクター'
+      unnamedLocation: '無題ロケーション'
+      listSeparator: 、
+      signalTag:
+        opening_hook_ch1_3: 序盤の引き名場面
+        emotional_reservoir_extreme: 強い感情の転機
+        emotional_reservoir_moderate: 中〜高の感情起伏
+        story_unit_or_volume_climax: 章・巻のクライマックス
+        major_twist_or_unmask: 大どんでん返し／正体判明
+        relationship_shift: 重要関係の急変
+        visual_imagery_density: 情景描写が豊か
+        cast_faction_tension: 主要キャラの緊張感
+      rationale:
+        tierSMasterAnchor: メイン主人公はまず多角度の三面図（{width}×{height}）を制作し、全編を通じた顔・衣装の基準にするのがおすすめです。
+        appearanceDrift: 外見設定の変更が検出されました。統一感を保つためコア立ち絵の更新をおすすめします。
+        tierSPortrait: メイン主人公の縦長立ち絵（{width}×{height}）を三面図に合わせて制作します。
+        activeEvolutionStage: キャラクターが新しい物語段階へ進みました。この段階の姿の立ち絵追加をおすすめします（ネタバレチェック済み）。
+        tierAPortrait: 主要キャラには専用のバストアップ立ち絵（{width}×{height}）の制作をおすすめします。
+        tierBThresholdMet: 常連サブキャラの出番が十分にあるため、大判挿絵の枠を使わず一括アイコン枠（{width}×{height}）での制作をおすすめします。
+        tierBBelowThreshold: この常連サブキャラはまだ登場回数が少ないため、後ほど制作するか判断するのがおすすめです。
+        tierCSkip: 脇役キャラは個別の立ち絵を作らず、必要時に集合シーンへ登場させるだけで十分です。
+        masqueradePublicMask: 正体を隠しているキャラの公開用仮の姿を描き、真相判明前のネタバレを防ぎます。
+        masqueradeTrueForm: 物語の進行が正体判明後を超えているため、真の姿の立ち絵を安全に制作できます。
+        newVolumeHubLocation: 新巻の主要舞台です。今後の挿絵や昼夜の光影バリエーションに使い回せる無人背景（{width}×{height}）の先行制作をおすすめします。
+        coreHubLocation: 登場頻度の高い重要拠点です。複数章の挿絵や光影差分に活用できる無人背景（{width}×{height}）を先に用意しましょう。
+        oneOffLocationSkip: 一度きりや低頻度の場所は個別の背景を作らず、親エリアの背景をそのまま流用できます。
+        lightingReuseExisting: この場所の無人マスター背景がすでにあるため、構造を保ったまま光影差分へ展開できます。
+        lightingReuseAfterMaster: マスター背景の完成後、章をまたいだ統一感を保ちつつ昼夜や天候の光影差分を派生できます。
+        coverMilestoneA: タイトルとあらすじが揃っています。まず試作コンセプト表紙（{width}×{height}、各プラットフォームのサムネイル安全圏と文字レイアウト付き）を作成しましょう。
+        coverMilestoneB: 冒頭 3 章と全編の画風が確定したため、公開用の正式表紙（{width}×{height}）を仕上げることをおすすめします。
+        volumeCoverRelay: この巻にはまだ巻別表紙がありません。注目キャラと舞台を活かしたシリーズ巻表紙（{width}×{height}）の制作をおすすめします。
+        eventCgColor: シーン推奨度 {score}/100：フルカラーの主要挿絵（{width}×{height}）に適しています。
+        eventCgColorWithSignals: シーン推奨度 {score}/100（見どころ：{signals}）：フルカラーの主要挿絵（{width}×{height}）に適しています。
+        eventCgMono: シーン推奨度 {score}/100：モノクロ風スケッチ挿絵（{width}×{height}）に適しています。
+        eventCgMonoWithSignals: シーン推奨度 {score}/100（見どころ：{signals}）：モノクロ風スケッチ挿絵（{width}×{height}）に適しています。
+        eventCgCooldown: 直前の挿絵から間隔が近いため（推奨度 {score}/100）、過密を防ぐため見送りをおすすめします。
+        eventCgVolumeCap: この巻の重要挿絵が設定上限に達したため（推奨度 {score}/100）、自動で頻度を調整しました。
+        eventCgCadenceDisabled: 現在の設定は表紙とアイコン中心のため、章内挿絵は提案されません。
+        eventCgLowScore: シーン推奨度 {score}/100：現時点では単独の挿絵制作は不要です。
+    cover:
+      milestoneLabel: '表紙段階'
+      milestoneA: 試作コンセプト表紙
+      milestoneB: 正式公開表紙
+      milestoneVolume: '巻別表紙リレー'
+      aspectRatioLabel: 表紙サイズ比率
+      aspectRatioOption:
+        3:4: 3:4 標準 Web 小説（832×1216）
+        2:3: 2:3 ラノベ風（832×1216）
+        9:16: 9:16 縦画面・ショート向け（768×1344）
+        1:1: 1:1 正方形カバー（1024×1024）
+        16:9: 16:9 横長バナー（1344×768）
+      titlePositionLabel: タイトル位置
+      titlePositionTop: 上部
+      titlePositionBottom: 下部
+      schemeTitle: 構図の方向性（3 案から選択）
+      schemeSingle: 単独キャラ焦点 · サムネ映え
+      schemeWorld: '世界観シルエット演出'
+      schemeDual: '二人構図の宿命・対立緊張'
+      renderModeLabel: 'タイトル配置方式'
+      renderModeKonva: 無地ベース絵＋調整可能なタイトル配置（推奨）
+      renderModeNative: 画像生成モデルでタイトル文字も直接描画
+      safeAreaTitle: 主要プラットフォーム 100px モバイルサムネ安全圏プレビュー
+      safeAreaOverlayToggle: '安全領域ガイド線を表示'
+      bookTitleLabel: '書名'
+      authorNameLabel: '著者名'
+      volumeNameLabel: '巻名／サブタイトル'
+      fontStyleLabel: 'タイトル書体の雰囲気'
+      fontXianxia: '中華ファンタジー書道体'
+      fontModern: '現代都市ゴシック体'
+      fontRomance: 'ロマンス繊細明朝体'
+      exportComposite: 合成表紙を書き出す
+      enqueueCoverDraft: 表紙を確認待ちキューへ追加
+      loadToTabBtn: 'タブで下絵を微調整'
+      authorPlaceholder: '著者名（任意）'
+      backgroundAssetLabel: '表紙背景アセット'
+      backgroundAssetNone: '単色背景 / 作品デフォルト表紙'
+      bookTitlePlaceholder: '作品タイトルを入力'
+      exportCompositeFailed: '表紙合成の書き出しに失敗しました：{reason}'
+      exportCompositeSuccess: '合成表紙 PNG を書き出しました（{width}×{height}）'
+      exportCompositeSuccessWithPath: '合成表紙 PNG を書き出しました（{width}×{height}）：{path}'
+      exportCompositeUnknownError: '表紙合成から有効なファイルが返されませんでした'
+      legendOcclusion: 'プラットフォーム表示重複領域'
+      legendSafeZone: 'タイトル安全領域'
+      legendSpine: 'B6 背表紙センターライン'
+      platform:
+        jjwxc_romance: '晋江スタイル余白重視表紙'
+        light_novel_b6: 'ライトノベル B6 表紙'
+        qidian_tomato_3_4: '起点 / 番茄 3:4 Web小説表紙'
+        vertical_webnovel_9_16: 縦型 Web 小説 / ショート向け 9:16 表紙
+      volumePlaceholder: '巻数・副題（任意）'
+      setAsProjectCover: 作品表紙にも設定
+      setAsProjectCoverSandboxDisabled: サンプル作品の読み取り専用モードでは表紙を変更できません
+      exportCompositeCoverUpdated: 合成表紙 PNG（{width}×{height}）を書き出し、作品表紙に反映しました：{path}
+      dualOutputsSavedBadge: 2 点保存済み
+      dualOutputsSavedTitle: 文字なし下絵と文字入り表紙の 2 点を同時保存しました
+      dualCleanBaseLabel: 文字なし下絵（ベース）
+      dualTitledLabel: 文字入り完成表紙
+      dualPreviewBtn: プレビュー
+      dualPreviewHideBtn: プレビューを閉じる
+    evolution:
+      title: '画風進化ラボ'
+      subtitle: 作家タグの重み微調整と素早い仕分けで、数ラウンドで作品専用の統一画風を定めます。
+      modeLabel: 基準の重み
+      leftDispersion: 下方向への揺れ幅
+      rightDispersion: 上方向への揺れ幅
+      softBalance: 全体のバランス度
+      curveTitle: 重みサンプリング範囲プレビュー
+      runExplore: '新規探索候補を生成'
+      runBackcross: 初期画風に戻って再探索
+      triageHint: 'キーボード仕分け対応：← 親候補に残す · ↓ 閃きコレクション · → 除外'
+      keepBtn: '← 親候補に残す'
+      favoriteBtn: '↓ 閃き特選'
+      discardBtn: '→ 除外'
+      generationBadge: 第 {count} ラウンド
+      decisionKeep: 親として保持
+      decisionFavorite: お気に入り登録
+      decisionDiscard: 除外済み
+      macroTitle: プロンプトカードと簡易マクロ
+      macroPlaceholder: '例：<画風:澄んだ水墨>, <光影:ランダム>, <カメラ:順次>'
+      importPack: '.xlsx / JSON パックをインポート'
+      exportJson: 'JSON パックを書き出し'
+      exportXlsx: '.xlsx パックを書き出し'
+      lockBookStyle: '作品全体の画風ロックとして固定'
+      stylePackName: '作品画風パック名'
+      lockedSuccess: '作品の統一画風ロックとして保存しました'
+      cardsListTitle: 保存済みプロンプトカードパック（{count} 枚）
+      cardsResetSuccess: プロンプトカードと初期画風系統をデフォルトに戻しました。
+      defaultCardCamCategory: 'カメラ'
+      defaultCardCamName: 'シネマティック被写界深度'
+      defaultCardLightCategory: '光影'
+      defaultCardLightName: '冷月と灯籠'
+      defaultCardStyleCategory: '画風'
+      defaultCardStyleName: '澄んだ水墨'
+      defaultStylePackNamed: '{name} · 作品スタイルパック'
+      defaultStylePackUnnamed: '作品統一スタイルパック'
+      deleteCard: 'カードを削除'
+      exportFailed: '{format} の書き出しに失敗しました'
+      exportJsonEmpty: 'JSON 書き出し結果が空です'
+      exportJsonSuccess: '{file} をダウンロードしました（{count} 枚）'
+      exportXlsxInvalid: 'XLSX 書き出しデータが空または無効な Base64 です'
+      exportXlsxSuccess: '{file} をダウンロードしました（{bytes} バイト）'
+      gen1Backcross: 初期画風とブレンド
+      importPackFailed: 'プロンプトカードパックの読み込みに失敗しました'
+      importSuccess: "{file} をインポートして保存しました（{count} 件）"
+      importXlsxFailed: 'XLSX カードパックの読み込みに失敗しました'
+      noSeedArtistsError: 探索を始める前に、シード作家を入力するか、画風パック選択または候補を保持してください。
+      resetCards: 'パックを初期化'
+      seedArtistsHint: 作家名または重み付き文字列（カンマ区切り）を入力すると、「親として保持 / 特別枠」の選択と組み合わせて探索できます。
+      seedArtistsLabel: シード作家と初期画風
+      seedArtistsPlaceholder: '例：artist_a:0.6, artist_b:0.5'
+      testPaintBtn: 'キャンバスタブで試画'
+      testPaintTabTitle: '画風テスト #{index}'
+    batch:
+      title: '一括キュー＆候補プール'
+      tabMatrix: 組み合わせ一括生成
+      tabMissingCards: '欠落設定カード画像の全編補完'
+      tabQueue: '実行キュー＆候補プール'
+      totalCombinations: '総組み合わせ数：{count} 枚'
+      proposeBatch: 一括ドラフトを作成して確認へ
+      confirmDialogTitle: 一括生成と残高保護の確認
+      confirmDialogWarning: 確定後は順番に 1 枚ずつ生成され、ポイント残高が保護下限を下回ると自動で安全に一時停止します。
+      confirmTotalImages: '今回の生成予定総枚数'
+      confirmEstimatedAnlas: 推定消費ポイント
+      confirmStopAnlas: 残高保護下限
+      confirmApproveRun: 確定してキューを開始
+      pauseJob: '一時停止'
+      stopJob: '停止'
+      cancelJob: 'キャンセル'
+      reconcileJob: '照合確定'
+      noMissingCards: '現在読み込まれている設定カードにはすべて画像が割り当てられているか、先にご設定ページで設定カードを追加してください。'
+      approveFailed: 'バッチ承認実行に失敗しました：{reason}'
+      candidatePoolEmpty: '現在の絞り込み条件に一致する視覚アセットはありません。'
+      candidatePoolTitle: 'プロジェクト視覚候補プール'
+      compiledPromptSample: 整理済みプロンプトプレビュー（1 件目）
+      defaultActionCloseup: '重要シーンのクローズアップ'
+      defaultActionPortrait: '日常バストアップ'
+      defaultStyleWatercolor: '透明水彩'
+      defaultSubjectCompanion: '仲間キャラクター'
+      defaultSubjectProtagonist: '主人公'
+      deleteAsset: '削除'
+      deleteDialogBody: '視覚アセット「{assetId}」を削除しますか？候補プールや書き出し対象から除外されます。'
+      deleteDialogConfirm: '削除を確定'
+      deleteDialogTitle: '視覚アセットの削除確認'
+      deleteFailed: '視覚アセットの削除に失敗しました：{reason}'
+      deleteSuccess: '視覚アセットを削除しました：{assetId}'
+      dimActions: '軸 B · 衣装 / ポーズ（1行につき1項目）'
+      dimStyles: '軸 C · 画風 / アーティスト指定（1行につき1項目）'
+      dimSubjects: '軸 A · キャラクター / 主題（1行につき1項目）'
+      favorite: 'お気に入り'
+      favoriteFailed: 'お気に入り状態の更新に失敗しました：{reason}'
+      favorited: 'お気に入り済み'
+      favoritesOnly: 'お気に入りのみ'
+      imageCountValue: '{count} 枚'
+      jobProgressSummary: "{completed}/{total} · 保護下限 {stopAnlas} ポイント"
+      liveJobsTitle: '実行中のバッチジョブ'
+      matrixProposalTitle: 組み合わせ一括生成（{count} 枚）
+      missingCardsProposalTitle: '未設定カード一括補完（{count} 枚）'
+      nextPage: '次へ'
+      pageIndicator: '{current} / {total} ページ'
+      pendingProposalsTitle: 確認待ちキュー
+      prevPage: '前へ'
+      proposalSummary: "{count} 枚 · 推定 {estimated} ポイント · 保護下限 {stopAnlas} ポイント"
+      proposeFailed: 'バッチ草案の作成に失敗しました：{reason}'
+      repeatFactor: 各項目の生成回数
+      resumeFailed: 'バッチジョブの再開に失敗しました：{reason}'
+      resumeJob: '再開'
+      runException: 'バッチ実行エラー：{reason}'
+      showAll: 'すべて表示（{count}）'
+      showPaged: 'ページ表示'
+      statusCompleted: 一括生成が完了しました（{completed}/{total}、残高保護下限：{stopAnlas} ポイント）
+      statusFailed: 一括ジョブに失敗しました（失敗 {failed}/{total} 件）
+      statusFailedWithReason: 一括ジョブに失敗しました（{completed}/{total}）：{reason}
+      statusPartial: 一括ジョブは一部完了しました（成功 {completed}/{total}、失敗 {failed}、要確認 {unknown}）
+      statusPartialWithReason: 一括ジョブは一部完了しました（成功 {completed}/{total}、失敗 {failed}、要確認 {unknown}）：{reason}
+      statusResuming: 'バッチジョブ {jobId} を再開中…'
+      statusRunningInQueue: 確定しました（全 {total} 枚、残高保護下限：{stopAnlas} ポイント）。キューで順次実行しています…
+      statusStopAnlas: ポイント残高が保護下限（{stopAnlas} ポイント）を下回ったため、以降の生成を安全に一時停止しました
+      statusStopAnlasWithReason: 残高保護による一時停止が作動しました（下限 {stopAnlas} ポイント）：{reason}
+      statusStoppedOrPaused: 一括ジョブは停止または一時停止されました（状態：{status}、完了 {completed}/{total}）
+      statusSubmitted: 確定してキューへ送信しました（残高保護下限：{stopAnlas} ポイント）
+      statusUnknown: 'リモート生成結果が不明です（{unknown} 件を要照合）。自動再試行は禁止されています'
+      statusUnknownWithReason: 'リモート生成結果が不明のため自動再試行を停止しました。手動で照合してください：{reason}'
+      stepsLabel: サンプリングステップ数
+      legacyEngineReadonlyBadge: 旧モデル（0.5.0 閲覧専用）
+    publish:
+      title: '出版・関連パッケージ化'
+      hardlinkNotice: 元画像保護が有効です：書き出しや画像情報の削除時は自動で複製を分離し、元ライブラリは一切変更しません。
+      metadataPolicyTitle: 書き出し時の画像情報プライバシー方針（排他選択）
+      policyWipe: '一般公開用 · メタデータを完全消去（投稿サイト・SNS・電子書籍向け、独自プロンプト漏洩防止）'
+      policyRestore: 内部アーカイブ · 高画質拡大後も元のレシピ情報を保持（後から再現・追跡可能）
+      preflightTitle: '原稿ビジュアル完備度プリフライト'
+      runPreflight: '書き出し前ビジュアル検査を実行'
+      bundleTitle: 'ワンクリック出版・派生バンドル作成'
+      exportEpubBundle: '図版付き EPUB 3 原稿を作成'
+      exportPdfBundle: '図版付き PDF 原稿を作成'
+      exportPoster: '人物相関図ポスターを書き出し'
+      runPublishPipeline: '出版前処理とリネームを実行'
+      renamePreview: '先頭出力ファイル名のプレビュー'
+      bundleExportFailed: '{format} 挿絵付き原稿の書き出しに失敗しました'
+      downloadUnsupported: 'この環境ではブラウザダウンロードが利用できないため保存できませんでした'
+      downloadedBinary: '{file} をダウンロードしました（{bytes} バイト、視覚アセット {count} 点埋込）'
+      downloadedPrintableHtml: '印刷用挿絵付き HTML をダウンロードしました：{file}（視覚アセット {count} 点埋込）'
+      downloadedText: '{file} をダウンロードしました（視覚アセット {count} 点埋込）'
+      emptyChaptersError: '書き出し可能な章本文が見つかりません。先に章を執筆・保存してください。'
+      exportedToPath: '{path} へ書き出しました（視覚アセット {count} 点埋込）'
+      flushDirtyFailed: '未保存の変更を保存できず、最新本文を読み込めませんでした'
+      includeDate: 'ファイル名に日付を追加'
+      includeSequence: 'ファイル名に連番を追加'
+      noActiveAssetsError: '公開可能な有効視覚アセットがありません（削除されていない画像を生成または取り込んでください）。'
+      noExportPayloadError: 'メインプロセスから保存可能なデータまたは出力パスが返されませんでした'
+      outputDir: '出力先フォルダ'
+      pdfWriteFailed: 'PDF のレンダリング保存に失敗しました'
+      posterExportFailed: '相関図ポスターの書き出しに失敗しました'
+      posterExportedPath: '相関図ポスターを {path} へ書き出しました（機密マスク {redacted} 箇所）'
+      posterGeneratedPack: '相関図ポスターパック {packId} を生成しました（機密マスク {redacted} 箇所）'
+      preflightIllustrationsCount: '挿絵合計：{count}'
+      preflightIssuesCount: '注意事項：{count}'
+      preflightNeedsAttention: '不足している視覚要素あり'
+      preflightPass: '視覚プリフライト合格'
+      previewCoverLabel: 'cover_final'
+      publishRunFailed: '出版パイプライン処理に失敗しました'
+      publishRunSuccess: "{count} 件の出版処理が完了しました（元画像保護 {detached} 件、出力先：{dir}）"
+      toolDownloadable: '設定からオンデマンド取得可能'
+      toolPendingCalibration: チェックサム未較正（ダウンロード不可）
+      toolReinstallRequired: 実行ファイル不足（再導入が必要）
+      toolReady: 利用可能（ローカル無料）
+      upscalerPendingCalibrationGuidance: ローカル高画質拡大ツールの公式チェックサム検証が保留中のため、現バージョンではワンクリック導入は利用できません。拡大なしで出版書き出しはそのまま実行できます。
+      upscalerReinstallGuidance: 旧版の拡大アーカイブに実行可能ファイルがありません。「設定 → ビジュアル辞書とローカルツール」からインストールフォルダを整理してください。
+      upscalerInstallGuidance: ローカル高画質拡大ツールがまだ準備できていません。無料のローカル拡大を使うには「設定 → ビジュアル辞書とローカルツール」で状態を確認してください。
+      upscalerNotReadyError: 選択されたローカル高画質拡大ツールが未導入または実行不可のため処理を中止しました。「なし」を選ぶか設定画面でツール状態を確認してください。
+      untitledBook: '無題の作品'
+      writeNullComment: 'メタデータ消去後に空コメントを書き込む'
+      toolReadyCustom: 利用可能（ローカルアプリ · 無料）
+      toolCustomBoundBadge: 'ローカルプログラム設定済み'
+      toolCustomAvailableBadge: 'ローカルプログラム指定可'
+      toolCustomPathLabel: '設定済みローカルプログラム'
+      toolCustomPathInvalid: '指定プログラム利用不可'
+      toolCustomPathInvalidNotice: '指定されたローカル実行ファイルが存在しないか、移動されたか、実行権限がありません。再選択するか指定を解除してください。'
+      toolPendingCalibrationWithCustomHint: 'オンライン検証パッケージは較正待ちですが、PC 内の既存実行ファイルを選択してすぐ有効化できます。'
+      toolPickLocalBtn: 'ローカルプログラムを選択'
+      toolChangeLocalBtn: 'プログラムを変更'
+      toolClearLocalBtn: '指定パスを解除'
+      toolPickSuccess: '「{name}」にローカルプログラムを設定しました（{path}）。'
+      toolClearSuccess: '「{name}」のローカルプログラム指定を解除しました。'
+      toolPickFailed: '「{name}」のローカルプログラム設定に失敗しました：{reason}'
+      toolClearFailed: '「{name}」の指定パス解除に失敗しました：{reason}'
+      toolVulkanUnavailable: 'Vulkan 利用不可'
+      vulkanPrecheckTitle: 'Linux Vulkan 実行環境が不完全なため {name} を実行できません'
+      vulkanReason_missing_icd: '/usr/share/vulkan/icd.d または /etc/vulkan/icd.d に読み取り可能な Vulkan GPU ドライバマニフェスト（ICD JSON）が見つかりません。mesa-vulkan-drivers や NVIDIA Vulkan ドライバ等を導入して再読込してください。'
+      vulkanReason_missing_libvulkan: 'システムに Vulkan ローダーライブラリ libvulkan.so.1 が見つかりません。libvulkan1 または vulkan-icd-loader を導入して再読込してください。'
+      vulkanReason_missing_both: 'Vulkan ローダー（libvulkan.so.1）と GPU ドライバマニフェスト（ICD JSON）の両方が不足しています。libvulkan1 / vulkan-icd-loader と GPU 向け Vulkan ドライバを導入してから実行してください。'
+      vulkanReason_unknown: 'Linux 環境の Vulkan 事前検査に合格しませんでした。Vulkan ローダーと GPU ドライバの導入状態を確認してください。'
+      upscalerVulkanBlockedGuidance: 'Linux Vulkan 環境が不完全なため、クラッシュ防止のためローカル超解像を停止しています。超解像なしでそのまま出版書き出しを実行できます。'
+    topbar:
+      dictionarySettings: '視覚辞書とコーデックス'
+      moreActions: 'その他の操作'
+    workspaceTab:
+      create: 制作・ディレクター
+    evolutionStrip:
+      title: 単一画像の分岐履歴
+      empty: 画像を生成またはインポートすると、調整と分岐の履歴がここに記録されます。
+      expandCanvas: 全画面ブランチキャンバスを開く
+      branchSelect: ブランチを切替
+      allBranches: すべてのブランチ
+      stats: "{branches} ブランチ · {versions} 版 · {images} 枚"
+      forkFromHere: この版から分岐
+      diffNone: 初期バージョン
+      compareBtn: 2 枚を比較
+      pickBtn: 候補を選ぶ ({count})
+      collapse: 履歴バーを折りたたむ
+      expand: 履歴バーを展開
+      currentNode: 現在の焦点
+      adoptedCover: 表紙
+      adoptedPortrait: 立ち絵
+      adoptedScene: シーン
+    branchCanvas:
+      title: 単一画像ブランチ進化キャンバス
+      subtitle: すべてのブランチを 1 枚のキャンバスに一覧表示 · Ctrl/⌘ キーを押しながら 2 版をクリックしてブランチ間比較
+      searchPlaceholder: タグ、ブランチ名、バッジで絞り込み…
+      zoomIn: 拡大
+      zoomOut: 縮小
+      fitView: 全体を表示
+      minimapTitle: ミニマップ
+      collapseSubtree: 配下を折りたたむ ({count})
+      expandSubtree: 配下を展開 ({count})
+      compareHint: 比較 A を選択済み：{label} — Ctrl/⌘ キーを押しながら別の版をクリックして比較開始
+      clearCompare: 比較選択を解除
+      forkAction: ここから分岐
+      adoptAsCover: 表紙として採用
+      adoptAsPortrait: 立ち絵として採用
+      adoptAsScene: シーンとして採用
+      renameBranch: ブランチ名を変更
+      deleteBranch: ブランチを削除
+      renamePlaceholder: 新しいブランチ名を入力
+      saveRename: 名前を保存
+      diffHeader: 親バージョンからの変更点
+      noNodes: まだ画像バージョンがありません。画像を生成またはインポートすると分岐ツリーが表示されます。
+      noMatch: 「{query}」に一致するバージョンはありません。
+      mainBranch: メイン
+      imageCountBadge: "{count} 枚"
+      forkCreated: 現在の版から新ブランチ「{name}」を作成し、設定を制作ドックに読み込みました。
+      adoptedSuccess: このバージョンを「{badge}」として採用しました。
+      branchRenamed: ブランチ名を「{name}」に変更しました。
+      branchDeleted: ブランチ「{name}」を削除しました。
+    branchCompare:
+      title: ブランチ間 2 枚比較
+      sideBySide: 左右並列
+      curtain: カーテンスライダー
+      swapSides: 左右入替
+      leftVersion: 左側バージョン (A)
+      rightVersion: 右側バージョン (B)
+      candidateNav: "{index}/{total} 枚目（← / → で切替）"
+      diffTitle: レシピ差分
+      diffEmpty: この 2 つのバージョンのプロンプトとパラメータは完全に一致しています。
+      diffPositive: ポジティブプロンプト
+      diffNegative: ネガティブ除外語
+      diffParams: パラメータ変更
+      diffOrderOnly: プロンプトの語順のみ変更されました。
+      pickLeft: 左側の版を使用
+      pickRight: 右側の版を使用
+    pickModal:
+      title: 同版候補ピッカー
+      subtitle: お気に入り登録、現在画像に設定、または表紙・立ち絵・シーンへ直接採用
+      setFocus: 現在画像に設定
+      star: スター
+      starred: スター済み
+      adoptCover: 表紙に使用
+      adoptPortrait: 立ち絵に使用
+      adoptScene: シーンに使用
+      empty: このバージョンにはまだ候補画像がありません。
+      countLabel: 候補 {count} 枚
+    directorTools:
+      triggerBtn: 画像ツール
+      title: クイック画像処理
+      noSource: 画像ツールを実行する前に画像を 1 枚選択してください。
+      running: 処理中、しばらくお待ちください…
+      success: 処理が完了し、{count} 枚の新バージョンを作成してブランチツリーに接続しました。
+      failed: 処理に失敗しました：{reason}
+      bgRemoval: ワンクリック背景除去（3 バリアント）
+      emotion: 表情変更（24 種類）
+      lineart: 線画抽出
+      sketch: 鉛筆スケッチ変換
+      colorize: 自動着彩
+      declutter: 画面の不要物を除去
+      outpaint: シームレス画面拡張
+      enhance: 高画質仕上げ
+      upscale: 高画質拡大
+      emotionLabel: 変更先の表情
+      defryLabel: 変化の強さ（0 控えめ — 5 強め）
+      promptHintLabel: 補足プロンプト（任意）
+      promptHintPlaceholder: 例：柔らかい暖色光、爽やかな水彩調
+      outpaintDirection: 拡張する辺
+      outpaintTop: 上へ拡張
+      outpaintBottom: 下へ拡張
+      outpaintLeft: 左へ拡張
+      outpaintRight: 右へ拡張
+      enhanceLevel: 仕上げ強度
+      runTool: 今すぐ処理
+      emotionNames:
+        neutral: 無表情・穏やか
+        happy: 嬉しい
+        sad: 悲しい
+        angry: 怒り
+        scared: 恐怖
+        surprised: 驚き
+        tired: 疲れ
+        excited: 興奮
+        nervous: 緊張
+        thinking: 思案
+        confused: 困惑
+        shy: 照れ
+        disgusted: 嫌悪
+        smug: 得意げ
+        bored: 退屈
+        laughing: 大笑い
+        irritated: イライラ
+        aroused: ときめき
+        embarrassed: 気まずい
+        worried: 心配
+        love: 愛情
+        determined: 決意
+        hurt: 傷心
+        playful: おどけ
+    preciseRef:
+      toggleTitle: 精密参照画像（{count}/{max}）
+      hint: キャラクター、画風、衣装の参照画像を最大 16 枚まで重ねられます（キャラ DNA と併用可能、1 枚あたり +5 ポイント）。
+      addFromAsset: ライブラリから参照画像を追加
+      pickAssetPlaceholder: 参照にする作品画像を選択…
+      empty: 精密参照画像はまだ追加されていません。
+      kindCharacter: キャラクター
+      kindStyle: 画風
+      kindCharacterStyle: キャラ + 画風
+      kindOutfit: 衣装
+      keepOriginalOutfit: 元の衣装を維持
+      strengthLabel: 参照強度 ({value})
+      fidelityLabel: 再現度 ({value})
+      remove: 削除
+      extraPoints: 参照追加：+{count} ポイント/枚
+    dedup:
+      summary: 重複タグ {removable} 件を検出
+      summaryWithConflict: 重複タグ {removable} 件、重み違い {conflicts} 件を検出（重み違いは保持）
+      conflictsOnly: 同名で重みの異なるタグ {conflicts} 件を検出（削除せず表示）
+      cleanBtn: 一括重複削除
+      cleanedNotice: 重複タグを {count} 件整理しました。
+      redundantTag: 重複
+      conflictTag: 重み相違
+    presets:
+      triggerBtn: スニペット / テンプレート
+      title: プロンプトスニペット＆フルテンプレート
+      tabPositive: ポジティブ定型句
+      tabNegative: ネガティブ定型句
+      tabFull: フルプロンプトテンプレート
+      saveCurrentBlock: 定型句として保存
+      saveCurrentPreset: 現在の設定をテンプレート保存
+      namePlaceholder: 名前を入力（例：雨夜の冷たい月明かり）
+      contentPlaceholder: プロンプト内容を入力…
+      scopeProject: この作品のみ
+      scopeGlobal: 全体共通
+      insert: 挿入
+      apply: 一括読込
+      delete: 削除
+      emptyBlocks: 保存済みの定型句はまだありません。よく使うタグ群を下に保存して再利用できます。
+      emptyPresets: 保存済みのフルテンプレートはまだありません。現在の構成を一括保存できます。
+      savedNotice: 「{name}」を保存しました。
+      appliedNotice: テンプレート「{name}」を読み込みました。
+    pausedQueue:
+      enqueuePausedBtn: キューに追加（後で開始）
+      enqueuedPausedNotice: 一時停止キューに追加しました。まとまったらキュータブから一括再開できます。
+      pausedQueueBanner: キュー一時停止中 · 待機中のタスクが {count} 件あります
+      resumeAllBtn: キューをすべて再開
+      pauseAllBtn: 後続キューを一時停止
+      resumedNotice: 待機中の一括タスクを再開しました。
+      pausedNotice: キューを一時停止しました。以降のタスクは開始まで待機します。
+  sandbox:
+    readonlyBanner: 'デモ作品・読み取り専用（課金ゼロ）：5つのビジュアル工房、スタイルキット、サンプル画像を自由に閲覧できます。インポート、下書き保存、用途紐付け、画像生成・バッチ実行は無効化されています。'
+    readonlyBannerCompact: 'デモ作品・読み取り専用（課金ゼロ）：工房の閲覧は可能ですが、画像生成・バッチ実行・下書き保存は無効化されています。'
+    readonlyBlockedError: 'デモサンドボックスは読み取り専用のため、画像生成と下書き保存はブロックされました。'
+
+# ── assets ──
+assets:
+  empty: "アセットがまだありません"
+  import: "インポート"
+  importTooltip: "ローカルファイルから画像をインポート"
+  dropHint: "画像をここにドラッグするか、ファイルからインポートしてください。エージェントが生成した画像も自動で登録されます。"
+  refresh: "更新"
+  refreshTooltip: "アセットフォルダを再スキャン"
+  search: "検索..."
+  filterByGroup: "グループで絞り込み"
+  name: "名前"
+  showInFolder: "フォルダで表示"
+  showInFolderTooltip: "システムファイルマネージャーで表示"
+  showInFinder: Finder で表示
+  showInFinderTooltip: macOS の Finder で表示
+  save: "保存"
+  group: "グループ"
+  groupPlaceholder: "グループを選択または入力"
+  groupCharacter: "キャラクター"
+  groupScene: "シーン"
+  groupProp: "小道具"
+  description: "説明"
+  descriptionPlaceholder: "説明を追加..."
+  ungrouped: "未分類"
+  detailsTooltip: "アセットのメタデータを表示・編集"
+  retryTooltip: "サムネイルの再読み込み"
+  noProject: "先にプロジェクトを開いてください。"
+  loadFailed: "アセットフォルダの読み込みに失敗しました"
+  retry: "再試行"
+  gridView: "グリッド表示"
+  listView: "リスト表示"
+  sortBy: "並び替え"
+  sortName: "名前順"
+  sortTime: "日時順"
+  noMatchTitle: "一致するアセットがありません"
+  noMatchBody: "別のキーワードを試すか、検索と絞り込みをクリアしてください。"
+  clearFilters: "検索と絞り込みをクリア"
+  importFailed: "インポートに失敗しました。再試行してください。"
+  saveFailed: "保存に失敗しました。変更内容は残っていますので再試行できます。"
+  deleteFailed: "削除に失敗しました。再試行してください。"
+  dropSaveFailed: "ドロップされた画像の一部を保存できませんでした"
+  thumbnailFailed: "サムネイルの読み込みに失敗しました"
+  loading: "アセットライブラリを読み込み中…"
+  viewMode: "表示モード"
+  details: "詳細"
+  close: "閉じる"
+  discardTitle: "未保存の変更を破棄しますか？"
+  discardBody: "このアセットの名前・グループ・説明の変更が保存されていません。"
+  discardConfirm: "変更を破棄"
+  noProjectRecord: "現在のプロジェクトにプロジェクト ID がないため、メタデータを保存できません。"
+  dropDuplicates: "同名のファイル {count} 件がすでに存在するためスキップしました。"
+  dropAborted: "プロジェクトが切り替わったため、残りのドロップファイルはインポートされませんでした。"
+  atlasSectionTitle: "世界図鑑連携"
+  setAsAtlasBase: "🗺️ マップ背景図に設定"
+  bindAsLandmark: "📍 ランドマーク設定画として紐付け"
+  atlasSelectMapTitle: "対象マップを選択"
+  atlasSelectMapLabel: "この画像をどのマップの背景図に設定しますか？"
+  atlasSelectMapConfirm: "背景図に設定して四隅を合わせる"
+  atlasBindLandmarkTitle: "ランドマーク設定画として紐付け"
+  atlasBindLandmarkLabel: "紐付ける場所またはマップ上のランドマークを選択"
+  atlasBindLandmarkPlaceholder: "対象の場所を選択"
+  atlasBindLandmarkConfirm: "紐付けを確定"
+  atlasCancel: "キャンセル"
+  atlasNoMap: "このプロジェクトにはまだ世界地図がありません。先に世界図鑑でマップを作成してください。"
+  atlasNoLocation: "紐付け可能なマップ上のランドマークまたは場所カードがありません。"
+  atlasBaseAdopted: "マップ背景図に設定しました。世界図鑑の四隅調整モードを開きます。"
+  atlasBaseFailed: "マップ背景図の設定に失敗しました：{reason}"
+  atlasLandmarkBound: "画像を「{name}」のランドマーク設定画として紐付けました。"
+  atlasLandmarkBindFailed: "ランドマーク設定画の紐付けに失敗しました：{reason}"
+  atlasLandmarkLinkedBadge: "連携ランドマーク：{name}"
+  centerTitle: "統合ビジュアルアセットセンター"
+  legacyFallbackBadge: "フォルダ走査互換ビュー"
+  scopeSwitchLabel: "アセット範囲の切り替え"
+  scopeProject: "現在のプロジェクト"
+  scopeGlobal: "作品横断スタイルライブラリ"
+  globalPacksEmpty: "保存済みの作品横断グローバルスタイルパックはありません。画像工房で気に入ったスタイルパックをロックして全作品へ共有できます。"
+  globalPackLocked: "本作向けにロック済み"
+  globalPackEngine: "主エンジン：{engine}"
+  globalPackArtists: "絵師ウェイト {count} 名"
+  groupingModeLabel: "クラスタリング"
+  groupingFolder: "フォルダ分け順"
+  groupingSimilar: "類似画像スマート分類"
+  groupingOrigin: "生成元別"
+  groupingStyle: "画風レシピ別"
+  groupingFlat: "すべてフラット表示"
+  similarityLabel: "類似画像加重しきい値"
+  similarityValue: "{percent}%"
+  clusteringComputing: "非同期で分割クラスタリング中…"
+  clusterSimilarPrefix: "類似画像クラスタ #{index}"
+  clusterAvgSimilarity: "平均類似度 {percent}%"
+  originFilterLabel: "生成元で絞り込み"
+  originAll: "すべて"
+  originGenerated: "AI 生成"
+  originImported: "ローカル取り込み"
+  originInpaint: "部分再描画"
+  originOutpaint: "キャンバス拡張"
+  originDirectorOp: "ビジュアルディレクター"
+  originUpscaled: "ローカル超解像"
+  originSketchToMap: "ラフ画からマップ化"
+  originPosterExport: "ポスター書き出し"
+  sortBacklinks: "参照数順"
+  zipImport: "ZIP 一括インポート"
+  zipImportTooltip: "ZIP アーカイブから画像をまとめて展開取り込みし、SHA-256 で自動重複排除"
+  zipExport: "ZIP 一括エクスポート"
+  zipExportTooltip: "現在絞り込んだ画像とメタデータ一覧を ZIP にまとめて書き出し"
+  zipImportEmpty: "選択した ZIP 内にインポート可能な画像ファイルが見つかりませんでした。"
+  zipImportSuccess: "ZIP から {count} 枚の画像をインポートしました（重複・対象外 {skipped} 件スキップ）。"
+  zipImportFailed: "ZIP 一括インポートに失敗：{reason}"
+  zipExportEmpty: "現在の絞り込み結果が空のため、書き出せる画像がありません。"
+  zipExportSuccess: "{count} 枚の画像とマニフェストを ZIP に書き出しました。"
+  zipExportFailed: "ZIP 一括エクスポートに失敗：{reason}"
+  detailPaneLabel: "ビジュアルアセット詳細パネル"
+  detailPaneResize: "ドラッグして詳細パネルの幅を調整"
+  detailDimensions: "{width} × {height} · {size}"
+  blurShieldNotice: "のぞき見防止ぼかし保護が有効"
+  blurRevealBtn: "一時的に元画像を見る"
+  blurHideBtn: "ぼかし保護に戻す"
+  dedupSectionTitle: "SHA-256 重複排除とステガノグラフィ情報"
+  dedupUnique: "一意の元画像（重複コピーなし）"
+  dedupShared: "重複一致 · {count} 箇所で同一ハッシュを共有"
+  dedupShaLabel: "コンテンツ指紋 (SHA-256)"
+  dedupCopySha: "完全な SHA-256 をコピー"
+  dedupShaCopied: "完全な SHA-256 ハッシュをコピーしました。"
+  dedupUnindexed: "レジストリ指紋未登録"
+  dedupMetadataSource: "メタデータ取得元"
+  dedupMetaNone: "内蔵生成メタデータなし"
+  dedupMetaPngText: "PNG tEXt チャンク"
+  dedupMetaPngItxt: "PNG iTXt チャンク"
+  dedupMetaStealthInfo: "NovelAI Alpha ステルス"
+  dedupMetaStealthComp: "NovelAI 圧縮ステルス"
+  dedupMetaExif: "EXIF / XMP"
+  dedupMetaRecipe: "Closure レシピスナップショット"
+  dedupSeedLabel: "シード値"
+  dedupExtractBtn: "生成レシピとステルス情報を抽出"
+  dedupExtractDone: "PNG／ステルス情報の読み取りが完了しました。"
+  dedupExtractNone: "埋め込まれた生成プロンプトやステルス情報は見つかりませんでした。"
+  dedupExtractFailed: "画像メタデータの抽出に失敗：{reason}"
+  lineageSectionTitle: "派生系譜ツリー"
+  lineageEmpty: "この画像は独立したオリジナルアセットです。上流の元画像や下流の派生版はありません。"
+  lineageAncestors: "上流の元画像 ({count})"
+  lineageDescendants: "下流の派生 ({count})"
+  lineageKindRoot: "オリジナル元画像"
+  lineageKindVariant: "同構図バリアント"
+  lineageKindInpaint: "部分再描画"
+  lineageKindOutpaint: "キャンバス拡張"
+  lineageKindUpscale: "高画質超解像"
+  lineageKindEnhance: "ディテール精細化"
+  lineageKindLightingVariant: "ライティング差分"
+  lineageKindDirectorOp: "ディレクター派生"
+  lineageKindSketchToMap: "ラフ画変換"
+  lineageKindMetadataWipe: "メタデータ消去公開版"
+  backlinksSectionTitle: "逆参照リンク (Backlinks)"
+  backlinksCountBadge: "{count} 箇所で参照"
+  backlinksLoading: "系譜と逆参照を読み込み中…"
+  backlinksEmpty: "表紙・設定カード・シーン・マップのいずれからも参照されていないため、安全に整理またはゴミ箱へ移動できます。"
+  backlinkJumpBtn: "移動"
+  backlinkUnbindBtn: "安全に解除"
+  backlinkJumpedToast: "参照先の位置へ移動しました：{target}"
+  backlinkKindProjectCover: "書籍の表紙"
+  backlinkKindVolumeCover: "巻の表紙"
+  backlinkKindCharacterAvatar: "キャラアイコン"
+  backlinkKindCharacterIdentitySheet: "キャラ三面設定画"
+  backlinkKindCharacterPortrait: "キャラ立ち絵"
+  backlinkKindCharacterStagePortrait: "段階別立ち絵"
+  backlinkKindCharacterDisguisePortrait: "変装立ち絵"
+  backlinkKindSceneIllustration: "シーン挿絵"
+  backlinkKindChapterPassage: "章の挿絵"
+  backlinkKindCardVisual: "設定カード画像"
+  backlinkKindAtlasBase: "マップ背景図"
+  backlinkKindAtlasLandmark: "マップランドマーク画"
+  backlinkKindWorldSimEvent: "世界イベント画像"
+  safeDeleteBtn: "安全削除（ゴミ箱）"
+  safeDeleteUnavailable: "プロジェクトが開かれていないため、安全削除フローを開始できません。"
+  sandboxReadonlyBanner: デモサンドボックスの読み取り専用モード：素材の閲覧・検索・クラスタリング・メタデータ確認・エクスポートは自由に試せます（取り込み・編集・紐付け・削除はロックされています）。
+projectTree:
+  title: "プロジェクトファイル"
+  chapters: "章"
+  scenes: "シーン"
+  assetsDir: "素材"
+  projectConfig: "プロジェクト設定"
+  ariaLabel: "プロジェクトファイル"
+  unsaved: "未保存"
+  empty: "（空）"
+  refresh: "更新"
+  deleteFailed: "削除に失敗"
+  renameFailed: "名前変更に失敗"
+  createFailed: "作成に失敗"
+  nameExists: "「{name}」はすでに存在します"
+  invalidName: "名前に / \\ や .. は含められません"
+  deleteFileTitle: "ファイルを削除"
+  deleteDirTitle: "フォルダを削除"
+  deleteConfirmFile: "「{name}」を削除しますか？この操作は元に戻せません。"
+  deleteConfirmDir: "フォルダ「{name}」とその中身すべてを削除しますか？この操作は元に戻せません。"
+  noProjectPath: "プロジェクトが開かれていません。"
+  importFailed: "ファイルのインポートに失敗"
+  pdfNoPreview: "PDF を inbox/ に保存しました。チャット欄へドラッグしてエージェントに解析・読込させられます"
+  mapsDir: ワールドアトラス
+  settingsDir: 文体ルール
+
+# ── inspector ──
+inspector:
+  script:
+    format: "形式"
+fileEditor:
+  readOnly: "このファイル形式は編集に対応していません"
+  convertToMd: "Markdown に変換"
+  docxConverted: "{name} に変換しました"
+  docxConvertFailed: "変換に失敗しました"
+  confirmCloseTitle: "未保存の変更"
+  confirmCloseDesc: "{name} には未保存の変更があります。閉じる前に保存しますか？"
+  cancel: "キャンセル"
+  dontSave: "保存しない"
+  save: "保存"
+  close: "閉じる"
+  closeOthers: "他をすべて閉じる"
+  closeToRight: "右側をすべて閉じる"
+  reopenClosed: "閉じたタブを開き直す"
+  copyPath: "パスをコピー"
+  showInExplorer: "エクスプローラーで表示"
+  showInFinder: Finder で表示
+  externalChangedTitle: "ファイルが外部で変更されました"
+  externalChangedDesc: "未保存の変更がある状態で、エディタ外からファイルが更新されました。"
+  externalDeletedTitle: "ファイルが削除されました"
+  externalDeletedDesc: "未保存の変更がありますが、このファイルはエディタ外で削除されました。"
+  sourceModeTitle: "ソースモードで開きました"
+  sourceModeDesc: "このファイルにはリッチエディタが保持できない要素（表・画像・生 HTML など）が含まれています。ソースを直接編集すると保存時の欠落を防げます。"
+  splitNeedsSecondFile: "分割表示するには別のファイルを開いてください。同じファイルを両方のペインに表示することはできません。"
+  reloadFromDisk: "再読み込み"
+  keepMine: "変更を保持"
+  saveAnyway: "強制保存"
+  saveFailedOnClose: "保存できませんでした：{names}。変更を破棄して閉じますか？"
+  saveFailedToast: "保存失敗：{names}"
+  projectUnsavedOnClose: "プロジェクトの変更が未保存です。変更を破棄して閉じますか？"
+  projectUnsavedToast: "プロジェクトの変更が未保存です"
+  openInTab: "タブで開く"
+  unsavedDot: "未保存の変更あり"

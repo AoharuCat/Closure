@@ -2,14 +2,20 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeconStylePayload, Material } from '@orison/shared-contracts';
+import type { DeconStylePayload, Material } from '@closure/shared-contracts';
 
 // E10.3b W5：风格导出测试——mergeDeconStyleCard 纯函数面（语义键替换/手写与未识别节保留/
 // 无卡标准 14 节新建/fenced 节选不误切/坏形防御）+ decon:export-style IPC handler 面（落盘/
 // style-payload-missing/project-not-found/stale 拒绝/路径门）。ABI 门控 + throwaway home。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-style-export');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-style-export',
+);
 const PROJECT_DIR = path.join(TEST_HOME, 'proj-style-target');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -34,13 +40,17 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
   // styleExport 消费 agent 包导出的 parseStyleSections（W1 入口补挂）——**partial mock**
   // 保留真实导出，只覆写 LLM 解析面（resolveTaskModel 等不被本测试触达）。
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return { ...actual, resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() };
 });
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -63,7 +73,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -83,10 +96,15 @@ function deferredVoid(): { promise: Promise<void>; resolve: () => void } {
 const MAT_ID = 'mat-0000000000d5';
 const CONTENT_HASH = `sha256:${'d'.repeat(64)}`;
 const BODY = ['风格测试第一章正文，句子平实。', '风格测试第二章正文，对话占四成。'].join('\n\n');
-const { derived } = composeDerivedText(BODY, [
-  { start: 0, end: BODY.split('\n\n')[0]!.length, title: '第1章' },
-  { start: BODY.split('\n\n')[0]!.length + 2, end: BODY.length, title: '第2章' },
-], 'regex', 'high');
+const { derived } = composeDerivedText(
+  BODY,
+  [
+    { start: 0, end: BODY.split('\n\n')[0]!.length, title: '第1章' },
+    { start: BODY.split('\n\n')[0]!.length + 2, end: BODY.length, title: '第2章' },
+  ],
+  'regex',
+  'high',
+);
 
 function sha(content: string): string {
   return `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`;
@@ -139,8 +157,26 @@ function mkMaterial(): Material {
       chapterDetection: { method: 'regex', confidence: 'high', matchedFormats: [] },
     },
     chapters: [
-      { index: 0, title: '第1章', charStart: 0, charEnd: firstLen, paraStart: 0, paraEnd: 0, confidence: 'high', method: 'regex' },
-      { index: 1, title: '第2章', charStart: firstLen + 2, charEnd: BODY.length, paraStart: 0, paraEnd: 0, confidence: 'high', method: 'regex' },
+      {
+        index: 0,
+        title: '第1章',
+        charStart: 0,
+        charEnd: firstLen,
+        paraStart: 0,
+        paraEnd: 0,
+        confidence: 'high',
+        method: 'regex',
+      },
+      {
+        index: 1,
+        title: '第2章',
+        charStart: firstLen + 2,
+        charEnd: BODY.length,
+        paraStart: 0,
+        paraEnd: 0,
+        confidence: 'high',
+        method: 'regex',
+      },
     ],
     chunkSpans: [],
     contentHash: CONTENT_HASH,
@@ -154,7 +190,9 @@ describe('mergeDeconStyleCard（纯函数）', () => {
   it('无卡新建：标准卡头 + 来源注记 + payload 各节标准标题（标准序）', () => {
     const merged = mergeDeconStyleCard(null, STYLE_PAYLOAD, '风格测试小说');
     expect(merged.content.startsWith('# 风格卡片')).toBe(true);
-    expect(merged.content).toContain('> 本卡管「像谁」（正面画像）；llmlint 管「不像 AI」（负面清单）——两者互补。');
+    expect(merged.content).toContain(
+      '> 本卡管「像谁」（正面画像）；llmlint 管「不像 AI」（负面清单）——两者互补。',
+    );
     expect(merged.content).toContain('> 本卡由拆书风格维导出生成（来源《风格测试小说》）');
     // 标准标题 + 标准序（voice → stats → syntax → … → excerpt → appendix）。
     const idxVoice = merged.content.indexOf('## ① 声音画像');
@@ -213,11 +251,15 @@ describe('mergeDeconStyleCard（纯函数）', () => {
     expect(merged.content).toContain('手写禁则保留。');
     // 卡内没有的 payload 节（stats/excerpt/appendix）按标准序追加在尾部。
     expect(merged.content).toContain('## ② 机械统计');
-    expect(merged.content.indexOf('## ⑬ 节选（few-shot）')).toBeGreaterThan(merged.content.indexOf('## ② 机械统计'));
+    expect(merged.content.indexOf('## ⑬ 节选（few-shot）')).toBeGreaterThan(
+      merged.content.indexOf('## ② 机械统计'),
+    );
     // writtenSections = 实际写入键（标准序——确定性回执，UI 写前确认按此展示）。
     expect(merged.writtenSections).toEqual(['voice', 'stats', 'syntax', 'excerpt', 'appendix']);
     // 追加节在手写节之后（卡内节序不被打乱）。
-    expect(merged.content.indexOf('## ② 机械统计')).toBeGreaterThan(merged.content.indexOf('## 作者手记'));
+    expect(merged.content.indexOf('## ② 机械统计')).toBeGreaterThan(
+      merged.content.indexOf('## 作者手记'),
+    );
   });
 
   it('fenced 节选内的 `## ` 行不误切节（⑭ 仍可被识别替换；后续手写节保留）', () => {
@@ -305,14 +347,18 @@ describe.skipIf(!sqliteUsable)('decon:export-style handler', () => {
   let jobId: string;
   let projectId: string;
 
-  beforeEach(() => {
-    clean();
+  beforeEach(async () => {
+    await clean();
     mkdirSync(PROJECT_DIR, { recursive: true });
-    allowPath(PROJECT_DIR); // pick-directory 先例：注册库项目路径的授权面
+    allowPath(PROJECT_DIR);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
     upsertMaterialRow(mkMaterial());
     const jobDeps: DeconJobDeps = {
-      readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: DERIVED_HASH }),
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: DERIVED_HASH,
+      }),
       now: () => NOW,
     };
     handlers = createDeconIpcHandlers({
@@ -321,17 +367,31 @@ describe.skipIf(!sqliteUsable)('decon:export-style handler', () => {
       runPipeline: () => Promise.resolve({ status: 'done' }),
       notify: () => undefined,
     });
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] }, jobDeps);
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] },
+      jobDeps,
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) throw new Error('seed job failed');
     jobId = created.job.jobId;
-    const ok = upsertDeconProduct({ jobId, pass: 'p4:style', unit: 'all', payload: STYLE_PAYLOAD, updatedAt: NOW.toISOString() });
+    const ok = upsertDeconProduct({
+      jobId,
+      pass: 'p4:style',
+      unit: 'all',
+      payload: STYLE_PAYLOAD,
+      updatedAt: NOW.toISOString(),
+    });
     expect(ok).toBe(true);
-    const record = ensureProject({ name: '导出目标项目', type: 'novel', localFingerprint: PROJECT_DIR, path: PROJECT_DIR });
+    const record = ensureProject({
+      name: '导出目标项目',
+      type: 'novel',
+      localFingerprint: PROJECT_DIR,
+      path: PROJECT_DIR,
+    });
     projectId = record.projectId;
   });
-  afterEach(() => {
-    clean();
+  afterEach(async () => {
+    await clean();
   });
 
   const stylePath = (): string => path.join(PROJECT_DIR, 'settings', 'style.md');
@@ -365,7 +425,11 @@ describe.skipIf(!sqliteUsable)('decon:export-style handler', () => {
     const gate = deferredVoid();
     const queued = withProjectLock(PROJECT_DIR, async () => {
       await gate.promise;
-      writeFileSync(stylePath(), ['# 风格卡片', '', '## 作者手记', '', '排队写者写入的手写节。', ''].join('\n'), 'utf-8');
+      writeFileSync(
+        stylePath(),
+        ['# 风格卡片', '', '## 作者手记', '', '排队写者写入的手写节。', ''].join('\n'),
+        'utf-8',
+      );
     });
     // 导出（invoke 即返 promise；其读-合并-写 op 排在 queued 之后——若读在锁外〔旧实现〕，
     // 会在排队写者落盘前读到空文件 → 最终原子写把写者内容整体覆掉 = 丢更新）。
@@ -384,7 +448,9 @@ describe.skipIf(!sqliteUsable)('decon:export-style handler', () => {
   });
 
   it('payload 缺失 → style-payload-missing（先跑完 p4:style 再导出）', async () => {
-    getDb().prepare(`DELETE FROM closure_decon_product WHERE job_id=? AND pass='p4:style'`).run(jobId);
+    getDb()
+      .prepare(`DELETE FROM closure_decon_product WHERE job_id=? AND pass='p4:style'`)
+      .run(jobId);
     const result = await handlers.exportStyleDecon({ jobId, projectId });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe('style-payload-missing');
@@ -404,7 +470,10 @@ describe.skipIf(!sqliteUsable)('decon:export-style handler', () => {
 
   it('stale job（双指纹失配）→ 导出被拒（漂移锚点的风格产物不供给——F-02 读侧半边）', async () => {
     const staleHandlers = createDeconIpcHandlers({
-      readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: `sha256:${'e'.repeat(64)}` }),
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: `sha256:${'e'.repeat(64)}`,
+      }),
       now: () => NOW,
       runPipeline: () => Promise.resolve({ status: 'done' }),
       notify: () => undefined,

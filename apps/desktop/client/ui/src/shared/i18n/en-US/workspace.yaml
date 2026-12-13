@@ -1,6 +1,13 @@
+# ── workspace ──
 topbar:
+  mainMenu: "Main menu"
+  minimizeWindow: "Minimize window"
+  maximizeWindow: "Maximize window"
+  restoreWindow: "Restore window"
+  closeWindow: "Close window"
   save: "Save"
   saved: "Saved"
+  saveFailed: "Project changes were not saved"
   undo: "Undo"
   redo: "Redo"
   export: "Export"
@@ -26,32 +33,29 @@ topbar:
   find: "Find"
   replace: "Find and Replace"
   settings: "Settings"
-  account: "Account"
   about: "About"
   shortcuts: "Shortcuts"
   checkForUpdate: "Check for Updates"
+  reportIssue: "Send Diagnostic Report…"
+  privacySettings: "Privacy & Diagnostics…"
   splitOutline: "Split Outline"
   splitRight: "Split Right"
   splitDown: "Split Down"
+  ifBranchBadge: "IF · {branch}"
+  ifBranchBadgeAria: "Active IF branch {branch}, click to open Timeline branch switcher"
+  ifBranchBadgeHint: "Currently on parallel branch \"{branch}\" — click to switch branches in Timeline"
 bottomPanel:
-  properties: "Properties"
   tasks: "Tasks"
   output: "Output"
   lint: "AI Lint"
-  timeline: "Timeline"
   noOutput: "No output yet"
+  clearOutput: "Clear output"
   tabsLabel: "Bottom Panel Tabs"
   collapse: "Collapse panel"
-findReplace:
-  findPlaceholder: "Find..."
-  replacePlaceholder: "Replace..."
-  caseSensitive: "Match case"
-  previous: "Previous"
-  next: "Next"
-  close: "Close"
-  replace: "Replace"
-  replaceAll: "Replace all"
+  # W2：底部面板统一外壳（PanelShell）的区域名。
+  title: "Bottom panel"
 shortcuts:
+  notifications: "Focus notifications"
   find: "Find"
   replace: "Replace"
   commandPalette: "Command Palette"
@@ -64,24 +68,65 @@ commandPalette:
   commandPlaceholder: "Type a command..."
   filePlaceholder: "Search files..."
   noResults: "No matching commands"
+  noFiles: "No matching files"
+  loadingFiles: "Reading project files…"
+  fileMode: "Files"
+  commandMode: "Commands"
+  modeSwitchLabel: "Switch command palette mode"
+  # CR-13 (09-27 F2 review): inline feedback when the palette fails to open a file.
+  openFailed: "Could not open this file — it may have been moved or deleted"
+  categories:
+    creative: Writing & Files
+    navigate: Navigation
+    workspace: Workspace & Panels
+    system: Guide & System
+workspaceSearch:
+  placeholder: "Search project content…"
+  action: "Search"
+  searching: "Searching…"
+  failed: "Search failed"
+  hint: "Enter a term to search project files"
+  noResults: "No matching content"
+  line: "Line {line}"
+  chapters: "Chapters"
+  otherFiles: "Other files"
+  # CR-14 (09-27 F2 review): inline feedback when a hit file cannot be read (was a silent no-op).
+  openFailed: "Could not open this file — it may have been moved or deleted"
+  # CR-17: result-set summary for the visually-hidden live region (announced on result-set changes only).
+  resultCount: "{count} results"
+  metadataFiles: Config & Technical Metadata
 contextMenu:
   newFile: "New File"
   newFolder: "New Folder"
   rename: "Rename"
   delete: "Delete"
   openInExplorer: "Open in Explorer"
+  openInFinder: Open in Finder
 statusBar:
-  words: "words"
   agentRunning: "Running"
-  agentIdle: "Idle"
   saving: "Saving…"
   savedAt: "Saved {time}"
-  saveFailed: "Save failed"
-  saveRetry: "Retry save"
+  # Retry-button label — keep it button-style short; the tooltip carries the
+  # full sentence. The toast (topbar.saveFailed) must NOT say "click retry":
+  # toasts are not clickable; the retry affordance lives here.
+  saveFailed: "Retry save"
+  saveRetry: "Project changes were not saved. Click to retry."
   changes: "{n} changes"
   saveVersion: "Save Version"
+  commandPalette: "Commands"
+  commandPaletteHint: "Open command palette ({keys})"
+  demoReadonly: "Read-only Demo · Zero-billing"
+  hydrationShell: "Loading project…"
+  hydrationChapters: "Checking chapters…"
+  hydrationChaptersCount: "Checking chapters {current}/{total}"
+  hydrationSources: "Syncing sources…"
+  hydrationSourcesCount: "Syncing sources {current}/{total}"
+  hydrationIndexing: "Indexing…"
+  hydrationIndexingCount: "Indexing {current}/{total}"
 notifications:
   title: "Notifications"
+  # F4 (09-27-fluent2-workbench check fix): unread count merged into the bell's accessible name (badge is aria-hidden)
+  unreadAriaLabel: "Notifications ({count} unread)"
   clearAll: "Clear all"
   empty: "No notifications"
   # quarantine-notify (2026-08-27): corrupt-project quarantine notice (PRD copy + self-recovery hint)
@@ -89,34 +134,415 @@ notifications:
   quarantineBodyEmpty: "The original file was backed up as {backup} (in the project folder; it can be restored manually). The project was opened empty."
   quarantineBodyRecovered: "The original file was backed up as {backup} (in the project folder; it can be restored manually). The project was reopened from salvaged data."
   quarantineBodyNoBackup: "The project file was judged unreadable, but the automatic backup failed (the file may be in use); the original file is still in the project folder. Reason: {reason}"
-  # CLI credential probe auth-dead toast (09-19 dogfood R4; the shell pushes once per transition only.
-  # {keyName} = name of the dead key — when the startup sweep finds several, the shell merges them
-  # into one event and the renderer joins the names with commas)
-  cliAuthDead: "CLI login has expired ({keyName}) — switch accounts or run agy in a terminal to log in again"
   # Text agent fallback toast (09-19 CLI whitelist W4; the shell pushes once per process.
   # Self-healed — the turn already reran on the no-agent lane, with prompt hardening as backstop.
-  # Copy corrected per F12: no more "did not take effect" attribution (a built-in tool step is not
-  # evidence the agent failed to load) — it says only what was observed and what was done)
+  # Attribution corrected 2026-09-25 (W2 Gate A): with tools:[] zeroing the built-in face, a
+  # tool step is strong evidence the agent did not load or fell back; the copy still says only
+  # what was observed and what was done)
   cliTextAgentFallback: "The Closure text agent invoked a built-in agy tool this turn — automatically reran the turn in standard mode."
+  # Text agent workspace injection write-failure toast (2026-09-25 workspace channel switch,
+  # review F-04 verdict: into the toast face; shares the shell event face with the entry above,
+  # each family with its own one-shot flag. Progressive wording (CR P17): the rerun outcome is
+  # unknown at toast time — a failed rerun surfaces honestly via the error dialog (original
+  # typed error rethrown), so the copy must not claim it already happened; the band toast above
+  # keeps its completed tense — its failed rerun keeps the first-pass success result)
+  cliTextAgentWorkspaceWriteFailed: "Could not write the Closure text agent's workspace injection file — this turn will automatically fall back to standard mode for one retry."
 common:
   cancel: "Cancel"
   confirm: "Confirm"
   delete: "Delete"
+  close: "Close"
 errorBoundary:
   title: "Something went wrong"
   message: "An unexpected error occurred."
   tryAgain: "Try again"
   reload: "Reload app"
+  report: "Generate diagnostic report"
 export:
   title: "Export"
+  saveBoundary: "Save current edits, then export a verified manuscript snapshot."
+  phases:
+    saving: "Saving edits…"
+    capturing: "Reading the saved manuscript…"
+    building: "Preparing the document…"
+    checking: "Checking that the manuscript has not changed…"
+  errors:
+    path-rejected: "The manuscript path is unavailable. Reopen this work and retry."
+    work-unregistered: "This work's registration is unavailable. Reopen it before exporting."
+    identity-mismatch: "The work identity could not be confirmed. Reopen it before exporting."
+    project-read-failed: "The saved work could not be read. Check the project file and retry."
+    chapter-read-failed: "A manuscript file is missing or unreadable. No partial document was exported."
+    chapter-list-mismatch: "The chapter list and files differ. Refresh the work's chapters, then retry."
+    source-changed: "The manuscript changed during export. Save current edits and retry."
+    limit-exceeded: "The manuscript exceeds the supported export size. No content was truncated."
+    snapshot-invalid: "The captured manuscript could not be verified. Please retry."
+    capability-unavailable: "Manuscript export is unavailable in this app version."
+    project-changed: "The active work changed. Start export again from the intended work."
+    edits-pending: "New edits are waiting to be saved. Finish saving before exporting."
+    save-failed: "Edits could not be saved. Your input is retained and export has stopped."
+    print-blocked: "The print window could not open. Allow it and retry, or export DOCX."
+    unknown: "Export could not be completed. Your manuscript is retained."
   download: "Download"
   exporting: "Exporting…"
   empty: "Nothing to export — this project has no chapter content yet."
   failed: "Export failed"
+  builder:
+    untitledBook: "Untitled Work"
+    chapterPrefix: "Chapter {number}"
+    sideStoryPrefix: "Side Story {number}"
+    volumeTitle: "Volume {number}"
+  visual:
+    includeSwitch: "Include visual assets (covers & illustrations)"
+    includeCover: "Include book & volume covers"
+    includeIllustrations: "Include chapter & scene illustrations"
+    publicSafeVisuals: "Public-safe redaction (anti-spoiler & strip private metadata)"
+    preflightTitle: "Visual Asset Preflight"
+    checking: "Checking…"
+    recheck: "Recheck"
+    txtPlainHint: "TXT is plain text only and does not embed images."
+    coverDimensions: "Cover ready ({width}×{height})"
+    coverReady: "Cover ready"
+    coverMissing: "Book cover missing"
+    volumeCovers: "Volume covers {covered}/{total}"
+    illustrationsCount: "{count} illustration(s)"
+    unadoptedDrafts: "{count} unadopted visual draft(s) are excluded from the export package."
+    nonblockingNote: "Visual preflight notices are advisory only and never block export; you may export anytime."
+    issues:
+      missing_book_cover: "No book cover is assigned; the export will omit the main cover page."
+      missing_volume_cover: "One or more volumes do not have a bound volume cover."
+      unresolved_asset_file: "Some visual asset files could not be found or read and will be skipped."
+      setting_drift_detected: "Some bound illustrations predate recent setting card edits and may show appearance drift."
+      masquerade_spoiler_redacted: "Public-safe redaction automatically hid unrevealed masquerade/spoiler visuals."
+      adult_rail_asset_blocked: "Public-safe redaction automatically excluded adult-only visual assets."
+      oversized_image_will_downsample: "Oversized images will be downsampled to the max long-edge resolution during export."
+      private_metadata_will_wipe: "Private prompts, seeds, and local path metadata will be stripped from images on export."
+      low_res_cover_recommend_upscale: "Book cover resolution is low; upscaling is recommended before publication."
 workspace:
   loading: "Loading"
   agentPanel: "Workbench"
+  restoreWorkbench: "Open workbench"
+  foldWorkbench: "Fold workbench to rail"
+  workbenchRail:
+    waiting: "Needs you"
+    running: "Running"
+    error: "Needs attention"
+  resizeSidebar: "Resize project sidebar"
+  resizeWorkbench: "Resize workbench"
+  closeSidebar: "Close sidebar"
   expandWorkbench: "Expand Workbench"
   collapseWorkbench: "Collapse Workbench"
   toggleWorkbench: "Toggle Workbench"
   splitNeedsCollapseWorkbench: "Collapse the workbench before splitting"
+  brandVersion: "v{version}"
+  projectsSearchPlaceholder: "Filter recent works by title or path…"
+  projectsSortLabel: "Sort recent works"
+  projectsSortRecent: "Recently opened"
+  projectsSortName: "Sort by title"
+  projectsNoMatchTitle: "No matching recent works"
+  projectsNoMatchDesc: "Try another keyword or clear the filter to view all recent works."
+  projectsClearSearch: "Clear filter"
+  projectNameEmptyReverted: "Project name cannot be empty; restored previous name"
+
+# ── nav ──
+nav:
+  navigation: "Workspace navigation"
+  skipToMain: "Skip to main content"
+  openNavigation: "Open navigation"
+  closeNavigation: "Close navigation"
+  expandNavigation: "Expand navigation"
+  collapseNavigation: "Collapse navigation"
+  groupStory: "Writing"
+  groupLibrary: "References and setting"
+  groupTools: "Tools"
+  groupPanels: "Side panels"
+  groupWorkspace: "Workspace"
+  backToMain: "Back to manuscript"
+  project: "Project"
+  overview: "Overview"
+  outline: "Outline"
+  creative: "Creative"
+  novel: "Novel"
+  script: "Script"
+  writing: "Writing"
+  # dogfood R2 #20: guidance toast when "Writing" is clicked with no chapters yet.
+  writingNoChapters: "No chapters yet — outline your story and agree on episodes with the AI first, then have the workbench write chapter one"
+  writingRules: "Writing Rules"
+  writing_rules: "Writing Rules"
+  imageGen: "Image Gen"
+  # ActivePage id convention key (StatusBar dynamic t(`nav.${activePage}`) lookup;
+  # CR-09-27-fluent2-shell-1). imageGen is the existing camelCase alias used by
+  # navItems/commandRegistry — unify to one key in a cross-slice cleanup.
+  image_gen: "Image Gen"
+  assets: "Assets"
+  timeline: "Version history"
+  # World state panel (dogfood R2 #92): read surface of the world event system.
+  world: "World"
+  structure: "Structure"
+  # Setting page (08-30 asset cards visualization): browse/edit 8 card types + setting docs entry.
+  setting: "Codex"
+  character_graph: "Character relationships"
+  world_map: "World atlas"
+  # Materials page (Story 10.1 ingestion base): materials library management (project ↔ global).
+  materials: "Materials"
+  # Craft page (E10.2b distillation pipeline): craft-card review surface
+  # (queue / card edit / side-by-side / rejected bin / vocabulary).
+  craft: "Craft"
+  # Book-study page (E10.3b deconstruction pipeline): study session surface
+  # (progress / review gates / output reading / style export).
+  decon: "Book Study"
+  explorer: "Explorer"
+  search: "Search"
+  settings: "Settings"
+  account: "Account"
+  logout: "Logout"
+
+# ── auth ──
+auth:
+  pleaseWait: "Please wait..."
+projects:
+  newProject: "New Project"
+  newProjectHint: "Give your new story a name and choose where to keep it."
+  openProject: "Open Project"
+  projectName: "Project name"
+  typeNovel: "Novel"
+  typeScript: "Script"
+  create: "Create"
+  createFailed: "Couldn't create the project: {reason}"
+  cancel: "Cancel"
+  recentProjects: "My Projects"
+  refresh: "Refresh"
+  refreshing: "Refreshing..."
+  location: "Location"
+  coverImage: "Cover Image"
+  optional: "(optional)"
+  pickCover: "Choose cover image"
+  coverHint: "Shown on the project card. A landscape image (about 16:10) works best."
+  emptyTitle: "No projects yet"
+  emptyHint: "Start your first story with New Project above, or open an existing project."
+  emptyShowcaseCta: "Try Live Showcase Novel"
+  projectActions: "Project actions"
+  greetingMorning: "Good morning"
+  greetingAfternoon: "Good afternoon"
+  greetingEvening: "Good evening"
+  welcomeSubtitle: "What shall we write today? Pick up a project, or start a new story."
+  duplicateProject: "Duplicate Project"
+  renameProject: "Rename Project"
+  deleteProject: "Delete Project"
+  duplicateName: "Copy name"
+  duplicateNameDefault: "{name} Copy"
+  duplicate: "Duplicate"
+  rename: "Rename"
+  duplicating: "Duplicating..."
+  renaming: "Renaming..."
+  duplicateSuccess: "Duplicated project “{name}”"
+  renameSuccess: "Renamed project to “{name}”"
+  deleteSuccess: "Deleted project “{name}”"
+  deleteConfirm: "Delete project “{name}”? Its folder will be moved to the system recycle bin."
+  invalidName: "Enter a valid project name without \\ / : * ? \" < > | characters"
+  nameExists: "A project folder with that name already exists"
+  projectNotFound: "The project no longer exists or has been removed"
+  protectedPath: "This protected project folder cannot be deleted"
+  duplicateFailed: "Couldn't duplicate the project. Check disk space, folder permissions, or locked files."
+  renameFailed: "Couldn't rename the project. Please try again."
+  deleteFailed: "Couldn't delete the project. Close programs using its files and try again."
+  operationFailed: "The project operation failed. Please try again."
+  workingStyle: "Working Style"
+  workingStyleHint: "You can fine-tune each axis later under Overview → Working Style."
+  workingStyle_backbone: "Backbone First"
+  workingStyle_backbone_desc: "Plan volume outlines and character arcs upfront; start with character frameworks and a minimal world shell."
+  workingStyle_lightweight: "Travel Light"
+  workingStyle_lightweight_desc: "Start with a high-level phase skeleton, character frameworks, and a minimal world shell; let arcs grow as you write."
+  workingStyle_thorough: "Plan Thoroughly"
+  workingStyle_thorough_desc: "Prepare chapter-by-chapter outlines, character arcs, full character cards, and world-building before drafting."
+  workingStyle_unset: "Decide Later"
+  workingStyle_unset_desc: "Leave unset for now; fine-tune in Overview or discuss with the AI after creating the project."
+  postWriteDepth: Post-write memory sync
+  postWriteDepthHint: Can be set independently and changed anytime under Overview → Working Style.
+  postWriteDepth_full: Full 5-axis
+  postWriteDepth_full_desc: Runs full 5-axis extraction and memory checks after every chapter for maximum long-form consistency.
+  postWriteDepth_adaptive: Smart adaptive
+  postWriteDepth_adaptive_desc: Defaults to full 5-axis and uses compact sync only for quiet transition chapters—same 15 persistence targets with lower latency and cost.
+  initExternalDirTitle: "Initialize as Closure Project"
+  initExternalDirMessage: "The selected folder \"{dir}\" does not contain a project.yaml yet. Initialize it as a Closure project? (Canceling leaves the folder untouched.)"
+  initExternalDirConfirm: "Initialize & Open"
+  projectType: "Project Type"
+  locationDefaultTitle: "Default projects folder"
+  locationDefaultPlaceholder: "Default folder"
+  closeBlockedUnsaved: "The active project has unsaved changes or an active task. Save or resolve them before continuing."
+
+# ── fluent ──
+fluent:
+  close: "Close"
+  samples:
+    title: "Fluent component samples"
+    notice: "Developer fixtures only. No projects, preferences or model requests are saved."
+    fixture: "Sample data"
+    compact: "Compact"
+    standard: "Standard"
+    wallpaper: "High contrast background"
+    settings: "Settings dialog"
+    openSettings: "Open sample settings"
+    profileName: "Sample profile name"
+    readingSurface: "Sample density"
+    more: "More actions"
+    moreFor: "Actions for {name}"
+    details: "View details"
+    showFeedback: "Show notification"
+    feedback: "This notification remains above the dialog."
+    reset: "Reset sample fields"
+    resetTitle: "Reset these sample fields?"
+    resetMessage: "Only the fields in this developer sample will be cleared."
+    validate: "Validate sample"
+    required: "Enter a sample profile name."
+    validated: "Sample validated. Nothing was saved."
+    materials: "Reference materials"
+    search: "Search sample materials"
+    noResults: "No sample materials match this search."
+    materialDetail: "This fixture demonstrates a reading surface. It is not project content."
+    material:
+      one: "A very long reference title — city streets, conversations and everyday observations"
+      oneSource: "Sample / Local document"
+      two: "Interview notes"
+      twoSource: "Sample / Reference only"
+      three: "A reference path with spaces and a long filename.md"
+      threeSource: "Sample / Imported document"
+    composer: "Writing assistant input"
+    composerHelp: "Enter submits locally; Shift+Enter adds a line. Chinese composition never submits prematurely."
+    draft: "Sample draft"
+    mode: "Sample mode"
+    discuss: "Discuss"
+    plan: "Plan"
+    execute: "Execute"
+    submit: "Submit sample"
+    submitted: "Local sample submission"
+    view: "Sample group"
+    viewFluent: "Fluent components"
+    viewDesign: "Design system"
+    ds:
+      controls: "Appearance preview (in memory only, not saved)"
+      surfaces: "Surfaces and materials"
+      backdropText: "Closure's engineering team is working late again"
+      panel: "Panel family"
+      add: "New"
+      refresh: "Refresh"
+      history: "History"
+      collapse: "Collapse"
+      footer: "{count} items"
+      states: "Panel states and empty states"
+      emptyTitle: "Nothing here yet"
+      emptyBody: "Items you create will appear here."
+      errorBody: "Sample error: loading failed. No request was made."
+      settingsCards: "Settings cards"
+      cardSwitch: "Sample switch"
+      cardSwitchBody: "Cards only provide the look; control behaviour is unchanged."
+      expander: "Expandable card"
+      expanderBody: "The expanded area holds child cards or forms."
+      cardDisabled: "Visually disabled card"
+      nav: "Navigation indicator"
+      nav_home: "Home"
+      nav_document: "Documents"
+      nav_search: "Search"
+      nav_settings: "Settings"
+      tabs: "Horizontal tabs"
+      tab: "Tab {n}"
+      motion: "Motion"
+      replay: "Replay entrance"
+      burst: "Sparkle burst"
+      agent: "Assistant avatar and streaming text effects"
+      portrait: "Portrait"
+
+# ── panel ──
+panel:
+  moreActions: "More actions"
+  loading: "Loading"
+  errorTitle: "Couldn't load"
+  retry: "Retry"
+
+# ── safeDelete ──
+safeDelete:
+  blastGroupVisualAssets: "Affected Visual Assets & Canon References (Bucket 7)"
+  visualAssetsCountBadge: "{count} visual ref(s)"
+  visualBacklinkUnbindNote: "This image is referenced in the canon slots below. Soft-deleting to Trash unbinds these backlinks safely so the file remains recoverable."
+  visualPolicyTitle: "Referenced Canon Image Policy"
+  visualPolicyKeepTitle: "Keep Referenced Canon Image (Recommended)"
+  visualPolicyKeepDesc: "Preserve cover, character sheet, scene illustration, and atlas base links without deleting."
+  visualPolicyUnbindSoftDeleteTitle: "Unbind All References & Soft-Delete to Trash (Recoverable)"
+  visualPolicyUnbindSoftDeleteDesc: "Safely unbind all listed backlinks and move the visual asset to recoverable Trash."
+  visualPolicyUnusedNotice: "This image has no active cover, card, scene, or atlas references and will be moved to recoverable Trash."
+  visualConfirmKeepBtn: "Keep Canon Image & Close"
+  visualConfirmUnbindDeleteBtn: "Unbind & Move to Trash"
+  visualRoleCover: "Book / Volume Cover"
+  visualRoleCharacter: "Character Sheet / Portrait"
+  visualRoleScene: "Scene / Chapter Illustration"
+  visualRoleAtlas: "Atlas Base / Landmark"
+  visualRoleCard: "Setting Card Visual"
+  visualRoleOther: "Visual Reference"
+  cascade:
+    impactHeader: "{total} downstream reference(s) detected. Confirming deletion will also clean up these dangling references:"
+    impactFooter: "Confirming will clean up these linked fields automatically to prevent broken references."
+    bucketSceneGraph: "Scene Graph: {count}"
+    bucketNarrativeTime: "Narrative Timeline Plans: {count}"
+    bucketPromises: "Foreshadowing Arrangements: {count}"
+    bucketPromiseBeats: "Foreshadowing Beats: {count}"
+    bucketEmotionCurve: "Emotion Curve Points: {count}"
+    bucketPacingCurve: "Pacing Curve Points: {count}"
+    bucketGrowthCurve: "Growth Curve Entries: {count}"
+    bucketRelationshipGraph: "Relationship Graph: {count}"
+    bucketChapters: "Chapter Links: {count}"
+    bucketEpisodes: "Episode Outlines: {count}"
+    bucketInfoRelease: "Information Release Map: {count}"
+    bucketArcBeats: "Story Arc Beats: {count}"
+    bucketAssetCards: "Setting Card References: {count}"
+  visualTargetKind:
+    projectCover: Book Cover
+    volumeCover: Volume Cover
+    characterIdentitySheet: Character Identity Sheet
+    characterPortrait: Character Portrait
+    characterAvatar: Character Avatar
+    characterStagePortrait: Character Stage Portrait
+    characterDisguisePortrait: Character Disguise Portrait
+    sceneIllustration: Scene Illustration
+    chapterPassageIllustration: Chapter Passage Illustration
+    cardVisual: Setting Card Visual
+    atlasBaseImage: Atlas Base Map
+    atlasLandmarkVisual: Atlas Landmark Visual
+    worldSimEvent: World Event Illustration
+    fallback: Visual Canon Slot
+  visualBacklinkWithName: '{kind} for "{name}" references this image'
+  visualBacklinkNoName: "{kind} references this image"
+  topSummaryVisualSuffix: " (including {count} visual canon ref(s))"
+  topSummary: "Impact scan complete: {hard} hard conflict(s){visualSuffix}, {reassign} reassignable ref(s), {auto} auto-cleanable ref(s) ({total} total)."
+  topSummaryNotFound: Target {kind} "{target}" was not found in the current project.
+  blockedWarningWithColon: "{title}: "
+  chapterPolicy:
+    rollback_latest_keep_episode: Roll back latest chapter and keep episode slot
+    rollback_latest_with_episode: Roll back latest chapter with episode outline
+    intermediate_clear_keep_numbering: Clear prose and keep chapter number slot
+    intermediate_remove_shift_numbering: Remove chapter and shift subsequent numbers
+    preserve_gap_freeze: Preserve numbering gap and freeze renumbering
+    renumber_shift: Remove chapter and shift subsequent numbers
+  softAction:
+    archive_instead_of_delete: This setting is referenced in prose or scenes, or is currently locked. Archive it as deprecated to preserve continuity instead of hard-deleting it.
+    rollback_latest_keep_episode: This is the latest chapter. Rolling it back while keeping its episode slot is recommended for regeneration; choose full rollback if the episode plan is no longer needed.
+    intermediate_clear_keep_numbering: Removing a middle chapter affects later numbering and prose references. Clearing its prose while preserving the number slot for rewriting is recommended.
+    reassign_episodes_before_remove_volume: This volume already contains drafted chapters. Reassign its episodes to a kept volume before removing the empty volume.
+    abandon_or_pause_promise: This foreshadowing is already planted in drafted prose. Mark it as abandoned or paused to preserve traceability.
+    supersede_story_decision: Mark this confirmed story decision as superseded rather than physically deleting it.
+  trashSummary:
+    chapterRollbackWithPolicy: 'Rolled back latest chapter "{title}" (policy: {policy})'
+    chapterRollback: Rolled back latest chapter "{title}"
+    safeDeleteWithPolicy: 'Safely removed {kind} "{title}" (policy: {policy}; {removed} ref(s) removed, {updated} updated)'
+    safeDeleteWithRefs: Safely removed {kind} "{title}" ({removed} ref(s) removed, {updated} updated)
+    safeDeleteClean: Safely removed {kind} "{title}" and archived a recoverable snapshot in Trash
+desktopEvents:
+  externalOpenSandboxBlocked: External file and link imports are blocked in the read-only Demo Sandbox. Switch to a real project first.
+  externalOpenNeedProject: Open a project first before importing "{name}".
+  vpackConfirmTitle: Import Style Pack (.vpack)
+  vpackConfirmMessage: Detected external style pack "{name}". Existing settings will not be overwritten automatically. Open Visual Studio to import it safely?
+  vpackGuideToast: Opened Visual Studio. You can now safely import "{name}".
+  atlasArchiveConfirmTitle: Import World Atlas Archive (.closure-map.zip)
+  atlasArchiveConfirmMessage: Detected external map archive "{name}". Existing maps will not be overwritten automatically. Open World Atlas to import it safely?
+  atlasArchiveGuideToast: Opened World Atlas. You can now safely import "{name}".
+  openImportGuideAction: Open Import Guide
+  deepLinkReceived: "Received external link request: {target}"
+  powerResumedNotice: System resumed from sleep. Workspace state synchronized.

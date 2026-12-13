@@ -68,9 +68,15 @@ import type {
   MaterialChapterConfidence,
   MaterialChapterMethod,
   MaterialFormat,
-} from '@orison/shared-contracts';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
-import { sanitizeDiskName } from '@orison/shared-contracts/fs/naming';
+} from '@closure/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
+import {
+  type HeadingCandidate,
+  type ParsedChapterMarker,
+  type SubtitleFormat,
+  type SubtitleParagraph,
+} from '@closure/shared-contracts';
 import {
   extractHeadingCandidates,
   joinSubtitleCues,
@@ -78,20 +84,31 @@ import {
   parseSubtitle,
   serializeChapterMarkers,
   splitChapters,
-  type HeadingCandidate,
-  type ParsedChapterMarker,
-  type SubtitleFormat,
-  type SubtitleParagraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts/server';
 import {
   ATTACHMENT_SAMPLE_MAX_CHARS,
   ATTACHMENT_SIMILARITY_THRESHOLD,
   shingleSimilarity,
 } from '../../research/attachmentMeta';
-import { NON_UTF8_SUSPECT_RATIO, decodeTextDocument, utf8ReplacementCharRatio } from '../../research/docParsing';
+import {
+  NON_UTF8_SUSPECT_RATIO,
+  decodeTextDocument,
+  utf8ReplacementCharRatio,
+} from '../../research/docParsing';
 import { getLogger } from '../../logger';
 import { assertWithinProject } from '../pathGuard';
 import { parseDocumentToMarkdown } from './parseDocumentHandlers';
+import type {
+  MaterialTranscriptEvidence,
+  TranscriptRevision,
+} from '@closure/shared-contracts/contracts/media-evidence';
+import {
+  createTranscriptRevision,
+  persistTranscriptArtifact,
+  saveRawTranscript,
+  saveTranscriptMapping,
+  type PersistTranscriptEvidence,
+} from '../../research/media/transcriptEvidence';
 
 // ── 常量（独立不 import——projectFileIpc.ts:56-58 先例；批量 250 ≠ import-files 100〔F-06〕）──
 
@@ -102,10 +119,30 @@ export const MATERIAL_MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const MATERIAL_IMPORT_MAX_BATCH = 250;
 
 /** 扩展名白名单（shell 侧强制，不信 renderer 过滤——mirror inbox 先例；E10.2a += 字幕三扩展）。 */
-export const MATERIAL_ALLOWED_EXTENSIONS = ['.txt', '.md', '.markdown', '.docx', '.pdf', '.epub', '.srt', '.ass', '.vtt'] as const;
+export const MATERIAL_ALLOWED_EXTENSIONS = [
+  '.txt',
+  '.md',
+  '.markdown',
+  '.docx',
+  '.pdf',
+  '.epub',
+  '.pptx',
+  '.xlsx',
+  '.csv',
+  '.tsv',
+  '.html',
+  '.htm',
+  '.srt',
+  '.ass',
+  '.vtt',
+] as const;
 
 /** 批量导入三档拒收分类（AC7：格式 / 超 50MB / 超批量——前两档与 per-file reason 同值，batch-overflow 由批量入口拼装）。 */
-export const MATERIAL_REJECTION_KINDS = ['unsupported-format', 'too-large', 'batch-overflow'] as const;
+export const MATERIAL_REJECTION_KINDS = [
+  'unsupported-format',
+  'too-large',
+  'batch-overflow',
+] as const;
 export type MaterialRejectionKind = (typeof MATERIAL_REJECTION_KINDS)[number];
 
 /** LLM 兜底触发阈：低置信且 ≥2 万字（小说体量）才烧一次调用（design §4.2〔F-07/F-09〕）。 */
@@ -126,6 +163,17 @@ export type MaterialGenerateText = (input: {
    * （materialLLMCore 的 MATERIAL_FALLBACK_MAX_TOKENS）。
    */
   maxTokens?: number;
+  /** Stable logical call within an explicit author operation. */
+  requestKey?: string;
+  /**
+   * MR-3 D5（interface-contract §4.3/§5）：消费面身份——project 车道材料生成经
+   * materialLLMCore 的 native one-shot 路由按 (projectPath, subjectKey) 归档。两字段
+   * 都缺省不产生付费资格；作者入口捕获的 operation 才能执行。
+   * 逻辑参数过缝（非 wire DTO 扩展——zod 边界不动）。
+   */
+  projectPath?: string;
+  /** 逻辑主体键（材料 id 级；载荷身份由装配侧 invocationKey 内容哈希承载）。 */
+  subjectKey?: string;
 }) => Promise<{
   text: string;
   /**
@@ -137,6 +185,9 @@ export type MaterialGenerateText = (input: {
 }>;
 
 export interface MaterialLLMCore {
+  createOperation?: (
+    options: import('./nativePipelineOperation').NativePipelineOperationOptions,
+  ) => import('./nativePipelineOperation').NativePipelineOperation;
   /**
    * 便宜档单次生成。**生产装配（Wave C 接线）**：extraction 任务档（C3.2 六档中与「机械分析」
    * 语义对齐的档位——「提取·汇编」；分章候选行判别 = 结构提取任务）→ `resolveTaskModel('extraction')`
@@ -153,6 +204,13 @@ let llmCore: MaterialLLMCore | null = null;
 /** 生产装配点（Wave C/D 接线调用；未装配时低置信材料一律挂起，wiring 测试应钉死）。 */
 export function installMaterialLLMCore(next: MaterialLLMCore): void {
   llmCore = next;
+}
+
+/** Main author intake only; the normal watcher never calls this grant-capture seam. */
+export function createMaterialNativeOperation(
+  options: import('./nativePipelineOperation').NativePipelineOperationOptions,
+): import('./nativePipelineOperation').NativePipelineOperation | undefined {
+  return llmCore?.createOperation?.(options);
 }
 
 /** 测试缝：探针已装配内核。 */
@@ -179,7 +237,39 @@ export interface MaterialIngestScope {
   projectId: string | null;
 }
 
+/**
+ * MR-3 D5：project 车道材料生成的消费面身份（interface-contract §4.3）。projectPath 由
+ * materialsRoot 上溯一层（scope='project' 时根 = `<project>/materials`——Wave C 装配约定，
+ * 单源同 materialSourcePath 的 schema 注释）；global 车道无项目主体 → undefined（W 类：
+ * 材料定位无项目映射）。subjectKey = 材料 id（materialIdFor 同源——同材料
+ * 重摄取/重整理共享主体键；逐段载荷身份由 materialLLMCore invocationKey 内容哈希承载）。
+ */
+export function materialGenerateSubject(
+  scopeInput: MaterialIngestScope,
+  rel: string,
+): { projectPath: string; subjectKey: string } | undefined {
+  if (scopeInput.scope !== 'project') return undefined;
+  // 退化 project 车道（无 registry projectId——生产装配链不达：resolveMaterialLane 未注册即返
+  // null 拦在管线外）→ 无项目主体映射（undefined，W 类同 global 车道）；真正的身份派生边界
+  // （assembleMaterial/materialIdFor）对同形态 throw，不在此静默派生 project-blind id。
+  if (scopeInput.projectId === null) return undefined;
+  // S1/S2：project 车道材料 id 纳入 projectId（跨项目同路径不再派生同 id——撞车复现见
+  // test/materialProjectIsolation.test.ts）。
+  return {
+    projectPath: path.dirname(scopeInput.materialsRoot),
+    subjectKey: materialIdFor('project', materialSourcePath('project', rel), scopeInput.projectId),
+  };
+}
+
 export interface MaterialIngestDeps {
+  /** Durable/admitted evidence sink. Required when native publication stages derived writes. */
+  persistTranscriptEvidence?: PersistTranscriptEvidence;
+  /** Main/native retained previous extraction basis. A changed recipe is not a changed original PDF. */
+  previousParserExtraction?: { sourceByteHash: string; contentHash: string };
+  /** Main source/cancellation check before writing a derived artifact after awaited parsing. */
+  assertSourceCurrent?: () => void;
+  /** Native admission owns publication; this synchronous sink stages bytes without touching disk. */
+  stageDerivedWrite?: (absolutePath: string, text: string) => void;
   /** 解析内核注入（默认 parseDocumentToMarkdown；测试注 stub 零解析可测）。 */
   parse?: typeof parseDocumentToMarkdown;
   /** LLM 兜底生成注入（优先于 installMaterialLLMCore 装配内核；测试四路注入点）。 */
@@ -238,16 +328,56 @@ export type IngestMaterialResult =
       error: string;
       /** 三档拒收分类（unsupported-format / too-large；其余为摄取失败非拒收）。 */
       rejection?: Extract<MaterialRejectionKind, 'unsupported-format' | 'too-large'>;
+      /**
+       * task2（2026-10-22 channel fix，blind4/auditor3）：**实际被消费**的源字节指纹（单读
+       * boundary 处捕获）——成功路径在 `material.sourceByteHash`；失败行由 wrapper 按消费证据
+       * 附带，防「A 解析失败却按事后盘上 B 的替换字节登记 → B 被永久跳过」。读取前失败
+       * （missing/invalid-path/unsupported-format/too-large/read-failed）无此字段。
+       */
+      sourceByteHash?: string;
     };
 
 // ── 身份/路径 helpers（纯函数，Wave C 与测试复用）──
 
 /**
- * 材料路径身份 `mat-<sha12(scope+'\0'+sourcePath)>`（F-19——路径身份非内容身份：同路径换
- * 内容 = 同 ID 重摄取幂等）。schema regex 钉格式，此处单源派生。
+ * 材料路径身份 `mat-<sha12>`（F-19——路径身份非内容身份：同路径换内容 = 同 ID 重摄取幂等）。
+ * schema regex 钉格式，此处单源派生。
+ *
+ * task2 S1/S2（2026-10-21）project 车道哈希输入纳入 projectId：旧形态
+ * `scope\0sourcePath` 对 project 车道**不含项目身份**（sourcePath = `materials/<rel>` 是项目内
+ * 局部路径），两注册作品同相对路径派生同 materialId → closure_material PK 撞车（`ON CONFLICT
+ * (material_id) DO UPDATE` 翻写 project_id 列、UNIQUE(scope,source_path) 拒插、deleteMaterialRows
+ * 跨删、preserveCuratedProvenance 跨项目策展渗漏——test/materialProjectIsolation.test.ts 复现）。
+ * 新形态 project 车道 = `project\0projectId\0sourcePath`（projectId 必填——缺省即调用方 bug，
+ * 运行时 throw belt，mirror CR-008 requireProjectIdForScope 哲学）；global 车道哈希输入
+ * **逐字节不变**（`global\0sourcePath`——机器级车道无项目维度，存量 ID 稳定，零迁移）。
+ * 存量 project 车道行迁移见 db/materialIdentityMigration.ts。
  */
-export function materialIdFor(scope: 'project' | 'global', sourcePath: string): string {
-  return `mat-${createHash('sha256').update(`${scope}\0${sourcePath}`, 'utf-8').digest('hex').slice(0, 12)}`;
+export function materialIdFor(scope: 'global', sourcePath: string): string;
+// union 形态给「运行时才知道 scope」的调用面（materialIndexer/materialIpc 等 scope 入参变量）；
+// global 车道第三参忽略，project 车道缺/空 projectId 仍是运行时 throw belt（静态不挡 ''——belt 见实现）。
+export function materialIdFor(
+  scope: 'project' | 'global',
+  sourcePath: string,
+  projectId: string,
+): string;
+export function materialIdFor(
+  scope: 'project' | 'global',
+  sourcePath: string,
+  projectId?: string,
+): string {
+  if (scope === 'project') {
+    if (projectId === undefined || projectId === null || projectId === '') {
+      throw new Error(
+        'materialIdFor: project lane requires registry projectId (S1/S2 cross-project material collision fix)',
+      );
+    }
+    return `mat-${createHash('sha256')
+      .update(`project\0${projectId}\0${sourcePath}`, 'utf-8')
+      .digest('hex')
+      .slice(0, 12)}`;
+  }
+  return `mat-${createHash('sha256').update(`global\0${sourcePath}`, 'utf-8').digest('hex').slice(0, 12)}`;
 }
 
 /**
@@ -282,6 +412,12 @@ const FORMAT_BY_EXTENSION: Readonly<Record<string, MaterialFormat>> = {
   '.docx': 'docx',
   '.pdf': 'pdf',
   '.epub': 'epub',
+  '.pptx': 'md',
+  '.xlsx': 'md',
+  '.csv': 'md',
+  '.tsv': 'md',
+  '.html': 'md',
+  '.htm': 'md',
   '.srt': 'srt',
   '.ass': 'ass',
   '.vtt': 'vtt',
@@ -345,7 +481,8 @@ export function splitParagraphBlocks(text: string): MaterialParagraphBlock[] {
   const flush = () => {
     if (runStart >= 0) {
       const body = text.slice(runStart, runEnd);
-      const noNumber = runLines === 1 && (THEMATIC_BREAK_RE.test(body) || MARKER_LINE_RE.test(body));
+      const noNumber =
+        runLines === 1 && (THEMATIC_BREAK_RE.test(body) || MARKER_LINE_RE.test(body));
       if (!noNumber) blocks.push({ start: runStart, end: runEnd });
       runStart = -1;
       runEnd = -1;
@@ -502,7 +639,10 @@ export const SUBTITLE_POLISH_SYSTEM_PROMPT = [
  * 句末标点在预算边界就近二次切分（CR-1——密集无停顿字幕的整理可达性，见上方块注释）；
  * 无句末标点的极端流保持整段自成一箱（停顿段界与句读双缺时不硬截语义——降级判定处理）。
  */
-export function boxPolishSegments(paragraphs: readonly SubtitleParagraph[], budget: number = SEGMENT_CHAR_BUDGET): string[] {
+export function boxPolishSegments(
+  paragraphs: readonly SubtitleParagraph[],
+  budget: number = SEGMENT_CHAR_BUDGET,
+): string[] {
   const segments: string[] = [];
   let current = '';
   for (const paragraph of paragraphs) {
@@ -521,7 +661,9 @@ export function boxPolishSegments(paragraphs: readonly SubtitleParagraph[], budg
   }
   if (current !== '') segments.push(current);
   // CR-1：超预算单段二次切分（装箱只会让单段超预算——多段合并恒 ≤ budget）。
-  return segments.flatMap((segment) => (segment.length > budget ? splitSegmentAtSentenceEnd(segment, budget) : [segment]));
+  return segments.flatMap((segment) =>
+    segment.length > budget ? splitSegmentAtSentenceEnd(segment, budget) : [segment],
+  );
 }
 
 export interface SubtitlePolishOutcome {
@@ -541,6 +683,7 @@ export interface SubtitlePolishOutcome {
 async function polishSubtitleText(
   paragraphs: readonly SubtitleParagraph[],
   deps: MaterialIngestDeps,
+  generateSubject: { projectPath: string; subjectKey: string } | undefined,
 ): Promise<SubtitlePolishOutcome> {
   const joined = paragraphs.map((p) => p.text).join('\n\n');
   const degrade = (reason: string): SubtitlePolishOutcome => ({
@@ -551,7 +694,9 @@ async function polishSubtitleText(
   if (!generate) return degrade('LLM 整理内核未装配');
   const segments = boxPolishSegments(paragraphs);
   if (segments.length > MAX_POLISH_SEGMENTS) {
-    return degrade(`分段数 ${segments.length} 超过上限 ${MAX_POLISH_SEGMENTS}，为避免静默截断已整体降级`);
+    return degrade(
+      `分段数 ${segments.length} 超过上限 ${MAX_POLISH_SEGMENTS}，为避免静默截断已整体降级`,
+    );
   }
   const polished: string[] = [];
   for (let i = 0; i < segments.length; i++) {
@@ -559,7 +704,13 @@ async function polishSubtitleText(
     let responseText = '';
     let finishReason: GenerationFinishReason | undefined;
     try {
-      const response = await generate({ system: SUBTITLE_POLISH_SYSTEM_PROMPT, user: segment, maxTokens: POLISH_MAX_TOKENS });
+      const response = await generate({
+        system: SUBTITLE_POLISH_SYSTEM_PROMPT,
+        user: segment,
+        maxTokens: POLISH_MAX_TOKENS,
+        requestKey: `subtitle-polish:${i}`,
+        ...(generateSubject ?? {}),
+      });
       responseText = sanitizePolishOutput(response?.text ?? '');
       finishReason = response?.finishReason;
     } catch (err) {
@@ -573,7 +724,9 @@ async function polishSubtitleText(
     // 比值法假阳性会误杀已花的 LLM 工作）；缺省（端点未回报）→ 回退既有 70% 比值法。
     if (finishReason !== undefined) {
       if (finishReason === 'length') {
-        return degrade(`第 ${i + 1}/${segments.length} 段整理因输出长度上限截断（finishReason='length'）`);
+        return degrade(
+          `第 ${i + 1}/${segments.length} 段整理因输出长度上限截断（finishReason='length'）`,
+        );
       }
     } else if (responseText.length < segment.length * POLISH_TRUNCATION_RATIO) {
       return degrade(
@@ -611,7 +764,10 @@ export const MATERIAL_LLM_FALLBACK_SYSTEM_PROMPT =
 const PROMPT_CONTEXT_MAX_CHARS = 40;
 
 /** 候选行约束式 prompt（纯函数，导出供直测）。 */
-export function buildChapterFallbackPrompt(candidates: readonly HeadingCandidate[], lines: readonly string[]): string {
+export function buildChapterFallbackPrompt(
+  candidates: readonly HeadingCandidate[],
+  lines: readonly string[],
+): string {
   const rows = candidates.map((c) => {
     const prev = (lines[c.lineIndex - 1] ?? '').trim().slice(0, PROMPT_CONTEXT_MAX_CHARS);
     const next = (lines[c.lineIndex + 1] ?? '').trim().slice(0, PROMPT_CONTEXT_MAX_CHARS);
@@ -630,7 +786,10 @@ export function buildChapterFallbackPrompt(candidates: readonly HeadingCandidate
  * （约束式契约违反 = 输出不可信，不做部分采纳——不硬给、不编位置）。合法返回去重升序；
  * 空数组 = LLM 明确判定无章界（合法诚实负判，调用方挂起处理）。
  */
-export function parseChapterFallbackResponse(raw: string, candidateLineIndexes: ReadonlySet<number>): number[] | null {
+export function parseChapterFallbackResponse(
+  raw: string,
+  candidateLineIndexes: ReadonlySet<number>,
+): number[] | null {
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
   if (start === -1 || end <= start) return null;
@@ -640,7 +799,11 @@ export function parseChapterFallbackResponse(raw: string, candidateLineIndexes: 
   } catch {
     return null;
   }
-  if (parsed === null || typeof parsed !== 'object' || !Array.isArray((parsed as { selected?: unknown }).selected)) {
+  if (
+    parsed === null ||
+    typeof parsed !== 'object' ||
+    !Array.isArray((parsed as { selected?: unknown }).selected)
+  ) {
     return null;
   }
   const out: number[] = [];
@@ -680,6 +843,7 @@ function tileBoundaries(boundaries: ChapterBoundary[], textLength: number): Chap
 async function runLlmChapterFallback(
   normalized: string,
   deps: MaterialIngestDeps,
+  generateSubject: { projectPath: string; subjectKey: string } | undefined,
 ): Promise<{ boundaries: ChapterBoundary[]; notes: string[]; llmCapped?: boolean }> {
   const candidates = extractHeadingCandidates(normalized);
   if (candidates.length > MATERIAL_LLM_CANDIDATE_BUDGET) {
@@ -692,17 +856,25 @@ async function runLlmChapterFallback(
     };
   }
   if (candidates.length === 0) {
-    return { boundaries: [], notes: ['低置信且无候选章标行，分章挂起（章界待人工校对，检索照常）。'] };
+    return {
+      boundaries: [],
+      notes: ['低置信且无候选章标行，分章挂起（章界待人工校对，检索照常）。'],
+    };
   }
   const generate = deps.generateText ?? llmCore?.generateText;
   if (!generate) {
-    return { boundaries: [], notes: ['LLM 兜底内核未装配，分章挂起（章界待人工校对，检索照常）。'] };
+    return {
+      boundaries: [],
+      notes: ['LLM 兜底内核未装配，分章挂起（章界待人工校对，检索照常）。'],
+    };
   }
   let responseText = '';
   try {
     const response = await generate({
       system: MATERIAL_LLM_FALLBACK_SYSTEM_PROMPT,
       user: buildChapterFallbackPrompt(candidates, normalized.split('\n')),
+      requestKey: 'chapter-boundaries',
+      ...(generateSubject ?? {}),
     });
     responseText = (response?.text ?? '').trim();
   } catch (err) {
@@ -714,7 +886,10 @@ async function runLlmChapterFallback(
     };
   }
   if (!responseText) {
-    return { boundaries: [], notes: ['LLM 兜底返回空回复，分章挂起（章界待人工校对，检索照常）。'] };
+    return {
+      boundaries: [],
+      notes: ['LLM 兜底返回空回复，分章挂起（章界待人工校对，检索照常）。'],
+    };
   }
   const candidateIndexes = new Set(candidates.map((c) => c.lineIndex));
   const selected = parseChapterFallbackResponse(responseText, candidateIndexes);
@@ -725,7 +900,10 @@ async function runLlmChapterFallback(
     };
   }
   if (selected.length === 0) {
-    return { boundaries: [], notes: ['LLM 判定候选行均非可靠章界，分章挂起（章界待人工校对，检索照常）。'] };
+    return {
+      boundaries: [],
+      notes: ['LLM 判定候选行均非可靠章界，分章挂起（章界待人工校对，检索照常）。'],
+    };
   }
   // 切点 = 选中行行首；段界半开区间（纯空白段跳过——mirror splitChapters 章段规则）。
   const starts = lineStartOffsets(normalized);
@@ -739,19 +917,28 @@ async function runLlmChapterFallback(
     const end = cuts[i + 1];
     if (normalized.slice(start, end).trim() === '') continue;
     const title =
-      selected.map((li) => (starts[li] === start ? titleByLineIndex.get(li) : undefined)).find((t) => t !== undefined) ??
-      null;
+      selected
+        .map((li) => (starts[li] === start ? titleByLineIndex.get(li) : undefined))
+        .find((t) => t !== undefined) ?? null;
     boundaries.push({ start, end, title: title ?? null });
   }
   return { boundaries, notes: [] };
 }
 
 /** 两段式分章分流（design §4.2）。返回 verdict（boundaries 在归一化原文基面）。 */
-async function decideChapters(normalized: string, deps: MaterialIngestDeps): Promise<ChapteringVerdict> {
+async function decideChapters(
+  normalized: string,
+  deps: MaterialIngestDeps,
+  generateSubject: { projectPath: string; subjectKey: string } | undefined,
+): Promise<ChapteringVerdict> {
   const split = splitChapters(normalized);
   if (split.confidence !== 'low') {
     return {
-      boundaries: split.chapters.map((c) => ({ start: c.charStart, end: c.charEnd, title: c.title })),
+      boundaries: split.chapters.map((c) => ({
+        start: c.charStart,
+        end: c.charEnd,
+        title: c.title,
+      })),
       method: 'regex',
       confidence: split.confidence,
       matchedFormats: split.matchedFormats,
@@ -764,11 +951,17 @@ async function decideChapters(normalized: string, deps: MaterialIngestDeps): Pro
     // 诚实标注（不拔高）。零命中才伪章直进（讲义/访谈类章标无意义，不烧调用〔F-09/F-25〕）。
     if (split.matchedFormats.length > 0) {
       return {
-        boundaries: split.chapters.map((c) => ({ start: c.charStart, end: c.charEnd, title: c.title })),
+        boundaries: split.chapters.map((c) => ({
+          start: c.charStart,
+          end: c.charEnd,
+          title: c.title,
+        })),
         method: 'regex',
         confidence: 'low',
         matchedFormats: split.matchedFormats,
-        notes: ['正则章界命中未达高置信门槛（<3 命中或大段游离），已保留正则章界并按低置信标注（如章界有误请校对派生 .md）。'],
+        notes: [
+          '正则章界命中未达高置信门槛（<3 命中或大段游离），已保留正则章界并按低置信标注（如章界有误请校对派生 .md）。',
+        ],
       };
     }
     return {
@@ -779,7 +972,7 @@ async function decideChapters(normalized: string, deps: MaterialIngestDeps): Pro
       notes: [],
     };
   }
-  const fallback = await runLlmChapterFallback(normalized, deps);
+  const fallback = await runLlmChapterFallback(normalized, deps, generateSubject);
   return {
     boundaries: fallback.boundaries,
     method: 'llm-fallback',
@@ -814,7 +1007,9 @@ export function composeDerivedText(
   const spans: Array<{ charStart: number; charEnd: number }> = [];
   let offset = 0;
   boundaries.forEach((boundary, i) => {
-    const markerLine = serializeChapterMarkers([{ index: i, title: boundary.title, method, confidence }]);
+    const markerLine = serializeChapterMarkers([
+      { index: i, title: boundary.title, method, confidence },
+    ]);
     const prefix = `${markerLine}\n\n`;
     const textStart = offset + prefix.length;
     parts.push(prefix, normalized.slice(boundary.start, boundary.end));
@@ -877,31 +1072,52 @@ export interface MarkerRebuild {
  * 正文）跳过；首标记前的正文合成前置章（method='manual'——用户删首标记 = 人工策展态）。
  * matchedFormats 不随标记存档，重建时置 []（信息性字段，原件变更重跑自动路径时恢复）。
  */
-export function rebuildChaptersFromMarkers(derived: string, markers: readonly ParsedChapterMarker[]): MarkerRebuild {
+export function rebuildChaptersFromMarkers(
+  derived: string,
+  markers: readonly ParsedChapterMarker[],
+): MarkerRebuild {
   const lines = derived.split('\n');
   const lineStarts = lineStartOffsets(derived);
   const isSkippable = (lineIndex: number) =>
-    lineIndex >= lines.length || lines[lineIndex].trim() === '' || MARKER_LINE_RE.test(lines[lineIndex].trim());
+    lineIndex >= lines.length ||
+    lines[lineIndex].trim() === '' ||
+    MARKER_LINE_RE.test(lines[lineIndex].trim());
 
   // 内容起点（首个非空非标记行）。
   let contentStartLine = 0;
   while (contentStartLine < lines.length && isSkippable(contentStartLine)) contentStartLine++;
 
-  const raw: Array<{ charStart: number; charEnd: number; title: string | null; method: MaterialChapterMethod; confidence: MaterialChapterConfidence }> = [];
+  const raw: Array<{
+    charStart: number;
+    charEnd: number;
+    title: string | null;
+    method: MaterialChapterMethod;
+    confidence: MaterialChapterConfidence;
+  }> = [];
 
   // 首标记前正文 → 前置章（人工策展态）。
   if (markers.length > 0 && contentStartLine < lines.length) {
     const firstMarkerStart = lineStarts[markers[0].lineIndex] ?? derived.length;
     const leadingStart = lineStarts[contentStartLine];
-    if (leadingStart < firstMarkerStart && derived.slice(leadingStart, firstMarkerStart).trim() !== '') {
-      raw.push({ charStart: leadingStart, charEnd: firstMarkerStart, title: null, method: 'manual', confidence: 'manual' });
+    if (
+      leadingStart < firstMarkerStart &&
+      derived.slice(leadingStart, firstMarkerStart).trim() !== ''
+    ) {
+      raw.push({
+        charStart: leadingStart,
+        charEnd: firstMarkerStart,
+        title: null,
+        method: 'manual',
+        confidence: 'manual',
+      });
     }
   }
 
   markers.forEach((marker, i) => {
     let startLine = marker.lineIndex + 1;
     while (startLine < lines.length && isSkippable(startLine)) startLine++;
-    const endOffset = i + 1 < markers.length ? lineStarts[markers[i + 1].lineIndex] : derived.length;
+    const endOffset =
+      i + 1 < markers.length ? lineStarts[markers[i + 1].lineIndex] : derived.length;
     if (startLine >= lines.length || (lineStarts[startLine] ?? derived.length) >= endOffset) return; // 空章跳过
     raw.push({
       charStart: lineStarts[startLine],
@@ -912,14 +1128,21 @@ export function rebuildChaptersFromMarkers(derived: string, markers: readonly Pa
     });
   });
 
-  const paras = mapParagraphRanges(derived, raw.map(({ charStart, charEnd }) => ({ charStart, charEnd })));
-  const chapters: RebuiltChapter[] = raw.map((c, i) => ({ ...c, paraStart: paras[i].paraStart, paraEnd: paras[i].paraEnd }));
+  const paras = mapParagraphRanges(
+    derived,
+    raw.map(({ charStart, charEnd }) => ({ charStart, charEnd })),
+  );
+  const chapters: RebuiltChapter[] = raw.map((c, i) => ({
+    ...c,
+    paraStart: paras[i].paraStart,
+    paraEnd: paras[i].paraEnd,
+  }));
   const anyManual = chapters.some((c) => c.method === 'manual');
   return {
     derived,
     chapters,
-    docMethod: anyManual ? 'manual' : markers[0]?.method ?? 'manual',
-    docConfidence: anyManual ? 'manual' : markers[0]?.confidence ?? 'low',
+    docMethod: anyManual ? 'manual' : (markers[0]?.method ?? 'manual'),
+    docConfidence: anyManual ? 'manual' : (markers[0]?.confidence ?? 'low'),
   };
 }
 
@@ -960,13 +1183,9 @@ function sha256Content(content: string): string {
 }
 
 /** 解析内核失败 reason → 摄取失败 reason（unsupported → unsupported-format；too-large-pdf → too-large）。 */
-function mapParseFailureReason(reason: 'missing' | 'empty' | 'unsupported' | 'too-large-pdf' | 'read-failed' | 'parse-failed'):
-  | 'missing'
-  | 'empty'
-  | 'unsupported-format'
-  | 'too-large'
-  | 'read-failed'
-  | 'parse-failed' {
+function mapParseFailureReason(
+  reason: 'missing' | 'empty' | 'unsupported' | 'too-large-pdf' | 'read-failed' | 'parse-failed',
+): 'missing' | 'empty' | 'unsupported-format' | 'too-large' | 'read-failed' | 'parse-failed' {
   if (reason === 'unsupported') return 'unsupported-format';
   if (reason === 'too-large-pdf') return 'too-large';
   return reason;
@@ -978,15 +1197,77 @@ function mapParseFailureReason(reason: 'missing' | 'empty' | 'unsupported' | 'to
  * 路径逃逸抛错（模式 B invariant）；其余一切失败（拒收/缺文件/坏档/扫描件/LLM 挂起）结构化
  * 返回。成功路径恒返回可 `materialSchema.parse` 的 Material 域对象（shared-contracts
  * material.test.ts 集成钉形状）。
+ *
+ * task2（2026-10-22 channel fix，blind4/auditor3）：消费字节证据缝——原实现由调用方在
+ * `await ingestMaterial(...)` 返回后哈希「当时盘上」的源文件，无法证明解析实际消费的字节
+ * （替换窗口内 A 解析→B 落盘 → 提取物 A 挂指纹 B）。现由内核在唯一读取 boundary 处
+ * reportConsumed（字幕 = 自读 buffer；五格式 = 解析内核的 parsed.sourceByteHash），wrapper
+ * 把消费证据附到成功 material（缺省时）与失败行（读取后失败）。读取前失败无指纹——绝不
+ * 事后哈希当前盘上字节冒充消费证据（default watcher/backfill 无 assertSourceCurrent 同样成立）。
  */
 export async function ingestMaterial(
   scopeInput: MaterialIngestScope,
   sourceRelPath: string,
   deps: MaterialIngestDeps = {},
 ): Promise<IngestMaterialResult> {
+  let consumed: string | undefined;
+  const result = await ingestMaterialCore(scopeInput, sourceRelPath, deps, (hash) => {
+    consumed = hash;
+  });
+  if (result.ok) {
+    if (result.material.sourceByteHash === undefined && consumed !== undefined) {
+      return { ...result, material: { ...result.material, sourceByteHash: consumed } };
+    }
+    return result;
+  }
+  if (consumed !== undefined) {
+    return { ...result, sourceByteHash: consumed };
+  }
+  return result;
+}
+
+/** 摄取内核（{@link ingestMaterial} 的直连体）：`reportConsumed` 收到消费 boundary 处的源字节指纹。 */
+async function ingestMaterialCore(
+  scopeInput: MaterialIngestScope,
+  sourceRelPath: string,
+  deps: MaterialIngestDeps,
+  reportConsumed: (hash: string) => void,
+): Promise<IngestMaterialResult> {
   const parse = deps.parse ?? parseDocumentToMarkdown;
+  let consumedSourceByteHash: string | undefined;
+  let parsedCurrent: (() => void) | undefined;
+  let previousParserExtraction = deps.previousParserExtraction;
   const now = deps.now ?? (() => new Date());
-  const onRegistered = deps.onRegistered ?? (async () => {});
+  let rawTranscript: TranscriptRevision | undefined;
+  let transcriptRef: MaterialTranscriptEvidence | undefined;
+  let mappingText: string | undefined;
+  let mappingTransformed = false;
+  const persistEvidence: PersistTranscriptEvidence =
+    deps.persistTranscriptEvidence ??
+    ((write) => {
+      if (deps.stageDerivedWrite) throw new Error('subtitle-evidence-publication-required');
+      persistTranscriptArtifact(scopeInput.materialsRoot, write, deps.assertSourceCurrent);
+    });
+  const onRegistered = async (material: Material) => {
+    if (rawTranscript && transcriptRef) {
+      material.quality.transcriptEvidence = transcriptRef;
+      if (mappingText !== undefined) {
+        try {
+          deps.assertSourceCurrent?.();
+          material.quality.transcriptEvidence = await saveTranscriptMapping(
+            rawTranscript,
+            transcriptRef,
+            mappingText,
+            mappingTransformed,
+            persistEvidence,
+          );
+        } catch (error) {
+          material.quality.parseNotes.push('字幕时间映射未保存：' + errMsg(error));
+        }
+      }
+    }
+    await deps.onRegistered?.(material);
+  };
 
   // 1) 相对路径守卫 + 白名单（三档拒收之一：unsupported-format）。
   const rel = normalizeMaterialRelPath(sourceRelPath);
@@ -1004,7 +1285,7 @@ export async function ingestMaterial(
       ok: false,
       reason: 'unsupported-format',
       rejection: 'unsupported-format',
-      error: `不支持的原料格式：${ext || '(无扩展名)'}（支持 TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT）`,
+      error: `不支持的原料格式：${ext || '(无扩展名)'}（支持 TXT / MD / DOCX / PDF / EPUB / PPTX / XLSX / CSV / TSV / HTML / SRT / ASS / VTT）`,
     };
   }
 
@@ -1052,6 +1333,9 @@ export async function ingestMaterial(
     } catch (err) {
       return { ok: false, reason: 'read-failed', error: `读取文件失败：${errMsg(err)}` };
     }
+    // 消费 boundary（字幕分支自读 buffer）：读取成功即消费（空档守卫在消费之后）。
+    const subtitleByteHash = `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
+    reportConsumed(subtitleByteHash);
     if (buffer.length === 0) {
       return { ok: false, reason: 'empty', error: `材料无可提取文本：${rel}` };
     }
@@ -1064,10 +1348,14 @@ export async function ingestMaterial(
       if (gbDecoded !== null && textReplacementCharRatio(gbDecoded) <= NON_UTF8_SUSPECT_RATIO) {
         subtitleText = gbDecoded;
         nonUtf8 = false;
-        subtitleNotes.push('字幕文件疑似 GBK/GB18030 编码：已按 GB18030 解码（如仍有乱码请转存为 UTF-8 后重新摄取）。');
+        subtitleNotes.push(
+          '字幕文件疑似 GBK/GB18030 编码：已按 GB18030 解码（如仍有乱码请转存为 UTF-8 后重新摄取）。',
+        );
       } else {
         nonUtf8 = true;
-        subtitleNotes.push('疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。');
+        subtitleNotes.push(
+          '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。',
+        );
         subtitleText = decodeTextDocument(buffer);
       }
     } else {
@@ -1076,6 +1364,28 @@ export async function ingestMaterial(
     }
     const { cues, notes } = parseSubtitle(subtitleText, subtitleFormat);
     subtitleNotes.push(...notes);
+    // Raw cues are immutable and durable BEFORE any polish/model invocation.
+    rawTranscript = createTranscriptRevision({
+      sourceByteHash: subtitleByteHash,
+      sourcePath: materialSourcePath(scopeInput.scope, rel),
+      format: subtitleFormat,
+      cues,
+      notes: subtitleNotes,
+    });
+    try {
+      deps.assertSourceCurrent?.();
+      transcriptRef = await saveRawTranscript(
+        materialIdFor(
+          scopeInput.scope,
+          materialSourcePath(scopeInput.scope, rel),
+          scopeInput.projectId ?? '',
+        ),
+        rawTranscript,
+        persistEvidence,
+      );
+    } catch (error) {
+      return { ok: false, reason: 'parse-failed', error: '原字幕证据未保存：' + errMsg(error) };
+    }
     const paragraphs = joinSubtitleCues(cues);
     const joined = paragraphs.map((p) => p.text).join('\n\n');
     if (joined.trim() === '') {
@@ -1091,16 +1401,25 @@ export async function ingestMaterial(
     parseNotes = subtitleNotes;
   } else {
     const parsed = await parse(scopeInput.materialsRoot, rel);
+    // 消费 boundary（五格式共享解析内核）：parsed.sourceByteHash 在内核唯一读取处计算——
+    // ok / 读后失败（parse-failed/scanned）都携带；读取前失败（missing/empty/unsupported/
+    // too-large-pdf/read-failed）无指纹，不冒充消费证据。
+    if (parsed.sourceByteHash !== undefined) {
+      consumedSourceByteHash = parsed.sourceByteHash;
+      reportConsumed(parsed.sourceByteHash);
+    }
     if (!parsed.ok) {
       if (parsed.reason === 'scanned') {
         return {
           ok: false,
           reason: 'scanned',
-          error: `${parsed.error}材料摄取需要可检索文本——请配置文档解析端点（设置「研究与视觉」）后重试。`,
+          error: `${parsed.error}材料摄取需要可检索文本——请在「设置 → 联网研究」启用本地 MinerU 或配置在线 MinerU API 后重试。`,
         };
       }
       return { ok: false, reason: mapParseFailureReason(parsed.reason), error: parsed.error };
     }
+    parsedCurrent = parsed.assertCurrent;
+    previousParserExtraction ??= parsed.parserBasis;
     parsedContent = parsed.content;
     via = parsed.via;
     scanned = parsed.scanned === true;
@@ -1129,6 +1448,7 @@ export async function ingestMaterial(
   let existingDerived: string | null = null;
   try {
     existingDerived = normalizeMaterialText(await readFile(derivedAbs, 'utf-8'));
+    mappingText = existingDerived;
   } catch {
     existingDerived = null; // 缺失/不可读 → 新鲜路径
   }
@@ -1144,7 +1464,11 @@ export async function ingestMaterial(
       const joinedHash = sha256Content(subtitleJoined);
       const registeredHash = await readRegisteredContentHash(
         deps,
-        materialIdFor(scopeInput.scope, materialSourcePath(scopeInput.scope, rel)),
+        materialIdFor(
+          scopeInput.scope,
+          materialSourcePath(scopeInput.scope, rel),
+          scopeInput.projectId ?? '',
+        ),
       );
       const unchanged =
         registeredHash === joinedHash ||
@@ -1164,8 +1488,8 @@ export async function ingestMaterial(
         // 正常幂等）；LLM 不可用 → 保持 REUSE 纯拼合体，降级 note 按实际状态重建（不抹除）。
         // 已整理材料（或派生含人工编辑）REUSE 不重烧——幂等不破。
         const wasDegraded = canonicalBlank(reconstructed) === canonicalBlank(normalized);
-        const generate = deps.generateText ?? llmCore?.generateText;
-        const reheat = wasDegraded && generate !== undefined;
+        const reheat = wasDegraded && (deps.generateText ?? llmCore?.generateText) !== undefined;
+        if (!reheat) mappingTransformed = !wasDegraded;
         if (markers.length > 0 && !reheat) {
           // REUSE：原件未变——沿用存档章界与已整理稿（含人工校对），不重整理不重写。
           const reuseNotes = [
@@ -1223,7 +1547,10 @@ export async function ingestMaterial(
           via,
           scanned,
           nonUtf8,
-          parseNotes: [...parseNotes, '原件未变更：沿用派生 .md 已存档的章界（人工标记优先保留）。'],
+          parseNotes: [
+            ...parseNotes,
+            '原件未变更：沿用派生 .md 已存档的章界（人工标记优先保留）。',
+          ],
           charCount: normalized.length,
           contentHash: sha256Content(normalized),
           existingDerived,
@@ -1237,12 +1564,25 @@ export async function ingestMaterial(
         // 人工编辑：**不覆写派生、保留人工内容**（outcome='reingest-skipped-manual'，note 说明
         // 确认姿势）；hash 不同（或登记缝不可用）→ 原件真变了，走既有自动路径。
         const currentHash = sha256Content(normalized);
-        const materialId = materialIdFor(scopeInput.scope, materialSourcePath(scopeInput.scope, rel));
+        const materialId = materialIdFor(
+          scopeInput.scope,
+          materialSourcePath(scopeInput.scope, rel),
+          scopeInput.projectId ?? '',
+        );
         const registeredHash = await readRegisteredContentHash(deps, materialId);
-        if (registeredHash === currentHash) {
+        const previous = previousParserExtraction;
+        const sameRawPdf =
+          format === 'pdf' &&
+          previous !== undefined &&
+          previous.sourceByteHash === consumedSourceByteHash &&
+          previous.contentHash === registeredHash;
+        const retainedBasisDiffers =
+          sameRawPdf && sha256Content(normalizeMaterialText(reconstructed)) !== registeredHash;
+        if (registeredHash === currentHash || retainedBasisDiffers) {
           // C2 防清 belt 取数：markers=0（章标记丢失/被剥）重建必零章——取既有行以便保留
           // 章界（markers>0 时重建非空，无需取）；缝未装配/零章行 → null（诚实零章现状）。
-          const registeredMaterial = markers.length === 0 ? await readRegisteredMaterialForBelt(deps, materialId) : null;
+          const registeredMaterial =
+            markers.length === 0 ? await readRegisteredMaterialForBelt(deps, materialId) : null;
           return await assembleReusedFromMarkers({
             scopeInput,
             rel,
@@ -1256,7 +1596,7 @@ export async function ingestMaterial(
               '派生 .md 含人工编辑（原件未变更）：已保留人工内容未覆写——如需按原件重摄取，请先确认并移除/改名派生 .md 后重试。',
             ],
             charCount: normalized.length,
-            contentHash: currentHash,
+            contentHash: retainedBasisDiffers ? registeredHash! : currentHash,
             existingDerived,
             registeredMaterial,
             now,
@@ -1282,13 +1622,19 @@ export async function ingestMaterial(
   //     之前（分章看到的是书面化文本）；never-throws（一切失败形态降级纯拼合，检索不断线）。
   //     整理稿段落 = LLM 输出段落（重算段落结构后整体替换 normalized 基面）。
   if (subtitleParagraphs !== null) {
-    const polished = await polishSubtitleText(subtitleParagraphs, deps);
+    // MR-3 D5：project 车道身份随缝透传（global 车道的付费资格仍来自作者 operation）。
+    const polished = await polishSubtitleText(
+      subtitleParagraphs,
+      deps,
+      materialGenerateSubject(scopeInput, rel),
+    );
     parseNotes.push(...polished.notes);
     normalized = polished.text;
+    mappingTransformed = polished.notes.some((note) => note.startsWith('字幕已书面化整理'));
   }
 
   // 6) 两段式分章 + 派生组合 + span 装配。
-  const verdict = await decideChapters(normalized, deps);
+  const verdict = await decideChapters(normalized, deps, materialGenerateSubject(scopeInput, rel));
   parseNotes.push(...verdict.notes);
 
   let derivedText: string;
@@ -1307,13 +1653,27 @@ export async function ingestMaterial(
   }
 
   // 7) 落盘（内容逐字一致则跳过——避免 watcher 自写噪声〔F-12〕）。
+  mappingText = derivedText;
   if (existingDerived !== derivedText) {
     try {
-      mkdirSync(path.dirname(derivedAbs), { recursive: true });
-      atomicWriteFileSync(derivedAbs, derivedText, 'utf-8');
+      parsedCurrent?.();
+      deps.assertSourceCurrent?.();
+      if (deps.stageDerivedWrite) deps.stageDerivedWrite(derivedAbs, derivedText);
+      else {
+        mkdirSync(path.dirname(derivedAbs), { recursive: true });
+        deps.assertSourceCurrent?.();
+        atomicWriteFileSync(derivedAbs, derivedText, 'utf-8');
+      }
     } catch (err) {
-      getLogger().warn({ err: errMsg(err), derivedRel }, 'materialIngest: derived .md write failed');
-      return { ok: false, reason: 'parse-failed', error: `派生 .md 写入失败：${derivedRel}（请检查磁盘权限后重试摄取）` };
+      getLogger().warn(
+        { err: errMsg(err), derivedRel },
+        'materialIngest: derived .md write failed',
+      );
+      return {
+        ok: false,
+        reason: 'parse-failed',
+        error: `派生 .md 写入失败：${derivedRel}（请检查磁盘权限后重试摄取）`,
+      };
     }
   }
 
@@ -1328,7 +1688,8 @@ export async function ingestMaterial(
     parseNotes,
     charCount: normalized.length,
     // 字幕材料身份 = 确定性拼合 hash（整理稿非确定不入身份——幂等门基面，design §2.3）。
-    contentHash: subtitleFormat !== null ? sha256Content(subtitleJoined) : sha256Content(normalized),
+    contentHash:
+      subtitleFormat !== null ? sha256Content(subtitleJoined) : sha256Content(normalized),
     chapters: chapterSpans.map((c, i) => ({
       index: i,
       title: c.title,
@@ -1461,16 +1822,34 @@ async function assembleReusedFromMarkers(input: ReuseAssembleInput): Promise<Ing
 /** 原件内容变更后人工章标记丢失的诚实 note（字幕/五格式共用同一文案，CR-8 抽出防漂移）。 */
 function noteManualMarkerLoss(markers: readonly ParsedChapterMarker[], parseNotes: string[]): void {
   if (markers.some((m) => m.method === 'manual')) {
-    parseNotes.push('原件内容变更后人工章标记不再保留（已知限制：内容变更回自动分章，.orison/history 有旧版快照）。');
+    parseNotes.push(
+      '原件内容变更后人工章标记不再保留（已知限制：内容变更回自动分章，.orison/history 有旧版快照）。',
+    );
   }
 }
 
+function isUninitialisedSqliteError(err: unknown): boolean {
+  const msg = errMsg(err);
+  return /database (?:connection )?is not open|connection is closed|\bnot initiali[sz]ed\b|\buninitiali[sz]ed\b|without sqlite|has no db|unowned (?:global|machine) (?:db|database)|must not open machine db|unexpected machine db|\bgetDb\b.*is not a function/i.test(
+    msg,
+  );
+}
+
 /** CR-001 登记缝读取（never-throws）：未装配/抛错 → null（退回「视为内容变更」自动路径）。 */
-async function readRegisteredContentHash(deps: MaterialIngestDeps, materialId: string): Promise<string | null> {
+async function readRegisteredContentHash(
+  deps: MaterialIngestDeps,
+  materialId: string,
+): Promise<string | null> {
   if (!deps.getRegisteredContentHash) return null;
   try {
     return await deps.getRegisteredContentHash(materialId);
-  } catch {
+  } catch (err) {
+    if (!isUninitialisedSqliteError(err)) {
+      getLogger().warn(
+        { err: errMsg(err), materialId, op: 'getRegisteredContentHash' },
+        'materialIngest: onRegistered hook failed — registry is DERIVED, watcher/backfill will heal',
+      );
+    }
     return null;
   }
 }
@@ -1479,12 +1858,21 @@ async function readRegisteredContentHash(deps: MaterialIngestDeps, materialId: s
  * C2 belt 登记缝读取（never-throws）：未装配/抛错/缺行/**零章行**（首登/挂起/failed——无可
  * 保留）→ null（belt 不触发，诚实零章现状）。零章判空在缝侧收口，调用方不重复判。
  */
-async function readRegisteredMaterialForBelt(deps: MaterialIngestDeps, materialId: string): Promise<Material | null> {
+async function readRegisteredMaterialForBelt(
+  deps: MaterialIngestDeps,
+  materialId: string,
+): Promise<Material | null> {
   if (!deps.getRegisteredMaterial) return null;
   try {
     const row = await deps.getRegisteredMaterial(materialId);
     return row !== null && row.chapters.length > 0 ? row : null;
-  } catch {
+  } catch (err) {
+    if (!isUninitialisedSqliteError(err)) {
+      getLogger().warn(
+        { err: errMsg(err), materialId, op: 'getRegisteredMaterial' },
+        'materialIngest: onRegistered hook failed — registry is DERIVED, watcher/backfill will heal',
+      );
+    }
     return null;
   }
 }
@@ -1514,7 +1902,11 @@ interface AssembleInput {
 function assembleMaterial(input: AssembleInput): Material {
   const stem = path.posix.basename(input.rel, path.posix.extname(input.rel));
   return {
-    materialId: materialIdFor(input.scopeInput.scope, materialSourcePath(input.scopeInput.scope, input.rel)),
+    materialId: materialIdFor(
+      input.scopeInput.scope,
+      materialSourcePath(input.scopeInput.scope, input.rel),
+      input.scopeInput.projectId ?? '',
+    ),
     scope: input.scopeInput.scope,
     projectId: input.scopeInput.projectId,
     kind: 'prose',
@@ -1545,6 +1937,8 @@ function assembleMaterial(input: AssembleInput): Material {
     chunkSpans: [], // 索引时回填（Wave C materialIndexer，F-02——与登记更新同事务）
     contentHash: input.contentHash,
     status:
-      input.chapterDetection.method === 'llm-fallback' && input.chapters.length === 0 ? 'low-confidence' : 'ready',
+      input.chapterDetection.method === 'llm-fallback' && input.chapters.length === 0
+        ? 'low-confidence'
+        : 'ready',
   };
 }

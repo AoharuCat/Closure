@@ -30,7 +30,9 @@ describe('agent port configuration', () => {
   });
 
   it('loads the tracked agent env file in dev instead of the ignored local env file', () => {
-    const packageJson = JSON.parse(readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')) as {
+    const packageJson = JSON.parse(
+      readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'),
+    ) as {
       scripts: Record<string, string>;
     };
 

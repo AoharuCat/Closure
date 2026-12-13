@@ -1,0 +1,460 @@
+# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
+
+cocreation:
+  common:
+    actionFailed: 操作に失敗しました。しばらくしてからもう一度お試しください
+    back: 戻る
+    bridgeUnavailableDesc: この共創機能を使用するには、まずローカルの作品プロジェクトを開いてください。
+    bridgeUnavailableTitle: 共創カーネルが利用できません
+    cancel: キャンセル
+    chapterNumber: 第 {order} 章
+    close: 閉じる
+    collapse: 折りたたむ
+    delete: 削除
+    expand: 展開
+    loadFailed: 読み込みに失敗しました
+    loading: 読み込み中…
+    openModelSettings: モデル設定を開く
+    refresh: 更新
+    save: 保存
+    saving: 保存中…
+    track:
+      adult_only: 成人専用トラック
+      all_ages: 全年齢トラック
+      dual_track_adult: デュアルトラック（成人ビュー）
+      dual_track_public: デュアルトラック（公開ビュー）
+  entry:
+    drawMode: Draw マルチ候補ドロー
+    finalContextInspector: 5スロット文脈インスペクタ
+    foreshadowGantt: 全編伏線ガントチャート
+    recallPreview: 0-LLM リコールプレビュー
+    safeRename: 全編セーフリネーム
+    safeRenameTooltip: 競合ガードとワンクリック取り消し付きで、章や設定を横断して安全に名称変更します
+    styleLearning: 改稿文体学習
+    volumeRetrospective: 巻末振り返り・POV監査
+    writingMenu: 共創ツール
+    writingMenuTooltip: 文体学習、0-LLMリコールプレビュー、伏線ガントチャート、巻末振り返り、Drawモードを開く
+  style:
+    afterTextLabel: 著者決定稿
+    afterTextPlaceholder: 修正後の決定稿を貼り付けまたは入力…
+    approve: 採用
+    authorNoteLabel: 改稿メモ（任意）
+    authorNotePlaceholder: 例：心理の要約文を削り、仕草や動作で見せる
+    beforeTextLabel: AI 初稿
+    beforeTextPlaceholder: AIが生成した元の初稿を貼り付けまたは入力…
+    chapterTitleLabel: 出典の章
+    chapterTitlePlaceholder: 例：第12章 雨夜の対峙
+    charRatioBadge: 文字数比 {ratio}x
+    deleteConfirmMessage: このサンプルはプロジェクトの文体ライブラリから完全に削除されます。
+    deleteConfirmTitle: この文体サンプルを削除しますか？
+    emptyDesc: AI初稿を修正したビフォー・アフターを記録すると、あなたのテンポや脱AI臭の好みを自動抽出します。
+    emptyTitle: 文体学習サンプルはまだありません
+    filter:
+      all: すべて
+      approved: 採用済み
+      pending: 審査待ち
+      rejected: 却下済み
+    formValidationEmpty: AI初稿と著者決定稿の両方を入力してください。
+    hideFewShot: 注入プロンプトを隠す
+    kpi:
+      approved: 採用サンプル
+      charRatio: 平均文字数比
+      pending: 審査待ち
+      slopReduction: AI臭低減幅
+    modelStandbyHint: 有効なテキストモデルがまだ設定されていません。オフラインで改稿サンプルの記録と審査を行え、モデル設定後に自動で執筆へ反映されます。
+    notePrefix: 著者メモ：{note}
+    previewFewShot: 注入プロンプトをプレビュー
+    profileTitle: 作品の文体プロファイル
+    recordButton: サンプルを記録
+    recordFormTitle: 改稿比較を手動記録
+    recordHint: 差分箇所と定量特徴のみをローカルで無料計算して抽出します。
+    reject: 却下
+    sampleCount: 全 {count} 件のサンプル
+    slopDropBadge: AI臭 -{value}
+    status:
+      approved: 採用済み
+      pending: 審査待ち
+      rejected: 却下済み
+    submitRecord: 審査待ちサンプルとして保存
+    subtitle: 著者の実際の改稿差分から文体の好みを抽出し、採用分を以降の執筆へ反映します
+    title: 改稿文体学習
+    toast:
+      approve: サンプルを採用しました。今後の文体注入に反映されます
+      delete: 文体サンプルを削除しました
+      noDiff: 初稿と決定稿に差分がないため記録されませんでした
+      note: サンプルメモを更新しました
+      recorded: 改稿サンプルを記録しました。審査をお待ちください
+      reject: このサンプルを却下しました
+    trait:
+      crispSentences: 短文と切れ味のあるテンポを好む
+      expandedDetail: 五感の描写と具体的な動作の加筆を好む
+      flowingSentences: ゆったりと伸びやかな長文描写を好む
+      moreDialogue: 会話と掛け合いで物語を進める傾向
+      reducedAiSlop: AI特有の定型句や抽象的な締めを積極的に削る
+      restrainedNarration: 抑制された語りと行間の余白を好む
+      tighterProse: 冗長な言葉を削り簡潔に引き締める傾向
+    untitledSample: 無題のサンプル
+  recall:
+    assembledPromptTitle: 4層結合コンテキストプレビュー
+    backfilledTitle: 欠落補完項目（{count}）
+    budgetLabel: コンテキスト予算上限
+    budgetOption: "{tokens} Tokens"
+    channel:
+      fts5: FTS5 語彙検索
+      storyGraph: StoryGraph グラフ
+      vecPrimary: 主意味ベクトル
+      vecResidual: 残差意味ベクトル
+    channelsTitle: 3系統直交リコール分布
+    delimitersBalanced: 区切り記号バランス正常
+    delimitersUnbalanced: 区切り記号要確認
+    excludedBadge: 地平線／トラック除外 {count} 件
+    graphFallback: グラフフォールバック稼働中
+    hitsTitle: ヒット断片（{count}）
+    horizonChapterOption: 第 {order} 章 · {title}
+    horizonLabel: 章の時間地平線（ネタバレ防止上限）
+    idleDesc: 人物・小道具・伏線のキーワードを入力し、LLM費用0で3系統リコールと4層予算を即時確認できます。
+    idleTitle: リコールプレビューの準備完了
+    llmCallsCount: モデル呼出 {count} 回
+    noHits: 現在のクエリと時間地平線に一致する断片はありません。
+    queryLabel: リコール検索語
+    queryPlaceholder: キャラ名、重要アイテム、伏線や場面キーワードを入力…
+    rrfScore: RRF {score}
+    runPreview: 0費用で今すぐプレビュー
+    subtitle: FTS5／意味ベクトル／StoryGraphの3系統リコールとネタバレ防止地平線をリアルタイム確認
+    tier:
+      L0: L0 コア骨格
+      L1: L1 設定カード
+      L2: L2 直近の章
+      L3: L3 戦術リコール
+    tiersTitle: 4層トークン予算配分
+    title: 0-LLM リコールプレビュー
+    totalTokensBadge: 推定 {tokens} Tokens
+    trackBadge: トラック：{track}
+    truncated: 切り詰め済み
+    zeroCostHint: ローカル索引のみでリアルタイムにシミュレーションするため、モデル課金は発生しません。
+    zeroLlmBadge: 0-LLM 無料
+  inspector:
+    clearAction: スロットを空にする
+    clearConfirmMessage: 現在セッションのメモリ上にあるコンテキストスナップショットを消去します（会話履歴は保持されます）。
+    clearConfirmTitle: コンテキストスロットを空にしますか？
+    emptyDesc: 対話やツール実行を行うと、直近 {maxSlots} ターン分の機密除去済み最終コンテキストがメモリに保持されます。
+    emptyTitle: コンテキストスナップショットはまだありません
+    kpi:
+      compaction: 圧縮エポック
+      redactions: 機密マスク件数
+      tokens: 推定／ウィンドウ上限
+      utilization: コンテキスト使用率
+    noSessionDesc: プロジェクトを開き、アクティブなアシスタントセッションを選択してください。
+    noSessionTitle: 検査可能なセッションがありません
+    payloadTitle: モデルへ送信された機密除去済み最終ペイロード
+    prunedTitle: このターンで刈り込まれた項目（{count}）
+    sanitizedBadge: 認証情報マスク済み
+    savedTokens: -{tokens} Tokens 節約
+    slotLabel: "スロット #{seq} · {percent}%"
+    slotsAria: 直近のコンテキストスナップショットスロット
+    subtitle: モデルへ実際に送信された直近 {maxSlots} ターンの文脈スナップショットと階層予算をリングバッファで保持
+    tierBreakdownTitle: 4層予算割合と項目内訳
+    tierStat: "{tokens} Tokens（{percent}%）· {items} 件"
+    title: 5スロット FinalContext インスペクタ
+    toast:
+      cleared: 現在のセッションのコンテキストスロットを消去しました
+    turnMeta: ターン {turnId} · SHA {sha}
+  foreshadow:
+    addButton: 伏線・情報差を追加
+    badge:
+      dueSoon: 期限間近 {count}
+      infoGap: 情報差 {count}
+      overdue: 回収超過 {count}
+    currentCursor: 現在 第 {order} 章
+    deadlineNote: 回収期限目安：第 {chapter} 章
+    detailLine: 第 {start} 章 → 第 {end} 章（スパン {span} 章）
+    emptyDesc: 張った伏線、読者への約束、キャラ間の情報差を登録すると、純CSSタイムラインで一覧管理できます。
+    emptyTitle: 伏線・情報差はまだ登録されていません
+    field:
+      deadlineChapter: 回収予定の章（任意）
+      deadlinePlaceholder: 例：25
+      holderCharacter: 知っているキャラ（情報差）
+      holderPlaceholder: この秘密／情報差を握る人物は？
+      kind: 種別
+      plantedChapter: 設置した章番号
+      status: 現在の状態
+      summary: 概要（任意）
+      summaryPlaceholder: 仕込みの詳細や回収プランをメモ…
+      title: タイトル
+      titlePlaceholder: 例：毒茶の印／失われた銀の鍵
+    footer:
+      clear: 現在の章に緊急の伏線や期限超過の約束はありません
+      dueSoonPart: 期限間近 {count} 件
+      infoGapPart: 有効な情報差 {count} 件
+      openTooltip: クリックして全編伏線ガントチャートを開く
+      overduePart: 未回収超過 {count} 件
+      withTop: "{summary} · 注目：{title}"
+      withTopAndHolder: "{summary} · 注目：{title}（既知：{holder}）"
+    formHint: プロジェクトの SQLite 整合性台帳へ保存され、レーティング軌道とロック保護の対象になります。
+    formTitle: 伏線／情報差を登録
+    ganttSubtitle: 純CSSの章スイムレーンで未回収伏線とキャラ情報差を一目で把握
+    ganttTitle: 全編伏線ガントチャート
+    holderBadge: 既知：{name}
+    kind:
+      foreshadow: 伏線
+      info_gap: 情報差
+      mystery: 謎・ミステリー
+      promise: 読者への約束
+    legend:
+      infoGap: 情報差
+      overdue: 超過中
+      planted: 設置済み
+      resolved: 回収済み
+    spanLabel: Ch.{start}–{end}
+    status:
+      abandoned: 破棄済み
+      echoed: 再言及済み
+      overdue: 超過中
+      planted: 設置済み
+      resolved: 回収済み
+    threadColumn: 伏線スレッド
+    toast:
+      saved: 伏線スレッドを保存しました
+  retro:
+    buildButton: この巻の振り返りを生成
+    carryOverCount: "{count} 件を引き継ぎ"
+    field:
+      endChapter: 終了章
+      startChapter: 開始章
+      volumeIndex: 巻番号
+      volumeTitle: 巻タイトル（任意）
+      volumeTitlePlaceholder: 例：第1巻 潜龍の章
+    growthTitle: この巻でのキャラ状態推移
+    handoffTitle: 次巻冒頭引き継ぎパックのプレビュー
+    kpi:
+      fulfillment: 約束回収率
+      growthCount: キャラ変化数
+      infoGaps: 未解消の情報差
+      unresolved: 未回収の伏線
+    loadNextOpening: 次巻冒頭パックをプレビュー
+    nextOpeningTitle: 第 {volume} 巻 冒頭引き継ぎコンテキスト
+    pacing:
+      empty: この巻範囲にアーカイブ済みの章文字数データはまだありません。
+      summary: 全 {chapterCount} 章、平均 {avgWordCountPerChapter} 文字（範囲 {minWordCount}–{maxWordCount} 文字）、未回収スレッド {unresolvedThreadCount} 件。
+    pacingTitle: 構造化テンポ評価
+    subtitle: 未回収伏線、キャラ状態変化、約束回収率、次巻冒頭引き継ぎパックを一括集計
+    title: 巻末振り返り・整合性監査
+    toast:
+      built: 巻末振り返りレポートを生成・保存しました
+      noOpeningContext: 前巻から引き継げる冒頭コンテキストが見つかりませんでした
+    unresolvedListTitle: 次巻へ引き継ぐ未回収スレッド
+  pov:
+    chapterTextLabel: 監査対象の章本文
+    chapterTextPlaceholder: 視点漏れをチェックしたい本文を貼り付け…
+    characterLabel: キャラクター名
+    characterPlaceholder: 例：林墨
+    checkedSummary: "{checked} 件の認知主張を検証し、未特定引用 {skipped} 件をスキップしました。"
+    knowledgeKeyLabel: 知識キー
+    knowledgeKeyPlaceholder: 例：poison_source
+    leakTitle: "{count} 件の POV 神視点ネタバレ違反を検出"
+    leakType:
+      mistaken-belief-violation: 誤認状態との矛盾
+      unacquired-knowledge: 未取得情報の先行漏洩
+    passTitle: POV 神視点ネタバレは検出されませんでした
+    quoteLabel: 原文引用（任意）
+    quotePlaceholder: 空欄の場合、章本文から抜粋して検証します
+    runButton: 4動詞 POV 監査を実行
+    subtitle: 現在章の地平線におけるキャラの既知／未知／誤認境界に基づき、神視点のネタバレを防ぎます。
+    title: 4動詞 POV 神視点ネタバレ監査
+  draw:
+    addDirection: 方向を追加
+    adoptAction: この案を採用して書き込む
+    adoptConfirmMessage: 候補「{label}」を採用して対象章へ書き込みます。他の候補は破棄されます。続行しますか？
+    adoptConfirmTitle: この候補稿を採用しますか？
+    adoptedLabel: 採用・書き込み済み
+    avgSentence: 平均文長 {value} 字
+    basePromptLabel: シーン基本指示
+    basePromptPlaceholder: この場面の核心となる対立、登場人物、展開ビートを記入…
+    charsBadge: "{count} 字"
+    defaultChapterPrompt: 「{title}」に向けて複数方向の候補本文を生成し、前後の連続性と人物の口調を保ちます。
+    dialogueRatio: 会話率 {percent}%
+    directionLabelAria: 方向 {index} の名前
+    directionLabelPlaceholder: 方向名
+    directionStyleAria: 方向 {index} の文体指示
+    directionStylePlaceholder: 文体・テンポの方針を入力…
+    directionsTitle: ドロー方向設定（{count}/10）
+    errorBadge: 生成失敗
+    generating: 候補を並列生成中…
+    generatingDesc: "{count} 方向のテキスト候補を並列生成しています。しばらくお待ちください…"
+    latencyMs: "{ms} ms"
+    noModelBadge: テキストモデル未設定
+    noModelDesc: Draw モードを使うには、モデル設定でテキストモデルを1つ以上有効にしてください。
+    noModelTitle: 利用可能なテキストモデルが見つかりません
+    preset:
+      atmosphereLabel: 情緒・没入
+      atmospherePrompt: 五感描写・情景の余韻・行間を重視し、直接的な説明を避ける。
+      dialogueLabel: 会話の応酬
+      dialoguePrompt: 緊張感ある会話と裏の意味で駆け引きを進め、動作描写は鋭く絞る。
+      extraLabel: 方向 {index}
+      extraPrompt: 異なる語り口やテンポでの展開を試みる。
+      tensionLabel: 緊迫・高テンポ
+      tensionPrompt: 文を短くしてテンポを上げ、目の前の衝突と切迫感に集中する。
+    removeDirection: この方向を削除
+    resultsTitle: 候補比較（{count} 案）
+    runButton: "{count} 案を同時ドロー"
+    subtitle: 2〜10案のマルチ方向ドロー、冒頭アリーナ盲目ランキング、同一テーマ3シーン演出に対応し、採用・融合・再生成が可能
+    textOnlyBadge: テキスト専用 · 画像生成なし
+    title: Draw Mode マルチ候補比較
+    toast:
+      adopted: 「{label}」を採用して書き込みました（{chars} 字）
+    winnerBadge: 採用案
+    targetChapterLabel: 書き込み先の章
+    targetChapterPlaceholder: 書き込み先の章を選択してください
+    noTargetChapterHint: このプロジェクトにはまだ利用可能な章ファイルがありません。候補を採用する前に章を作成してください。
+    arena:
+      modeAria: ドローモード切替
+      modeStandard: 標準ドロー
+      modeOpening: 冒頭アリーナ
+      modeScenarioPivot: 同一テーマ3シーン
+      variantCountLabel: 候補数
+      variantCountOption: "{count} 案候補"
+      openingModeHint: 初期設定で5つの直交する冒頭戦略と定型表現ブラックリストを有効化し、全編プロット・文体・作者の好みを自動注入して、盲目ランキングと第1〜3章連載基準スコアを算出します。
+      antiClicheLabel: 追加の定型表現NGワード（任意・カンマ区切り）
+      antiClichePlaceholder: 例：息を呑む、口角がわずかに上がる、瞳孔が大きく開く…
+      directorPresetsTitle: 監督ステージング制約（任意）
+      selectedCount: "{count}/4 選択中"
+      preset:
+        lower_volume_undercurrent: 抑制トーン・暗流
+        zero_psych_pure_action: 心理描写なし・純動作
+        foil_noise_buffer: 脇役の雑音クッション
+        moving_stage: 移動ステージ
+      optionalConstraintsToggle: 状況アンカー制約（時空 / 関係性 / 小道具 / 感覚）
+      optionalConstraintsHeader: 同一テーマ3シーン 状況アンカー
+      optTimeSpace: 時空座標
+      optTimeSpacePlaceholder: 例：雨の夜の待合室、終電発車の10分前
+      optRelationshipPressure: 関係性の緊張
+      optRelationshipPressurePlaceholder: 例：表向きは礼儀正しい元相棒同士が互いに切り札を隠している
+      optCorePropOrSecret: 核となる小道具・秘密
+      optCorePropOrSecretPlaceholder: 例：ポケットの中で針が止まったままの真鍮の懐中時計
+      optSensoryAnchor: 五感アンカー
+      optSensoryAnchorPlaceholder: 例：濡れた鉄錆の匂いと蛍光灯の低い唸り音
+      cancelRun: 今回の生成を中止
+      cancelledToast: 現在の候補生成をキャンセルしました
+      autoCreateCh1Hint: 現在この作品には章がありません。冒頭アリーナで採用すると第1章を自動作成してアウトラインと紐づけます。
+      adoptCreateCh1Action: 採用して第1章を作成
+      rankingBlindPairwise: 一対比較 盲目ランキング
+      rankingRubricRank: 連載基準・文体ランク
+      groundedBadge: 作品設定・文体を反映済み
+      sortByRank: 盲目ランク順に並べ替え
+      sideBySideCompare: 並べて比較
+      pickForCompareOrHybrid: 「{label}」を比較または融合候補として選択
+      rankBadge: "盲目 #{rank}"
+      signingScoreBadge: 連載 {score} 点
+      hybridAction: ハイブリッド融合（{count}）
+      hybridTitle: 複数案ハイブリッド融合
+      hybridSelectedBadge: "{count} 案選択中（2案以上必要）"
+      hybridInstructionsLabel: 融合・取捨選択の指示（任意）
+      hybridInstructionsPlaceholder: 例：案1のサスペンスある冒頭を採用し、案3の硬質な会話テンポへ繋ぐ…
+      hybridHint: 2案以上の候補を選ぶと、長所を掛け合わせた1案へ統合し対象章へアトミックに書き込みます。
+      hybridSubmit: 融合して対象章へ書き込む
+      hybridSuccessToast: 複数案を融合して書き込みました（{chars} 字）
+      critiqueAction: 批評して再ドロー
+      critiqueTitle: 批評フィードバック → 好みに記憶して再ドロー
+      critiqueLabel: 今回の不満点 / 次の生成への改善指示
+      critiquePlaceholder: 例：冒頭の説明がくどく内面描写が多すぎる。行動と違和感のディテールから直接物語に入れてほしい…
+      positiveReplacementLabel: 望ましい代替方向（任意）
+      positiveReplacementPlaceholder: 例：冒頭150字で具体的な衝突アクションと五感の対比を打ち出す
+      critiqueHint: 送信するとこの指摘が執筆好みメモリに保存され、新しい条件でただちに再ドローを実行します。
+      critiqueSubmit: 好みに記憶して再ドロー
+      critiqueRegenToast: フィードバックを記憶し、新しい候補ラウンドを生成しました
+      critiqueSavedNotice: 執筆の好みを記憶しました：{summary}
+  rename:
+    blockersTitle: 阻害要因があるため名称変更を実行できません
+    committedSummary: 「{oldName}」を「{newName}」へトランザクション置換し、{files} ファイルを更新しました。
+    committedTitle: 全編セーフリネームが完了しました
+    currentNameBadge: 現在の名称：{name}
+    diag:
+      emptyName: 新しい名称を入力してください。
+      lockedCard: 設定カード「{oldName}」はロックされているため直接変更できません。
+      lockedGraphNode: 相関図ノード（{nodeId}）がロックされています。先にロックを解除してください。
+      manualReviewItems: 他の設定カード本文内に旧名称の言及が {count} 件あります。後ほど手動確認をおすすめします。
+      newNameCollision: 新名称「{newName}」は既存の {count} 枚のエンティティカードと重複しています。別の名称を指定してください。
+      oldNameCollision: 旧名称「{oldName}」が他の {count} 枚のカードと重複しているため、誤置換防止のため自動変更を停止しました。
+      sameName: 新しい名称は現在の名称「{name}」と同じです。
+      sandboxReadonly: サンプル作品のサンドボックスは読み取り専用のため、全編リネームは実行できません。
+      siblingCardMention: 別の設定カードの説明文で旧名称に言及あり
+      snapshotsKeepHistory: 過去のスナップショットと監査ログは改ざん防止のため変更前の名称を保持します。
+    entitySelectLabel: 対象エンティティを選択
+    executeAction: トランザクション置換を実行
+    fileChangesTitle: 影響ファイルのプレビュー（{count} 件）
+    hitsCount: "{count} 箇所置換"
+    kpi:
+      chapterHits: 章本文の該当数
+      files: 対象ファイル数
+      manualReview: 手動確認候補
+    newNameLabel: 新しい名称
+    newNamePlaceholder: 正式な新名称を入力…
+    noEntitiesDesc: 先に設定ページで人物・場所・アイテムなどのエンティティカードを1枚以上作成してください。
+    noEntitiesTitle: 名前変更可能なエンティティがありません
+    patchIdLabel: メインプロセス取消ID：{patchId}
+    previewAction: 影響範囲をプレビュー
+    scanning: 全編の章本文と設定索引をスキャン中…
+    step:
+      committed: 完了・取り消し
+      configure: 選択と入力
+      preview: 影響プレビュー・競合検証
+    step1Hint: プレビューは読み取り専用でファイルを変更しません。本番実行はCAS整合性検証とワンクリック取り消し付きです。
+    stepperAria: セーフリネーム手順
+    subtitle: 章本文・設定文書・相関図を語境界保護付きで一括置換し、ワンクリックで元に戻せます
+    title: 全編セーフ・エンティティリネーム
+    toast:
+      executed: "{files} ファイルを安全に更新しました（計 {replacements} 箇所置換）"
+      undoComplete: リネームを完全に取り消し、{restored} ファイルを復元しました
+      undoPartial: "{restored} ファイルを復元し、手動編集済みの {skipped} ファイルを安全に保護しました"
+    undoAction: このリネームを取り消す
+    undoCardTitle: ワンクリック・トランザクション取り消し
+    undoResultSummary: 取り消し結果：{restored} 件復元、{skipped} 件を安全にスキップ。
+    warningsTitle: 注意事項
+  turnUndo:
+    button: このターンの書き込みを取消（{count}）
+    confirmAction: 逆順取り消しを実行
+    confirmMessage: このターンでアシスタントが書き込んだ {count} 件のファイル変更を逆順で安全に取り消します。その後に手動編集したファイルは上書き防止のため自動的にスキップされます。
+    confirmTitle: このターン全体を逆順で取り消しますか？
+    skipNoticeDesc: 以下のファイルはこのターン後に手動編集されたかディスク状態が変化しているため、変更を守るため上書きをスキップしました：
+    skipNoticeTitle: "{skipped} ファイルを上書き保護しました（{restored} 件を安全に復元）"
+    skipReason:
+      target-missing-on-disk: ディスク上にファイルが存在しません
+      user-modified-after-turn: ターン後に手動編集済み
+    toast:
+      allRestored: このターンの {count} 件のファイル書き込みを逆順で完全復元しました
+      failed: "{count} ファイルの復元に失敗しました。ファイル権限を確認してください"
+      partialWithSkips: "{restored} ファイルを復元し、後から変更された {skipped} ファイルを安全にスキップしました"
+    tooltip: このターンの {count} 件のファイル書き込みを逆順で安全に取り消します
+  errors:
+    permissionDenied: 現在のセッション権限ではこの書き込み操作が許可されていません。書き込み可能モードに切り替えるか、著者ワークスペースから再試行してください。
+    showcaseWriteDenied: デモサンドボックス（00000）は読み取り専用保護のため、この書き込みはブロックされました。
+    showcaseBillingDenied: デモサンドボックス（00000）では課金対象のモデル呼び出しが禁止されています。
+    ratingTrackBlocked: 現在のレーティング軌道安全ルールにより、この操作はブロックされました。
+    drawTargetRequired: この候補稿を採用する前に、有効な書き込み先の章ファイルを選択してください。
+    bridgeUnavailable: ローカル共創カーネルサービスに接続できません。プロジェクトが正しく開かれているか確認してください。
+  enums:
+    entityKind:
+      character: キャラクター
+      location: 場所
+      prop: 小道具
+      organization: 勢力・組織
+      lore: 世界観設定
+      rule: ルール
+      codex: 用語集
+      unknown: エンティティ
+    targetKind:
+      projectYaml: プロジェクトYAML
+      chapterMd: 章本文
+      settingMd: 設定ドキュメント
+      chapter: 章
+      memory: 物語メモリ
+      other: プロジェクトファイル
+    pruneReason:
+      budget: トークン予算上限超過
+      horizon: ネタバレ防止の章地平線外
+      ratingTrack: レーティング軌道で除外
+      duplicate: 重複項目を除外
+      covered: 本文コンテキストに含まれ済み
+      stale: 古いコンテキストを除外
+      compacted: 圧縮・統合済み
+      other: ポリシーにより除外

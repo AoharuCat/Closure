@@ -1,0 +1,74 @@
+.closure-portrait {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  object-fit: contain;
+  animation: closure-fade-rise var(--duration-slower) var(--curve-decelerate-mid) both;
+}
+
+.closure-portrait--hero {
+  max-width: 100%;
+  max-height: 100%;
+  object-position: bottom center;
+  mask-image:
+    linear-gradient(to top, transparent, var(--primary) 18%),
+    linear-gradient(var(--portrait-fade-direction, to right), transparent, var(--primary) 12%);
+  mask-composite: intersect;
+}
+
+.closure-portrait--hero.closure-portrait--left {
+  --portrait-fade-direction: to left;
+}
+
+.closure-portrait--backdrop {
+  position: absolute;
+  bottom: 0;
+  height: min(88%, 720px);
+  width: auto;
+  max-width: 55%;
+  opacity: var(--portrait-backdrop-opacity);
+  object-position: bottom;
+  z-index: 0;
+  mask-image:
+    linear-gradient(to top, transparent, var(--primary) 22%),
+    linear-gradient(var(--portrait-fade-direction, to right), transparent, var(--primary) 45%);
+  mask-composite: intersect;
+  animation-name: closure-portrait-backdrop-in;
+}
+
+.closure-portrait--backdrop.closure-portrait--right {
+  right: 0;
+}
+.closure-portrait--backdrop.closure-portrait--left {
+  left: 0;
+  --portrait-fade-direction: to left;
+}
+
+@keyframes closure-portrait-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: var(--portrait-backdrop-opacity);
+  }
+}
+
+html[data-theme="dark"] .closure-portrait--backdrop {
+  --portrait-backdrop-opacity: var(--portrait-backdrop-opacity-dark);
+}
+
+html[data-wallpaper] .closure-portrait--backdrop {
+  display: none;
+}
+
+@container (max-width: 640px) {
+  .closure-portrait--backdrop {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .closure-portrait {
+    display: none;
+  }
+}

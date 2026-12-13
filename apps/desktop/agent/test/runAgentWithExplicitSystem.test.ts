@@ -34,7 +34,7 @@ describe('WorkflowRuntime.runAgentWithExplicitSystem（Story 4.5 WP3a）', () =>
   });
 
   async function makeRuntime(generate: ReturnType<typeof vi.fn<GenerateFn>>) {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     return createWorkflowRuntime({ generate });
   }
 
@@ -51,7 +51,12 @@ describe('WorkflowRuntime.runAgentWithExplicitSystem（Story 4.5 WP3a）', () =>
     // chapterTask/researchBrief/ammo）。本测试验 runAgentWithExplicitSystem 机制（yaml 真加载 + vars 渲染
     // + 返 content），资料员生产消费走 research-verifier 子循环（writer 节点内），不经此 seam。
     const RETRIEVAL_OUTPUT = JSON.stringify({
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
@@ -78,7 +83,13 @@ describe('WorkflowRuntime.runAgentWithExplicitSystem（Story 4.5 WP3a）', () =>
         chapterTask: JSON.stringify({ episodeId: 'ep_cast_1', goal: '抵达 B 城' }),
         researchBrief: JSON.stringify({
           plan: '对峙收束',
-          entries: [{ ref: 'char-lin', kind: 'asset', key_facts: [{ fact: '林昭左臂旧伤', source: '人物卡' }] }],
+          entries: [
+            {
+              ref: 'char-lin',
+              kind: 'asset',
+              key_facts: [{ fact: '林昭左臂旧伤', source: '人物卡' }],
+            },
+          ],
           issues: [],
           execution_plan: [],
           deviations: [],
@@ -155,5 +166,68 @@ describe('WorkflowRuntime.runAgentWithExplicitSystem（Story 4.5 WP3a）', () =>
     );
 
     expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('P1-3：父会话处于 readonly 交互态时，显式白名单派发 story-planner-agent 保留只读工具并拦截写/Diff 工具', async () => {
+    const { registerBuiltinTools } = await import('../src/tool/builtin');
+    registerBuiltinTools();
+    const { buildStoryPlannerVars, STORY_PLANNER_ALLOWED_TOOLS, STORY_PLANNER_ROLE } = await import(
+      '../src/tool/dispatch-planners'
+    );
+
+    let capturedSystem = '';
+    let capturedToolIds: string[] = [];
+    const generate = vi.fn<GenerateFn>(async (_msgs, sys, tools) => {
+      capturedSystem = sys;
+      capturedToolIds = tools.map((t) => t.id);
+      return { content: '总大纲草案已完成', finishReason: 'stop' };
+    });
+    const runtime = await makeRuntime(generate);
+    const { updateSessionPermissionMode } = await import('../src/agent/session');
+    const readonlyParent = runtime.createSession({
+      agentName: 'leader',
+      projectPath,
+      mode: 'readonly',
+    });
+    updateSessionPermissionMode(readonlyParent.id, 'readonly');
+
+    await runtime.runAgentWithExplicitSystem(
+      readonlyParent.id,
+      STORY_PLANNER_ROLE,
+      buildStoryPlannerVars('规划一卷', {}),
+      { allowedTools: [...STORY_PLANNER_ALLOWED_TOOLS] },
+    );
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(capturedSystem).not.toContain('当前子代理未挂载任何工具');
+    expect(capturedToolIds).toContain('build_world_snapshot');
+    expect(capturedToolIds).toContain('diagnose_impacts');
+    expect(capturedToolIds).not.toContain('outline_update');
+    expect(capturedToolIds).not.toContain('scene_graph_update');
+    expect(capturedSystem).toContain('暂未挂载，请勿调用它们');
+
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const { scriptedNativePorts } = await import('./scriptedNativeFixtures');
+    const execRuntime = createWorkflowRuntime({
+      generate,
+      nativeDialogue: {
+        ...scriptedNativePorts(generate),
+        readNativeWorkbenchPolicy: vi.fn(async () => 'execution' as const),
+      },
+    });
+    const execParent = execRuntime.createSession({
+      agentName: 'leader',
+      projectPath,
+      mode: 'execution',
+    });
+    updateSessionPermissionMode(execParent.id, 'execution');
+    await execRuntime.runAgentWithExplicitSystem(
+      execParent.id,
+      STORY_PLANNER_ROLE,
+      buildStoryPlannerVars('规划一卷', {}),
+      { allowedTools: [...STORY_PLANNER_ALLOWED_TOOLS] },
+    );
+    expect(capturedToolIds).toContain('outline_update');
+    expect(capturedToolIds).toContain('scene_graph_update');
   });
 });

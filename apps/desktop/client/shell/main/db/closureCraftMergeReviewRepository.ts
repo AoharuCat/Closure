@@ -1,8 +1,5 @@
-import {
-  craftMergeReviewSchema,
-  type CraftMergeReview,
-  type CraftMergeReviewResolution,
-} from '@orison/shared-contracts';
+import { type CraftMergeReview, type CraftMergeReviewResolution } from '@closure/shared-contracts';
+import { craftMergeReviewSchema } from '@closure/shared-contracts/server';
 import { getDb } from './index';
 
 // ── E10.2b（task 09-05）Wave 2：closure_craft_merge_review repository（design §2.3 + W1 裁决）──
@@ -85,7 +82,9 @@ export function listCraftMergeReviews(
   const rows = (
     input.includeResolved === true
       ? db.prepare('SELECT * FROM closure_craft_merge_review ORDER BY created_at')
-      : db.prepare('SELECT * FROM closure_craft_merge_review WHERE resolution_json IS NULL ORDER BY created_at')
+      : db.prepare(
+          'SELECT * FROM closure_craft_merge_review WHERE resolution_json IS NULL ORDER BY created_at',
+        )
   ).all() as CraftMergeReviewSqlRow[];
   return rows.flatMap((r) => {
     const v = rowToReview(r);

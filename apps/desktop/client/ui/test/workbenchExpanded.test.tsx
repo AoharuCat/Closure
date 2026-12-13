@@ -10,17 +10,19 @@ import { useToastStore } from '../src/shared/store/toastStore';
 // 对话锚定不动。测试覆盖：state 切换、布局翻转 + BottomPanel 抑制 + split 互斥、
 // AC5（切目标面板不丢对话）、项目隔离（切项目重置 expanded）。
 
-const OR_KEY = 'orison_agentExpanded';
+const STORAGE_KEY = 'closure_agentExpanded';
+const toastSpy = vi.spyOn(useToastStore.getState(), 'showToast');
 
 describe('workbench state (panelsSlice)', () => {
   beforeEach(() => {
+    toastSpy.mockClear();
     useAppStore.setState({
       agentExpanded: false,
       agentPanelOpen: false,
       splitDirection: 'none',
       splitFilePath: null,
     } as any);
-    localStorage.removeItem(OR_KEY);
+    localStorage.removeItem(STORAGE_KEY);
   });
 
   it('defaults to docked (agentExpanded false)', () => {
@@ -35,20 +37,20 @@ describe('workbench state (panelsSlice)', () => {
     const { toggleAgentExpanded } = useAppStore.getState();
     toggleAgentExpanded();
     expect(useAppStore.getState().agentExpanded).toBe(true);
-    expect(localStorage.getItem(OR_KEY)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
     toggleAgentExpanded();
     expect(useAppStore.getState().agentExpanded).toBe(false);
-    expect(localStorage.getItem(OR_KEY)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
   it('setAgentExpanded flips the in-memory flag without persisting', () => {
     useAppStore.getState().setAgentExpanded(true);
     expect(useAppStore.getState().agentExpanded).toBe(true);
-    expect(localStorage.getItem(OR_KEY)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     useAppStore.getState().setAgentExpanded(false);
     expect(useAppStore.getState().agentExpanded).toBe(false);
-    expect(localStorage.getItem(OR_KEY)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
   it('setAgentExpanded collapses an active split when entering expanded (expanded ⊥ split)', () => {
@@ -64,29 +66,24 @@ describe('workbench state (panelsSlice)', () => {
     useAppStore.setState({
       agentExpanded: true,
       activeFilePath: 'I:/proj/c1.md',
-      openFiles: [
-        { path: 'I:/proj/c1.md' },
-        { path: 'I:/proj/c2.md' },
-      ],
+      openFiles: [{ path: 'I:/proj/c1.md' }, { path: 'I:/proj/c2.md' }],
     } as any);
     // Spy on the toast sink so we can assert the guard fired without depending
     // on the toast UI. setSplit re-reads useToastStore.getState() at call time.
-    const toastSpy = vi.spyOn(useToastStore.getState(), 'showToast');
     useAppStore.getState().setSplit('horizontal');
     // Split must remain collapsed.
     expect(useAppStore.getState().splitDirection).toBe('none');
     expect(useAppStore.getState().splitFilePath).toBeNull();
     expect(toastSpy).toHaveBeenCalled();
-    toastSpy.mockRestore();
   });
 });
 
 describe('workbench project isolation', () => {
   beforeEach(() => {
-    (window as any).orisonDesktop = {
-      abortAgentRun: vi.fn(),
-      loadProjectDocument: vi.fn().mockResolvedValue(null),
-      writeFile: vi.fn().mockResolvedValue(true),
+    (window as any).closureDesktop = {
+      agent: { abortAgentRun: vi.fn() },
+      project: { loadProjectDocument: vi.fn().mockResolvedValue(null) },
+      fs: { writeFile: vi.fn().mockResolvedValue(true) },
     };
     useAppStore.setState({
       currentProject: null,
@@ -94,10 +91,6 @@ describe('workbench project isolation', () => {
       loadBgTasks: vi.fn(),
       agentExpanded: false,
     } as any);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   it('resets agentExpanded to docked when the project changes', () => {
@@ -116,13 +109,17 @@ describe('workbench project isolation', () => {
 
 describe('WorkspaceLayout workbench expanded mode', () => {
   beforeEach(() => {
-    (window as any).orisonDesktop = {
-      abortAgentRun: vi.fn(),
+    (window as any).closureDesktop = {
       loadAgentSkills: vi.fn().mockResolvedValue([]),
-      listAgentSessions: vi.fn().mockResolvedValue([]),
-      loadProjectDocument: vi.fn().mockResolvedValue(null),
+      project: {
+        watchProject: vi.fn(async () => {}),
+        unwatchProject: vi.fn(async () => {}),
+        loadProjectDocument: vi.fn().mockResolvedValue(null),
+      },
+      agent: { abortAgentRun: vi.fn(), listAgentSessions: vi.fn().mockResolvedValue([]) },
     };
     useAppStore.setState({
+      currentProject: null,
       activePage: 'overview',
       mainView: 'page',
       agentPanelOpen: false,
@@ -136,8 +133,8 @@ describe('WorkspaceLayout workbench expanded mode', () => {
 
   afterEach(() => {
     cleanup();
-    vi.restoreAllMocks();
     useAppStore.setState({
+      currentProject: null,
       activePage: 'overview',
       agentPanelOpen: false,
       agentExpanded: false,
@@ -154,7 +151,7 @@ describe('WorkspaceLayout workbench expanded mode', () => {
     const { container } = render(<WorkspaceLayout />);
     await screen.findByPlaceholderText('Project Name');
     expect(container.querySelector('.workspace-row--expanded')).toBeNull();
-    expect(screen.getByRole('navigation', { name: 'Bottom Panel Tabs' })).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Bottom Panel Tabs' })).toBeInTheDocument();
   });
 
   it('expanded: applies the expanded class and suppresses BottomPanel', async () => {
@@ -167,7 +164,7 @@ describe('WorkspaceLayout workbench expanded mode', () => {
     await waitFor(() => {
       expect(container.querySelector('.workspace-row--expanded')).not.toBeNull();
     });
-    expect(screen.queryByRole('navigation', { name: 'Bottom Panel Tabs' })).toBeNull();
+    expect(screen.queryByRole('tablist', { name: 'Bottom Panel Tabs' })).toBeNull();
   });
 
   it('expanded is FULLSCREEN: workspace-main unmounted, workbench wrapper fills the row', async () => {
@@ -235,8 +232,22 @@ describe('WorkspaceLayout workbench expanded mode', () => {
       splitDirection: 'horizontal',
       splitFilePath: 'I:/proj/c2.md',
       openFiles: [
-        { id: 't1', path: 'I:/proj/c1.md', name: 'c1.md', content: '', savedContent: '', kind: 'text' },
-        { id: 't2', path: 'I:/proj/c2.md', name: 'c2.md', content: '', savedContent: '', kind: 'text' },
+        {
+          id: 't1',
+          path: 'I:/proj/c1.md',
+          name: 'c1.md',
+          content: '',
+          savedContent: '',
+          kind: 'text',
+        },
+        {
+          id: 't2',
+          path: 'I:/proj/c2.md',
+          name: 'c2.md',
+          content: '',
+          savedContent: '',
+          kind: 'text',
+        },
       ],
       activeFilePath: 'I:/proj/c1.md',
       mainView: 'files',

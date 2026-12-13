@@ -82,7 +82,8 @@ function asTurningPoints(v: unknown): TurningPointLike[] {
     const rec = asRecord(item);
     const type = asStr(rec?.type);
     const label = asStr(rec?.label);
-    if (!rec || !type || !TURNING_POINT_TYPES.includes(type as TurningPointType) || !label) continue;
+    if (!rec || !type || !TURNING_POINT_TYPES.includes(type as TurningPointType) || !label)
+      continue;
     out.push({ type: type as TurningPointType, label, description: asStr(rec.description) });
   }
   return out;
@@ -153,8 +154,21 @@ export type CoreFieldDiff = {
   after?: string;
 };
 
-export type PhaseFieldKey = 'title' | 'goal' | 'antagonist' | 'climax' | 'hook' | 'estimated_chapters';
-const PHASE_FIELD_KEYS: PhaseFieldKey[] = ['title', 'goal', 'antagonist', 'climax', 'hook', 'estimated_chapters'];
+export type PhaseFieldKey =
+  | 'title'
+  | 'goal'
+  | 'antagonist'
+  | 'climax'
+  | 'hook'
+  | 'estimated_chapters';
+const PHASE_FIELD_KEYS: PhaseFieldKey[] = [
+  'title',
+  'goal',
+  'antagonist',
+  'climax',
+  'hook',
+  'estimated_chapters',
+];
 
 export type PhaseFieldChange = { key: PhaseFieldKey; oldText: string; newText: string };
 
@@ -173,7 +187,11 @@ export type TurningPointDiff =
   | { kind: 'removed'; tp: TurningPointLike }
   | { kind: 'changed'; before: TurningPointLike; after: TurningPointLike };
 
-export type ConstraintDiff = { kind: 'added' | 'removed' | 'changed'; before?: string; after?: string };
+export type ConstraintDiff = {
+  kind: 'added' | 'removed' | 'changed';
+  before?: string;
+  after?: string;
+};
 
 export type OutlineDiff = {
   core: CoreFieldDiff[];
@@ -213,13 +231,22 @@ function diffPhases(before: PhaseLike[], after: PhaseLike[]): PhaseDiff[] {
   return result;
 }
 
-function diffTurningPoints(before: TurningPointLike[], after: TurningPointLike[]): TurningPointDiff[] {
+function diffTurningPoints(
+  before: TurningPointLike[],
+  after: TurningPointLike[],
+): TurningPointDiff[] {
   const result: TurningPointDiff[] = [];
   for (let i = 0; i < Math.max(before.length, after.length); i++) {
     const b = before[i];
     const a = after[i];
-    if (!b) { result.push({ kind: 'added', tp: a! }); continue; }
-    if (!a) { result.push({ kind: 'removed', tp: b }); continue; }
+    if (!b) {
+      result.push({ kind: 'added', tp: a! });
+      continue;
+    }
+    if (!a) {
+      result.push({ kind: 'removed', tp: b });
+      continue;
+    }
     if (b.type !== a.type || b.label !== a.label || b.description !== a.description) {
       result.push({ kind: 'changed', before: b, after: a });
     }
@@ -232,20 +259,34 @@ function diffConstraints(before: string[], after: string[]): ConstraintDiff[] {
   for (let i = 0; i < Math.max(before.length, after.length); i++) {
     const b = before[i];
     const a = after[i];
-    if (b === undefined) { result.push({ kind: 'added', after: a }); continue; }
-    if (a === undefined) { result.push({ kind: 'removed', before: b }); continue; }
+    if (b === undefined) {
+      result.push({ kind: 'added', after: a });
+      continue;
+    }
+    if (a === undefined) {
+      result.push({ kind: 'removed', before: b });
+      continue;
+    }
     if (b !== a) result.push({ kind: 'changed', before: b, after: a });
   }
   return result;
 }
 
-function diffCore(beforeRec: Record<string, unknown> | null, afterRec: Record<string, unknown>): CoreFieldDiff[] {
+function diffCore(
+  beforeRec: Record<string, unknown> | null,
+  afterRec: Record<string, unknown>,
+): CoreFieldDiff[] {
   const out: CoreFieldDiff[] = [];
   for (const key of CORE_FIELD_KEYS) {
     const b = asStr(beforeRec?.[key]);
     const a = asStr(afterRec[key]);
     if (b === a) continue;
-    out.push({ key, before: b, after: a, kind: b === undefined ? 'added' : a === undefined ? 'removed' : 'changed' });
+    out.push({
+      key,
+      before: b,
+      after: a,
+      kind: b === undefined ? 'added' : a === undefined ? 'removed' : 'changed',
+    });
   }
   return out;
 }
@@ -259,7 +300,10 @@ export function diffOutline(before: unknown, after: unknown): OutlineDiff {
     asTurningPoints(beforeRec?.major_turning_points),
     asTurningPoints(afterRec.major_turning_points),
   );
-  const constraints = diffConstraints(asStrings(beforeRec?.constraints), asStrings(afterRec.constraints));
+  const constraints = diffConstraints(
+    asStrings(beforeRec?.constraints),
+    asStrings(afterRec.constraints),
+  );
   return {
     core,
     phases,
@@ -290,16 +334,23 @@ export function firstAddedPhaseId(before: unknown, after: unknown): string | nul
 // episode 字段深（character_progressions/emotional_beats 等数组级 diff）是 V1 边界外；
 // changed 以「任一展示字段（index/title/purpose/summary/hook）变化」判。
 
-export type EpisodeDiffEntry = { kind: 'added' | 'removed' | 'changed'; before?: EpisodeLike; after?: EpisodeLike };
-export type EpisodeDiff = { entries: EpisodeDiffEntry[]; stats: { added: number; removed: number; changed: number } };
+export type EpisodeDiffEntry = {
+  kind: 'added' | 'removed' | 'changed';
+  before?: EpisodeLike;
+  after?: EpisodeLike;
+};
+export type EpisodeDiff = {
+  entries: EpisodeDiffEntry[];
+  stats: { added: number; removed: number; changed: number };
+};
 
 function episodeChanged(before: EpisodeLike, after: EpisodeLike): boolean {
   return (
-    before.index !== after.index
-    || before.title !== after.title
-    || before.purpose !== after.purpose
-    || before.summary !== after.summary
-    || before.hook !== after.hook
+    before.index !== after.index ||
+    before.title !== after.title ||
+    before.purpose !== after.purpose ||
+    before.summary !== after.summary ||
+    before.hook !== after.hook
   );
 }
 
@@ -311,7 +362,10 @@ export function diffEpisodes(before: unknown, after: unknown): EpisodeDiff {
   const entries: EpisodeDiffEntry[] = [];
   for (const e of afterArr) {
     const old = beforeById.get(e.id);
-    if (!old) { entries.push({ kind: 'added', after: e }); continue; }
+    if (!old) {
+      entries.push({ kind: 'added', after: e });
+      continue;
+    }
     if (episodeChanged(old, e)) entries.push({ kind: 'changed', before: old, after: e });
   }
   for (const e of beforeArr) {

@@ -1,6 +1,14 @@
-import { compileSettingPrefix, type PinnedPrefixItem, type SettingPrefixInput } from './setting-prefix';
+import {
+  compileSettingPrefix,
+  isCardKnownVisibility,
+  stripCardSecretFields,
+  type PinnedPrefixItem,
+  type SettingPrefixInput,
+  type SettingPrefixOptions,
+} from './setting-prefix';
 import type { EntryHit } from './closure-retrieval';
 import type { CraftHit } from './closure-craft-retrieval';
+import type { NarrativePov } from './read-context';
 
 // ── Story 2.3 设定喂 LLM 工程：动态后缀格式化器 + 顶层 compileSettingContext（design §3.3 / §3.4）──
 //
@@ -89,7 +97,10 @@ function excerptBody(bodyText: string, kind: 'story' | 'craft'): string {
  */
 export function formatRetrievedSettings(hits: EntryHit[], kind: 'story'): string;
 export function formatRetrievedSettings(hits: CraftHit[], kind: 'craft'): string;
-export function formatRetrievedSettings(hits: EntryHit[] | CraftHit[], kind: 'story' | 'craft'): string {
+export function formatRetrievedSettings(
+  hits: EntryHit[] | CraftHit[],
+  kind: 'story' | 'craft',
+): string {
   if (hits.length === 0) return '';
   const blocks = hits.map((hit) => {
     // name / sourceKind / bodyText 两类型共有，直接读；type 标签字段异（entryType vs craftType）按 kind 取。
@@ -114,14 +125,50 @@ export function formatRetrievedSettings(hits: EntryHit[] | CraftHit[], kind: 'st
  * @param retrievedCraftHits  query_craft 检索结果（同上）。
  * @returns  `SettingContextAssembly`（stablePrefix + dynamicSuffix + layout 契约标记）。
  */
+/**
+ * 按叙事视角对检索到的设定命中条目脱敏（P1-6）：
+ * - `'author'` 或未指定视角：原样返回；
+ * - 非 `'author'` 视角：剔除 `visibility !== 'known'` 条目，并在 `setting_card` JSON 正文中剥除秘密字段。
+ */
+export function sanitizeRetrievedStoryHitsForPov(
+  hits: readonly EntryHit[],
+  pov?: NarrativePov,
+): EntryHit[] {
+  if (pov === undefined || pov === 'author') return [...hits];
+  const out: EntryHit[] = [];
+  for (const hit of hits) {
+    if (hit.visibility !== 'known') continue;
+    let bodyText = hit.bodyText;
+    if (bodyText && (hit.sourceKind === 'setting_card' || bodyText.trimStart().startsWith('{'))) {
+      try {
+        const parsed = JSON.parse(bodyText) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          if (!isCardKnownVisibility(parsed)) continue;
+          bodyText = JSON.stringify(stripCardSecretFields(parsed as Record<string, unknown>));
+        }
+      } catch {
+        // 非 JSON 文本保留原样（如 settings/*.md 散文切片）。
+      }
+    }
+    out.push(bodyText === hit.bodyText ? hit : { ...hit, bodyText });
+  }
+  return out;
+}
+
 export function compileSettingContext(
   projectDocument: SettingPrefixInput,
   retrievedStoryHits?: EntryHit[],
   retrievedCraftHits?: CraftHit[],
+  options?: SettingPrefixOptions,
 ): SettingContextAssembly {
-  const stablePrefix = compileSettingPrefix(projectDocument);
-  const storySuffix = retrievedStoryHits ? formatRetrievedSettings(retrievedStoryHits, 'story') : '';
-  const craftSuffix = retrievedCraftHits ? formatRetrievedSettings(retrievedCraftHits, 'craft') : '';
+  const stablePrefix = compileSettingPrefix(projectDocument, options);
+  const safeStoryHits = retrievedStoryHits
+    ? sanitizeRetrievedStoryHitsForPov(retrievedStoryHits, options?.pov)
+    : undefined;
+  const storySuffix = safeStoryHits ? formatRetrievedSettings(safeStoryHits, 'story') : '';
+  const craftSuffix = retrievedCraftHits
+    ? formatRetrievedSettings(retrievedCraftHits, 'craft')
+    : '';
   const dynamicSuffix = [storySuffix, craftSuffix].filter((s) => s.length > 0).join('\n\n');
   return { stablePrefix, dynamicSuffix, layout: SETTING_CONTEXT_LAYOUT };
 }

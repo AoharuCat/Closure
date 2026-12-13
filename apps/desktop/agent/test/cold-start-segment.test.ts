@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,11 +28,15 @@ vi.mock('../src/skill/discovery', () => ({
 // note.content。
 // ─────────────────────────────────────────────────────────────────────────────
 
-type WorkflowModule = typeof import('../src/runtime/workflow');
+type WorkflowModule = typeof import('./nativeWorkflowFixture');
 
 /** 合法 character 卡（过 assetCardsSchema discriminatedUnion，mirror arc-coverage-segment.test.ts）。 */
 const CHAR_CARD = {
-  id: 'char-1', type: 'character', name: '林昭', tier: 'core', summary: '落魄贵女',
+  id: 'char-1',
+  type: 'character',
+  name: '林昭',
+  tier: 'core',
+  summary: '落魄贵女',
   narrative: { storyFunction: '主角' },
   desireAndBottomline: { coreDesire: '夺回家产' },
   personality: { coreTraits: ['隐忍'] },
@@ -39,7 +44,11 @@ const CHAR_CARD = {
 
 /** 合法 location 卡（世界条目——location 专有字段全 optional，base 形态同 CHAR_CARD）。 */
 const WORLD_CARD = {
-  id: 'loc-1', type: 'location', name: '残云城', tier: 'micro', summary: '边陲小城',
+  id: 'loc-1',
+  type: 'location',
+  name: '残云城',
+  tier: 'micro',
+  summary: '边陲小城',
   narrative: { storyFunction: '舞台' },
 };
 
@@ -58,7 +67,9 @@ function episode(id: string, index: number, characterIds: string[]): Record<stri
   };
 }
 
-describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_timing 分档 + 作者档案注入', { timeout: 30_000 }, () => {
+describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_timing 分档 + 作者档案注入', {
+  timeout: 30_000,
+}, () => {
   let projectPath = '';
 
   beforeEach(() => {
@@ -102,13 +113,49 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
     configure?: (mod: WorkflowModule) => void,
     permissionMode?: 'readonly' | 'suggest' | 'auto',
   ): Promise<void> {
-    const mod = await import('../src/runtime/workflow');
+    const mod = await import('./nativeWorkflowFixture');
+    if (permissionMode === 'readonly') {
+      const { registerBuiltinTools } = await import('../src/tool/builtin');
+      registerBuiltinTools();
+    }
     mod._setAuthorProfilePathForTest(path.join(projectPath, 'author_profile.md'));
     configure?.(mod);
-    const generate = vi.fn(async (messages: SessionMessage[], system: string) => {
-      expectTurn(system, messages.find((m) => m.kind === 'session_state_note'));
-      return { content: 'ok', finishReason: 'stop' };
-    });
+    // 9.6 W4：研究预检判定车道（taskType='research-precheck'）先于 runLoop——回非 JSON 降级
+    //（零占位），不进 expectTurn 捕获；计数锚对话车道（dialogueCalls）非 generate 总调用
+    //（methodology-judge 车道零候选本就不触发）。
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: SessionMessage[],
+        system: string,
+        _tools: unknown,
+        _abort: unknown,
+        opts?: { taskType?: string },
+      ) => {
+        if (opts?.taskType === 'research-precheck') {
+          return { content: 'not-json', finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        expectTurn(
+          system,
+          messages.find((m) => m.content.includes('<session_state readonly=\"true\">')),
+        );
+        if (permissionMode === 'readonly') {
+          return {
+            content: 'ok',
+            finishReason: 'tool-use',
+            toolCalls: [
+              {
+                id: 'pr-ro',
+                name: 'present_result',
+                arguments: JSON.stringify({ awaiting_intent_confirmation: false, summary: 'done' }),
+              },
+            ],
+          };
+        }
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
     const runtime = mod.createWorkflowRuntime({ generate });
     const session = runtime.createSession({
       agentName: 'writer',
@@ -120,7 +167,7 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
       content: '写点什么',
       abortSignal: new AbortController().signal,
     });
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   }
 
   // ── 管线能力段（静态，无条件注入，design §3.3 九要点）──
@@ -219,8 +266,9 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
         // 能力段其余要点照常（条件化只摘风格卡行，不伤管线段）。
         expect(seg).toContain('带着作者把书写完的编辑');
         expect(seg).toContain('第一问（项目还什么都没有时）');
-        // readonly 档位行在场（对照——确认本测试确实跑在 readonly 会话上）。
-        expect(seg).toContain('Autonomy = 微操 (readonly)');
+        // readonly/discuss 态在场（对照——确认本测试确实跑在 readonly 会话上）。
+        expect(seg).toContain('Behavior mode = discuss');
+        expect(seg).toContain('当前工作状态：讨论');
       },
       undefined,
       'readonly',
@@ -292,7 +340,10 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
     await runTurn((_system, note) => {
       // 场结构已有不报；大纲独立报（不再只在场也缺时以「大纲与场结构」合报）。
       // ⚠ 雷达行 = have + missing 同行，静态管线段也含「场结构」——断言锚定 missing 段内。
-      const missingPart = ((note?.content ?? '').split('\n').find((l) => l.includes('还没有的站')) ?? '').split('还没有的站：')[1] ?? '';
+      const missingPart =
+        ((note?.content ?? '').split('\n').find((l) => l.includes('还没有的站')) ?? '').split(
+          '还没有的站：',
+        )[1] ?? '';
       expect(missingPart).toContain('角色卡、世界、大纲、集纲');
       expect(missingPart).not.toContain('场结构');
       expect(missingPart).not.toContain('大纲与场结构');
@@ -306,7 +357,10 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
       outline_v2: { phases: [{ id: 'p1' }] },
     });
     await runTurn((_system, note) => {
-      const missingPart = ((note?.content ?? '').split('\n').find((l) => l.includes('还没有的站')) ?? '').split('还没有的站：')[1] ?? '';
+      const missingPart =
+        ((note?.content ?? '').split('\n').find((l) => l.includes('还没有的站')) ?? '').split(
+          '还没有的站：',
+        )[1] ?? '';
       expect(missingPart).toContain('角色卡、世界、场结构、集纲');
       expect(missingPart).not.toContain('大纲');
       expect(missingPart).not.toContain('大纲与场结构');
@@ -353,7 +407,9 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
       expect(snapshot).not.toContain('创作旅程现状：暂不可读');
       expect(snapshot).toContain('创作旅程现状');
       // 单行如实告知：数据异常按标准档（mirror 弧覆盖「坏数据优先如实告知」第四态）。
-      expect(snapshot).toContain('作者工作方式：数据异常，本轮按标准档处理（修复 project.yaml 的 creative_preferences 后恢复）');
+      expect(snapshot).toContain(
+        '作者工作方式：数据异常，本轮按标准档处理（修复 project.yaml 的 creative_preferences 后恢复）',
+      );
       // 坏偏好不可信不判档——轴标签行不出。
       expect(snapshot).not.toContain('作者工作方式（作者自己选的）');
       // preferencesSet=false（不可信不判）+ 坏数据态优先——CR-013 补问信号行也不出（数据坏 ≠ 没问过）。
@@ -521,10 +577,17 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
       expect(prompt).toContain('## Project Structure');
       expect(prompt).toContain('project.yaml');
       expect(prompt).toContain('设定卡 / 大纲 / 集纲 / 场结构 / 曲线');
-      expect(prompt).toContain('.orison/');
-      // OrisonSpace 遗产死事实零残留（D12 幻觉源清除）。
+      expect(prompt).toContain(`${WORKSPACE_DIRECTORY_NAME}/`);
+      // OrisonSpace 遗产死事实零残留（D12 幻觉源清除；outlines/ 在 Project Structure 段零残留，
+      // 避开后续 Project Facts 段 `outlines/scenes/...` 英文斜杠并列词误报）。
       expect(prompt).not.toContain('story-memory.yaml');
-      expect(prompt).not.toContain('outlines/');
+      const structureStart = prompt.indexOf('## Project Structure');
+      const structureEnd = prompt.indexOf('## Project Facts');
+      const structureSection =
+        structureEnd > structureStart
+          ? prompt.slice(structureStart, structureEnd)
+          : prompt.slice(structureStart);
+      expect(structureSection).not.toContain('outlines/');
       // gate relay 句扩指管线段「怎么补」路由。
       expect(prompt).toContain('还缺什么怎么补');
     });

@@ -1,17 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  BillableUsage,
   GenerationLane,
   GenerationUsage,
   ModelProtocol,
   ResolvedModel,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import type { ProtocolCallContext } from './types';
-// C3.2 W3：预算硬线门（零 import 模块——本文件禁 import errors.ts 的纪律不破）。
-import {
-  BudgetExceededError,
-  budgetExceededMessage,
-  checkBudgetGate,
-} from './budgetGate';
 
 // ── 生成调用计量 sink（09-12 usage-panel，design §1）────────────────────────────
 //
@@ -54,6 +49,13 @@ export type GenerationCallRecord = {
    * attempt）的全部行共享同一 id；缺省入口 wrapper 自生成（单 attempt 行自成一组）。
    */
   callId?: string;
+  /** Existing native physical attempt id. Stable across duplicate observation
+   * delivery; callId remains the logical request id and is not a dedup key. */
+  budgetAttemptId?: string;
+  /** Missing = unknown, including failed I/O. Reported zero remains zero;
+   * never derive billable requests from HTTP calls or decisions from questions.
+   * Estimated and actual counters must not be merged. No private payload here. */
+  billableUsage?: BillableUsage;
   /** C3.1：逻辑会话 id（generateText 族经 wire request.sessionId 归一入 ctx）；ABSENT = 调用方未标。 */
   sessionId?: string;
   /**
@@ -115,7 +117,7 @@ export function setGenerationUsageSink(sink: GenerationUsageSink | undefined): v
 }
 
 /**
- * 单一分发入口（generate.ts wrapper 唯一调用点）。best-effort：sink 抛错 warn 不阻
+ * 单一分发入口（生成 wrapper / native decision 的已结算物理 attempt）。best-effort：sink 抛错 warn 不阻
  * 生成——计量失败绝不改变调用方结果/错误语义（mirror mention-ledger 降级 hook 哲学）。
  */
 export function dispatchGenerationCallRecord(record: GenerationCallRecord): void {
@@ -134,38 +136,19 @@ export function dispatchGenerationCallRecord(record: GenerationCallRecord): void
 /** 失败行错误摘要上限（error_message 列口径：≤500 字符，本地 db 无外发）。 */
 export const LEDGER_ERROR_MESSAGE_CHAR_CAP = 500;
 
-/**
- * C3.2 W3：被拦行的行身份形状（wrapper 族两宿共用——text wrapper 的 identity 含
- * sessionKey、entry wrapper 的含 imageCount，并集可选透传）。
- */
-export type BudgetBlockedRowIdentity = Pick<GenerationCallRecord, 'ts' | 'protocol' | 'keyId' | 'modelId' | 'stream'> &
-  Partial<Pick<GenerationCallRecord, 'taskType' | 'lane' | 'sessionKey' | 'callId' | 'sessionId' | 'imageCount'>>;
-
-/**
- * C3.2 W3 月度预算硬线前置门（wrapper 族五入口共享单源——text 两入口在 generate.ts
- * `withUsageMetering`、embed/rerank/image 三入口在本模块 `withEntryUsageMetering`，函数体
- * 最前置调用）。被拦 → **先落 budget 失败行**（失败不黑洞——C3.1 纪律延续：success:false /
- * errorKind:'budget' / token 列全 ABSENT〔未发生请求无消耗可记〕/ latencyMs 0〔未发起〕）
- * 后**抛 BudgetExceededError**（调用方感知；分类器归 'budget' ineligible——账户级问题换
- * 模型不救，回退链不烧）。放行 → 原样返回（零开销快径）。
- */
-export function enforceBudgetGateOrThrow(identity: BudgetBlockedRowIdentity): void {
-  const verdict = checkBudgetGate();
-  if (verdict.allowed) return;
-  dispatchGenerationCallRecord({
-    ...identity,
-    success: false,
-    errorKind: 'budget',
-    errorMessage: truncateForLedger(budgetExceededMessage(verdict.spentCny, verdict.hardCapCny)),
-    latencyMs: 0,
-  });
-  throw new BudgetExceededError(verdict.spentCny, verdict.hardCapCny);
-}
+const LEDGER_BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+const LEDGER_SECRET_PREFIX_PATTERN =
+  /\b(?:sk-(?:proj-|ant-|or-)?|AIza|gh[pousr]_|xox[baprs]-|pst-|AKIA)[A-Za-z0-9._-]{8,}|\bcsv1:[A-Za-z0-9+/=]{16,}/g;
+const LEDGER_QUERY_SECRET_PATTERN = /([?&](?:key|api_key|apikey|access_token|token)=)[^&\s"'<>]+/gi;
 
 export function truncateForLedger(value: string): string {
-  return value.length > LEDGER_ERROR_MESSAGE_CHAR_CAP
-    ? value.slice(0, LEDGER_ERROR_MESSAGE_CHAR_CAP)
-    : value;
+  const sanitized = value
+    .replace(LEDGER_BEARER_PATTERN, 'Bearer [redacted]')
+    .replace(LEDGER_SECRET_PREFIX_PATTERN, '[redacted]')
+    .replace(LEDGER_QUERY_SECRET_PATTERN, '$1[redacted]');
+  return sanitized.length > LEDGER_ERROR_MESSAGE_CHAR_CAP
+    ? sanitized.slice(0, LEDGER_ERROR_MESSAGE_CHAR_CAP)
+    : sanitized;
 }
 
 /**
@@ -229,12 +212,6 @@ export async function withEntryUsageMetering<T>(
     sessionId: meta.ctx?.sessionId,
     stream: false,
   };
-  // C3.2 W3：预算硬线前置门（五入口共享单源）——被拦落 budget 失败行后抛，run 不发起。
-  // imageCount 照带（与既有失败行「已知张数照记」同款：n 是请求侧事实）。
-  enforceBudgetGateOrThrow({
-    ...identity,
-    ...(meta.imageCount !== undefined ? { imageCount: meta.imageCount } : {}),
-  });
   try {
     const response = await run();
     dispatchGenerationCallRecord({

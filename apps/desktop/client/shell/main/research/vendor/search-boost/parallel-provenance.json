@@ -1,0 +1,63 @@
+{
+  "upstream": "https://github.com/Mr-remon219/search-boost",
+  "version": "0.2.4",
+  "commit": "a218d8a5002944f9fc73c24a330f2cb144573740",
+  "license": "MIT",
+  "originals": [
+    {
+      "source": "agents/shared/research/workflow.md",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/agents/shared/research/workflow.md",
+      "sha256": "037dbec8013ec461f1bca7ed52cfc6550d0e65a84d50ce9de3e66e9c22fca3f6"
+    },
+    {
+      "source": "agents/shared/research/searcher.md",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/agents/shared/research/searcher.md",
+      "sha256": "87e7b7ab9234a131b24a81c1fdbe1867daab404196150e7eef875debcfd09e20"
+    },
+    {
+      "source": "agents/shared/research/summarizer.md",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/agents/shared/research/summarizer.md",
+      "sha256": "56957632586f0730398b91d3e9feb7df4a95e5c41d7d785f2b75a8ee3a9f8f45"
+    },
+    {
+      "source": "agents/shared/skills/search-boost-parallel-research/SKILL.md",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/agents/shared/skills/search-boost-parallel-research/SKILL.md",
+      "sha256": "87110f0da7e051ae7bf00cdcd9de6a15359f8ff2945e0c1fcadbad24454c4097"
+    },
+    {
+      "source": "agents/shared/skills/README.md",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/agents/shared/skills/README.md",
+      "sha256": "f3792932a96959fb8a23d1bd2d08e21598c6a0166eb2a4a19d09108dda1272c8"
+    },
+    {
+      "source": "agents/pi/prompts/fast-parallel.md",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/agents/pi/prompts/fast-parallel.md",
+      "sha256": "4bdb1ef1dc825cb62f5cbe25744bce83aa7cb96b021680f67b284e0bbe9cad88"
+    },
+    {
+      "source": "agents/pi/prompts/complex-parallel.md",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/agents/pi/prompts/complex-parallel.md",
+      "sha256": "963f12c20191ca62c7a5b9db21ed0201c544bcb63dc87e917f86849c4e367efc"
+    },
+    {
+      "source": "lib/search/parallel-contract.mjs",
+      "vendored": "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/parallel/lib/search/parallel-contract.mjs",
+      "sha256": "3e01378dc83103a4d5a3e2efe3cf917bd8a043b627db80e44ad514cade1c47ca"
+    }
+  ],
+  "bindings": {
+    "fused_search": "web_search",
+    "fetch_page": "web_fetch",
+    "runner": "dispatch_researcher"
+  },
+  "patches": [
+    "product catalog names fast/complex; actual Closure native dispatch, policy and lifecycle",
+    "fixed bounded concurrency/waves/deadlines/shared tool counts; no upstream subprocess/retry/install",
+    "Summarizer JSON parsed before field sanitization, separate evidence_sufficient and continuation decisions",
+    "finite approved scope IDs and actual reported gap IDs; fixed strategy refinements, no executable free-text replacement goal; initial2-4/followup1-4",
+    "bounded actual waits/native child cancellation, first stop cause, late callback/result suppression, independent tool classes",
+    "substantive evidence versus URL-only discovery, empty read rejection, exact original citation fragments separate from dedup identity",
+    "one executable unavailable/stop policy; no copied serial fallback; self-contained immutable pinned source validation",
+    "retained report text limits; native usage/unknown remains authoritative"
+  ]
+}

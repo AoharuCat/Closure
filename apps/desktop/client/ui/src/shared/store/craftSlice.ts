@@ -4,8 +4,9 @@
  * 数据面（全局库——craft 卡/词表/并排任务/台账四清单 + 卡详情表单数据源 + 蒸馏进度图）。
  * IPC 全经 shared/api/craft + shared/api/materials（材料名解析复用材料页清单面——零新 IPC）。
  *
- * **全局库跨项目：无 registerProjectReset**（mirror 材料全局车道语义，design §3 拍板——
- * craft 卡/词表/台账是机器级资产，切项目不清）。tab/过滤/详情是纯视图态随会话存续。
+ * **项目/双轨隔离（registerProjectReset）**：切项目或同路径重开时全量重置卡清单、详情、
+ * 词表、并排任务、蒸馏台账、进度图、材料过滤、材料名缓存及错误态，递增 `projectEpoch` 与
+ * 全部 `reqSeq` 并取消 150ms 聚合定时器，防止旧项目（含双轨 R18）在途响应写入新项目。
  *
  * 事件刷新三件套（spec/ui/state-management，mirror materialsSlice 全套——消费面 = 手艺页
  * + 材料页徽章两页）：
@@ -28,6 +29,7 @@
 import type { StateCreator } from 'zustand';
 import type {
   CraftCard,
+  CraftCardDeleteResult,
   CraftCardPatchInput,
   CraftCardPatchResult,
   CraftCardReviewInput,
@@ -40,9 +42,10 @@ import type {
   CraftMergeReviewResolveInput,
   CraftMergeReviewResolveResult,
   CraftTerm,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   approveCraftTermApi,
+  deleteCraftCardApi,
   getCraftCard,
   getCraftDistillStatus,
   listCraftCards,
@@ -56,6 +59,7 @@ import {
   subscribeCraftDistillProgress,
 } from '../api/craft';
 import { listMaterials } from '../api/materials';
+import { createProjectEpochGuard } from '../hooks/createProjectResource';
 
 /** 手艺页四 tab（design §3 mockup 定稿：审阅队列/全部卡/废弃区/词表管理）。 */
 export type CraftTab = 'queue' | 'all' | 'rejected' | 'terms';
@@ -101,7 +105,7 @@ export type CraftSlice = {
   craftDistillProgress: Record<string, CraftDistillProgressEvent>;
 
   /** 材料名解析（materialId → name；卡分批组头/并排作者语境——查无名回落 id 短形）。 */
-  craftMaterialNamesLoaded: boolean;
+  craftMaterialNamesLoadedForProjectId: string | null;
   craftMaterialNames: Record<string, string>;
 
   craftEventsSubscribed: boolean;
@@ -129,16 +133,19 @@ export type CraftSlice = {
     cardId: string,
     patch: CraftCardPatchInput['patch'],
   ) => Promise<CraftCardPatchResult>;
+  deleteCraftCard: (cardId: string) => Promise<CraftCardDeleteResult>;
   reviewCraftCard: (input: CraftCardReviewInput) => Promise<CraftCardReviewResult>;
   resolveCraftMergeReview: (
     input: CraftMergeReviewResolveInput,
   ) => Promise<CraftMergeReviewResolveResult>;
-  approveCraftTerm: (termId: string) => Promise<import('@orison/shared-contracts').CraftTermApproveResult>;
+  approveCraftTerm: (
+    termId: string,
+  ) => Promise<import('@closure/shared-contracts').CraftTermApproveResult>;
   /** 词目归并（挂它的卡改挂目标 + category 跟随——成功后卡清单亦重拉）。 */
   mergeCraftTerm: (
     termId: string,
     mergeIntoTermId: string,
-  ) => Promise<import('@orison/shared-contracts').CraftTermMergeResult>;
+  ) => Promise<import('@closure/shared-contracts').CraftTermMergeResult>;
   /** 材料页「蒸馏」按钮（单/批量入队；相位经 progress 事件，台账回读兜底）。 */
   runCraftDistill: (materialIds: string[]) => Promise<CraftDistillRunResult>;
 
@@ -160,31 +167,62 @@ function errorReason(err: unknown): string {
 }
 
 export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, get) => {
-  // 装载 seq（作废在途 stale resolve，mirror materialsSlice）。
-  let cardsReqSeq = 0;
-  let detailReqSeq = 0;
-
-  // 终态事件聚合窗（固定窗：首条开窗、窗内并入不重置）。
+  // Terminal distill-progress fixed debounce window.
   let burstTimer: ReturnType<typeof setTimeout> | null = null;
   let burstTerminal = false;
+  let burstEpoch = 0;
+
+  const cancelBurst = () => {
+    if (burstTimer !== null) {
+      clearTimeout(burstTimer);
+      burstTimer = null;
+    }
+    burstTerminal = false;
+  };
+
+  const guard = createProjectEpochGuard({
+    onReset: () => {
+      cancelBurst();
+      set({
+        craftMaterialFilter: null,
+        craftActiveReviewId: null,
+        craftCardsLoaded: false,
+        craftCards: [],
+        craftCardsLoading: false,
+        craftCardsError: null,
+        craftCardDetail: null,
+        craftCardDetailId: null,
+        craftCardDetailLoading: false,
+        craftCardDetailError: null,
+        craftTermsLoaded: false,
+        craftTerms: [],
+        craftTermsLoading: false,
+        craftMergeReviewsLoaded: false,
+        craftMergeReviews: [],
+        craftMergeReviewsLoading: false,
+        craftDistillLedgersLoaded: false,
+        craftDistillLedgers: [],
+        craftDistillProgress: {},
+        craftMaterialNamesLoadedForProjectId: null,
+        craftMaterialNames: {},
+      });
+    },
+  });
 
   const fireBurst = () => {
     burstTimer = null;
     if (!burstTerminal) return;
     burstTerminal = false;
+    if (burstEpoch !== guard.epoch) return;
     const page = (get() as Deps).activePage;
-    // 窗口期内两消费面可能都已切走——执行时二次门控（重新打开由 visibility force 补偿兜底）。
     if (page !== 'craft' && page !== 'materials') return;
     void get().loadCraftDistillLedgers(true);
     if (page === 'craft') {
-      // 终态蒸馏落卡/并排任务/pending 词目提案都可能出现——craft 页四清单全拉。
       void get().loadCraftCards(true);
       void get().loadCraftMergeReviews(true);
       void get().loadCraftTerms(true);
     }
   };
-
-  // 注：全局库跨项目——**无 registerProjectReset**（文件头注记）。
 
   return {
     craftTab: 'queue',
@@ -214,7 +252,7 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
     craftDistillLedgers: [],
     craftDistillProgress: {},
 
-    craftMaterialNamesLoaded: false,
+    craftMaterialNamesLoadedForProjectId: null,
     craftMaterialNames: {},
 
     craftEventsSubscribed: false,
@@ -251,14 +289,14 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
 
     loadCraftCards: async (force = false) => {
       if (!force && (get().craftCardsLoaded || get().craftCardsLoading)) return;
-      const seq = ++cardsReqSeq;
+      const req = guard.begin('cards');
       set({ craftCardsLoading: true, craftCardsError: null });
       try {
         const rows = await listCraftCards({ sort: 'updated-desc' });
-        if (seq !== cardsReqSeq) return;
+        if (!req.isCurrent()) return;
         set({ craftCards: rows, craftCardsLoading: false, craftCardsLoaded: true });
       } catch (err) {
-        if (seq !== cardsReqSeq) return;
+        if (!req.isCurrent()) return;
         set({ craftCardsLoading: false, craftCardsError: errorReason(err) });
       }
     },
@@ -266,101 +304,150 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
     loadCraftCard: async (cardId, force = false) => {
       const s = get();
       if (!force && s.craftCardDetailId === cardId && s.craftCardDetail !== null) return;
-      const seq = ++detailReqSeq;
+      const req = guard.begin('detail');
       set({ craftCardDetailLoading: true, craftCardDetailId: cardId, craftCardDetailError: null });
       try {
         const card = await getCraftCard(cardId);
-        if (seq !== detailReqSeq) return;
+        if (!req.isCurrent()) return;
         set({ craftCardDetail: card, craftCardDetailLoading: false });
       } catch (err) {
-        if (seq !== detailReqSeq) return;
-        set({ craftCardDetail: null, craftCardDetailLoading: false, craftCardDetailError: errorReason(err) });
+        if (!req.isCurrent()) return;
+        set({
+          craftCardDetail: null,
+          craftCardDetailLoading: false,
+          craftCardDetailError: errorReason(err),
+        });
       }
     },
 
     clearCraftCard: () => {
-      detailReqSeq += 1;
-      set({ craftCardDetail: null, craftCardDetailId: null, craftCardDetailLoading: false, craftCardDetailError: null });
+      guard.cancelChannel('detail');
+      set({
+        craftCardDetail: null,
+        craftCardDetailId: null,
+        craftCardDetailLoading: false,
+        craftCardDetailError: null,
+      });
     },
 
     loadCraftTerms: async (force = false) => {
       if (!force && (get().craftTermsLoaded || get().craftTermsLoading)) return;
+      const req = guard.begin('terms');
       set({ craftTermsLoading: true });
       try {
-        // 全量（含 pending 待并词表——补全面 + 管理面 + 统计共用一次装载）。
         const terms = await listCraftTerms({});
+        if (!req.isCurrent()) return;
         set({ craftTerms: terms, craftTermsLoading: false, craftTermsLoaded: true });
       } catch {
-        // 词表失败不阻塞页面（补全回落 termId 短形 + 管理面空态）——静默降级。
+        if (!req.isCurrent()) return;
         set({ craftTermsLoading: false });
       }
     },
 
     loadCraftMergeReviews: async (force = false) => {
       if (!force && (get().craftMergeReviewsLoaded || get().craftMergeReviewsLoading)) return;
+      const req = guard.begin('mergeReviews');
       set({ craftMergeReviewsLoading: true });
       try {
         const reviews = await listCraftMergeReviews({});
-        set({ craftMergeReviews: reviews, craftMergeReviewsLoading: false, craftMergeReviewsLoaded: true });
+        if (!req.isCurrent()) return;
+        set({
+          craftMergeReviews: reviews,
+          craftMergeReviewsLoading: false,
+          craftMergeReviewsLoaded: true,
+        });
       } catch {
+        if (!req.isCurrent()) return;
         set({ craftMergeReviewsLoading: false });
       }
     },
 
     loadCraftDistillLedgers: async (force = false) => {
       if (!force && get().craftDistillLedgersLoaded) return;
+      const req = guard.begin('ledgers');
       try {
-        // 省略 materialIds = 全部台账行（契约）。
         const ledgers = await getCraftDistillStatus({});
+        if (!req.isCurrent()) return;
         set({ craftDistillLedgers: ledgers, craftDistillLedgersLoaded: true });
       } catch {
-        // 台账失败不阻塞（徽章回落「未蒸馏」）——材料页主清单不受影响。
+        // Non-blocking fallback.
       }
     },
 
     loadCraftMaterialNames: async (force = false) => {
-      if (!force && get().craftMaterialNamesLoaded) return;
       const projectId = (get() as Deps).currentProject?.projectId ?? null;
+      const cacheKey = projectId ?? '__global__';
+      if (!force && get().craftMaterialNamesLoadedForProjectId === cacheKey) return;
+      const req = guard.begin('materialNames');
       const names: Record<string, string> = {};
       try {
-        // craft 卡可源自任一车道材料——全局 + 当前项目（有打开项目时）两清单合并解析。
         const globalRows = await listMaterials({ scope: 'global' });
+        if (!req.isCurrent()) return;
         for (const row of globalRows) names[row.materialId] = row.name;
         if (projectId !== null) {
           const projectRows = await listMaterials({ scope: 'project', projectId });
           for (const row of projectRows) names[row.materialId] = row.name;
         }
-        set({ craftMaterialNames: names, craftMaterialNamesLoaded: true });
+        if (!req.isCurrent()) return;
+        if (((get() as Deps).currentProject?.projectId ?? null) !== projectId) return;
+        set({ craftMaterialNames: names, craftMaterialNamesLoadedForProjectId: cacheKey });
       } catch {
-        // 名字解析是 cosmetic——失败静默（组头回落 materialId 短形）。
+        // Cosmetic fallback.
       }
     },
 
     patchCraftCard: async (cardId, patch) => {
+      const originEpoch = guard.epoch;
       const result = await patchCraftCardApi({ cardId, patch });
-      if (result.ok) {
-        // 详情槽直写 result.card（表单基线即时刷新——降级可见反馈的数据面）+ 清单重拉。
-        detailReqSeq += 1;
-        set({ craftCardDetail: result.card, craftCardDetailId: result.card.cardId });
+      if (result.ok && originEpoch === guard.epoch) {
+        if (get().craftCardDetailId === result.card.cardId) {
+          guard.cancelChannel('detail');
+          set({ craftCardDetail: result.card, craftCardDetailId: result.card.cardId });
+        }
+        void get().loadCraftCards(true);
+      }
+      return result;
+    },
+
+    deleteCraftCard: async (cardId) => {
+      const originEpoch = guard.epoch;
+      const result = await deleteCraftCardApi({ cardId });
+      if (result.ok && originEpoch === guard.epoch) {
+        const isCurrentDetail = get().craftCardDetailId === cardId;
+        if (isCurrentDetail) guard.cancelChannel('detail');
+        set((s) => ({
+          craftCards: s.craftCards.filter((c) => c.cardId !== cardId),
+          ...(isCurrentDetail
+            ? {
+                craftCardDetail: null,
+                craftCardDetailId: null,
+                craftCardDetailLoading: false,
+                craftCardDetailError: null,
+              }
+            : {}),
+        }));
         void get().loadCraftCards(true);
       }
       return result;
     },
 
     reviewCraftCard: async (input) => {
+      const originEpoch = guard.epoch;
       const result = await reviewCraftCardApi(input);
-      if (result.ok) {
-        detailReqSeq += 1;
-        set({ craftCardDetail: result.card, craftCardDetailId: result.card.cardId });
+      if (result.ok && originEpoch === guard.epoch) {
+        if (get().craftCardDetailId === result.card.cardId) {
+          guard.cancelChannel('detail');
+          set({ craftCardDetail: result.card, craftCardDetailId: result.card.cardId });
+        }
         void get().loadCraftCards(true);
       }
       return result;
     },
 
     resolveCraftMergeReview: async (input) => {
+      const originEpoch = guard.epoch;
       const result = await resolveCraftMergeReviewApi(input);
-      if (result.ok) {
-        // 并排队列 + 卡清单都变（merge 挂讲法 / independent 新建卡）。
+      if (result.ok && originEpoch === guard.epoch) {
         void get().loadCraftMergeReviews(true);
         void get().loadCraftCards(true);
       }
@@ -368,15 +455,16 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
     },
 
     approveCraftTerm: async (termId) => {
+      const originEpoch = guard.epoch;
       const result = await approveCraftTermApi(termId);
-      if (result.ok) void get().loadCraftTerms(true);
+      if (result.ok && originEpoch === guard.epoch) void get().loadCraftTerms(true);
       return result;
     },
 
     mergeCraftTerm: async (termId, mergeIntoTermId) => {
+      const originEpoch = guard.epoch;
       const result = await mergeCraftTermApi({ termId, mergeIntoTermId });
-      if (result.ok) {
-        // 词目归并迁移挂卡（termId/category 跟随）——词表 + 卡清单都重拉。
+      if (result.ok && originEpoch === guard.epoch) {
         void get().loadCraftTerms(true);
         void get().loadCraftCards(true);
       }
@@ -384,9 +472,9 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
     },
 
     runCraftDistill: async (materialIds) => {
+      const originEpoch = guard.epoch;
       const result = await runCraftDistillApi({ materialIds });
-      if (result.ok && result.queued.length > 0) {
-        // 入队即回——台账拉取见 pending/running 行（相位/耗时后续走 progress 事件）。
+      if (result.ok && result.queued.length > 0 && originEpoch === guard.epoch) {
         void get().loadCraftDistillLedgers(true);
       }
       return result;
@@ -415,6 +503,7 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
       delete next[event.materialId];
       set({ craftDistillProgress: next });
       burstTerminal = true;
+      burstEpoch = guard.epoch;
       if (burstTimer === null) {
         burstTimer = setTimeout(fireBurst, CRAFT_EVENT_DEBOUNCE_MS);
       }

@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeconDictionaryEntry, Material } from '@orison/shared-contracts';
+import type { DeconDictionaryEntry, Material } from '@closure/shared-contracts';
 
 // E10.3a W4：P1b 逐章提取测试——纯函数面（分段/解析/锚定映射）+ db 编排面（全章跑通/词典+
 // 滑窗注入/编造 span·引文拦截/断点续跑零重调/capped 不烧 token/超长章段内串行/stale/词典缺失）。
 // ABI 门控 + throwaway home（mirror closureDeconRepository.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p1b');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p1b',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -30,8 +36,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', () => ({ resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/desktop-agent', () => ({
+  resolveTaskModel: vi.fn(),
+  assignmentThinkingControl: vi.fn(),
+}));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -58,7 +71,11 @@ import {
   runDeconP1b,
   type DeconP1bSegment,
 } from '../main/decon/p1Extract';
-import { composeDerivedText, splitParagraphBlocks, type MaterialParagraphBlock } from '../main/ipc/toolHandlers/materialIngest';
+import {
+  composeDerivedText,
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '../main/ipc/toolHandlers/materialIngest';
 
 let sqliteUsable = true;
 try {
@@ -69,7 +86,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -99,7 +119,10 @@ const P1B_BODIES = [
   ].join('\n\n'),
 ];
 
-function composeFixture(bodies: readonly string[]): { derived: string; chapters: Material['chapters'] } {
+function composeFixture(bodies: readonly string[]): {
+  derived: string;
+  chapters: Material['chapters'];
+} {
   const normalized = bodies.join('');
   let off = 0;
   const boundaries = bodies.map((body, i) => {
@@ -183,11 +206,18 @@ function seedDict(derivedHash: string = DERIVED_HASH): void {
 
 /** 预排调用序（章 × 段展开——mock 按序回放，与 runDeconP1b 的遍历序一致）。 */
 function flatCalls(): Array<{ ci: number; seg: DeconP1bSegment }> {
-  return FIXTURE.chapters.flatMap((c) => buildChapterSegments(BLOCKS, c).map((seg) => ({ ci: c.index, seg })));
+  return FIXTURE.chapters.flatMap((c) =>
+    buildChapterSegments(BLOCKS, c).map((seg) => ({ ci: c.index, seg })),
+  );
 }
 
 /** 段级 facts 响应（paraRange/quote 全部真实锚定；第二实体引文注入空白抖动测归一容忍）。 */
-function factsJsonFor(derived: string, blocks: readonly MaterialParagraphBlock[], ci: number, seg: DeconP1bSegment): string {
+function factsJsonFor(
+  derived: string,
+  blocks: readonly MaterialParagraphBlock[],
+  ci: number,
+  seg: DeconP1bSegment,
+): string {
   const b = seg.blockStart;
   const q = (k: number): string => derived.slice(blocks[b + k]!.start, blocks[b + k]!.end);
   const jitter = (k: number): string => {
@@ -200,9 +230,26 @@ function factsJsonFor(derived: string, blocks: readonly MaterialParagraphBlock[]
       { name: '李逍遥', type: 'person', paraRange: { start: b, end: b + 1 }, quote: q(0) },
       { name: '赵灵儿', type: 'person', paraRange: { start: b + 2, end: b + 3 }, quote: jitter(2) },
     ],
-    events: [{ what: '触碰古碑引异象', paraRange: { start: b + 1, end: b + 2 }, quote: q(1), kernel: true }],
-    relationshipEdges: [{ from: '李逍遥', to: '赵灵儿', kind: '同行', paraRange: { start: b, end: b + 1 }, quote: q(0) }],
-    foreshadowPlanted: [{ hint: '古碑来历不明', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) }],
+    events: [
+      {
+        what: '触碰古碑引异象',
+        paraRange: { start: b + 1, end: b + 2 },
+        quote: q(1),
+        kernel: true,
+      },
+    ],
+    relationshipEdges: [
+      {
+        from: '李逍遥',
+        to: '赵灵儿',
+        kind: '同行',
+        paraRange: { start: b, end: b + 1 },
+        quote: q(0),
+      },
+    ],
+    foreshadowPlanted: [
+      { hint: '古碑来历不明', paraRange: { start: b + 1, end: b + 2 }, quote: q(1) },
+    ],
     infoGap: [{ type: '悬疑未知', paraRange: { start: b + 2, end: b + 3 }, quote: q(2) }],
   });
 }
@@ -212,21 +259,32 @@ function factsJsonWithFabrication(ci: number, seg: DeconP1bSegment): string {
   const base = JSON.parse(factsJsonFor(DERIVED, BLOCKS, ci, seg)) as { entities: unknown[] };
   const b = seg.blockStart;
   base.entities.push(
-    { name: '幻影仙人', type: 'person', paraRange: { start: b, end: b + 1 }, quote: '这句引文在正文中根本不存在真的' },
-    { name: '越界实体', type: 'person', paraRange: { start: b + 99, end: b + 100 }, quote: DERIVED.slice(BLOCKS[b]!.start, BLOCKS[b]!.end) },
+    {
+      name: '幻影仙人',
+      type: 'person',
+      paraRange: { start: b, end: b + 1 },
+      quote: '这句引文在正文中根本不存在真的',
+    },
+    {
+      name: '越界实体',
+      type: 'person',
+      paraRange: { start: b + 99, end: b + 100 },
+      quote: DERIVED.slice(BLOCKS[b]!.start, BLOCKS[b]!.end),
+    },
   );
   return JSON.stringify(base);
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   if (sqliteUsable) {
     rmBestEffort(TEST_HOME);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
   }
 });
 
-afterAll(() => {
-  clean();
+afterAll(async () => {
+  await clean();
 });
 
 const maybe = sqliteUsable ? describe : describe.skip;
@@ -241,9 +299,10 @@ describe('buildChapterSegments（章内分段——10.2 装箱同款）', () => 
   });
 
   it('超长章：按块边界拆多段，段并集 = 章块区间（单块超限保持整段不硬截）', () => {
-    const filler = Array.from(
-      { length: 90 },
-      (_, i) => `后山小径的第${i}段路程漫长，两侧是茂密的树林与缠绕的藤蔓，脚下的石阶布满青苔，走起来颇费脚力。`.repeat(5),
+    const filler = Array.from({ length: 90 }, (_, i) =>
+      `后山小径的第${i}段路程漫长，两侧是茂密的树林与缠绕的藤蔓，脚下的石阶布满青苔，走起来颇费脚力。`.repeat(
+        5,
+      ),
     );
     const fixture = composeFixture([P1B_BODIES[0]!, filler.join('\n\n'), P1B_BODIES[2]!]);
     const blocks = splitParagraphBlocks(fixture.derived);
@@ -350,7 +409,13 @@ describe('capDeconSynopsisToContract（CR-14b——一句-三句契约压回）'
   });
 
   it('>3 句截断到前 3 句 + 计数丢弃句数（多段章合并不破契约）', () => {
-    const capped = capDeconSynopsisToContract(['第一句。', '第二句！', '第三句？', '第四句。', '第五句。']);
+    const capped = capDeconSynopsisToContract([
+      '第一句。',
+      '第二句！',
+      '第三句？',
+      '第四句。',
+      '第五句。',
+    ]);
     expect(capped.synopsis).toBe('第一句。第二句！第三句？');
     expect(capped.droppedSentences).toBe(2);
   });
@@ -376,33 +441,59 @@ maybe('runDeconP1b（db 编排）', () => {
     expect(flat).toHaveLength(3); // 每章单段
     const calls: string[] = [];
     let idx = 0;
-    const gen = async (input: { user: string }): Promise<{ text: string }> => {
+    const gen = async (input: {
+      user: string;
+      requestKey?: string;
+      jsonCompletionAllowance?: unknown;
+    }): Promise<{ text: string }> => {
+      expect(input.jsonCompletionAllowance).toEqual({ version: 1, source: 'decon-p1b-facts' });
+      expect(input.requestKey).toMatch(/^p1b:[0-9]+:call-sha256:[0-9a-f]{64}$/);
       const { ci, seg } = flat[idx]!;
       idx += 1;
       calls.push(input.user);
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const result = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
 
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
-    expect(result.stats).toMatchObject({ chapters: 3, skipped: 0, extracted: 3, droppedNoAnchor: 0 });
+    expect(result.stats).toMatchObject({
+      chapters: 3,
+      skipped: 0,
+      extracted: 3,
+      droppedNoAnchor: 0,
+    });
 
     const rows = listDeconChapterFacts(MAT_REF, DERIVED_HASH);
     expect(rows).toHaveLength(3);
     // 章 0：锚定落全局坐标（块 0）+ 空白抖动引文容忍（两实体全存活）。
     expect(rows[0]?.facts.synopsis).toContain('【第0章概要标记】');
     expect(rows[0]?.facts.entities).toHaveLength(2);
-    expect(rows[0]?.facts.entities[0]?.span).toMatchObject({ chapterIndex: 0, paraStart: 0, charStart: BLOCKS[0]!.start });
+    expect(rows[0]?.facts.entities[0]?.span).toMatchObject({
+      chapterIndex: 0,
+      paraStart: 0,
+      charStart: BLOCKS[0]!.start,
+    });
     // 章 1：块 3 起（标记行不占号）；kernel 事件 + 信息差 6 型枚举落库。
     expect(rows[1]?.facts.entities[0]?.span).toMatchObject({ chapterIndex: 1, paraStart: 3 });
     expect(rows[1]?.facts.events[0]?.kernel).toBe(true);
     expect(rows[1]?.facts.infoGap[0]?.type).toBe('悬疑未知');
-    expect(rows[2]?.facts.relationshipEdges[0]).toMatchObject({ from: '李逍遥', to: '赵灵儿', kind: '同行' });
+    expect(rows[2]?.facts.relationshipEdges[0]).toMatchObject({
+      from: '李逍遥',
+      to: '赵灵儿',
+      kind: '同行',
+    });
 
     // pass_state 同事务 done ×3（outputRef 契约形）。
     for (let i = 0; i < 3; i++) {
-      expect(getDeconPassState(jobId, 'p1b', String(i))).toMatchObject({ status: 'done', outputRef: `facts:${i}` });
+      expect(getDeconPassState(jobId, 'p1b', String(i))).toMatchObject({
+        status: 'done',
+        outputRef: `facts:${i}`,
+      });
     }
     // 词典注入 + 滑窗注入（章 1 的 prompt 含章 0 synopsis；章 2 含章 1）。
     expect(calls).toHaveLength(3);
@@ -429,7 +520,11 @@ maybe('runDeconP1b（db 编排）', () => {
       idx += 1;
       return { text: factsJsonWithFabrication(ci, seg) };
     };
-    const result = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
 
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
@@ -458,7 +553,11 @@ maybe('runDeconP1b（db 编排）', () => {
       if (run1 === 2) throw new Error('LLM 炸了'); // 章 1 的首次调用失败
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const first = await runDeconP1b(jobId, { generateText: failing, readDerivedText: () => DERIVED, now: () => NOW });
+    const first = await runDeconP1b(jobId, {
+      generateText: failing,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(first.status).toBe('failed');
     if (first.status === 'failed') expect(first.message).toContain('第 2 章'); // C5：index 1 的真实章标
     expect(getDeconJob(jobId)?.status).toBe('failed');
@@ -476,7 +575,11 @@ maybe('runDeconP1b（db 编排）', () => {
       users.push(input.user);
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const second = await runDeconP1b(jobId, { generateText: good, readDerivedText: () => DERIVED, now: () => NOW });
+    const second = await runDeconP1b(jobId, {
+      generateText: good,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(second.status).toBe('done');
     if (second.status !== 'done') return;
     expect(second.stats.skipped).toBe(1);
@@ -496,7 +599,11 @@ maybe('runDeconP1b（db 编排）', () => {
       blocks: BLOCKS,
       segment: flatCalls()[0]!.seg,
     });
-    const est0 = estimateDeconCallTokens(DECON_P1B_SYSTEM_PROMPT, user0, DECON_P1B_FACTS_MAX_TOKENS);
+    const est0 = estimateDeconCallTokens(
+      DECON_P1B_SYSTEM_PROMPT,
+      user0,
+      DECON_P1B_FACTS_MAX_TOKENS,
+    );
     const created = createDeconJob(
       { materialId: MAT_ID, tier: 'coarse', budget: { totalTokens: est0, perPass: {} } },
       jobDeps(),
@@ -513,7 +620,11 @@ maybe('runDeconP1b（db 编排）', () => {
       capped += 1;
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const first = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const first = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(first.status).toBe('capped');
     if (first.status === 'capped') expect(first.message).toContain('第 2 章'); // C5：index 1 的真实章标
     expect(capped).toBe(1); // 章 0 恰一次；章 1 预算门前置拦截不烧 token
@@ -533,7 +644,11 @@ maybe('runDeconP1b（db 编排）', () => {
       resumed += 1;
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const second = await runDeconP1b(jobId, { generateText: resume, readDerivedText: () => DERIVED, now: () => NOW });
+    const second = await runDeconP1b(jobId, {
+      generateText: resume,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(second.status).toBe('done');
     expect(resumed).toBe(2);
     expect(listDeconChapterFacts(MAT_REF, DERIVED_HASH)).toHaveLength(3);
@@ -594,9 +709,10 @@ maybe('runDeconP1b（db 编排）', () => {
   });
 
   it('超长章：段内串行多调用 + 段 synopsis 合并落库', async () => {
-    const filler = Array.from(
-      { length: 90 },
-      (_, i) => `后山小径的第${i}段路程漫长，两侧是茂密的树林与缠绕的藤蔓，脚下的石阶布满青苔，走起来颇费脚力。`.repeat(5),
+    const filler = Array.from({ length: 90 }, (_, i) =>
+      `后山小径的第${i}段路程漫长，两侧是茂密的树林与缠绕的藤蔓，脚下的石阶布满青苔，走起来颇费脚力。`.repeat(
+        5,
+      ),
     );
     const fixture = composeFixture([P1B_BODIES[0]!, filler.join('\n\n'), P1B_BODIES[2]!]);
     const derivedH = fixture.derived;
@@ -610,7 +726,9 @@ maybe('runDeconP1b（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps(hashH)).ok).toBe(true);
 
-    const flatH = fixture.chapters.flatMap((c) => buildChapterSegments(blocksH, c).map((seg) => ({ ci: c.index, seg })));
+    const flatH = fixture.chapters.flatMap((c) =>
+      buildChapterSegments(blocksH, c).map((seg) => ({ ci: c.index, seg })),
+    );
     expect(flatH).toHaveLength(4); // 章 0 单段 + 章 1 两段 + 章 2 单段
     let idx = 0;
     const gen = async (): Promise<{ text: string }> => {
@@ -618,7 +736,11 @@ maybe('runDeconP1b（db 编排）', () => {
       idx += 1;
       return { text: factsJsonFor(derivedH, blocksH, ci, seg) };
     };
-    const result = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => derivedH, now: () => NOW });
+    const result = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => derivedH,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done');
     expect(idx).toBe(4);
     const rows = listDeconChapterFacts(MAT_REF, hashH);
@@ -636,7 +758,16 @@ maybe('runDeconP1b（db 编排）', () => {
     // 第 4 章区间与派生 .md 段落块不相交（尾部空区间 = 纯标记章形态）。
     const chaptersWithEmpty = [
       ...FIXTURE.chapters,
-      { index: 3, title: '第四章（空）', charStart: DERIVED.length, charEnd: DERIVED.length, paraStart: 0, paraEnd: 0, confidence: 'high' as const, method: 'regex' as const },
+      {
+        index: 3,
+        title: '第四章（空）',
+        charStart: DERIVED.length,
+        charEnd: DERIVED.length,
+        paraStart: 0,
+        paraEnd: 0,
+        confidence: 'high' as const,
+        method: 'regex' as const,
+      },
     ];
     upsertMaterialRow(mkMaterial(chaptersWithEmpty));
     const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
@@ -652,7 +783,11 @@ maybe('runDeconP1b（db 编排）', () => {
       idx += 1;
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const result = await runDeconP1b(jobId, { generateText: good, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1b(jobId, {
+      generateText: good,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done'); // 空章不 fail（旧实现 failUnit 整 pass）
     if (result.status !== 'done') return;
     expect(result.stats.emptySegmentChapters).toBe(1);
@@ -677,12 +812,20 @@ maybe('runDeconP1b（db 编排）', () => {
       idx += 1;
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const first = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const first = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(first.status).toBe('done');
     // 词典行被清（模拟跨 job 继承面缺词典的边界）——全章 done 重入应 skip 完成，不误 fail。
     getDb().prepare('DELETE FROM closure_decon_dictionary').run();
     expect(getDeconDictionary(MAT_REF, DERIVED_HASH)).toBeNull();
-    const second = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const second = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(second.status).toBe('done'); // 旧实现：词典前置检查 → failed（CR-10 修正）
     if (second.status !== 'done') return;
     expect(second.stats.skipped).toBe(3);
@@ -708,7 +851,11 @@ maybe('runDeconP1b（db 编排）', () => {
       idx += 1;
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const paused = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const paused = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(paused.status).toBe('paused');
     if (paused.status !== 'paused') return;
     expect(paused.stats.extracted).toBe(2); // 章 0/1 完成落库；章 2 未开跑
@@ -724,7 +871,11 @@ maybe('runDeconP1b（db 编排）', () => {
       resumed += 1;
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
-    const done = await runDeconP1b(jobId, { generateText: resume, readDerivedText: () => DERIVED, now: () => NOW });
+    const done = await runDeconP1b(jobId, {
+      generateText: resume,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(done.status).toBe('done');
     expect(resumed).toBe(1);
     expect(listDeconChapterFacts(MAT_REF, DERIVED_HASH)).toHaveLength(3);
@@ -740,7 +891,11 @@ maybe('runDeconP1b（db 编排）', () => {
     expect(startDeconJob(jobId, jobDeps(OTHER_HASH)).ok).toBe(true);
 
     const gen = vi.fn(async () => ({ text: '{}' }));
-    const result = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('stale');
     expect(gen).toHaveBeenCalledTimes(0);
     expect(getDeconJob(jobId)?.status).toBe('stale');
@@ -755,9 +910,92 @@ maybe('runDeconP1b（db 编排）', () => {
     expect(getDeconDictionary(MAT_REF, DERIVED_HASH)).toBeNull(); // 词典未种
 
     const gen = vi.fn(async () => ({ text: '{}' }));
-    const result = await runDeconP1b(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('failed');
     if (result.status === 'failed') expect(result.message).toContain('P1a');
     expect(gen).toHaveBeenCalledTimes(0);
+  });
+
+  it('W3A R2：length 自适应二分保留 【P#】 段落号标记，且子调用 budget-capped 映射回 capDeconUnit（status=capped 而非 failed）', async () => {
+    seedDict();
+    // 1. Sub-calls during adaptive bisection receive 【P#】 markers
+    const created1 = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
+    expect(created1.ok).toBe(true);
+    if (!created1.ok) return;
+    const jobId1 = created1.job.jobId;
+    expect(startDeconJob(jobId1, jobDeps()).ok).toBe(true);
+    const flat = flatCalls();
+    const splitUsers: string[] = [];
+    let callIdx = 0;
+    const genSplit = async (input: {
+      user: string;
+    }): Promise<{ text: string; finishReason?: 'stop' | 'length' }> => {
+      callIdx += 1;
+      if (callIdx === 1) {
+        return { text: '{"synopsis":"truncated', finishReason: 'length' };
+      }
+      if (callIdx <= 3) {
+        splitUsers.push(input.user);
+        return { text: factsJsonFor(DERIVED, BLOCKS, 0, flat[0]!.seg), finishReason: 'stop' };
+      }
+      const target = flat[callIdx - 3]!;
+      return { text: factsJsonFor(DERIVED, BLOCKS, target.ci, target.seg), finishReason: 'stop' };
+    };
+    const res1 = await runDeconP1b(jobId1, {
+      generateText: genSplit,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(res1.status).toBe('done');
+    expect(splitUsers.length).toBeGreaterThanOrEqual(2);
+    for (const u of splitUsers) {
+      expect(u).toMatch(/【P\d+】/);
+    }
+
+    // 2. Sub-call hitting budget cap inside adaptive bisection -> status='capped' (capDeconUnit, NOT failed!)
+    deleteDeconProductsByMaterial(MAT_ID);
+    upsertMaterialRow(mkMaterial());
+    seedDict();
+    const created2 = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', budget: { totalTokens: 5000, perPass: {} } },
+      jobDeps(),
+    );
+    expect(created2.ok).toBe(true);
+    if (!created2.ok) return;
+    const jobId2 = created2.job.jobId;
+    expect(startDeconJob(jobId2, jobDeps()).ok).toBe(true);
+    let capCalls = 0;
+    const genCap = async (): Promise<{
+      text: string;
+      finishReason?: 'stop' | 'length';
+      usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number };
+    }> => {
+      capCalls += 1;
+      if (capCalls === 1) {
+        // Consume almost full budget on first call, returning length so adaptive split runs and trips budget-capped!
+        return {
+          text: '{"partial":true',
+          finishReason: 'length',
+          usage: { promptTokens: 4800, completionTokens: 150, totalTokens: 4950 },
+        };
+      }
+      return {
+        text: '{}',
+        finishReason: 'stop',
+        usage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
+      };
+    };
+    const res2 = await runDeconP1b(jobId2, {
+      generateText: genCap,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(res2.status).toBe('capped');
+    expect(getDeconJob(jobId2)?.status).toBe('capped');
+    expect(getDeconPassState(jobId2, 'p1b', '0')?.status).toBe('capped');
   });
 });

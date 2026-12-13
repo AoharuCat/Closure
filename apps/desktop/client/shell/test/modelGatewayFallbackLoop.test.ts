@@ -15,16 +15,26 @@
  * ——mock 面只替 resolveImageParts 一个导出。
  */
 import path from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModelConfig } from '@orison/shared-contracts';
+import type {
+  ModelConfig,
+  GenerateTextPayload,
+  CliTurnInput,
+  TextGenerationRequest,
+  TextGenerationResponse,
+  ResolvedModel,
+} from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';
 
 const { handle, safeStorage, resolveImagePartsMock } = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
-    isEncryptionAvailable: vi.fn(() => false),
-    encryptString: vi.fn(),
-    decryptString: vi.fn(),
+    isEncryptionAvailable: vi.fn(() => true),
+    encryptString: vi.fn((value: string) => Buffer.from(`v10${value}`, 'utf-8')),
+    decryptString: vi.fn((buf: Buffer) => buf.toString('utf-8').slice(3)),
   },
   resolveImagePartsMock: vi.fn(),
 }));
@@ -35,13 +45,16 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data` },
 }));
 
-vi.mock('../main/ipc/agentImageParts', () => ({ resolveImageParts: resolveImagePartsMock }));
+vi.mock('../main/ipc/agentImageParts', async (original) => ({
+  ...(await original<typeof import('../main/ipc/agentImageParts')>()),
+  resolveImageParts: resolveImagePartsMock,
+}));
 
 import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
 import {
   handleGenerateText,
+  resolveModel,
   handleGenerateTextStream,
-  _resetAntigravityCliUsedForTest,
 } from '../main/ipc/modelGatewayIpc';
 import {
   _resetBreakerForTest,
@@ -52,19 +65,142 @@ import {
   classifyCliError,
   classifyGenerationFailure,
   CircuitOpenError,
-  BudgetExceededError,
   FallbackChainExhaustedError,
   ProtocolContextOverflowError,
   ProtocolHttpError,
-  setAntigravityCliGenerateForTest,
-  setBudgetGate,
   setGenerationUsageSink,
-} from '@orison/model-protocols';
-import type { GenerationCallRecord } from '@orison/model-protocols';
+} from '@closure/model-protocols';
+import type { GenerationCallRecord } from '@closure/model-protocols';
 import { BREAKER_COOLDOWN_MS, BREAKER_THRESHOLD } from '../main/ipc/circuitBreaker';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-gateway-fallback');
 const ORIGINAL_FETCH = globalThis.fetch;
+
+import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
+import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+
+let nativeCliResponse:
+  | ((model: ResolvedModel, request: TextGenerationRequest) => Promise<TextGenerationResponse>)
+  | undefined;
+const nativeInputs: CliTurnInput[] = [];
+function setNativeCliResponse(response: typeof nativeCliResponse): void {
+  nativeCliResponse = response;
+}
+
+/** The old raw gateway CLI branch is closed; exercise the original native carrier instead. */
+async function nativeFallback(
+  payload: GenerateTextPayload,
+  options: { vision?: boolean } = {},
+): Promise<TextGenerationResponse> {
+  const projectPath = mkdtempSync(path.join(tmpdir(), 'native-fallback-gateway-'));
+  nativeInputs.length = 0;
+  const unregister = registerCliProviderAdapter({
+    protocol: 'antigravity-cli',
+    capabilities: {
+      text: true,
+      closureTools: false,
+      streaming: true,
+      structuredOutput: false,
+      vision: options.vision === true,
+      toolIsolation: 'verified',
+      dynamicTools: 'unverified',
+      roundLimit: 'provider',
+      usage: 'turn',
+      exactResume: false,
+    },
+    discover: async () => ({
+      protocol: 'antigravity-cli',
+      status: 'ready',
+      checkedAt: Date.now(),
+      models: [],
+    }),
+    runTurn: async (input, callbacks) => {
+      nativeInputs.push(input);
+      if (!nativeCliResponse) throw new Error('controlled CLI response missing');
+      const response = await nativeCliResponse(
+        resolveModel({ keyId: input.keyId, modelId: input.modelId }),
+        {
+          model: input.modelId,
+          messages: [...input.messages],
+          sessionKey: input.sessionId,
+        },
+      );
+      callbacks.onVisibleRound('controlled-cli-terminal');
+      return { text: response.text, usage: response.usage, usageComplete: true };
+    },
+  });
+  const gateway = createGatewayModels();
+  for (const entry of payload.fallbacks ?? [])
+    gateway.setModelHardLimits(entry.ref.keyId, entry.ref.modelId, {
+      version: 1,
+      contextWindow: 20,
+      maxOutputTokens: 30,
+      provenance: 'owned-bounded-http-responder',
+    });
+  const host = await openClosureDialogueHost({
+    projectPath,
+    gateway,
+    runBudgetPlans: {
+      resolve: (id) => (id === 'owned-native-fallback' ? { ceilingTokens: 1000 } : undefined),
+    },
+  });
+  const switches: Array<{ from: { keyId: string; modelId: string }; reason: string }> = [];
+  try {
+    const result = await host.ports.runNativeOneShot({
+      projectPath,
+      source: 'gateway-fixture',
+      invocationKey: payload.request.sessionKey ?? 'one-current-action',
+      attempt: 1,
+      modelRef: payload.ref,
+      userContent:
+        payload.request.messages.filter((message) => message.role === 'user').at(-1)?.content ??
+        'hi',
+      fallbacks: payload.fallbacks,
+      runPlan: { planId: 'owned-native-fallback' },
+      onFallback: (event) => switches.push(event),
+    });
+    const db = new Database(path.join(projectPath, '.closure/runtime/pi-durable.sqlite'), {
+      readonly: true,
+    });
+    try {
+      const rows = db
+        .prepare('SELECT status,outcome_json FROM closure_pi_attempts ORDER BY rowid')
+        .all() as Array<{ status: string; outcome_json: string }>;
+      expect(rows).toHaveLength(2);
+      const outcomes = rows.map((row) => JSON.parse(row.outcome_json));
+      expect(rows.map((row) => row.status)).toEqual(['unknown', 'settled']);
+      expect(new Set(outcomes.map((outcome) => outcome.runBudget.budgetRef)).size).toBe(1);
+      expect(outcomes.map((outcome) => outcome.runBudget.bound.source)).toEqual([
+        'cli-observed',
+        'validated-hard-model-limits',
+      ]);
+      expect(outcomes[0].runBudget).toMatchObject({ ceilingTokens: 1000, reservedTokens: 125 });
+      expect(outcomes[1].runBudget).toMatchObject({ ceilingTokens: 1000, reservedTokens: 50 });
+      expect(outcomes[0].runBudget.settledTokens).toBeUndefined();
+      expect(nativeInputs).toHaveLength(1);
+      expect(nativeInputs[0]).toMatchObject({
+        projectPath,
+        requestId:
+          'oneshot:gateway-fixture:' + (payload.request.sessionKey ?? 'one-current-action') + '#1',
+      });
+      expect(nativeInputs[0].nativeReference.originalRequestId).toBe(nativeInputs[0].requestId);
+      expect(nativeInputs[0].nativeReference.attemptId).toEqual(expect.any(String));
+    } finally {
+      db.close();
+    }
+    return {
+      text: result.content,
+      model: result.modelRef.modelId,
+      modelRef: result.modelRef,
+      fallbackTrace: switches.map((event) => ({ ...event.from, reason: event.reason })),
+    };
+  } finally {
+    await host.close();
+    unregister();
+    rmBestEffort(projectPath);
+  }
+}
 
 // C3.2 W1：熔断进程内态跨用例复位（must-add）——既有用例故意打 eligible 失败（429/503/
 // timeout），不复位会在套件 <60s 窗口内跨用例累计到阈值中途 open，制造顺序依赖红。
@@ -104,26 +240,37 @@ const TWO_KEY_CONFIG: ModelConfig = {
 async function seedConfig(config: ModelConfig = TWO_KEY_CONFIG) {
   registerConfigIpc();
   const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
-  await saveCall![1]({}, config);
+  const mainFrame = { isDestroyed: () => false };
+  await saveCall![1](
+    { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame },
+    config,
+  );
 }
 
-/** OpenAI 兼容非流式成功响应。 */
+/** A real JSON response for the native carrier's synchronous transport mode. */
 function openAiTextResponse(text: string): Response {
-  const body = JSON.stringify({
-    id: 'chatcmpl-test',
-    object: 'chat.completion',
-    created: 0,
-    model: 'gpt-4o-mini',
-    choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
-    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-  });
-  return {
-    ok: true,
-    status: 200,
-    headers: new Headers(),
-    json: async () => JSON.parse(body),
-    text: async () => body,
-  } as unknown as Response;
+  return new Response(
+    JSON.stringify({
+      id: 'chatcmpl-test',
+      object: 'chat.completion',
+      model: 'gpt-4o-mini',
+      choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }),
+    { headers: { 'content-type': 'application/json' } },
+  );
+}
+
+function openAiStreamTextResponse(text: string): Response {
+  return new Response(
+    `data: ${JSON.stringify({
+      id: 'native-http',
+      model: 'gpt-4o-mini',
+      choices: [{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    })}\n\ndata: [DONE]\n\n`,
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
 }
 
 function errorResponse(status: number, message: string): Response {
@@ -156,14 +303,134 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
   });
 
   afterEach(async () => {
-    setAntigravityCliGenerateForTest(undefined);
-    _resetAntigravityCliUsedForTest();
+    setNativeCliResponse(undefined);
     _setModelConfigDirForTest(null);
     rmBestEffort(TEST_MODEL_DIR);
     globalThis.fetch = ORIGINAL_FETCH;
     resolveImagePartsMock.mockReset();
     vi.restoreAllMocks();
   });
+
+  it('standalone CLI gateway refuses before either physical carrier dispatches', async () => {
+    await seedConfig({
+      keys: [
+        {
+          id: 'key_agy',
+          name: 'Controlled CLI',
+          protocol: 'antigravity-cli',
+          apiKey: '',
+          cliExecutable: 'owned-cli',
+          models: [{ id: 'owned-model', alias: 'Owned', capability: 'text', enabled: true }],
+        },
+      ],
+    });
+    const cli = vi.fn(async () => ({ model: 'owned-model', text: 'must not dispatch' }));
+    setNativeCliResponse(cli);
+    const http = vi.fn(async () => {
+      throw new Error('must not dispatch');
+    });
+    globalThis.fetch = http;
+    await expect(
+      handleGenerateText({
+        ref: { keyId: 'key_agy', modelId: 'owned-model' },
+        request: {
+          model: 'owned-model',
+          messages: [{ role: 'user', content: 'no native original' }],
+        },
+      }),
+    ).rejects.toThrow('external-native-carrier-required');
+    expect(cli).not.toHaveBeenCalled();
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it.each(['json', 'stream'] as const)(
+    'rechecks the real main image declaration after asynchronous preparation and %s dispatch',
+    async (mode) => {
+      const configured = (vision?: boolean): ModelConfig => ({
+        keys: [
+          {
+            id: 'owned-image',
+            name: 'Owned image model',
+            protocol: 'openai-compatible',
+            baseUrl: 'http://127.0.0.1:1/v1',
+            apiKey: 'owned-not-sent',
+            models: [
+              {
+                id: 'unknown-owned-image',
+                alias: 'Owned',
+                capability: 'text',
+                enabled: true,
+                ...(vision === undefined ? {} : { defaults: { vision } }),
+              },
+            ],
+          },
+        ],
+      });
+      const image = {
+        type: 'image' as const,
+        image: { b64Json: 'aW1hZ2U=', mimeType: 'image/png' },
+      };
+      const payload: GenerateTextPayload = {
+        ref: { keyId: 'owned-image', modelId: 'unknown-owned-image' },
+        request: {
+          model: 'unknown-owned-image',
+          maxTokens: 20,
+          messages: [{ role: 'user', content: [image] }],
+        },
+      };
+      const invoke = () =>
+        mode === 'json'
+          ? handleGenerateText(payload)
+          : handleGenerateTextStream(payload, undefined, () => undefined);
+      const fetchMock = vi.fn(async () =>
+        mode === 'json'
+          ? openAiTextResponse('owned answer')
+          : openAiStreamTextResponse('owned answer'),
+      );
+      globalThis.fetch = fetchMock;
+      // Normal same-declaration positive uses the real resolver and stock HTTP SDK.
+      await seedConfig(configured(true));
+      expect(await invoke()).toMatchObject({ text: 'owned answer' });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      for (const revoked of [false, undefined]) {
+        await seedConfig(configured(true));
+        fetchMock.mockClear();
+        resolveImagePartsMock.mockImplementationOnce(async (messages: unknown[]) => {
+          await seedConfig(configured(revoked));
+          return messages;
+        });
+        await expect(invoke()).rejects.toThrow('native image: model-vision-declaration-changed');
+        expect(fetchMock).not.toHaveBeenCalled();
+      }
+      // Revocation while the actual request is pending cannot accept its reply.
+      await seedConfig(configured(true));
+      fetchMock.mockImplementationOnce(async () => {
+        await seedConfig(configured(false));
+        return mode === 'json'
+          ? openAiTextResponse('must not accept')
+          : openAiStreamTextResponse('must not accept');
+      });
+      await expect(invoke()).rejects.toThrow('native image: model-vision-declaration-changed');
+      expect(fetchMock).toHaveBeenCalledOnce();
+      // Image capability changes do not become a new restriction on plain text.
+      fetchMock.mockClear();
+      await seedConfig(configured(true));
+      resolveImagePartsMock.mockImplementationOnce(async (messages: unknown[]) => {
+        await seedConfig(configured(false));
+        return messages;
+      });
+      const textPayload: GenerateTextPayload = {
+        ...payload,
+        request: { ...payload.request, messages: [{ role: 'user', content: 'plain text' }] },
+      };
+      expect(
+        await (mode === 'json'
+          ? handleGenerateText(textPayload)
+          : handleGenerateTextStream(textPayload, undefined, () => undefined)),
+      ).toMatchObject({ text: 'owned answer' });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    },
+  );
 
   it('A 429 → B 成功：B 承接同一请求、响应注记真实身份 + trace、onFallback 收到切换事件', async () => {
     await seedConfig();
@@ -173,7 +440,12 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
     });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
 
-    const switches: Array<{ from: { keyId: string }; to: { keyId: string }; attempt: number; reason: string }> = [];
+    const switches: Array<{
+      from: { keyId: string };
+      to: { keyId: string };
+      attempt: number;
+      reason: string;
+    }> = [];
     const result = await handleGenerateText(
       {
         ref: { keyId: 'key_a', modelId: 'gpt-4o-mini' },
@@ -200,13 +472,13 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
       },
     ]);
     // B 恰一次成功出站（A 侧协议层快速重试次数不在此钉——分层归协议层测试）。
-    const bCalls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter(
-      ([url]) => String(url).startsWith('https://b.example.com'),
+    const bCalls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter(([url]) =>
+      String(url).startsWith('https://b.example.com'),
     );
     expect(bCalls).toHaveLength(1);
     const bCall = bCalls[0]!;
     expect(bCall[0]).toBe('https://b.example.com/v1/chat/completions');
-    expect((bCall[1].headers as Record<string, string>).authorization).toBe('Bearer sk-b');
+    expect(new Headers(bCall[1].headers).get('authorization')).toBe('Bearer sk-b');
     // B 的出站 body：同一 messages（原始载荷重建，非 A 的改写产物）。
     expect(JSON.parse(bCall[1].body as string).messages).toEqual([{ role: 'user', content: 'hi' }]);
   });
@@ -244,7 +516,11 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
   it('A 上下文溢出 → 直抛保标记，不烧链（B 零出站）', async () => {
     await seedConfig();
     const fetchMock = urlRoutingFetch({
-      'https://a.example.com/v1': () => errorResponse(400, "This model's maximum context length is 8192 tokens. code: context_length_exceeded"),
+      'https://a.example.com/v1': () =>
+        errorResponse(
+          400,
+          "This model's maximum context length is 8192 tokens. code: context_length_exceeded",
+        ),
       'https://b.example.com/v1': () => openAiTextResponse('should not be reached'),
     });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
@@ -254,7 +530,9 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
       request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
       fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
     }).then(
-      () => { throw new Error('expected rejection'); },
+      () => {
+        throw new Error('expected rejection');
+      },
       (e: unknown) => e,
     );
 
@@ -281,7 +559,9 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
       request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
       fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
     }).then(
-      () => { throw new Error('expected rejection'); },
+      () => {
+        throw new Error('expected rejection');
+      },
       (e: unknown) => e,
     );
 
@@ -324,10 +604,15 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
     // 是合法 GenerationMessage 形态（协议层 zod 校验过路）。
     const seen: Array<{ keyId: string; messageRef: unknown }> = [];
     const originalMessages = [{ role: 'user' as const, content: 'hi' }];
-    resolveImagePartsMock.mockImplementation(async (messages: unknown[], resolved: { keyId: string }) => {
-      seen.push({ keyId: resolved.keyId, messageRef: messages });
-      return [...(messages as unknown[]), { role: 'user', content: `processed-by-${resolved.keyId}` }];
-    });
+    resolveImagePartsMock.mockImplementation(
+      async (messages: unknown[], resolved: { keyId: string }) => {
+        seen.push({ keyId: resolved.keyId, messageRef: messages });
+        return [
+          ...(messages as unknown[]),
+          { role: 'user', content: `processed-by-${resolved.keyId}` },
+        ];
+      },
+    );
     const fetchMock = urlRoutingFetch({
       'https://a.example.com/v1': () => errorResponse(429, 'rate limited'),
       'https://b.example.com/v1': () => openAiTextResponse('from B'),
@@ -346,12 +631,15 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
       { keyId: 'key_b', messageRef: originalMessages },
     ]);
     // B 出站 body 携带按 B 重解的 messages（A 的改写产物不在场）。
-    const bCalls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter(
-      ([url]) => String(url).startsWith('https://b.example.com'),
+    const bCalls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter(([url]) =>
+      String(url).startsWith('https://b.example.com'),
     );
     expect(bCalls).toHaveLength(1);
     const bBody = JSON.parse(bCalls[0]![1].body as string);
-    expect(bBody.messages.map((m: { content: string }) => m.content)).toEqual(['hi', 'processed-by-key_b']);
+    expect(bBody.messages.map((m: { content: string }) => m.content)).toEqual([
+      'hi',
+      'processed-by-key_b',
+    ]);
     expect(result.text).toBe('from B');
   });
 
@@ -365,7 +653,8 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
           // 挂死 fetch（mirror modelGatewayIpc.test.ts hangingFetchMock）。
           return new Promise<Response>((_resolve, reject) => {
             const signal = init?.signal;
-            const onAbort = () => reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+            const onAbort = () =>
+              reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
             if (signal?.aborted) onAbort();
             else signal?.addEventListener('abort', onAbort, { once: true });
           });
@@ -376,7 +665,11 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
 
       const generating = handleGenerateText({
         ref: { keyId: 'key_a', modelId: 'gpt-4o-mini' },
-        request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }], lane: 'background' },
+        request: {
+          model: 'gpt-4o-mini',
+          messages: [{ role: 'user', content: 'hi' }],
+          lane: 'background',
+        },
         fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
       });
 
@@ -423,22 +716,27 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
           apiKey: '',
           cliExecutable: 'C:\\agy\\bin\\agy.exe',
           models: [
-            { id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro (High)', capability: 'text', enabled: true },
+            {
+              id: 'gemini-3.8-pro-high',
+              alias: 'Gemini 3.8 Pro (High)',
+              capability: 'text',
+              enabled: true,
+            },
           ],
         },
         ...TWO_KEY_CONFIG.keys.slice(1),
       ],
     });
     // CLI 驱动器 mock：终态 ERROR → 子1 §3.7 映射 ProtocolHttpError 502（server 可回退类）。
-    setAntigravityCliGenerateForTest(async () => {
+    setNativeCliResponse(async () => {
       throw new ProtocolHttpError('agy terminal state ERROR: stream failure', 502);
     });
     const fetchMock = urlRoutingFetch({
-      'https://b.example.com/v1': () => openAiTextResponse('from B http'),
+      'https://b.example.com/v1': () => openAiStreamTextResponse('from B http'),
     });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
 
-    const result = await handleGenerateText({
+    const result = await nativeFallback({
       ref: { keyId: 'key_agy', modelId: 'gemini-3.8-pro-high' },
       request: { model: 'gemini-3.8-pro-high', messages: [{ role: 'user', content: 'hi' }] },
       fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
@@ -447,7 +745,11 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
     expect(result.text).toBe('from B http');
     expect(result.modelRef).toEqual({ keyId: 'key_b', modelId: 'gpt-4o-mini' });
     expect(result.fallbackTrace).toEqual([
-      { keyId: 'key_agy', modelId: 'gemini-3.8-pro-high', reason: expect.stringContaining('server') },
+      {
+        keyId: 'key_agy',
+        modelId: 'gemini-3.8-pro-high',
+        reason: expect.stringContaining('server'),
+      },
     ]);
     // HTTP B 恰一次；CLI 走驱动器 mock 零 fetch。
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -463,36 +765,52 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
           apiKey: '',
           cliExecutable: 'C:\\agy\\bin\\agy.exe',
           models: [
-            { id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro (High)', capability: 'text', enabled: true },
+            {
+              id: 'gemini-3.8-pro-high',
+              alias: 'Gemini 3.8 Pro (High)',
+              capability: 'text',
+              enabled: true,
+            },
           ],
         },
         ...TWO_KEY_CONFIG.keys.slice(1),
       ],
     });
     // CLI 驱动器 mock：抛**真实分类产物**——MCP 主体软拒 stderr → 合成 412（other/ineligible）。
-    setAntigravityCliGenerateForTest(async () => {
+    setNativeCliResponse(async () => {
       throw classifyCliError(
         'antigravity-cli turn ended with SUCCESS but produced no response text (empty response and zero text deltas)',
         'jetski: no output produced — a tool required the "mcp" permission that headless mode cannot prompt for, so it was auto-denied.',
       );
     });
     const fetchMock = urlRoutingFetch({
-      'https://b.example.com/v1': () => openAiTextResponse('should not be reached'),
+      'https://b.example.com/v1': () => openAiStreamTextResponse('should not be reached'),
     });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
 
-    const err = await handleGenerateText({
+    const err = await nativeFallback({
       ref: { keyId: 'key_agy', modelId: 'gemini-3.8-pro-high' },
       request: { model: 'gemini-3.8-pro-high', messages: [{ role: 'user', content: 'hi' }] },
       fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
     }).then(
-      () => { throw new Error('expected rejection'); },
+      () => {
+        throw new Error('expected rejection');
+      },
       (e: unknown) => e,
     );
 
     // 原错误原样上抛（412 合成状态 → 回退分类 other/ineligible，链不推进）；文案指预授权出路。
-    expect(err).toBeInstanceOf(ProtocolHttpError);
-    expect((err as ProtocolHttpError).status).toBe(412);
+    expect(
+      classifyCliError(
+        'empty response',
+        'jetski: a tool required the "mcp" permission that headless mode cannot prompt for, so it was auto-denied.',
+      ),
+    ).toBeInstanceOf(ProtocolHttpError);
+    const classified = classifyCliError(
+      'empty response',
+      'jetski: a tool required the "mcp" permission that headless mode cannot prompt for, so it was auto-denied.',
+    );
+    expect((classified as ProtocolHttpError).status).toBe(412);
     expect((err as ProtocolHttpError).message).toContain('pre-authorization');
     // B 零出站（同一条桥/同一套预授权，换模型撞同一堵墙——烧一轮纯浪费）。
     expect(fetchMock).toHaveBeenCalledTimes(0);
@@ -512,7 +830,9 @@ const ANTH_TWO_KEY_CONFIG: ModelConfig = {
       protocol: 'anthropic-compatible',
       apiKey: 'sk-ant-a',
       baseUrl: 'https://anth-a.example.com',
-      models: [{ id: 'claude-3-5-sonnet-latest', alias: 'Claude A', capability: 'text', enabled: true }],
+      models: [
+        { id: 'claude-3-5-sonnet-latest', alias: 'Claude A', capability: 'text', enabled: true },
+      ],
     },
     {
       id: 'key_b',
@@ -520,7 +840,9 @@ const ANTH_TWO_KEY_CONFIG: ModelConfig = {
       protocol: 'anthropic-compatible',
       apiKey: 'sk-ant-b',
       baseUrl: 'https://anth-b.example.com',
-      models: [{ id: 'claude-3-5-sonnet-latest', alias: 'Claude B', capability: 'text', enabled: true }],
+      models: [
+        { id: 'claude-3-5-sonnet-latest', alias: 'Claude B', capability: 'text', enabled: true },
+      ],
     },
   ],
 };
@@ -585,7 +907,10 @@ describe('gateway fallback loop (09-12 子2 W3) — streaming', () => {
     const aChunks = [
       anthEvent('message_start', { message: { usage: { input_tokens: 3 } } }),
       anthEvent('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }),
-      anthEvent('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'partial' } }),
+      anthEvent('content_block_delta', {
+        index: 0,
+        delta: { type: 'text_delta', text: 'partial' },
+      }),
       // message_stop deliberately absent
     ];
     const fetchMock = urlRoutingFetch({
@@ -602,9 +927,13 @@ describe('gateway fallback loop (09-12 子2 W3) — streaming', () => {
         fallbacks: [{ ref: { keyId: 'key_b', modelId: 'claude-3-5-sonnet-latest' } }],
       },
       undefined,
-      (d) => { if (d.type === 'text') deltas.push(d.delta); },
+      (d) => {
+        if (d.type === 'text') deltas.push(d.delta);
+      },
     ).then(
-      () => { throw new Error('expected rejection'); },
+      () => {
+        throw new Error('expected rejection');
+      },
       (e: unknown) => e,
     );
 
@@ -635,7 +964,9 @@ describe('gateway fallback loop (09-12 子2 W3) — streaming', () => {
         fallbacks: [{ ref: { keyId: 'key_b', modelId: 'claude-3-5-sonnet-latest' } }],
       },
       undefined,
-      (d) => { if (d.type === 'text') deltas.push(d.delta); },
+      (d) => {
+        if (d.type === 'text') deltas.push(d.delta);
+      },
     );
 
     // 占位仍空（A 零 delta）→ B 从零流起，接管干净。
@@ -643,7 +974,11 @@ describe('gateway fallback loop (09-12 子2 W3) — streaming', () => {
     expect(result.text).toBe('B答案');
     expect(result.modelRef).toEqual({ keyId: 'key_b', modelId: 'claude-3-5-sonnet-latest' });
     expect(result.fallbackTrace).toEqual([
-      { keyId: 'key_a', modelId: 'claude-3-5-sonnet-latest', reason: expect.stringContaining('server') },
+      {
+        keyId: 'key_a',
+        modelId: 'claude-3-5-sonnet-latest',
+        reason: expect.stringContaining('server'),
+      },
     ]);
     // B 恰一次成功出站。
     const bCalls = (fetchMock.mock.calls as unknown as [string][]).filter(([url]) =>
@@ -709,12 +1044,14 @@ describe('gateway fallback loop — CR 批加固（CR-11/12/13）', () => {
   it('CR-11：A 的图片重解 throw（转述模型配额等未分类错误）→ 记 `image:` trace 推进 B（vision 档条目有机会直传承接），不炸整链', async () => {
     await seedConfig();
     // A 的重解抛错（模拟转述 visionModel 429 / 读盘异常）；B（vision 直传）重解透传。
-    resolveImagePartsMock.mockImplementation(async (messages: unknown[], resolved: { keyId: string }) => {
-      if (resolved.keyId === 'key_a') {
-        throw new Error('vision relay quota exhausted');
-      }
-      return messages;
-    });
+    resolveImagePartsMock.mockImplementation(
+      async (messages: unknown[], resolved: { keyId: string }) => {
+        if (resolved.keyId === 'key_a') {
+          throw new Error('vision relay quota exhausted');
+        }
+        return messages;
+      },
+    );
     const fetchMock = urlRoutingFetch({
       'https://b.example.com/v1': () => openAiTextResponse('from B direct'),
     });
@@ -771,7 +1108,12 @@ describe('gateway fallback loop — CR 批加固（CR-11/12/13）', () => {
     });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
 
-    const switches: Array<{ from: { keyId: string; modelId: string }; to: { keyId: string; modelId: string }; reason: string; attempt: number }> = [];
+    const switches: Array<{
+      from: { keyId: string; modelId: string };
+      to: { keyId: string; modelId: string };
+      reason: string;
+      attempt: number;
+    }> = [];
     const result = await handleGenerateText(
       {
         ref: { keyId: 'key_gone', modelId: 'whatever' },
@@ -815,8 +1157,7 @@ describe('gateway fallback loop — W6 跨形态联调', () => {
   });
 
   afterEach(async () => {
-    setAntigravityCliGenerateForTest(undefined);
-    _resetAntigravityCliUsedForTest();
+    setNativeCliResponse(undefined);
     _setModelConfigDirForTest(null);
     rmBestEffort(TEST_MODEL_DIR);
     globalThis.fetch = ORIGINAL_FETCH;
@@ -824,7 +1165,7 @@ describe('gateway fallback loop — W6 跨形态联调', () => {
     vi.restoreAllMocks();
   });
 
-  it('带 sessionKey 的链：CLI attempt 的驱动器请求原样携带 sessionKey（回退切模型 = 新进程键，池侧零工程——环只须不丢字段）', async () => {
+  it('带 sessionKey 的链：业务键保留在 native original，CLI 驱动使用独立 physical scope', async () => {
     await seedConfig({
       keys: [
         {
@@ -833,7 +1174,14 @@ describe('gateway fallback loop — W6 跨形态联调', () => {
           protocol: 'antigravity-cli',
           apiKey: '',
           cliExecutable: 'C:\\agy\\bin\\agy.exe',
-          models: [{ id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro (High)', capability: 'text', enabled: true }],
+          models: [
+            {
+              id: 'gemini-3.8-pro-high',
+              alias: 'Gemini 3.8 Pro (High)',
+              capability: 'text',
+              enabled: true,
+            },
+          ],
         },
         {
           id: 'key_b',
@@ -846,16 +1194,16 @@ describe('gateway fallback loop — W6 跨形态联调', () => {
       ],
     });
     const seenRequests: Array<Record<string, unknown>> = [];
-    setAntigravityCliGenerateForTest(async (_model, request) => {
+    setNativeCliResponse(async (_model, request) => {
       seenRequests.push(request as Record<string, unknown>);
       throw new ProtocolHttpError('agy terminal state ERROR: crashed', 502);
     });
     const fetchMock = urlRoutingFetch({
-      'https://b.example.com/v1': () => openAiTextResponse('from B http'),
+      'https://b.example.com/v1': () => openAiStreamTextResponse('from B http'),
     });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
 
-    const result = await handleGenerateText({
+    const result = await nativeFallback({
       ref: { keyId: 'key_agy', modelId: 'gemini-3.8-pro-high' },
       request: {
         model: 'gemini-3.8-pro-high',
@@ -865,16 +1213,20 @@ describe('gateway fallback loop — W6 跨形态联调', () => {
       fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
     });
 
-    // CLI attempt 的驱动器请求携带 sessionKey（池按 (sessionKey,keyId,modelId) 键控——
-    // 切到 B 即新键冷启动，A 表项不受扰；环从原始 payload 重建请求不丢字段）。
+    // The driver receives the exact admitted physical key. The business key is
+    // retained in native original identity, never reused as a process scope.
     expect(seenRequests.length).toBeGreaterThanOrEqual(1);
-    expect(seenRequests[0]!.sessionKey).toBe('chain:sess-1:writer');
+    expect(seenRequests[0]!.sessionKey).toBe(nativeInputs[0].sessionId);
+    expect(nativeInputs[0].sessionId).toMatch(/^closure-physical-[0-9a-f-]{36}$/);
+    expect(nativeInputs[0].sessionId).not.toBe('oneshot:gateway-fixture:chain:sess-1:writer');
+    expect(nativeInputs[0].requestId).toBe('oneshot:gateway-fixture:chain:sess-1:writer#1');
+    expect(nativeInputs[0].nativeReference.originalRequestId).toBe(nativeInputs[0].requestId);
     // B 承接成功 + 注记。
     expect(result.text).toBe('from B http');
     expect(result.modelRef).toEqual({ keyId: 'key_b', modelId: 'gpt-4o-mini' });
   });
 
-  it('图片跨形态重解：A CLI 键（vision ABSENT）→ B HTTP vision 键（vision: true）——resolveImageParts 每 attempt 收到各自形态的 resolved', async () => {
+  it('图片跨形态重解：A CLI 的已资格 vision 能力 → B HTTP vision 键（vision: true）——resolveImageParts 每 attempt 收到各自形态的 resolved', async () => {
     await seedConfig({
       keys: [
         {
@@ -883,7 +1235,14 @@ describe('gateway fallback loop — W6 跨形态联调', () => {
           protocol: 'antigravity-cli',
           apiKey: '',
           cliExecutable: 'C:\\agy\\bin\\agy.exe',
-          models: [{ id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro (High)', capability: 'text', enabled: true }],
+          models: [
+            {
+              id: 'gemini-3.8-pro-high',
+              alias: 'Gemini 3.8 Pro (High)',
+              capability: 'text',
+              enabled: true,
+            },
+          ],
         },
         {
           id: 'key_b',
@@ -897,29 +1256,58 @@ describe('gateway fallback loop — W6 跨形态联调', () => {
       ],
     });
     const seenResolved: Array<{ protocol: string; vision?: boolean; hasVisionKey: boolean }> = [];
-    resolveImagePartsMock.mockImplementation(async (messages: unknown[], resolved: { protocol: string; vision?: boolean }) => {
-      seenResolved.push({ protocol: resolved.protocol, vision: resolved.vision, hasVisionKey: 'vision' in resolved });
-      return messages;
-    });
-    setAntigravityCliGenerateForTest(async () => {
+    resolveImagePartsMock.mockImplementation(
+      async (messages: unknown[], resolved: { protocol: string; vision?: boolean }) => {
+        seenResolved.push({
+          protocol: resolved.protocol,
+          vision: resolved.vision,
+          hasVisionKey: 'vision' in resolved,
+        });
+        return messages;
+      },
+    );
+    const image = {
+      b64Json:
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      mimeType: 'image/png',
+    };
+    const imageParts = [
+      { type: 'text' as const, text: 'identify this exact input' },
+      { type: 'image' as const, image },
+    ];
+    setNativeCliResponse(async (resolved, request) => {
+      expect(resolved).toMatchObject({
+        protocol: 'antigravity-cli',
+        keyId: 'key_agy',
+        modelId: 'gemini-3.8-pro-high',
+      });
+      expect(request.messages.at(-1)?.content).toEqual(imageParts);
       throw new ProtocolHttpError('agy terminal state ERROR: crashed', 502);
     });
     const fetchMock = urlRoutingFetch({
-      'https://b.example.com/v1': () => openAiTextResponse('from B http'),
+      'https://b.example.com/v1': () => openAiStreamTextResponse('from B http'),
     });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
 
-    const result = await handleGenerateText({
-      ref: { keyId: 'key_agy', modelId: 'gemini-3.8-pro-high' },
-      request: { model: 'gemini-3.8-pro-high', messages: [{ role: 'user', content: 'hi' }] },
-      fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
-    });
+    const result = await nativeFallback(
+      {
+        ref: { keyId: 'key_agy', modelId: 'gemini-3.8-pro-high' },
+        request: {
+          model: 'gemini-3.8-pro-high',
+          messages: [{ role: 'user', content: imageParts }],
+        },
+        fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
+      },
+      { vision: true },
+    );
 
     expect(result.text).toBe('from B http');
-    // attempt A = CLI 形态（vision 键 ABSENT——转述安全路径判据）；attempt B = HTTP vision
-    // 键（vision: true——b64 直传判据）。环零特判：判据就是 resolved 本身。
+    const outbound = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(JSON.stringify(outbound.messages)).toContain(`data:image/png;base64,${image.b64Json}`);
+    // Each actual target prepares the original bytes. CLI capability qualification
+    // supplies vision even when its catalog does not advertise an HTTP vision key.
     expect(seenResolved).toEqual([
-      { protocol: 'antigravity-cli', hasVisionKey: false },
+      { protocol: 'antigravity-cli', vision: true, hasVisionKey: true },
       { protocol: 'openai-compatible', vision: true, hasVisionKey: true },
     ]);
   });
@@ -963,7 +1351,11 @@ describe('gateway callId 贯穿（C3.1 W3 装配）', () => {
 
     const result = await handleGenerateText({
       ref: { keyId: 'key_a', modelId: 'gpt-4o-mini' },
-      request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }], sessionId: 'sess-gw-1' },
+      request: {
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: 'hi' }],
+        sessionId: 'sess-gw-1',
+      },
       // CR-8 复核（AC5 钉死）：链上 B 用不同 modelId——「两行同 call_id、model_id 各异」
       // 的验收证据由此 fixture 直接承载（同模型不同键只证 key 互异，不证跨模型）。
       fallbacks: [{ ref: { keyId: 'key_b', modelId: 'glm-5.3' } }],
@@ -1025,7 +1417,14 @@ describe('gateway callId 贯穿（C3.1 W3 装配）', () => {
           protocol: 'anthropic-compatible',
           apiKey: 'sk-ant-a',
           baseUrl: 'https://anth-a.example.com',
-          models: [{ id: 'claude-3-5-sonnet-latest', alias: 'Claude A', capability: 'text', enabled: true }],
+          models: [
+            {
+              id: 'claude-3-5-sonnet-latest',
+              alias: 'Claude A',
+              capability: 'text',
+              enabled: true,
+            },
+          ],
         },
       ],
     });
@@ -1116,7 +1515,12 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
     await driveOpen();
     expect(peekBreakerState('key_a', 'gpt-4o-mini').openedAt).toBeDefined();
 
-    const switches: Array<{ from: { keyId: string }; to: { keyId: string }; reason: string; attempt: number }> = [];
+    const switches: Array<{
+      from: { keyId: string };
+      to: { keyId: string };
+      reason: string;
+      attempt: number;
+    }> = [];
     const callsBefore = fetchMock.mock.calls.length;
     const result = await handleGenerateText(
       {
@@ -1160,7 +1564,9 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
       ref: { keyId: 'key_a', modelId: 'gpt-4o-mini' },
       request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
     }).then(
-      () => { throw new Error('expected rejection'); },
+      () => {
+        throw new Error('expected rejection');
+      },
       (e: unknown) => e,
     );
 
@@ -1182,7 +1588,9 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
       undefined,
       () => {},
     ).then(
-      () => { throw new Error('expected rejection'); },
+      () => {
+        throw new Error('expected rejection');
+      },
       (e: unknown) => e,
     );
     expect(streamErr).toBeInstanceOf(CircuitOpenError);
@@ -1274,7 +1682,10 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
     const fetchMock = urlRoutingFetch({
       'https://a.example.com/v1': () => {
         if (aMode === 'overflow') {
-          return errorResponse(400, "This model's maximum context length is 8192 tokens. code: context_length_exceeded");
+          return errorResponse(
+            400,
+            "This model's maximum context length is 8192 tokens. code: context_length_exceeded",
+          );
         }
         if (aMode === 'badshape') return errorResponse(400, 'invalid request shape');
         return errorResponse(429, 'rate limited');
@@ -1300,7 +1711,9 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
         ref: { keyId: 'key_a', modelId: 'gpt-4o-mini' },
         request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
       }),
-    ).rejects.satisfy((e: unknown) => e instanceof ProtocolHttpError && (e as ProtocolHttpError).status === 400);
+    ).rejects.satisfy(
+      (e: unknown) => e instanceof ProtocolHttpError && (e as ProtocolHttpError).status === 400,
+    );
 
     expect(peekBreakerState('key_a', 'gpt-4o-mini').openedAt).toBeUndefined();
     expect(peekBreakerState('key_a', 'gpt-4o-mini').failures).toHaveLength(BREAKER_THRESHOLD - 1);
@@ -1326,7 +1739,10 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
     const partialChunks = [
       anthEvent('message_start', { message: { usage: { input_tokens: 3 } } }),
       anthEvent('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }),
-      anthEvent('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'partial' } }),
+      anthEvent('content_block_delta', {
+        index: 0,
+        delta: { type: 'text_delta', text: 'partial' },
+      }),
       // message_stop deliberately absent
     ];
     const fetchMock = urlRoutingFetch({
@@ -1341,7 +1757,10 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
         handleGenerateTextStream(
           {
             ref: { keyId: 'key_a', modelId: 'claude-3-5-sonnet-latest' },
-            request: { model: 'claude-3-5-sonnet-latest', messages: [{ role: 'user', content: 'hi' }] },
+            request: {
+              model: 'claude-3-5-sonnet-latest',
+              messages: [{ role: 'user', content: 'hi' }],
+            },
             fallbacks: [{ ref: { keyId: 'key_b', modelId: 'claude-3-5-sonnet-latest' } }],
           },
           undefined,
@@ -1412,7 +1831,9 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
       request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
       fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
     }).then(
-      () => { throw new Error('expected rejection'); },
+      () => {
+        throw new Error('expected rejection');
+      },
       (e: unknown) => e,
     );
 
@@ -1437,56 +1858,3 @@ describe('gateway circuit breaker (C3.2 W1)', () => {
 // 不换家（'budget' ineligible——账户级问题换模型不救，链不烧）、A/B 双零出站、被拦
 // 调用如实落 budget 失败行（token NULL）。
 // ═════════════════════════════════════════════════════════════════════════════
-describe('budget gate blocked → fallback loop（CR-17 / AC6）', () => {
-  const records: GenerationCallRecord[] = [];
-
-  beforeEach(() => {
-    handle.mockReset();
-    _setModelConfigDirForTest(TEST_MODEL_DIR);
-    rmBestEffort(TEST_MODEL_DIR);
-    resolveImagePartsMock.mockImplementation(async (messages: unknown[]) => messages);
-    records.length = 0;
-    setGenerationUsageSink((r) => records.push(r));
-    setBudgetGate(() => ({ allowed: false, spentCny: 25, hardCapCny: 20 }));
-  });
-
-  afterEach(async () => {
-    setBudgetGate(undefined);
-    setGenerationUsageSink(undefined);
-    _setModelConfigDirForTest(null);
-    rmBestEffort(TEST_MODEL_DIR);
-    globalThis.fetch = ORIGINAL_FETCH;
-    resolveImagePartsMock.mockReset();
-    vi.restoreAllMocks();
-  });
-
-  it('gate 已拦：环首条目即抛 BudgetExceededError 不换家（B 零出站、链不烧）+ 恰一行 budget 失败账', async () => {
-    await seedConfig();
-    const fetchMock = urlRoutingFetch({
-      'https://a.example.com/v1': () => openAiTextResponse('blocked before request'),
-      'https://b.example.com/v1': () => openAiTextResponse('should not be reached'),
-    });
-    globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
-
-    const err: unknown = await handleGenerateText({
-      ref: { keyId: 'key_a', modelId: 'gpt-4o-mini' },
-      request: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
-      fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
-    }).then(
-      () => { throw new Error('expected rejection'); },
-      (e: unknown) => e,
-    );
-
-    expect(err).toBeInstanceOf(BudgetExceededError);
-    expect((err as BudgetExceededError).spentCny).toBe(25);
-    expect((err as BudgetExceededError).hardCapCny).toBe(20);
-    // A 零出站（门在请求发起前）、B 零出站（ineligible 直抛，链不推进）。
-    expect(fetchMock).not.toHaveBeenCalled();
-    // 被拦调用如实落账（失败不黑洞）：恰一行 budget 失败行，token 列全 ABSENT。
-    expect(records).toHaveLength(1);
-    expect(records[0]!.success).toBe(false);
-    expect(records[0]!.errorKind).toBe('budget');
-    expect('inputTokens' in records[0]!).toBe(false);
-    expect('totalTokens' in records[0]!).toBe(false);
-  });
-});

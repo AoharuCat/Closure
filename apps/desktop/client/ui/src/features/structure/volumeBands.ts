@@ -1,6 +1,6 @@
 import type { z } from 'zod';
-import type { SceneLine } from '@orison/shared-contracts';
-import { outlinePhaseSchema } from '@orison/shared-contracts';
+import type { SceneLine } from '@closure/shared-contracts';
+import { outlinePhaseSchema } from '@closure/shared-contracts';
 import { MAX_CHAPTER_TRACKS } from './workbenchLayout';
 
 /** Local inference — OutlinePhase isn't exported as a type from shared-contracts
@@ -83,7 +83,7 @@ export function deriveVolumeBands(
   cells: ReadonlyArray<{ lineId: string; colValue: number }>,
   lines: SceneLine[],
   phases: OutlinePhase[],
-  cols: number[]
+  cols: number[],
 ): VolumeBandDerivation {
   // line → phase id（无 phase_ref 或悬空 → null = 未分卷）。
   const knownPhaseIds = new Set(phases.map((p) => p.id));
@@ -145,7 +145,7 @@ export function deriveVolumeBands(
     }
     current = {
       phaseId: winner,
-      title: winner ? phaseTitle.get(winner) ?? '' : '',
+      title: winner ? (phaseTitle.get(winner) ?? '') : '',
       fromCol: colIdx,
       toCol: colIdx,
     };
@@ -180,7 +180,7 @@ export function deriveVolumeBands(
  */
 export function volumeBandsFromEpisodes(
   episodes: ReadonlyArray<{ index: number; phase_ref?: string | null }>,
-  phases: OutlinePhase[]
+  phases: OutlinePhase[],
 ): VolumeBand[] {
   // CR-001 口径：store 原样引用可能未过 safeParse——非数组防御性归零。
   if (!Array.isArray(episodes)) return [];
@@ -215,7 +215,7 @@ export function volumeBandsFromEpisodes(
     }
     current = {
       phaseId: winner,
-      title: winner ? phaseTitle.get(winner) ?? '' : '',
+      title: winner ? (phaseTitle.get(winner) ?? '') : '',
       fromCol: col,
       toCol: col,
     };

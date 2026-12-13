@@ -1,3 +1,12 @@
+// Repository/presentation tests start after source qualification; actual host/source proof lives in authorReferenceRead.test.ts.
+vi.mock('../main/ipc/toolHandlers/authorReferenceRead', () => ({
+  authorReferenceRead: (_tool: string, read: unknown) => read,
+  resolveBoundedAuthorConstraint: () => ({
+    bounded: false,
+    excludedCardIds: new Set<string>(),
+    allowedChapterIds: undefined,
+  }),
+}));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vi.hoisted so the mock factories (run before imports) can reference the stubs
@@ -10,29 +19,37 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   getProject,
   listCatalogEntries,
+  listAdultCatalogEntryIds,
   getCatalogEntry,
   getMentionAggregates,
   queryMentionLedger,
   listRecentEpisodeMentionSignals,
   aggregateMentionAppearance,
+  collectAdultProjectEpisodeIds,
   listEpisodeStoryTimeWindows,
   listLastPatchFacts,
   warn,
 } = vi.hoisted(() => ({
   getProject: vi.fn(),
   listCatalogEntries: vi.fn(),
+  listAdultCatalogEntryIds: vi.fn(() => new Set<string>()),
   getCatalogEntry: vi.fn(),
   getMentionAggregates: vi.fn(),
   queryMentionLedger: vi.fn(),
   listRecentEpisodeMentionSignals: vi.fn(),
   aggregateMentionAppearance: vi.fn(),
+  collectAdultProjectEpisodeIds: vi.fn(() => new Set<string>()),
   listEpisodeStoryTimeWindows: vi.fn(),
   listLastPatchFacts: vi.fn(),
   warn: vi.fn(),
 }));
 
 vi.mock('../main/db/projectRepository', () => ({ getProject }));
-vi.mock('../main/db/catalogRepository', () => ({ listCatalogEntries, getCatalogEntry }));
+vi.mock('../main/db/catalogRepository', () => ({
+  listCatalogEntries,
+  listAdultCatalogEntryIds,
+  getCatalogEntry,
+}));
 vi.mock('../main/db/mentionLedgerRepository', () => ({
   getMentionAggregates,
   queryMentionLedger,
@@ -40,6 +57,7 @@ vi.mock('../main/db/mentionLedgerRepository', () => ({
   aggregateMentionAppearance,
 }));
 vi.mock('../main/db/worldStateRepository', () => ({
+  collectAdultProjectEpisodeIds,
   listEpisodeStoryTimeWindows,
   listLastPatchFacts,
 }));
@@ -50,7 +68,7 @@ import {
   getEntryHandler,
   queryMentionsHandler,
 } from '../main/ipc/toolHandlers/catalogHandlers';
-import type { ClosureMentionRow } from '@orison/shared-contracts';
+import type { ClosureMentionRow } from '@closure/shared-contracts';
 
 function ctx(params: Record<string, unknown>, projectDir = '/proj/alpha') {
   return {
@@ -106,7 +124,12 @@ describe('catalogHandlers — catalog_entries (Story 8.7 S6)', () => {
     listCatalogEntries.mockReturnValue({
       total: 34,
       rows: [
-        { entryId: 'erina', entryType: 'character', name: '艾琳', summaryText: '少女剑士，背负家族血仇'.repeat(6) },
+        {
+          entryId: 'erina',
+          entryType: 'character',
+          name: '艾琳',
+          summaryText: '少女剑士，背负家族血仇'.repeat(6),
+        },
         { entryId: 'tavern', entryType: 'location', name: '老酒馆', summaryText: null },
       ],
     });
@@ -117,6 +140,7 @@ describe('catalogHandlers — catalog_entries (Story 8.7 S6)', () => {
       entryType: undefined,
       status: undefined,
       visibility: undefined,
+      allowAdult: false,
       offset: 0,
       limit: 2,
     });
@@ -178,6 +202,7 @@ describe('catalogHandlers — catalog_entries (Story 8.7 S6)', () => {
       entryType: 'character',
       status: 'active',
       visibility: undefined,
+      allowAdult: false,
       offset: 0,
       limit: 20,
     });
@@ -228,7 +253,7 @@ describe('catalogHandlers — get_entry (Story 8.7 S6)', () => {
 
     const res = await getEntryHandler(ctx({ entry_id: 'erina' }));
 
-    expect(getCatalogEntry).toHaveBeenCalledWith('00001', 'erina');
+    expect(getCatalogEntry).toHaveBeenCalledWith('00001', 'erina', { allowAdult: false });
     expect(res.output).toContain('## 艾琳（character）');
     expect(res.output).toContain('左颊有疤');
     expect(res.output).toContain('出场: 12 章，最后 ep-23');
@@ -266,7 +291,10 @@ describe('catalogHandlers — get_entry (Story 8.7 S6)', () => {
   });
 
   it('graceful：非法参数 → invalid_params；未注册 → project_not_registered', async () => {
-    expect((await getEntryHandler(ctx({}))).metadata).toMatchObject({ ok: false, reason: 'invalid_params' });
+    expect((await getEntryHandler(ctx({}))).metadata).toMatchObject({
+      ok: false,
+      reason: 'invalid_params',
+    });
     getProject.mockReturnValue(undefined);
     expect((await getEntryHandler(ctx({ entry_id: 'x' }))).metadata).toMatchObject({
       ok: false,
@@ -369,7 +397,9 @@ describe('catalogHandlers — query_mentions gap_stats 视图（Story 8.3 S5 取
       { entryId: 'recent', bestEpisodeId: 'ep-9', bestStoryTime: 90, hasUnresolvedWindow: false },
     ]);
     // 无 mention 行的 subject：patches 口径（聚合投影形态——每 subject 只剩 max 行 70 → gap 20）。
-    listLastPatchFacts.mockReturnValue([{ subjectId: 'mentor', storyTime: 70, sliceId: 'ep-7:70' }]);
+    listLastPatchFacts.mockReturnValue([
+      { subjectId: 'mentor', storyTime: 70, sliceId: 'ep-7:70' },
+    ]);
 
     const res = await queryMentionsHandler(ctx({ view: 'gap_stats' }));
 
@@ -379,14 +409,27 @@ describe('catalogHandlers — query_mentions gap_stats 视图（Story 8.3 S5 取
     expect(listLastPatchFacts).toHaveBeenCalledWith('00001', undefined);
     const meta = res.metadata as {
       anchorStoryTime: number;
-      stats: Array<{ entryId: string; basis: string; storyTimeGap: number; lastEpisodeId?: string }>;
+      stats: Array<{
+        entryId: string;
+        basis: string;
+        storyTimeGap: number;
+        lastEpisodeId?: string;
+      }>;
     };
     expect(meta.anchorStoryTime).toBe(90);
     expect(meta.stats.map((s) => s.entryId)).toEqual(['erina', 'mentor']);
     // erina：mention 口径（最后 ep-2 窗 end 20 → gap 70）。
-    expect(meta.stats[0]).toMatchObject({ basis: 'mention', storyTimeGap: 70, lastEpisodeId: 'ep-2' });
+    expect(meta.stats[0]).toMatchObject({
+      basis: 'mention',
+      storyTimeGap: 70,
+      lastEpisodeId: 'ep-2',
+    });
     // mentor：无 mention 行 → patches 口径（最后 70 → gap 20）。
-    expect(meta.stats[1]).toMatchObject({ basis: 'patches', storyTimeGap: 20, lastEpisodeId: 'ep-7' });
+    expect(meta.stats[1]).toMatchObject({
+      basis: 'patches',
+      storyTimeGap: 20,
+      lastEpisodeId: 'ep-7',
+    });
     // 输出人话 + 机械统计声明（判断归 LLM）。
     expect(res.output).toContain('storyTime 90');
     expect(res.output).toContain('距今 70');

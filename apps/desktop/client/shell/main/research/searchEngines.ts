@@ -43,6 +43,10 @@ export interface SearchHit {
   url: string;
   snippet: string;
   engine: string;
+  /** Provider-supplied publication date ('YYYY-MM-DD' after parseDate; optional — fusion layer consumes it). */
+  published?: string | null;
+  /** All contributing engines (fusion path; `engine` = primary contributor). */
+  engines?: string[];
 }
 
 /** Why an engine could not produce hits. Drives the chain's degrade + all-fail summary. */
@@ -82,6 +86,8 @@ export interface EngineFetchResult {
   finalUrl?: string;
   /** `set-cookie` headers (baidu BAIDUID bootstrap). */
   setCookie?: string[];
+  /** Case-insensitive response header lookup (exa-free MCP session id; optional — stubs may omit). */
+  getHeader?: (name: string) => string | null;
 }
 
 export interface EngineFetchInit {
@@ -96,7 +102,11 @@ export interface EngineFetchOpts {
 }
 
 /** Injectable fetcher (tests pass fixture-backed stubs; ZERO network). */
-export type EngineFetcher = (url: string, init?: EngineFetchInit, opts?: EngineFetchOpts) => Promise<EngineFetchResult>;
+export type EngineFetcher = (
+  url: string,
+  init?: EngineFetchInit,
+  opts?: EngineFetchOpts,
+) => Promise<EngineFetchResult>;
 
 /**
  * SERP HTML body budget (P3, CR 2026-08-15): a search engine response is read
@@ -123,7 +133,9 @@ export async function netEngineFetch(
     ok: res.ok,
     text,
     finalUrl: typeof res.url === 'string' && res.url ? res.url : undefined,
-    setCookie: headers && typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : undefined,
+    setCookie:
+      headers && typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : undefined,
+    getHeader: (name: string) => res.headers.get(name),
   };
 }
 
@@ -152,14 +164,40 @@ function hostOf(url: string): string {
 
 // ── Bing (openserp bing/selectors.go + SearXNG engines/bing.py) ──
 
-export const BING_BASE = 'https://cn.bing.com';
+/**
+ * Bing redirect unwrap (search-boost v0.2.4 engines.js `decodeBingUrl` port):
+ * SERP hrefs of the form `…?u=a1<urlsafe-base64>` carry the real target
+ * base64-encoded (with `-`→`+` / `_`→`/` reversal and a possible `a1` prefix).
+ * Plain hrefs pass through unchanged.
+ */
+export function decodeBingUrl(href: string): string {
+  const m = /[?&]u=([^&]+)/.exec(href);
+  if (!m) return href;
+  try {
+    let s = m[1];
+    try {
+      s = decodeURIComponent(s);
+    } catch {
+      /* raw */
+    }
+    if (s.startsWith('a1')) s = s.slice(2);
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4 !== 0) s += '=';
+    return Buffer.from(s, 'base64').toString('utf8');
+  } catch {
+    return href;
+  }
+}
 
 /** openserp bing captcha selectors + the two English text markers. */
 export function looksLikeBingCaptcha(html: string): boolean {
   const root = parse(html);
   if (root.querySelector('div.captcha') || root.querySelector('div.captcha_header')) return true;
   const lower = html.toLowerCase();
-  return lower.includes('verify that you are not a robot') || lower.includes('enter the characters you see');
+  return (
+    lower.includes('verify that you are not a robot') ||
+    lower.includes('enter the characters you see')
+  );
 }
 
 /**
@@ -181,10 +219,23 @@ export function parseBingHtml(html: string, engine = 'bing'): SearchHit[] {
       const label = a.getAttribute('aria-label');
       title = label ? collapseWs(label) : '';
     }
-    const href = a.getAttribute('href') ?? '';
+    // search-boost u=a1… base64 redirect unwrap first (plain hrefs unchanged),
+    // then the upstream validity rule: a decoded non-http(s) result is DROPPED
+    // (upstream bingSearch `if (!/^https?:\/\//i.test(u)) continue`) — a u=
+    // param on an organic URL that decodes to garbage must not ship mangled.
+    const href = decodeBingUrl(a.getAttribute('href') ?? '');
     // SearXNG bing.py: empty href OR empty title → skip the block.
-    if (!title || !href) continue;
-    hits.push({ title, url: href, snippet: bingSnippet(block), engine });
+    if (!title || !href || !/^https?:\/\//i.test(href)) continue;
+    // news_dt news blocks carry a visible publication date (search-boost engines.js).
+    const dt = block.querySelector('span.news_dt');
+    const published = dt ? collapseWs(dt.text) : undefined;
+    hits.push({
+      title,
+      url: href,
+      snippet: bingSnippet(block),
+      engine,
+      ...(published ? { published } : {}),
+    });
   }
   return hits;
 }
@@ -202,24 +253,14 @@ function bingSnippet(block: HTMLElement): string {
   return collapseWs(node.text);
 }
 
-export function createBingHtmlAdapter(fetcher: EngineFetcher = netEngineFetch): EngineAdapter {
-  return {
-    id: 'bing',
-    kind: 'builtin',
-    hosts: ['cn.bing.com'],
-    async search(query, signal) {
-      const url = `${BING_BASE}/search?q=${encodeURIComponent(query)}`;
-      const res = await fetcher(url, {}, { signal });
-      if (!res.ok) throw httpError('bing', res, url);
-      if (looksLikeBingCaptcha(res.text)) {
-        throw new EngineUnavailableError('bing', 'anti-bot', `必应返回验证码页（captcha）：${url}`);
-      }
-      const hits = parseBingHtml(res.text, 'bing');
-      if (hits.length === 0) throw emptyError('bing', query);
-      return hits;
-    },
-  };
-}
+export const BING_SEARCH_HOSTS = ['www.bing.com', 'cn.bing.com'] as const;
+
+// The bing/ddg ADAPTER factories were removed with the search-boost pools
+// child: their request protocols now live in searchBoostEngines.ts providers
+// (upstream v0.2.4 shapes: www.bing.com → cn.bing.com fallback + count / DDG
+// html GET) over the bounded transport; the fixture-proven PARSERS above stay
+// the single parse implementation for both the fusion registry and the
+// sequential chain.
 
 // ── Baidu (openserp baidu/selectors.go + SearXNG engines/baidu.py) ──
 //
@@ -258,7 +299,9 @@ export function looksLikeBaiduCaptcha(html: string, finalUrl?: string): boolean 
  */
 export function parseBaiduHtml(html: string, engine = 'baidu'): SearchHit[] {
   const root = parse(html);
-  const blocks = root.querySelectorAll('#content_left div.result.c-container, #content_left div.c-container.new-pmd');
+  const blocks = root.querySelectorAll(
+    '#content_left div.result.c-container, #content_left div.c-container.new-pmd',
+  );
   const hits: SearchHit[] = [];
   for (const block of blocks) {
     if (isBaiduAd(block)) continue;
@@ -338,8 +381,6 @@ export function createBaiduHtmlAdapter(fetcher: EngineFetcher = netEngineFetch):
 
 // ── DuckDuckGo (ddgs engines/duckduckgo.py) ──
 
-const DDG_URL = 'https://html.duckduckgo.com/html/';
-
 /** DDG html wraps external urls as `//duckduckgo.com/l/?uddg=<encoded>&rut=…` — unwrap to the target. */
 export function unwrapDdgRedirect(href: string): string {
   const m = /[?&]uddg=([^&]+)/.exec(href);
@@ -370,37 +411,178 @@ export function parseDdgHtml(html: string, engine = 'ddg'): SearchHit[] {
     const title = collapseWs(a.text);
     if (!title || !href) continue;
     const snippetNode = block.querySelector('a.result__snippet');
-    hits.push({ title, url: href, snippet: snippetNode ? collapseWs(snippetNode.text) : '', engine });
+    hits.push({
+      title,
+      url: href,
+      snippet: snippetNode ? collapseWs(snippetNode.text) : '',
+      engine,
+    });
   }
   return hits;
 }
 
-export function createDdgHtmlAdapter(fetcher: EngineFetcher = netEngineFetch): EngineAdapter {
+// ── Sogou Web Search (https://www.sogou.com/web — keyless domestic engine) ──
+
+const SOGOU_HOST = 'www.sogou.com';
+
+/**
+ * Resolve Sogou SERP hrefs:
+ * - direct `http(s)://` targets are kept; if `url=https%3A...` is embedded in a
+ *   redirect query parameter, unwrap it directly;
+ * - relative `/link?url=...` redirect links resolve against `https://www.sogou.com`
+ *   so downstream `web_fetch` follows the 302/meta redirect cleanly.
+ */
+export function unwrapSogouUrl(href: string): string {
+  const raw = href.trim();
+  if (!raw || raw.startsWith('javascript:')) return '';
+  const directParam = /[?&]url=(https?%3A[^&]+)/i.exec(raw);
+  if (directParam) {
+    try {
+      return decodeURIComponent(directParam[1]);
+    } catch {
+      // fall through
+    }
+  }
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith('//')) return `https:${raw}`;
+  if (raw.startsWith('/')) return `https://${SOGOU_HOST}${raw}`;
+  return '';
+}
+
+function isSogouAd(block: HTMLElement): boolean {
+  const cls = block.getAttribute('class') ?? '';
+  const id = block.getAttribute('id') ?? '';
+  if (/\bsponsored\b|\bec_ad\b|\bbiz[_-]/i.test(cls) || /\badv\b/i.test(id)) return true;
+  if (block.querySelector('a[href*="sogou.com/bill"], .sponsored, .jz_ad')) return true;
+  return false;
+}
+
+export function looksLikeSogouCaptcha(html: string, finalUrl?: string): boolean {
+  if (finalUrl && finalUrl.includes('antispider')) return true;
+  const root = parse(html);
+  if (root.querySelector('div.verify-page, #seccodeImage, form[name="authForm"]')) return true;
+  return (
+    html.includes('此验证码用于确认这些请求是您的正常行为') ||
+    html.includes('搜狗搜索-访问过于频繁')
+  );
+}
+
+function sogouSnippet(block: HTMLElement): string {
+  const node =
+    block.querySelector('.str-text-info') ??
+    block.querySelector('.star-wiki') ??
+    block.querySelector('.space-txt') ??
+    block.querySelector('p.str_info') ??
+    block.querySelector('.ft') ??
+    block.querySelector('[class*="text-layout"]');
+  return node ? collapseWs(node.text) : '';
+}
+
+/**
+ * Parse a Sogou web SERP (`div.vrwrap` rich cards + `div.rb` standard organic results).
+ */
+export function parseSogouHtml(html: string, engine = 'sogou'): SearchHit[] {
+  const root = parse(html);
+  const blocks = root.querySelectorAll('.results div.vrwrap, .results div.rb, div.vrwrap, div.rb');
+  const hits: SearchHit[] = [];
+  const seen = new Set<string>();
+  for (const block of blocks) {
+    if (isSogouAd(block)) continue;
+    const a =
+      block.querySelector('h3.vr-title a[href]') ??
+      block.querySelector('h3.pt a[href]') ??
+      block.querySelector('h3 a[href]');
+    if (!a) continue;
+    const url = unwrapSogouUrl(a.getAttribute('href') ?? '');
+    const title = collapseWs(a.text);
+    if (!title || !url || seen.has(url)) continue;
+    seen.add(url);
+    hits.push({ title, url, snippet: sogouSnippet(block), engine });
+  }
+  return hits;
+}
+
+export function createSogouHtmlAdapter(fetcher: EngineFetcher = netEngineFetch): EngineAdapter {
   return {
-    id: 'ddg',
+    id: 'sogou',
     kind: 'builtin',
-    hosts: ['html.duckduckgo.com'],
+    hosts: [SOGOU_HOST],
     async search(query, signal) {
-      // ddgs port: POST form-encoded to the html endpoint (no vqd token needed).
-      const res = await fetcher(
-        DDG_URL,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: `q=${encodeURIComponent(query)}`,
-        },
-        { signal },
-      );
-      if (!res.ok) throw httpError('ddg', res, DDG_URL);
-      const hits = parseDdgHtml(res.text, 'ddg');
-      if (hits.length === 0) {
-        // DDG anomaly/challenge pages also parse to 0 — anti-bot when the page
-        // smells like a block, otherwise a genuine empty result.
-        if (res.text.toLowerCase().includes('anomaly')) {
-          throw new EngineUnavailableError('ddg', 'anti-bot', `DuckDuckGo 返回反爬拦截页：${DDG_URL}`);
-        }
-        throw emptyError('ddg', query);
+      const url = `https://${SOGOU_HOST}/web?query=${encodeURIComponent(query)}`;
+      const res = await fetcher(url, {}, { signal });
+      if (!res.ok) throw httpError('sogou', res, url);
+      if (looksLikeSogouCaptcha(res.text, res.finalUrl)) {
+        throw new EngineUnavailableError('sogou', 'anti-bot', `搜狗返回反爬验证页：${url}`);
       }
+      const hits = parseSogouHtml(res.text, 'sogou');
+      if (hits.length === 0) throw emptyError('sogou', query);
+      return hits;
+    },
+  };
+}
+
+// ── Brave Web Free HTML Search (https://search.brave.com/search — keyless open-webSearch parser) ──
+
+const BRAVE_WEB_HOST = 'search.brave.com';
+
+export function looksLikeBraveWebCaptcha(html: string): boolean {
+  const lower = html.toLowerCase();
+  return (
+    lower.includes('poW-challenge') ||
+    lower.includes('pow-challenge') ||
+    lower.includes('verify you are human') ||
+    lower.includes('brave search captcha') ||
+    lower.includes('cf-turnstile')
+  );
+}
+
+/**
+ * Parse a Brave Search public HTML SERP (`div.snippet[data-type="web"]` /
+ * `div[data-pos]` organic cards — open-webSearch blueprint).
+ */
+export function parseBraveWebHtml(html: string, engine = 'brave-web'): SearchHit[] {
+  const root = parse(html);
+  const blocks = root.querySelectorAll(
+    'div.snippet[data-type="web"], #results > div[data-type="web"], #results > div.snippet, div.result-wrapper',
+  );
+  const hits: SearchHit[] = [];
+  const seen = new Set<string>();
+  for (const block of blocks) {
+    const a =
+      block.querySelector('a.heading-serpresult[href]') ??
+      block.querySelector('a.result-header[href]') ??
+      block.querySelector('a[href^="http"]');
+    if (!a) continue;
+    const href = (a.getAttribute('href') ?? '').trim();
+    if (!/^https?:\/\//i.test(href) || seen.has(href)) continue;
+    if (/^https?:\/\/search\.brave\.com\//i.test(href)) continue;
+    const titleNode = a.querySelector('.title, .snippet-title') ?? a;
+    const title = collapseWs(titleNode.text);
+    if (!title) continue;
+    const snippetNode = block.querySelector(
+      '.snippet-description, .snippet-content, p.snippet-description, div.generic-snippet',
+    );
+    const snippet = snippetNode ? collapseWs(snippetNode.text) : '';
+    seen.add(href);
+    hits.push({ title, url: href, snippet, engine });
+  }
+  return hits;
+}
+
+export function createBraveWebAdapter(fetcher: EngineFetcher = netEngineFetch): EngineAdapter {
+  return {
+    id: 'brave-web',
+    kind: 'builtin',
+    hosts: [BRAVE_WEB_HOST],
+    async search(query, signal) {
+      const url = `https://${BRAVE_WEB_HOST}/search?q=${encodeURIComponent(query)}&source=web`;
+      const res = await fetcher(url, {}, { signal });
+      if (!res.ok) throw httpError('brave-web', res, url);
+      if (looksLikeBraveWebCaptcha(res.text)) {
+        throw new EngineUnavailableError('brave-web', 'anti-bot', `Brave Web 返回验证页：${url}`);
+      }
+      const hits = parseBraveWebHtml(res.text, 'brave-web');
+      if (hits.length === 0) throw emptyError('brave-web', query);
       return hits;
     },
   };
@@ -435,7 +617,10 @@ function pickString(rec: Record<string, unknown>, ...keys: string[]): string {
  * page — that is an endpoint problem, `'http'`-class) from a VALID envelope
  * that simply carries no usable results (`'empty'`).
  */
-export function tryParseSearxng(text: string, engine = 'searxng'): { parseable: boolean; hits: SearchHit[] } {
+export function tryParseSearxng(
+  text: string,
+  engine = 'searxng',
+): { parseable: boolean; hits: SearchHit[] } {
   const json = parseJson(text);
   const root = asRecord(json);
   if (!root) return { parseable: false, hits: [] };
@@ -522,45 +707,11 @@ export function createSearxngAdapter(
 /**
  * Parse a Tavily response: `{ results: [{ title, url, content }] }`.
  * (Bocha's Bing-compatible envelope is separate — see parseBochaJson.)
+ *
+ * The tavily ADAPTER factory was removed with the search-boost pools child —
+ * the upstream v0.2.4 protocol (api_key in body, search_depth, domain filters,
+ * time_range) lives in searchBoostEngines.ts over the bounded transport.
  */
-export function parseTavilyJson(text: string, engine = 'tavily'): SearchHit[] {
-  const root = asRecord(parseJson(text));
-  if (!root || !Array.isArray(root.results)) return [];
-  const hits: SearchHit[] = [];
-  for (const entry of root.results) {
-    const rec = asRecord(entry);
-    if (!rec) continue;
-    const title = pickString(rec, 'title');
-    const url = pickString(rec, 'url');
-    if (!title || !url) continue;
-    hits.push({ title, url, snippet: pickString(rec, 'content'), engine });
-  }
-  return hits;
-}
-
-export function createTavilyAdapter(apiKey: string, fetcher: EngineFetcher = netEngineFetch): EngineAdapter {
-  return {
-    id: 'tavily',
-    kind: 'configured',
-    hosts: ['api.tavily.com'],
-    async search(query, signal) {
-      const url = 'https://api.tavily.com/search';
-      const res = await fetcher(
-        url,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({ query, max_results: 10 }),
-        },
-        { signal },
-      );
-      if (!res.ok) throw httpError('tavily', res, url);
-      const hits = parseTavilyJson(res.text, 'tavily');
-      if (hits.length === 0) throw emptyError('tavily', query);
-      return hits;
-    },
-  };
-}
 
 /**
  * Parse a Bocha (博查) response — Bing-compatible envelope:
@@ -592,7 +743,10 @@ export function parseBochaJson(text: string, engine = 'bocha'): SearchHit[] {
   return hits;
 }
 
-export function createBochaAdapter(apiKey: string, fetcher: EngineFetcher = netEngineFetch): EngineAdapter {
+export function createBochaAdapter(
+  apiKey: string,
+  fetcher: EngineFetcher = netEngineFetch,
+): EngineAdapter {
   return {
     id: 'bocha',
     kind: 'configured',
@@ -616,50 +770,8 @@ export function createBochaAdapter(apiKey: string, fetcher: EngineFetcher = netE
   };
 }
 
-/**
- * Parse an AnySearch REST v1 envelope:
- * `{ code: 0, data: { results: [{ title, url, snippet, content }] } }`.
- */
-export function parseAnysearchJson(text: string, engine = 'anysearch'): SearchHit[] {
-  const root = asRecord(parseJson(text));
-  if (!root || root.code !== 0) return [];
-  const data = asRecord(root.data);
-  const results = data?.results;
-  if (!Array.isArray(results)) return [];
-  const hits: SearchHit[] = [];
-  for (const entry of results) {
-    const rec = asRecord(entry);
-    if (!rec) continue;
-    const title = pickString(rec, 'title');
-    const url = pickString(rec, 'url');
-    if (!title || !url) continue;
-    hits.push({ title, url, snippet: pickString(rec, 'snippet', 'content'), engine });
-  }
-  return hits;
-}
-
-/** AnySearch key is OPTIONAL — anonymous access works at a lower quota (调研 §1.3). */
-export function createAnysearchAdapter(
-  apiKey: string | undefined,
-  fetcher: EngineFetcher = netEngineFetch,
-): EngineAdapter {
-  return {
-    id: 'anysearch',
-    kind: 'configured',
-    hosts: ['api.anysearch.com'],
-    async search(query, signal) {
-      const url = 'https://api.anysearch.com/v1/search';
-      const headers: Record<string, string> = { 'content-type': 'application/json' };
-      if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-      const res = await fetcher(
-        url,
-        { method: 'POST', headers, body: JSON.stringify({ query }) },
-        { signal },
-      );
-      if (!res.ok) throw httpError('anysearch', res, url);
-      const hits = parseAnysearchJson(res.text, 'anysearch');
-      if (hits.length === 0) throw emptyError('anysearch', query);
-      return hits;
-    },
-  };
-}
+// The AnySearch adapter factory + envelope parser were removed with the
+// search-boost pools child — the upstream v0.2.4 protocol (max_results +
+// format:json, anonymous free pool that NEVER sends the stored key, and the
+// never-read-HTTP-error-bodies rule) lives in searchBoostEngines.ts over the
+// bounded transport.

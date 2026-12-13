@@ -1,4 +1,6 @@
-// Anti-slop wordbanks — cliché / crutch / filter 中文词库（Story 4.2 Step 3）。
+import { z } from 'zod';
+
+// Anti-slop wordbanks — cliché / crutch / filter 中文词库（Story 4.2 Step 3 + Wave 10.1A 统一加减词覆写合并契约）。
 //
 // 源 R3 §3.4（technical-consistency-and-slop-detection-research-2026-07-14.md）：
 // - qu-ai-wei `patterns.md` 51 条中文 AI 腔黑名单（A–I 九大类）——本文件取叙事相关的策展 starter。
@@ -104,22 +106,54 @@ export const CLICHE_PHRASES_ZH: readonly string[] = [
 // filler：填充冗余（"其实/基本上"——可删词，R3 §3.3⑥ 删冗余）
 // narrative：叙事 action-lag（"开始/终于/突然"——R3 §3.3⑤ 主体性丢失，被动/被叙述推）
 export const CRUTCH_INTENSIFIER_ZH: readonly string[] = [
-  '非常', '极其', '极为', '尤为', '十分', '特别', '真的', '相当', '格外', '万分',
+  '非常',
+  '极其',
+  '极为',
+  '尤为',
+  '十分',
+  '特别',
+  '真的',
+  '相当',
+  '格外',
+  '万分',
 ];
 
 export const CRUTCH_HEDGING_ZH: readonly string[] = [
-  '似乎', '也许', '或许', '可能', '大概', '仿佛', '差不多', '好像', '约莫',
+  '似乎',
+  '也许',
+  '或许',
+  '可能',
+  '大概',
+  '仿佛',
+  '差不多',
+  '好像',
+  '约莫',
 ];
 
 export const CRUTCH_FILLER_ZH: readonly string[] = [
   // B8（CR patch）：删 '总而言之'——已同在 CLICHE_PHRASES_ZH（AI 翻译腔腐朽），跨 bank 双计 clean dup。
-  '其实', '基本上', '总的来说', '事实上', '实际上', '不管怎样', '反正', '话说回来',
+  '其实',
+  '基本上',
+  '总的来说',
+  '事实上',
+  '实际上',
+  '不管怎样',
+  '反正',
+  '话说回来',
 ];
 
 export const CRUTCH_NARRATIVE_ZH: readonly string[] = [
   // B8（CR patch）：'突然' 是 '突然之间'（CLICHE_PHRASES_ZH）的子串——跨 bank 双计（cliche + crutch 各命中一次）。
   // 保留 '突然'：R3 §6.1 narrative action-lag 合法 crutch 信号（太常见不宜删），跨 bank 冗余可接受（软信号 L2 复判）。
-  '开始', '终于', '突然', '忽然', '渐渐地', '慢慢地', '不知不觉', '于是', '然后',
+  '开始',
+  '终于',
+  '突然',
+  '忽然',
+  '渐渐地',
+  '慢慢地',
+  '不知不觉',
+  '于是',
+  '然后',
 ];
 
 /**
@@ -177,3 +211,134 @@ export const FILTER_WORDS_ZH: readonly string[] = [
   '察觉',
   '察觉到',
 ];
+
+// ── Wave 10.1A：统一反套话词库覆盖与合并契约（同时供给写前禁用与写后 closure-fiction lint）──
+
+export const antiClicheWordbankOverrideSchema = z.object({
+  /** 用户/项目额外追加的叙事套话禁用词（同时进入写前提示与写后 lint） */
+  addCliches: z.array(z.string().min(1)).default([]),
+  /** 用户/项目豁免移除的默认套话词（从默认词库中剔除） */
+  removeCliches: z.array(z.string().min(1)).default([]),
+  /** 额外追加的口癖/拐杖词 */
+  addCrutchWords: z.array(z.string().min(1)).default([]),
+  /** 豁免移除的默认口癖/拐杖词 */
+  removeCrutchWords: z.array(z.string().min(1)).default([]),
+  /** 额外追加的 POV 过滤词 */
+  addFilterWords: z.array(z.string().min(1)).default([]),
+  /** 豁免移除的默认 POV 过滤词 */
+  removeFilterWords: z.array(z.string().min(1)).default([]),
+  /** 显式关闭的 `closure-fiction` 规则包 ID（如 `ai-slop-zh` / `sensory-and-cliche-zh`） */
+  disabledLintPackIds: z.array(z.string().min(1)).default([]),
+});
+export type AntiClicheWordbankOverride = z.infer<typeof antiClicheWordbankOverrideSchema>;
+export type AntiClicheWordbankOverrideInput = z.input<typeof antiClicheWordbankOverrideSchema>;
+
+export interface EffectiveAntiClicheWordbank {
+  readonly cliches: readonly string[];
+  readonly crutchByCategory: Readonly<{
+    intensifier: readonly string[];
+    hedging: readonly string[];
+    filler: readonly string[];
+    narrative: readonly string[];
+    custom: readonly string[];
+  }>;
+  readonly crutchAll: readonly string[];
+  readonly filterWords: readonly string[];
+  readonly disabledLintPackIds: readonly string[];
+  /** 供写前简报与禁用词表消费的合并清单（去重保序） */
+  readonly allPreWriteBannedTerms: readonly string[];
+  /** 供写后 `closure-fiction` lint 与 stylometry L1 扫描消费的合并清单（去重保序） */
+  readonly allPostWriteLintTerms: readonly string[];
+}
+
+function normalizeTermList(items: readonly string[] | undefined): string[] {
+  if (!items) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function applyAddRemove(
+  base: readonly string[],
+  adds: readonly string[],
+  removes: readonly string[],
+): readonly string[] {
+  const removeSet = new Set(removes);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of base) {
+    const trimmed = item.trim();
+    if (!trimmed || removeSet.has(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  for (const item of adds) {
+    const trimmed = item.trim();
+    if (!trimmed || removeSet.has(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * 确定性合并默认反 AI 套话词库与用户自定义加减词覆盖：
+ * 一处维护即可同时驱动「写前简报禁词」与「写后 closure-fiction / stylometry L1 扫描」，
+ * 消除三套词库各自为政的漂移问题。
+ */
+export function mergeAntiClicheWordbanks(
+  overrideInput?: AntiClicheWordbankOverrideInput | null,
+  extraCustomTerms?: readonly string[],
+): EffectiveAntiClicheWordbank {
+  const parsed = antiClicheWordbankOverrideSchema.parse(overrideInput ?? {});
+  const addCliches = normalizeTermList([...parsed.addCliches, ...(extraCustomTerms ?? [])]);
+  const removeCliches = normalizeTermList(parsed.removeCliches);
+  const addCrutch = normalizeTermList(parsed.addCrutchWords);
+  const removeCrutch = normalizeTermList(parsed.removeCrutchWords);
+  const addFilter = normalizeTermList(parsed.addFilterWords);
+  const removeFilter = normalizeTermList(parsed.removeFilterWords);
+  const disabledLintPackIds = Object.freeze(normalizeTermList(parsed.disabledLintPackIds));
+
+  const cliches = applyAddRemove(CLICHE_PHRASES_ZH, addCliches, removeCliches);
+  const intensifier = applyAddRemove(CRUTCH_INTENSIFIER_ZH, [], removeCrutch);
+  const hedging = applyAddRemove(CRUTCH_HEDGING_ZH, [], removeCrutch);
+  const filler = applyAddRemove(CRUTCH_FILLER_ZH, [], removeCrutch);
+  const narrative = applyAddRemove(CRUTCH_NARRATIVE_ZH, [], removeCrutch);
+  const existingCrutchSet = new Set([...intensifier, ...hedging, ...filler, ...narrative]);
+  const customCrutch = Object.freeze(
+    addCrutch.filter((term) => !removeCrutch.includes(term) && !existingCrutchSet.has(term)),
+  );
+  const crutchAll = Object.freeze(
+    normalizeTermList([...intensifier, ...hedging, ...filler, ...narrative, ...customCrutch]),
+  );
+  const filterWords = applyAddRemove(FILTER_WORDS_ZH, addFilter, removeFilter);
+
+  // 写前禁用词聚焦套话 + 自定义追加词（避免把所有基础副词全量塞进写前 Prompt 浪费配额）
+  const allPreWriteBannedTerms = Object.freeze(normalizeTermList([...cliches, ...customCrutch]));
+  // 写后扫描覆盖套话 + 拐杖词 + 过滤词全量合集
+  const allPostWriteLintTerms = Object.freeze(
+    normalizeTermList([...cliches, ...crutchAll, ...filterWords]),
+  );
+
+  return Object.freeze({
+    cliches,
+    crutchByCategory: Object.freeze({
+      intensifier,
+      hedging,
+      filler,
+      narrative,
+      custom: customCrutch,
+    }),
+    crutchAll,
+    filterWords,
+    disabledLintPackIds,
+    allPreWriteBannedTerms,
+    allPostWriteLintTerms,
+  });
+}

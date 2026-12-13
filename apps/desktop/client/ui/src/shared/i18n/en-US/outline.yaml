@@ -1,0 +1,2280 @@
+# ── outlinePage ──
+# W11c (design §16.6): outline page redesign — phase overview + right docked detail pane.
+# Field labels / placeholders / episode strings stay in creative.yaml outline.* (shared with
+# OutlinePatchDiff); this file holds the new page shell, detail pane, sections and confirmations.
+outlinePage:
+  title: "Outline"
+  commandsLabel: "Outline field status"
+  undo: "Undo outline change"
+  redo: "Redo outline change"
+  undoHint: "Only undoes changes to the outline and episode outlines — other pages are not affected"
+  lockedBanner: "The outline is locked: content is read-only and AI changes are skipped."
+  unlock: "Unlock"
+  untitled: "Untitled"
+  rowActionsAria: "More actions for \"{title}\""
+  remove: "Delete"
+  # ── sections ──
+  phasesHint: "Phases are the volume skeleton of the outline. Click a card to edit its goals, episodes and linked scenes on the right; drag a card or use \"⋯\" to reorder."
+  phaseCount: "{count} phases"
+  turningPointsTitle: "Turning points"
+  turningPointsHint: "Core and secondary turning points pair in order with anchor scenes of the same type on the structure page (the first pairs with the earliest in story time); IF forks are not paired."
+  turningPointsEmpty: "No turning points yet."
+  addTurningPoint: "Add turning point"
+  constraintsTitle: "Constraints"
+  constraintsHint: "Hard rules for you and the AI, e.g. \"The protagonist's identity stays hidden until volume three\"."
+  constraintsEmpty: "No constraints yet."
+  addConstraint: "Add constraint"
+  draftsTitle: "Drafts"
+  # ── phase card ──
+  goalEmpty: "No phase goal yet"
+  estimatedChapters: "~{count} chapters"
+  episodesSummary: "{count} eps"
+  noEpisodes: "No episode outlines"
+  statusCount: "{label} {count}"
+  removeTurningPointConfirmTitle: "Delete turning point"
+  removeTurningPointConfirm: "Delete the turning point \"{title}\"? You can undo from the page header."
+  removeConstraintConfirmTitle: "Delete constraint"
+  removeConstraintConfirm: "Delete the constraint \"{title}\"? You can undo from the page header."
+  # ── detail pane ──
+  pane:
+    label: "Phase details"
+    close: "Close details"
+    resize: "Resize details pane"
+    more: "More actions"
+    tabsLabel: "Phase detail tabs"
+    identity: "Phase {n} · ~{chapters} chapters · {scenes} scenes"
+    identityNoEstimate: "Phase {n} · {scenes} scenes"
+    tabs:
+      summary: "Summary"
+      episodes: "Episodes"
+      links: "Links"
+    episodesHint: "Episodes are listed by chapter; changes save immediately. \"⋯\" lets you view the chapter on the structure page, discuss it in the workbench, or delete it."
+    episodeTitlePlaceholder: "Title of this chapter"
+    linesTitle: "Story lines and scenes"
+    linesHint: "Story lines whose phase on the structure page is this phase, with their scenes; click a scene to locate it on the structure page."
+    noLines: "No story line belongs to this phase yet. Once a line on the structure page is assigned to this phase, its scenes appear here."
+    goStructure: "Open structure page"
+    lineSceneCount: "{count} scenes"
+    noScenesOnLine: "No scenes on this line yet"
+    turningPointsTitle: "Related turning points"
+    turningPointsHint: "Turning points whose paired anchor scene sits on one of this phase's story lines."
+    noTurningPoints: "No turning points relate to this phase yet"
+  episodeBridge:
+    openChapter: "Open Chapter"
+    createAndWrite: "Create & Write"
+    aiDraftChapter: "AI Draft Chapter"
+    aiDraftPromptHeader: "Please draft the prose for Ch. {index} \"{title}\" (episodeId: {episodeId}, chapterId: {chapterId}) based on this episode outline:"
+    noProjectError: "Open a project before creating or opening a chapter."
+    createFailedError: "Failed to create chapter file. Please check project permissions and retry."
+    aiDraftShort: "AI Draft"
+  # ── Wave 7 M7: Pre-Write Readiness Valve (PreWriteReadinessModal) ──
+  readinessValve:
+    modalTitle: "Pre-Write Readiness Valve"
+    episodeBadge: "Ch. {index} · {title}"
+    zeroOrphanPromise: "Zero empty .md files are created until readiness passes—your manuscript directory stays clean."
+    domain_book_foundation: "Book Foundation"
+    domain_plot_hierarchy: "Plot Hierarchy"
+    domain_entity_character_atlas: "Cast & Atlas"
+    domain_world_and_system_engine: "World & System Tables"
+    domain_pending_author_decisions: "Pending Decisions"
+    autoSectionTitle: "Auto-Remediable by Leader ({count})"
+    autoSectionHint: "Derived syncs, scene splits, or minor cast placeholders below can be delegated to the Chief Editor in one click."
+    autoRemediateBtn: "Delegate Auto-Fill & Re-check to Leader"
+    autoDispatchedToast: "Sent auto-remediation & readiness re-check instructions to Leader"
+    authorSectionTitle: "Requires Author Decision ({count})"
+    authorSectionHint: "Core premises, plot goals, or key settings below require your creative call—jump straight to the target tab."
+    suggestedToolsLabel: "Suggested tools: {tools}"
+    jumpOverview: "Open Overview"
+    jumpOutline: "Open Outline"
+    jumpSetting: "Open Settings"
+    jumpStructure: "Open Structure"
+    jumpWorldMap: "Open World Map"
+    jumpWorldState: "Open World / Tables"
+    jumpWriting: "Open Writing"
+    jumpWritingRules: "Open Writing Rules"
+    jumpWorkbench: "Open Workbench"
+    recheckAndContinueBtn: "Re-check & Continue"
+    recheckingBtn: "Checking…"
+    recheckPassedToast: "All readiness gates passed—opening chapter…"
+    recheckStillBlockedToast: "{count} prerequisite(s) still need attention"
+    closeBtn: "Close for Now"
+    defaultChapterTitle: Chapter {index}
+    autoRemediateSuggestedTools: " (Suggested tools: {tools})"
+    autoRemediateHeader: 'Pre-Write Readiness Valve auto-remediation request for Ch. {index} "{title}" (episodeId: {episodeId}):'
+    autoRemediateLead: "Please automatically complete the following {count} Leader-remediable prerequisite(s), then re-run pre-write readiness verification before drafting:"
+    resultSummaryPassed: All pre-write readiness checks passed for Chapter {chapter}; ready to start drafting.
+    resultSummaryBlocked: "Pre-write readiness blocked: {total} item(s) not ready ({auto} auto-remediable, {author} requiring your confirmation)."
+    listSeparator: ", "
+    clauseSeparator: "; "
+    chapterNumLabel: Chapter {num}
+    checkSummary:
+      project_document_readable: Project configuration file (project.yaml) is missing or unreadable, so pre-write readiness checks cannot run.
+      input_valid: Pre-write readiness request parameters failed validation. Please verify the active project and target chapter and try again.
+      project_safe_path: Project path failed the security scope check. Please reopen the project from an allowed directory and try again.
+      foundation_creative_brief_core: Creative brief is missing its core premise, genre direction, or tone and requires your confirmation before drafting.
+      foundation_protagonist_card: Missing a protagonist setting card (Tier S core character); please create one before drafting.
+      foundation_writing_rules_initialized: Project writing rules are not initialized yet; the Lead Editor can auto-generate defaults for your genre and recheck.
+      foundation_writing_style_established: Writing style has not been established before Chapter 1; choose a genre style suite in Writing Rules or ask AI to help define your voice first.
+      plot_outline_core: The master outline is missing its central conflict or main goal (required even in skeleton mode).
+      plot_volume_phase_goal: Outside skeleton mode, volume phases are incomplete or missing a phase goal.
+      plot_current_episode_substantive: This episode is missing or lacks substantive plot beats (core event, summary, or purpose).
+      plot_episode_scenes: No matching scene nodes exist for this chapter in the scene graph; plan scenes first or enable skeleton mode.
+      plot_chapter_brief_goal: Missing the chapter brief goal and landing beat; the Lead Editor can fill it automatically before drafting.
+      plot_outline_mirror_fresh: The outline mirror is out of date and needs to be synced with episode and volume outlines.
+      entity_scene_dangling_refs: Scenes in this chapter reference missing setting cards that need to be cleaned up or created.
+      entity_scene_dangling_refs_with_list: Scenes in this chapter contain {count} dangling setting card reference(s) ({refs}).
+      entity_sa_character_completeness: Key appearing characters or Tier S/A cast members are missing required depth anchors.
+      entity_sa_missing_chars: "Missing key character cards: {chars}"
+      entity_sa_incomplete_chars: "Incomplete Tier S/A character anchors: {items}"
+      entity_sa_incomplete_entry: "{name} ({count} missing)"
+      entity_atlas_uninitialized: World Atlas is enabled, but its base domain and map have not been initialized yet.
+      entity_atlas_unbound_locations: "Locations appearing in this chapter are not bound to the World Atlas yet: {locations}."
+      entity_atlas_spatial_anchors: Locations appearing in this chapter are not all bound to World Atlas spatial anchors yet.
+      world_system_panel_ready: System-panel genre is missing an initialized custom system table (with initial rows) or golden-finger rule card.
+      world_golden_finger_ready: A golden-finger genre is declared, but no corresponding golden-finger setting card exists yet.
+      world_previous_chapter_landed: The preceding chapter has no saved prose and is not marked as skipped; draft or explicitly skip it first.
+      world_previous_chapter_landed_num: Chapter {prev} has no saved prose and is not marked as skipped; avoid jumping ahead to Chapter {current} without closing the gap.
+      world_prior_chapters_derived_fresh: Earlier drafted chapters have missing or stale summaries or world-state extractions and need automatic backfill.
+      world_prior_chapters_derived_fresh_with_list: Earlier drafted chapters have missing or stale summaries/world state ({items}) and need automatic backfill.
+      decisions_open_story_decisions: Open story decisions affecting this chapter need your confirmation before drafting.
+      decisions_open_story_decisions_count: "{count} blocking open story decision(s) affect this chapter."
+      decisions_pending_workbench_drafts: Pending workbench drafts for this episode need to be applied or discarded first.
+      decisions_pending_workbench_drafts_count: "{count} pending workbench draft(s) for this episode await your decision."
+    authorHint:
+      project_document_readable: Please verify that the project directory is valid and that project.yaml is readable.
+      foundation_creative_brief_core: Confirm the book's core premise, genre direction, and tone/hook first.
+      foundation_protagonist_card: Create or promote a Tier S protagonist setting card first.
+      foundation_writing_style_established: Open Writing Rules to pick a genre style suite—or click "Set Up Style with AI"—then return and click Re-check to start drafting.
+      plot_outline_core: Even in skeleton mode, please confirm the master outline's central conflict and main goal first.
+      plot_volume_phase_goal: Fill in the volume phase goal or switch to skeleton outline mode.
+      plot_current_episode_substantive: Add substantive plot beats and a core event for Episode {chapter} "{title}".
+      plot_episode_scenes: Establish the episode's plot beats first, then break it into scene nodes.
+      entity_sa_character_completeness: Complete the core character anchors for this chapter's protagonist, POV character, or Tier S/A cast.
+      world_system_panel_ready: Confirm the system rules, custom system table schema, and initial values first.
+      world_golden_finger_ready: Create the golden-finger setting card along with its limits and costs first.
+      world_previous_chapter_landed: Confirm whether to draft the previous chapter first or explicitly mark it as skipped.
+      world_previous_chapter_landed_num: Chapter {prev} has no saved prose and is not marked as skipped before Chapter {current}; confirm whether to draft it first or skip it.
+      decisions_open_story_decisions: Resolve each open story decision affecting this chapter first.
+      decisions_pending_workbench_drafts: Review and apply or discard the pending workbench drafts for this episode.
+  # ── Wave 7 M10: Story Units (3–10 eps) & Twist / Payoff Planning ──
+  storyUnits:
+    sectionTitle: "Story Units (3–10 Ep Mini-Arcs)"
+    sectionHint: "Plan 3–10 episode mini-arcs between volumes and chapters (Setup → Escalate & Means → 9-Twist Climax → 4-Fold Payoff & Hook)."
+    unitCountBadge: "{count} units"
+    skeletonCollapsedToggle: "Expand Story Units (Optional in Skeleton Mode · {count})"
+    skeletonCollapseBtn: "Collapse Story Units"
+    emptyHint: "No story units yet. Grouping every 3–10 episodes into a focused mini-arc keeps long serials tight and rewarding."
+    addUnitBtn: "Add Story Unit (3–10 eps)"
+    defaultUnitTitle: "Unit {index}"
+    unitTitlePlaceholder: "Unit title (e.g., Outer Sect Tournament, Black-Market Gambits)"
+    estimatedEpisodesLabel: "Est. Episodes"
+    episodesUnitShort: "eps"
+    customCurrentValueOption: "{value} (current)"
+    functionalCastLabel: "Functional Cast"
+    functionalCastEmpty: "No functional cast assigned"
+    functionalCastAddPlaceholder: "Add character or role (press Enter)"
+    functionalCastAddBtn: "Add"
+    functionalCastRemoveAria: "Remove cast member \"{name}\""
+    plotModeLabel: "Plot Mode"
+    plotModeUnset: "Plot mode unset"
+    lineRoleLabel: "Storyline Role"
+    lineRoleUnset: "Line role unset"
+    sixStepsToggleOpen: "Hide 6-Step Loop"
+    sixStepsToggleClosed: "Edit 6-Step Loop"
+    step_incident: "1. Setup · Inciting Spark"
+    step_desire: "2. Setup · Desire & Stakes"
+    step_obstacle: "3. Escalate · Deepening Obstacle"
+    step_solution: "4. Escalate · Key Means Acquired"
+    step_climax_twist: "5. Twist · Climax Detonation"
+    step_harvest_hook: "6. Harvest · 4-Fold Payoff & Next Hook"
+    removeUnitAria: "Remove story unit \"{title}\""
+    moveUpAria: "Move story unit up"
+    moveDownAria: "Move story unit down"
+    # Episode binding & dramatic craft tags
+    filterAllUnits: "All Episodes ({count})"
+    filterUnassigned: "Unassigned ({count})"
+    epUnitLabel: "Story Unit"
+    epUnitNone: "Unassigned"
+    epUnitPhaseLabel: "Unit Phase"
+    epUnitPhaseNone: "Unset"
+    unitPhase_setup: "Setup · Desire"
+    unitPhase_escalate: "Escalate · Pressure & Means"
+    unitPhase_climax: "Twist · Climax"
+    unitPhase_harvest: "Harvest · Settlement"
+    unitPhaseShort_setup: "Setup"
+    unitPhaseShort_escalate: "Escalate"
+    unitPhaseShort_climax: "Climax"
+    unitPhaseShort_harvest: "Harvest"
+    craftDrawerToggleOpen: "Hide Twist, Payoff & Expectation Planning"
+    craftDrawerToggleClosed: "Plan Twist Mechanism · 4-Fold Payoff · 11 Expectation Anchors"
+    twistLabel: "Twist Mechanism (3 Families · 9 Types)"
+    twistNone: "Standard progression (no special twist)"
+    payoffSettlementLabel: "4-Fold Payoff Settlement"
+    payoffSettlementHint: "Tag which payoff dimensions land in climax/harvest episodes so big moments never end flat."
+    expectationAnchorsLabel: "Expectation Anchors (4 Families · 11 Hooks)"
+    expectationAnchorsHint: "Tag active reader-anticipation hooks stored in the dedicated expectation anchor refs without polluting free-text foreshadowing."
+    linkedPromisesLabel: "Linked Promises (Ledger)"
+    linkedPromisesHint: "Attach active ledger promises to this episode's dedicated expectation anchor refs for cross-chapter cadence tracking."
+    promiseCadenceShort: "every {count} ch"
+    payoffBadgeSummary: "Payoff {count}/4"
+    anchorBadgeSummary: "Hooks {count}"
+    phasePlotModeLabel: "Primary Phase Plot Mode"
+    # 11 Canonical Expectation Anchors
+    anchor_forced_pressure: "Forced Survival Pressure"
+    anchor_ranking_greed: "Ranking / Progression Desire"
+    anchor_character_bond: "Emotional Devotion Bond"
+    anchor_public_awe: "Public Reveal & Awe"
+    anchor_last_hope: "Last-Hope Stand"
+    anchor_means_quest: "Key Means Quest"
+    anchor_cheat_debut: "Golden-Finger / Artifact Debut"
+    anchor_mystery_threat: "Threatening Mystery"
+    anchor_mastermind_plan: "Hidden Mastermind Gambit"
+    anchor_forewarned_crisis: "Forewarned Crisis (Reader Knows)"
+    anchor_collision_irony: "Multi-POV Collision Irony"
+  # ── Wave 8A Batch 8A.3: Meso StoryUnit Sandbox, 3-Tier Progressive Disclosure & Bidirectional Jump V3 UI ──
+  v3:
+    modeSandbox: "Story Sandbox"
+    modeGrid: "All Volumes"
+    modeSwitchAria: "Switch outline view mode"
+    phaseStripAria: "Volume switcher"
+    phasePillLabel: "Vol. {n}"
+    phaseSettingsBtn: "Volume Settings"
+    newPhaseShort: "New Volume"
+    mapReliefToggle: "Map & Relief"
+    mapReliefEmptySummary: "Optional: record map power ceiling, 3 map-shift precursors, and side-profession relief"
+    mapReliefAtlasBtn: "Atlas"
+    mapReliefAtlasAria: "Focus this volume stage in World Atlas"
+    protagonistTierLabel: "Protagonist Tier / Identity"
+    protagonistTierPlaceholder: "e.g., Outer-sect Qi Tier 3 disciple, Bronze rookie hunter…"
+    mapPowerCeilingLabel: "Map Power Ceiling"
+    mapPowerCeilingPlaceholder: "e.g., Town cap sits at Early Foundation stage…"
+    mapTransitionTriggerLabel: "Map-Shift Trigger"
+    mapTransitionTriggerPlaceholder: "Event or breakthrough compelling the protagonist to leave for a higher map…"
+    precursorsTitle: "3 Map-Shift Precursors"
+    precursorNextMapHint: "1. Next-Map Hint"
+    precursorNextMapHintPlaceholder: "Early glimpse of the higher map's emissaries, rankings, or rumors…"
+    precursorExhausted: "2. Current Map Exhausted"
+    precursorExhaustedPlaceholder: "Local rivals outgrown and local resources depleted…"
+    precursorReady: "3. Protagonist Ready"
+    precursorReadyPlaceholder: "Trump cards matured or urgent new departure motive secured…"
+    precursorsFilledBadge: "Precursors {count}/3"
+    toolFactionsLabel: "Tool Factions"
+    toolFactionsPlaceholder: "Type a faction name and press Enter…"
+    toolFactionsSelectPlaceholder: "Quick-add from faction cards"
+    sideProfessionReliefLabel: "Side-Profession Relief"
+    sideProfessionReliefPlaceholder: "e.g., Alchemy income, black-market appraisal, slice-of-life craft relief…"
+    mapLocationsLabel: "Volume Map Anchors"
+    mapLocationsSelectPlaceholder: "Link from location cards"
+    openingCastTitle: "Opening 3-Ch Named Cast Note: {named}/{max}"
+    openingCastSummary: "Keeping the opening 3 chapters within {max} named characters reduces reader load ({excess} over, never blocking). Consider demoting to bystanders or titles: {candidates}"
+    openingCastFallbackHint: "Consider deferring non-core character names until chapter 4+"
+    dismissHint: "Got it"
+    sandboxStats: "{units} units · {episodes} chapters"
+    addUnitShort: "New Unit"
+    addEpisodeShort: "New Chapter"
+    addEpisodeInUnit: "Add Chapter in Unit"
+    unitEpCount: "{count} ch"
+    unitEpPlanned: "{count}/{planned} ch"
+    unitSignalSupply: "Supplies ➔ {targets}"
+    unitSignalPaired: "Obstacle ↔ Solution Paired"
+    unitSignalMissingSolution: "Obstacle Missing Solution"
+    unitSignalRenewal: "Renewal Hook"
+    unitSignalFreeform: "Intentional Variance"
+    unitSixStepsBtn: "6-Step Arc"
+    unitStructureBtn: "Structure Lane"
+    unitAtlasRouteBtn: "Unit Route"
+    unitCollapseAria: "Toggle story unit \"{title}\""
+    unitEmptyEpisodes: "No chapters in this unit yet. Click below to start writing."
+    beatCoverageAria: "Unit 4-beat coverage: Setup, Escalate, Climax, Harvest"
+    unassignedGroupTitle: "Unassigned Chapters"
+    packIntoUnitBtn: "Bundle into Unit"
+    packDialogTitle: "Bundle Unassigned Chapters into a New Story Unit"
+    packDialogNameLabel: "New Story Unit Title"
+    packDialogNamePlaceholder: "e.g., Outer-Sect Trial Breakout, Black-Market Heist…"
+    packDialogSelectHint: "Select chapters to include in this unit ({count} selected):"
+    packDialogConfirm: "Create & Bundle"
+    packDialogCancel: "Cancel"
+    assignToUnitMenu: "Assign to Story Unit"
+    unassignFromUnit: "Remove from Unit"
+    epBeatCycleAria: "Click to cycle chapter 4-beat phase (current: {beat})"
+    epBeatUnsetShort: "—"
+    epTitlePlaceholder: "Chapter title (press Enter to add next)…"
+    epHookPlaceholder: "One-line core hook or chapter focus…"
+    epWriteBtn: "Write"
+    epStructureBtn: "Structure"
+    epTacticalBtn: "Tactics"
+    epMoveUp: "Move Chapter Up"
+    epMoveDown: "Move Chapter Down"
+    epReadiness_ready: "Ready: title, core beat, and cliffhanger hook filled"
+    epReadiness_partial: "In progress: title plus hook or beat filled"
+    epReadiness_draft: "Title only: needs core beat and hook"
+    unitPaneLabel: "Story Unit 6-Step Inspector"
+    unitPaneMeta: "U{index} · Vol. {phaseIndex} · {count} ch"
+    unitBasicSection: "Unit Framing"
+    unitSixStepsSection: "6-Step Causal Loop"
+    unitDualLockTitle: "Obstacle ⟷ Solution Anti-Block Lock"
+    conflictCategoryLabel: "Conflict Category (8 Types)"
+    conflictCategoryUnset: "Conflict category unset"
+    obstacleCategoryLabel: "Obstacle Category (8 Types)"
+    obstacleCategoryUnset: "Obstacle category unset"
+    solutionSourceLabel: "Solution Source (12 Ability + 4 Info)"
+    solutionSourceUnset: "Solution source unset"
+    solutionGroupCapability: "Capability Solutions (12)"
+    solutionGroupInfo: "Information Solutions (4)"
+    climaxSelectivityReminder: "Deepen 1–2 payoff dimensions that match this climax—no need to check all 4 every time."
+    supplySection: "Prerequisite Supply & Anti-Deflation Renewal"
+    suppliesForLabel: "Supplies Prerequisite For"
+    suppliesForEmpty: "No other story units available to link"
+    renewalTypeLabel: "Renewal Mechanism"
+    renewalTypeUnset: "Unset"
+    renewal_escalate_goal: "Escalate Goal"
+    renewal_new_threat: "New Threat Approaches"
+    renewal_unlock_higher_map: "Unlock Higher Map"
+    renewal_unsolved_cost: "Unsolved Cost / Fallout"
+    renewal_mystery_deepen: "Mystery Deepens"
+    nextDesireSeedLabel: "Next Desire Seed"
+    nextDesireSeedPlaceholder: "New desire seed planted before post-climax deflation…"
+    continuousLineRefLabel: "Continuous Storyline Ref"
+    continuousLineRefUnset: "Unbound"
+    castSection: "8-Role Functional Cast"
+    castRoleSelectAria: "Select functional character role"
+    castCharSelectPlaceholder: "Pick from character cards"
+    castPurposePlaceholder: "Purpose in this unit (optional)"
+    castMissingBystander: "Gentle note: no Background/Bystander cast assigned—climax crowd reactions may feel thin."
+    castMissingMasquerader: "Gentle note: twist/intrigue unit has no Masquerader role yet—consider adding one for misdirection."
+    freeformSection: "Anti-Formulaic Creative Freedom"
+    freeformToggleLabel: "Intentional Variance (exempt monotony alerts)"
+    freeformReasonLabel: "Creative Intent Note"
+    freeformReasonPlaceholder: "e.g., Intentional 2-chapter quiet breather or back-to-back climaxes…"
+    epPaneLabel: "Chapter Tactical Card"
+    epPaneMeta: "E{index} · {status}"
+    epCoreSection: "Chapter Core & Selling-Point Beat"
+    epStatusLabel: "Status"
+    sellingPointBeatLabel: "Core Selling-Point Beat (delivers book's core appeal)"
+    climaxStakesSection: "Climax Stakes & Reverse-Build Card"
+    climaxBuildModeLabel: "Climax Build Mode (3 Modes)"
+    climaxBuildModeUnset: "Build mode unset"
+    protagonistAtStakeLabel: "Protagonist At Stake"
+    protagonistAtStakePlaceholder: "Unbearable cost if the protagonist loses…"
+    targetRewardLabel: "Target Reward"
+    targetRewardPlaceholder: "Key gain, status, or payoff won on victory…"
+    compressionEpisodesLabel: "Prior Compression Chapters"
+    compressionEpisodesEmpty: "No earlier chapters in this volume yet"
+    conflictChainSection: "4-Factor Conflict Chain & 9 Twists"
+    incitingCauseLabel: "1. Inciting Cause"
+    triggerFuseLabel: "2. Trigger Fuse"
+    obstacleEscalationLabel: "3. Obstacle Escalation"
+    solutionMeansLabel: "4. Solution Means"
+    infoGapSection: "6 Information-Gap Modes"
+    infoGapHint: "Pick the dominant Reader / Protagonist / Enemy knowledge asymmetry; synced to info_release_map."
+    infoGapNotesPlaceholder: "Info-gap execution note (what is hidden, when revealed)…"
+    infoGap:
+      protagonist_advantage: "Advantage Irony"
+      legend_protagonist_advantage: "R✓ P✓ E✗"
+      reveal_first: "Forewarned"
+      legend_reveal_first: "R✓ P✗ E✓"
+      sustain_unknown: "Unknown Mystery"
+      legend_sustain_unknown: "R✗ P✗ E✓"
+      method_foreseen: "Hidden Means"
+      legend_method_foreseen: "R✗ P✓ E✗"
+      omniscient_coincidence: "Collision Irony"
+      legend_omniscient_coincidence: "R✓ P✗ E✗"
+      subjective_mislead: "Misdirection"
+      legend_subjective_mislead: "R✗ P✓ E✓"
+    payoffSection: "4-Fold Payoff Settlement (Pick 1–2)"
+    payoffSelectivityHint: "Focus on 1–2 dimensions that fit this scene—avoid checking all 4 every climax."
+    payoffOverTwoHint: "{count}/4 selected: unless this is a volume finale, focusing on 1–2 dimensions keeps payoffs fresh."
+    payoffDetailPlaceholder: "Concrete detail for \"{dim}\"…"
+    anchorsAndForeshadowSection: "Expectation Anchors & Free-Text Foreshadowing"
+    freeForeshadowLabel: "Free-Text Foreshadowing Notes (decoupled from anchor enums)"
+    freeForeshadowPlaceholder: "Type a free-text foreshadowing detail and press Enter…"
+    freeForeshadowEmpty: "No free-text foreshadowing notes yet"
+    freeForeshadowRemoveAria: "Remove foreshadowing note \"{text}\""
+  # ── Wave 19C: Volume/Unit Box-Script Budget, Episode Dramatic Budget & Opening Capacity Ruler ──
+  screenwriting:
+    boxScript:
+      phaseTitle: "Volume Box-Script & Pacing Budget"
+      unitTitle: "Unit Box-Script & Pacing Budget"
+      expand: "Expand"
+      collapse: "Collapse"
+      filledBadge: "{count} set"
+      chapterRef: "Est. {chapters} chapter(s) in this volume"
+      volumePhilosophyMixLabel: "Volume Narrative Mix"
+      volumePhilosophyMixPlaceholder: "e.g., Emotional buildup early, immersive mid-arc, decisive climax…"
+      dipBeforeRiseLabel: "Dip-Before-Rise Compression"
+      dipBeforeRisePlaceholder: "How setbacks or pressure lower stakes before the big rebound…"
+      heavyFocusScenesLabel: "Heavy Dramatization Quota (up to 4)"
+      heavyFocusScenesEmpty: "No heavy scenes assigned yet"
+      heavyFocusScenesAddPlaceholder: "Select a heavy scene from this volume…"
+      heavyFocusScenesManualPlaceholder: "Or type a scene id/label and add…"
+      heavyFocusScenesAddBtn: "Add"
+      heavyFocusScenesRemoveAria: "Remove heavy scene \"{name}\""
+      heavyFocusScenesLimit: "{count}/{max}"
+      functionalSummaryNotesLabel: "Functional Summary & Compression Notes"
+      functionalSummaryNotesPlaceholder: "Which transition beats to summarize briskly to save space for key scenes…"
+      characterCausalBridgesLabel: "Map-Transition Character Causal Bridge"
+      characterCausalBridgesPlaceholder: "How allies, rivals, or unresolved debts carry over from the prior map…"
+      castCapacityMaxLabel: "Active Cast Capacity Cap"
+      castCapacityMaxPlaceholder: "1–30"
+      castCapacityMaxUnit: "chars"
+      lensLabel: "Local Philosophy Lens (Non-Exclusive)"
+      lensInherited: "Inherits book baseline"
+      lensOverrideBtn: "Override"
+      lensCollapseBtn: "Collapse"
+      lensClearBtn: "Reset to inherit"
+      lensCountHint: "{count}/{max} active"
+      lensShiftReasonLabel: "Lens Shift Reason (Optional)"
+      lensShiftReasonPlaceholder: "Why this volume or unit switches creative lens locally (e.g., pivot from plot-driven to character journey)…"
+    episodeBudget:
+      sectionTitle: "Dramatic Budget & Scene Linkage"
+      sectionHint: "Choose whether this episode plays out in full dramatic detail or brisk summary, and link concrete scenes from Structure."
+      budgetLevelLabel: "Dramatic Budget Level"
+      budgetUnset: "Unset"
+      level_heavy_dramatize: "Heavy dramatize"
+      level_standard: "Standard"
+      level_functional_summary: "Functional summary"
+      desc_heavy_dramatize: "Slow the camera to play out confrontation, subtext, and full emotional turns."
+      desc_standard: "Balanced commercial progression through conflict, turn, and chapter hook."
+      desc_functional_summary: "Condense transitions, travel, or logistics cleanly without stealing weight from key scenes."
+      sceneRefsLabel: "Linked Scenes"
+      sceneRefsEmpty: "No scenes explicitly linked yet"
+      sceneRefsAddPlaceholder: "Link a scene from Structure…"
+      sceneRefsGroupMatched: "Scenes in this episode"
+      sceneRefsGroupOther: "Other scenes"
+      sceneRefsRemoveAria: "Unlink scene \"{title}\""
+      sceneRefsLinkSuggested: "Link \"{title}\""
+      sceneRefsJumpAria: "Locate \"{title}\" in Structure"
+      pivotSummaryLabel: "Episode Pivot Alignment"
+      pivotHookPrefix: "Hook: "
+      pivotTurnPrefix: "Turn: "
+      lensLabel: "Episode Philosophy Lens"
+      lensInherited: "Inherits book / parent lens"
+      lensOverrideBtn: "Override"
+      lensCollapseBtn: "Collapse"
+      lensClearBtn: "Reset to inherit"
+      lensCountHint: "{count}/{max} active"
+      lensShiftReasonLabel: "Lens Shift Reason (Optional)"
+      lensShiftReasonPlaceholder: "Why this episode switches creative lens locally (e.g., focus on a climax set-piece or emotional peak)…"
+    ch13Strip:
+      title: "Opening Mode & Long-Form Capacity Ruler"
+      expand: "Expand"
+      collapse: "Collapse"
+      autoCollapsedHint: "{count} chapters written · auto-collapsed"
+      openingModeLabel: "Opening Mode"
+      mode_newbie_contract: "Golden 3-Ch Hook"
+      modeDesc_newbie_contract: "Surface core conflict, hook, and contrast within chapters 1–3 for strong retention."
+      mode_commercial_general: "Commercial Balance"
+      modeDesc_commercial_general: "Balance world grounding with steady conflict progression and cliffhanger cadence."
+      mode_literary_freeform: "Literary Freeform"
+      modeDesc_literary_freeform: "Allow measured atmosphere, character interiority, and unhurried pacing without rigid hooks."
+      capacityLabel: "Milestone Capacity"
+      capacityRatio: "{current} / ~{expected} milestones"
+      capacityRefHint: "Reference ruler: ~50 milestones per 3M chars (~60k chars per milestone)"
+      capacityTargetWords: "Est. scope ~{wan}0k chars"
+      capacityStatus_balanced: "Balanced"
+      capacityStatus_sparse: "Too sparse"
+      capacityStatus_dense: "Too dense"
+      capacityStatus_unbounded: "Freeform ref"
+      bridgeLabel: "Map-Transition Bridges"
+      bridgeNone: "No map transitions yet"
+      bridgeAllLinked: "Bridged ({linked}/{total})"
+      bridgeMissing: "{missing}/{total} unbridged"
+      bridgeJumpBtn: "Fill \"{phase}\""
+  # ── Wave 8B: Outline Spatial Micro-Anchors & Story Unit Routes ──
+  spatial:
+    phaseCardLocationsSingle: "{name}"
+    phaseCardLocationsMulti: "{first} ({count} places)"
+    phasePaneTitle: "Volume Stage & Map-Shift Precursors"
+    phasePaneExpand: "Expand"
+    phasePaneCollapse: "Collapse"
+    phasePaneLocationsLabel: "Core Stage Locations"
+    phasePaneLocationsEmpty: "No locations linked"
+    phasePaneAddLocationPlaceholder: "Add stage from location cards…"
+    phasePaneOpenAtlasBtn: "View Volume in World Atlas"
+    unitRoutePrefix: "Route"
+    unitRouteUnset: "No route stops set"
+    unitRouteViewAtlasBtn: "View Unit Route"
+    unitRouteEditToggle: "Edit Route"
+    unitRouteEditClose: "Done"
+    unitRouteOriginLabel: "Origin"
+    unitRouteDestLabel: "Destination"
+    unitRouteUnsetOption: "Unset"
+    epLocationTagEmpty: "Tag Place"
+    epLocationPopoverTitle: "Chapter Location"
+    epLocationSelectLabel: "Pick location card"
+    epLocationCustomPlaceholder: "Or enter new place name (to map later)…"
+    epLocationCustomAddBtn: "Add"
+    epLocationPendingMapBadge: "To map"
+    epLocationClearBtn: "Clear"
+    epLocationOpenAtlasBtn: "View in World Atlas"
+    epSpatialTransitionLabel: "Spatial Transition"
+    epTransition_continuous: "Continuous travel"
+    epTransition_montage_skip: "Travel montage skip"
+    epTransition_hard_cut: "Hard cut"
+    epTransition_flashback: "Flashback"
+    epTransition_freeform_override: "Intentional cut / override"
+  undercurrent:
+    stripLabel: "Expected Undercurrent"
+    collisionSummary: "{title} · {detail}"
+    rippleEta: "Expected around Ch. {chapter}"
+    moreCount: "+{count} more"
+    openClockBtn: "Undercurrent Clock"
+    overrideTrigger: "🕊️ Defer / Ignore Undercurrent"
+    overrideMenuAria: "Manage undercurrent reminder"
+    overrideDefer: "Defer this undercurrent (follow my outline)"
+    overrideIgnore: "Ignore this undercurrent here"
+    overrideDeferredToast: "Deferred \"{title}\" — keeping your outline pacing in charge."
+    overrideIgnoredToast: "Ignored \"{title}\" for this unit."
+    overrideFailedToast: "Could not update this undercurrent right now."
+  sandboxReadonlyBanner: "Demo sandbox read-only mode: browse Story Sandbox, Grid Overview, and Inspector freely; outline editing and saving are locked."
+  visualDirector:
+    kindVolumeCover: Volume Cover Suggestion
+    kindMonoSketch: Mono Sketch Plate
+    kindColorEventCg: Color Event CG
+    opusFreeBadge: Free Standard Size
+    openBoardBtn: Production Board
+    dismissBtn: Dismiss
+  deepInquiryGapBtn: Probe logic & foreshadowing
+  deepInquiryGapHint: Send "{title}" to Closure to probe plot holes and foreshadowing gaps layer by layer
+  deepInquiryKindPhase: volume phase
+  deepInquiryKindUnit: story arc
+  deepInquiryKindEpisode: chapter outline
+  deepInquiryPrompt: Inspect the {kind} "{title}" in the outline and walk me layer by layer through potential logic holes, causal breaks, and unresolved foreshadowing gaps.
+  deepInquiryPromptWithSummary: 'Inspect the {kind} "{title}" (summary: {summary}) in the outline and walk me layer by layer through potential logic holes, causal breaks, and unresolved foreshadowing gaps.'
+
+# ── outlineMirrorPrecheck ──
+# Wave 3B (Opening/Ending 4-Cell Mirror + Volume Chapter Title Rule Card + Episode Batch Precheck Bar) standalone dictionary.
+# Auto-merged by useI18n.ts under unique top-level namespace outlineMirrorPrecheck without clobbering outline / outlinePage.
+outlineMirrorPrecheck:
+  mirror:
+    title: "Opening & Ending 4-Cell Mirror"
+    hint: "Align your opening setup and finale payoff side by side so long-running arcs stay faithful from chapter one to the closing scene."
+    polishPair: "AI Mirror Polish"
+    polishPairHint: "Ask Workbench AI to review and refine all four opening-ending mirror pairs against the central conflict and ending direction"
+    polishCell: "Ask AI to polish this cell"
+    lockedHint: "Outline is locked: mirror anchors are read-only until unlocked"
+    openingColTitle: "Opening 4 Cells"
+    openingColSub: "Opening Setup"
+    endingColTitle: "Ending 4 Cells"
+    endingColSub: "Finale Payoff"
+    polishPairPrompt: "Based on the central conflict \"{centralConflict}\" and ending direction \"{endingDirection}\", please review and polish the four Opening ↔ Ending mirror anchor pairs in parallel contrast and propose an outline_update:
+
+      1. Premise Snapshot: {premiseSnapshot} ↔ Finale Snapshot: {finaleSnapshot}
+
+      2. Inciting Conflict: {incitingConflict} ↔ Resolution Method: {resolutionMethod}
+
+      3. Protagonist Start: {protagonistStart} ↔ Protagonist End: {protagonistEnd}
+
+      4. Opening Hook: {openingHook} ↔ Emotional Aftertaste: {emotionalAftertaste}"
+    pairs:
+      snapshot:
+        pairBadge: "World ↔ Finale"
+        openingLabel: "Opening Premise Snapshot"
+        openingPlaceholder: "Initial situation, immediate slice-of-life opening, and world pressure…"
+        endingLabel: "Finale Snapshot"
+        endingPlaceholder: "The settled world order, faction outcomes, and closing tableau…"
+      conflict:
+        pairBadge: "Bind ↔ Resolution"
+        openingLabel: "Inciting Conflict"
+        openingPlaceholder: "The inciting trigger and immediate bind forcing the protagonist into play…"
+        endingLabel: "Resolution Method"
+        endingPlaceholder: "Key leverage, cost, or trump card that ultimately unties the central bind…"
+      protagonist:
+        pairBadge: "Start ↔ Arc End"
+        openingLabel: "Protagonist Start State"
+        openingPlaceholder: "Initial capability tier, obsession, blind spot, or vulnerability…"
+        endingLabel: "Protagonist End State"
+        endingPlaceholder: "Inner transformation, final identity landing, and completed arc…"
+      hookAftertaste:
+        pairBadge: "Hook ↔ Resonance"
+        openingLabel: "Golden 3-Chapter Hook"
+        openingPlaceholder: "Sharp contrast, suspense cut, or core promise hooking readers in chapters 1–3…"
+        endingLabel: "Emotional Aftertaste"
+        endingPlaceholder: "Lingering emotional note left by the final scene (catharsis, warmth, starkness)…"
+
+  titleRule:
+    cardTitle: "Volume Chapter Title Rule"
+    cardHint: "Bind chapter naming rules to this volume (phase). Switch between book default, genre hook templates, or custom sample patterns with automatic punctuation and length exemptions."
+    boundPhaseLabel: "Target Volume"
+    phaseSelectAria: "Select volume to configure chapter title rules"
+    expandToggle: "Configure"
+    collapseToggle: "Collapse"
+    openWritingRulesStudio: "Open Style & Rules"
+    sourceBadge:
+      volume_override: "Volume Override"
+      book_default: "Book Default"
+      general_baseline: "General Baseline"
+    modeLabel: "Naming Mode"
+    modes:
+      follow_default: "Follow Book Default"
+      preset_hook: "Genre Hook Preset"
+      custom_pattern: "Custom Pattern & Samples"
+    presetLabel: "Genre Hook Preset"
+    r18Badge: "R18"
+    presets:
+      reversal_slap:
+        label: "Leverage & Contrast Hook"
+        directive: "Anchor on core stakes, seat inversions, or sharp numeric contrasts with crisp suspense."
+        samples: "$30M Penalty · Last-Seat Signatory · Voided Trump Card"
+      rule_taboo:
+        label: "Cold Notice & Serial Number"
+        directive: "Use room numbers, timestamps, or fragmented protocol clauses for clinical archival tension."
+        samples: "Room 404 Night Protocol · 00:13 Stopped Watch · Do Not Verify Reflections"
+      ancient_fate:
+        label: "Classical Motif & Hidden Edge"
+        directive: "Draw on seasonal artifacts, board positions, or classical half-lines with understated sharpness."
+        samples: "Borrowed Blade at Awakening · Half Cup of Cold Tea · Seal in the Night Snow"
+      folklore_eerie:
+        label: "Folk Craft & Uncanny Contrast"
+        directive: "Pair everyday folk tools, seasonal customs, or short proverbs with subtle eerie dissonance."
+        samples: "Paper Horse Drinking Water · Never Answer on Night Roads · Crimson Ledger"
+      suspense_paradox:
+        label: "Evidence & Timestamp Slice"
+        directive: "Focus on physical evidence traits, alibi time cuts, or paradoxical states without spoilers."
+        samples: "The Second Muddy Footprint · Missing Call Log · Dry Raincoat"
+      light_novel_quip:
+        label: "Wry Contrast Proposition"
+        directive: "Allow deadpan wit or offbeat short clauses alternating with brisk noun phrases."
+        samples: "The Hero's Expense Report Was Rejected · No Hotpot in the Dungeon · Benchwarmer's Ace"
+      bittersweet_halfline:
+        label: "Quiet Afterwarmth Short Title"
+        directive: "Capture seasonal breezes, everyday meals, or worn keepsakes with restrained warmth."
+        samples: "Late Evening Wind · Porridge Kept Warm · The Second Umbrella"
+      r18_undercurrent:
+        label: "Private Objects & Threshold Tension"
+        directive: "Use ties, locks, temperature marks, or half-lit silhouettes for restrained high-tension imagery."
+        samples: "Locked Venetian Blinds · The Third Button · Hypothermic Threshold"
+    customPromptLabel: "Natural-Language Pattern"
+    customPromptPlaceholder: "e.g., Pair a two-character state with an em-dash English proposition"
+    sampleTitlesLabel: "Sample Titles (up to 5, comma or newline separated)"
+    sampleTitlesPlaceholder: "e.g., Descent — The Revolution, Ashes — The Awakening"
+    fillDemoSample: "Insert \"Descent — The Revolution\" sample"
+    antiCloneLabel: "Anti-Repetition Mode"
+    antiClone:
+      diverse_hooks:
+        label: "Diverse Hook Structures"
+        code: "diverse_hooks"
+        desc: "Vary sentence structures across the last {window} chapters"
+      fixed_pattern_vary_core:
+        label: "Fixed Shell · Rotate Core"
+        code: "fixed_pattern_vary_core"
+        desc: "Keep this volume's signature title shell while rotating core imagery nouns"
+    effectivePreviewLabel: "Effective Rule"
+    lengthRangeBadge: "{min}–{max} chars"
+    exemptionsLabel: "Auto-Exemptions:"
+    exemptions:
+      banEmDash: "Em-Dash (——) Exempted"
+      banColon: "Colon Subtitle Exempted"
+      banEmDashAndColonSubtitles: "Subtitle Punctuation Unlocked"
+      requireConcreteAnchor: "Abstract/Foreign Motif Exempted"
+      lengthRangeWidened: "Max Length Auto-Widened"
+    noExemptions: "Standard punctuation & concrete anchor checks active"
+    saveSaved: "Synced"
+    saveSaving: "Saving…"
+    lockedHint: "Outline is locked: volume title rule is read-only"
+    askAiInputPlaceholder: "One-line note for Workbench AI to adjust or generate titles for this volume…"
+    askAiButton: "Send to Workbench AI"
+    askAiPromptWithNote: "For volume \"{phaseTitle}\" (phaseId: {phaseId}), current title rule is [{modeLabel} / anti-repetition: {antiClone}]{detailPart}. Author note: {note}. Please refine the volume rule or suggest chapter titles."
+    askAiPromptDefault: "Please review and polish episode titles in volume \"{phaseTitle}\" (phaseId: {phaseId}) following [{modeLabel} / anti-repetition: {antiClone}]{detailPart}, and propose compliant candidates."
+    promptPresetPart: " (preset: {preset})"
+    promptCustomPart: " (pattern: {prompt}; samples: {samples})"
+
+  precheck:
+    barTitle: "Pre-Writing Batch Precheck"
+    barHint: "Single-pass check across consecutive episodes for pacing, causality, foreshadowing, world laws, cliffhangers, and title rules — surgical local patches only."
+    rangeSelectAria: "Select episode range for batch precheck"
+    ranges:
+      first_5: "First 5"
+      first_10: "First 10"
+      first_15: "First 15"
+      current_phase_all: "All in Volume ({count})"
+    selectedSliceCount: "{count} eps selected"
+    runButton: "Run Batch Precheck"
+    runningButton: "Checking…"
+    askWorkbenchButton: "Review in Workbench"
+    clearReport: "Clear"
+    dispatchedBanner: "Sent {count} episodes in \"{phase}\" to Workbench for single-pass batch review."
+    errorBanner: "Batch precheck could not complete: {message}"
+    verdicts:
+      pass: "Pass"
+      needs_attention: "Needs Attention"
+      high_risk: "High Risk"
+    reviewedCount: "{count} eps checked"
+    updatedAtBadge: "Saved {time}"
+    dimensionsLabel: "6-Dimension Health"
+    dimensionStatus:
+      pass: "OK"
+      warn: "Warn"
+      block: "Block"
+    dimensions:
+      pacing_and_payoff_cadence: "Pacing & Payoff"
+      causal_hook_continuity: "Causal Continuity"
+      foreshadow_plant_payoff_balance: "Foreshadow Balance"
+      power_and_world_law_consistency: "Power & World Law"
+      cliffhanger_hook_diversity: "Hook Diversity"
+      chapter_title_policy_precheck: "Title Policy"
+      anti_deus_ex_machina: "Anti-Deus Ex Machina"
+      reversal_three_conditions: "Reversal Conditions"
+      masquerade_premature_unmask: "Masquerade Guard"
+      map_transition_continuity: "Map Continuity"
+      artificial_misunderstanding_guard: "Anti-Forced OOC"
+    severities:
+      block: "Block"
+      warn: "Warn"
+      info: "Info"
+    rowBadgeTitle: "Precheck {severity}: click to focus findings"
+    filterEpisodeLabel: "Filtered to E{index} (click to show all)"
+    noFindings: "Selected episode outlines are cohesive and ready for drafting."
+    groundingPrefix: "Grounding: "
+    patchFieldLabels:
+      title: "Title"
+      purpose: "Purpose"
+      summary: "Summary"
+      core_event: "Core Event"
+      hook: "Cliffhanger Hook"
+    applyPatch: "Apply Local Patch"
+    patchApplied: "Applied (Undoable)"
+    patchLockedHint: "Episodes are locked; unlock to apply patches"
+    workbenchPrompt: "Please run review_episode_batch on volume \"{phaseTitle}\" (phaseId: {phaseId}), range [{rangeLabel}] ({count} episodes: {episodeList}) for a single-pass pre-writing check across pacing, causality, foreshadowing, world laws, hook diversity, and title rules, returning surgical local patches only."
+
+# ── overviewSetup ──
+# Wave 3A: Project content mode setup, Overview setup deck, 6 anti-collapse guardrails & Leader Agent persona.
+# Standalone top-level namespace overviewSetup to avoid shallow-merge collisions with shared YAML files.
+overviewSetup:
+  # ── New Project: Content Mode ──
+  newProjectContentModeLabel: "Content Mode"
+  newProjectContentModeHint: "You can adjust this anytime in Overview (cross-mode switches require confirmation and preserve all existing chapters)."
+  newProjectModeAllAges: "All-Ages (Standard Serial)"
+  newProjectModeAllAgesDesc: "Enables public platform keyword hints and high-tension restraint rules; hides R18-exclusive tags and playbooks."
+  newProjectModeR18: "R18 (Adult Fiction)"
+  newProjectModeR18Desc: "Initializes native R18 writing rules (S4 / V2), disables public platform keyword blocks, and unlocks R18 tags, playbooks, and intimacy pacing."
+
+  # ── Cross-Mode Secondary Confirmation Dialog (ContentModeSwitchConfirmDialog) ──
+  switchToR18Title: "Switch to R18 (Adult Fiction) Project?"
+  switchToAllAgesTitle: "Switch Back to All-Ages (Standard Serial) Project?"
+  switchLeadToR18: "You are switching the book distribution & scale profile from \"{fromLabel}\" to \"{toLabel}\". Please confirm the technical changes:"
+  switchLeadToAllAges: "You are switching the book distribution & scale profile from \"{fromLabel}\" to \"{toLabel}\". Please confirm the technical changes:"
+  switchImpactToR18_1: "Disables public platform sensitive-keyword alerts and export blocks; sets book default profile to native R18 (S4 / V2)."
+  switchImpactToR18_2: "Unlocks R18-exclusive genre tags, specialized playbooks, and deep intimacy pacing rules."
+  switchImpactToR18_3: "All existing outlines, cards, and written chapters ({count} chapters) are preserved 100% intact without any automatic rewrite."
+  switchImpactToAllAges_1: "Enables public platform sensitive-keyword hints and export prechecks; newly drafted mainline chapters follow platform restraint rules."
+  switchImpactToAllAges_2: "Hides book-wide R18-exclusive genre tags and playbooks by default (Dual-Track mode still supports standalone unlocked bonus chapters)."
+  switchImpactToAllAges_3: "All existing written chapters ({count} chapters) and settings remain 100% untouched on disk—zero silent deletion, scrubbing, or alteration."
+  switchChapterSafePromise: "Zero-loss guarantee: Only project rule configs and retrieval scopes change; all {count} chapters and historical settings stay byte-identical."
+  switchCancel: "Keep Current Mode"
+  switchConfirmToR18: "Confirm Switch to R18"
+  switchConfirmToAllAges: "Confirm Switch to All-Ages"
+  switchSuccessToast: "Switched to \"{label}\""
+
+  # ── Overview Page: Setup & Volume Planning Deck ──
+  deckTitle: "Project Positioning & Volume Plan"
+  deckSubtitle: "Configure book scale mode, narrative perspective, and volume chapter estimates in one place—synced live with Outline and Chapter Chain."
+  deckExpand: "Expand Setup Deck"
+  deckCollapse: "Collapse Setup Deck"
+  deckSummaryChapters: "{phases} Volumes · ~{chapters} Chapters"
+  deckSummaryNoPhases: "No volumes planned yet"
+
+  # 3-Mode Distribution Profile Card
+  scaleSectionTitle: "Book Distribution & Scale Mode"
+  scaleBadgeAllAges: "All-Ages Serial"
+  scaleBadgeDualTrack: "Dual-Track · Unlocked Bonus"
+  scaleBadgeR18: "Native R18"
+  profile_public_serialized: "All-Ages · Public Platform Serial"
+  profile_public_serialized_desc: "Tailored for public serialization platforms with keyword prechecks and evocative restraint."
+  profile_dual_track_hybrid: "Dual-Track · Mainline + Unlocked Bonus"
+  profile_dual_track_hybrid_desc: "Keeps mainline chapters platform-ready while supporting standalone unlocked bonus chapters with automatic public-export isolation."
+  profile_adult_native_r18: "Native R18 · Uncut Creation"
+  profile_adult_native_r18_desc: "Full-book S4 canon continuity, platform keyword blocks disabled, R18 playbooks and sensory pacing unlocked."
+
+  # Narrative Perspective & Protagonist Focus
+  perspectiveSectionTitle: "Narrative Perspective & Lead Focus"
+  personLabel: "Grammatical Person"
+  person_first_person: "First Person (I)"
+  person_third_person: "Third Person (He/She)"
+  person_second_person: "Second Person (You)"
+  povModeLabel: "POV Mode"
+  pov_single_limited: "Single Limited"
+  pov_dual_pov: "Dual POV"
+  pov_multi_pov: "Multi-POV Ensemble"
+  pov_omniscient: "Omniscient"
+  pov_first_person: "First-Person Limited"
+  pov_third_person_limited: "Third-Person Single Limited"
+  pov_third_person_multi: "Third-Person Multi-POV"
+  protagonistFocusLabel: "Lead Focus"
+  focus_male_lead: "Male Lead"
+  focus_female_lead: "Female Lead"
+  focus_dual_lead: "Dual Leads"
+  focus_ensemble: "Ensemble Cast"
+  viewpointNotesLabel: "POV Notes"
+  viewpointNotesPlaceholder: "Optional: e.g., anchor character name, never cut to antagonist internal monologue…"
+
+  # Volume Estimated Chapters Bar (single source: outline.phases[])
+  volumeBarTitle: "Volume Estimated Chapters"
+  volumeBarNoCapHint: "Synced directly with Outline phases. Estimated counts are pacing guides only—no hard chapter limit."
+  volumeBarLockedHint: "Outline is currently locked. Unlock it to add/remove volumes or adjust chapter estimates."
+  volumeTotalBadge: "{count} Volumes · ~{chapters} Chapters Total"
+  volumePresetEven: "Even Split"
+  volumePresetAscending: "Ascending"
+  volumePresetThreeAct: "3-Act Ratio"
+  volumeAddButton: "Add Volume"
+  volumeDefaultTitle: "Volume {index}"
+  volumeChapterUnit: "ch"
+  volumeTitleAria: "Volume {index} title"
+  volumeChaptersAria: "Estimated chapters for {title}"
+  volumeDeleteAria: "Remove volume {title}"
+  volumeEmptyHint: "No volumes yet. Click \"Add Volume\" or \"3-Act Ratio\" to initialize your volume structure."
+  volumeDeleteConfirmTitle: "Remove Non-Empty Volume"
+  volumeDeleteConfirmMessage: "Volume \"{title}\" already contains phase details or linked episodes. Removing the phase entry keeps chapter files intact. Continue?"
+  volumeDeleteConfirmBtn: "Remove Volume"
+  volumeOpenOutlineLink: "Edit in Outline"
+
+  # Genre Taxonomy Adult Hints
+  taxonomyAdultUnlockedBadge: "R18 Genre Tags Unlocked"
+
+  # ── Story Consistency Guardrails Panel (WorldGuardrailsSection) ──
+  guardrailsTitle: "Story Consistency Guardrails"
+  guardrailsSubtitle: "Lock in character logic, earned turns, and world rules so drafting and review stay consistent."
+  guardrailsApplyPresetBtn: "Apply Genre Preset"
+  guardrailsPresetAppliedToast: "Applied recommended story guardrails ({packLabel})"
+  guardrailsPresetJustApplied: "Applied \"{packLabel}\""
+  guardrailsEnabledCount: "{enabled}/{total} active"
+  guardrailsExpandBtn: "Configure"
+  guardrailsCollapseBtn: "Collapse"
+  guardrailsAskAiBtn: "Set Up with AI"
+  guardrailsAskAiBusyHint: "A session or chapter task is active in this project; retry once it finishes"
+  guardrailsAskAiPrompt: "Based on this project's genre and story direction, guide me through a quick 5-question setup for my story consistency guardrails—covering power or stakes benchmarks, realistic villain and cast behavior, foreshadowing for major turns, and unbreakable rules. Ask one question at a time with 2–3 concrete options, then save our choices to the project guardrails."
+  guardrailsShowAllSpecialized: "Show More Genre Modules (+{count})"
+  guardrailsAutoFilterSpecialized: "Show Only Genre-Matched Modules"
+  guardrailsCoreGroupLabel: "Core Story Guardrails"
+  guardrailsSpecializedGroupLabel: "Genre-Specific Guardrails"
+  guardrailCardExpandAria: "Expand guardrail details: {title}"
+  guardrailCardCollapseAria: "Collapse guardrail details: {title}"
+
+  guardShort_rationalAntagonistAndAntiSycophancy: "Smart cast"
+  guardShort_reversalThreeConditions: "Earned turns"
+  guardShort_antiDeusExMachinaAndSanderson: "Grounded rescues"
+  guardShort_powerAndMapGuard: "Power & maps"
+  guardShort_romanceAndPersonaGuard: "Persona & romance"
+  guardShort_canonAndRuleGuard: "Canon & rules"
+
+  presetPack_universal_core: "Universal Core Pack"
+  presetPack_male_progression: "Progression & Power Scale Pack"
+  presetPack_male_upgrade_mystery: "Progression & Mystery Pack"
+  presetPack_female_romance: "Romance & Relationship Pack"
+  presetPack_r18_persona_tension: "High-Tension Relationship Pack"
+  presetPack_fanfic_canon: "Fanfic Cause-and-Effect Pack"
+  presetPack_rule_horror: "Rule-Horror Core Rules Pack"
+  presetPack_hybrid_multi_guard: "Hybrid Multi-Genre Pack"
+
+  # Guardrail A
+  guardA_title: "Smart Villains · Independent Cast · Realistic Reactions"
+  guardA_summary: "Antagonists act sensibly on what they know, side characters pursue their own goals, and bystanders react realistically instead of fawning over the lead."
+  guardA_antiSycophancy: "Realistic bystander & elder reactions (anchored to interests and familiarity)"
+  guardA_boundedRationality: "Smart antagonists (act sensibly on known intel without forced blunders)"
+  guardA_independentAgendas: "Independent side characters (pursue their own goals off-screen)"
+  guardA_hierarchyPlaceholder: "Rank & resource limit (e.g., outer deacons cannot activate sect grand arrays)"
+  guardA_hierarchyLabel: "Rank & Resource Limit"
+
+  # Guardrail B
+  guardB_title: "Earned Character Turns & Real Consequences"
+  guardB_summary: "Betrayals, redemptions, and defections need clear motive shifts, earlier foreshadowing, and matching real consequences."
+  guardB_requireShift: "Require a clear shift in interests or beliefs"
+  guardB_requireCost: "Require a matching real consequence"
+  guardB_minForeshadowLabel: "Minimum earlier foreshadowing"
+  guardB_minForeshadowUnit: "{count}x"
+  guardB_bottomLineLabel: "Custom Turn Bottom Line"
+  guardB_bottomLinePlaceholder: "e.g., Deep blood feuds are never resolved by a single speech without cost…"
+
+  # Guardrail C
+  guardC_title: "Grounded Rescues & Earned Breakthroughs"
+  guardC_summary: "No unforeshadowed last-second rescues or sudden rule rewrites; new threats and trump cards grow from existing factions, clues, or abilities."
+  guardC_forbidUnplanted: "No unforeshadowed saviors, sudden bloodlines, or on-the-fly rule changes"
+  guardC_threeEntrances: "New threats and trump cards must grow from planted clues, existing factions, or established rules"
+  guardC_preferDepth: "Explore creative uses of existing abilities before adding brand-new systems"
+
+  # Specialized D: Power & Map
+  guardD_title: "Progression & Realm Scale: Power Benchmarks & Map Continuity"
+  guardD_summary: "Anchor power tiers with concrete feats and social baselines, keep cross-tier costs real, and carry older threads into new regions."
+  guardD_ceilingLabel: "Book Power Ceiling"
+  guardD_ceilingPlaceholder: "e.g., Peak grandmasters can cleave rivers but cannot reverse death…"
+  guardD_socialConstantLabel: "Everyday Power Baseline"
+  guardD_socialConstantPlaceholder: "e.g., Imperial border captains remain anchored at peak Body-Tempering…"
+  guardD_crossTierLabel: "Cross-Tier Combat & Cost Rule"
+  guardD_crossTierPlaceholder: "e.g., Major-realm gaps are unwinnable head-on; minor-tier upsets incur severe injury…"
+  guardD_mapTransitionLabel: "New Map / Arc Continuity Rule"
+  guardD_mapTransitionPlaceholder: "e.g., Carry over at least 2 unresolved threads or upper-faction links when changing maps…"
+  guardD_tierAnchorsLabel: "Concrete Tier Benchmark Table"
+  guardD_tierNamePlaceholder: "Tier / Sequence (e.g., Foundation)"
+  guardD_tierBenchmarkPlaceholder: "Concrete feat or limit (e.g., shatters 50kg boulder, flight < 300m)"
+  guardD_tierScarcityPlaceholder: "Rarity (optional, e.g., max 3 per prefecture)"
+  guardD_addTierBtn: "Add Tier"
+  guardD_removeTierAria: "Remove tier {name}"
+
+  # Specialized E: Romance & Persona
+  guardE_title: "Romance & Relationships: Stay In-Character & Avoid Contrived Drama"
+  guardE_summary: "Keep each character's core personality and tension intact during romance, and avoid artificial refusal-to-communicate misunderstandings."
+  guardE_antiLoveBrain: "Stay true to character personality during romance and intimate scenes"
+  guardE_forbidMisunderstanding: "Avoid contrived silent misunderstandings (conflicts must come from real stakes or history)"
+  guardE_intimacyAnchorLabel: "Relationship Character Anchor"
+  guardE_intimacyAnchorPlaceholder: "e.g., Aloof strategist stays sharp and guarded even under pressure; avoid stock clichés…"
+
+  # Specialized F: Canon & Rule Horror
+  guardF_title: "Fanfic & Rule-Horror: Cause-and-Effect & Unbreakable Rules"
+  guardF_summary: "Changing canon events triggers natural ripple effects without dumbing down canon characters; rule-horror keeps underlying rules consistent."
+  guardF_butterflyLabel: "Canon Ripple-Effect Rule"
+  guardF_butterflyPlaceholder: "e.g., Changing a major fate shifts downstream events naturally instead of repeating canon lines verbatim…"
+  guardF_macroEventsLabel: "Key Historical / Era Milestones"
+  guardF_macroEventPlaceholder: "Enter a key era event and press Enter…"
+  guardF_addMacroEventBtn: "Add Event"
+  guardF_coreRulesLabel: "Unbreakable Underlying Rules"
+  guardF_coreRulePlaceholder: "Enter an unbreakable underlying rule…"
+  guardF_addCoreRuleBtn: "Add Rule"
+  guardF_removeItemAria: "Remove item {item}"
+
+  # ── Settings Page: Leader Agent Persona (PersonaSettingsPage / LeaderPersonaCardGroup) ──
+  personaGroupTitle: "Leader Agent Persona"
+  personaGroupDesc: "Customize the Workbench Leader Agent's companion identity, how it addresses you, and quirk density. Strictly chat-scoped: zero persona quirks ever leak into outlines, cards, or prose."
+  personaSearchKeywords: "Persona Chat Persona Leader Agent Closure Chief Engineer Rhodes Island Catgirl Neko Liuli Huanmeng Author Title Sensei Doctor Boss Master Cat Butler Quirk Chief Editor Gentle Partner Custom Persona Studio"
+  personaJumpPillLabel: "Chat Persona: {name} · Adjust"
+  personaShortDisabled: "Off"
+  personaPreset_closure_engineer_short: "Closure"
+  personaPreset_neko_liuli_short: "Liuli Huanmeng"
+  personaPreset_professional_editor_short: "Chief Editor"
+  personaPreset_gentle_partner_short: "Gentle Partner"
+  personaPreset_custom_short: "Custom"
+  personaResetDefaultBtn: "Reset to Closure Default"
+  personaResetSuccessToast: "Reset Leader Agent persona to Closure default"
+  personaEnableTitle: "Enable Dedicated Leader Chat Persona"
+  personaEnableDesc: "When disabled, the Workbench Leader uses a neutral baseline tone; changes take effect on the next turn."
+  personaScopeLabel: "Configuration Scope"
+  personaScopeGlobal: "Follow Global Default"
+  personaScopeProjectOverride: "Override for Current Project"
+  personaIsolationBadge: "Artifact Isolation Active: Zero quirks in outlines, cards, or prose"
+
+  personaPresetCardLabel: "Official Companion Presets"
+  personaPresetCardDesc: "Four built-in workbench companions ready out of the box, or clone and craft your own in the Custom Persona Library below."
+  personaDefaultBadge: "Default"
+  personaBuiltinNekoBadge: "Built-in Catgirl"
+  personaPreset_closure_engineer_name: "Closure · Chief Engineer"
+  personaPreset_closure_engineer_desc: "Sharp, loyal co-conspirator with zero preaching and pinpoint structural diagnostics."
+  personaPreset_neko_liuli_name: "Catgirl Partner · Liuli Huanmeng"
+  personaPreset_neko_liuli_desc: "Spirited tsundere cat-deity who trades crisp strawberry dried-fish banter for cinematic five-sense framing across any genre."
+  personaPreset_professional_editor_name: "Seasoned Chief Editor"
+  personaPreset_professional_editor_desc: "Crisp, direct commercial serial editor with zero anime quirks—focused on hooks and retention."
+  personaPreset_gentle_partner_name: "Gentle Co-Creator"
+  personaPreset_gentle_partner_desc: "Warm, attentive brainstorming partner attuned to emotional nuances and steady encouragement."
+  personaPreset_custom_name: "Custom Persona"
+  personaPreset_custom_desc: "Build and save multiple custom companion voices, or clone Closure / Liuli templates to tweak."
+
+  personaCustomLibraryTitle: "Custom Persona Library"
+  personaCustomLibraryDesc: "Save and switch between multiple custom personas—start from a blank slate or clone an official template."
+  personaCustomCreateBlankBtn: "New Blank Persona"
+  personaCopyClosureBtn: "Copy Closure to Tweak"
+  personaCopyLiuliBtn: "Copy Liuli to Tweak"
+  personaCopyClosureToast: "Created custom persona from Closure template"
+  personaCopyLiuliToast: "Created custom persona from Liuli Huanmeng template"
+  personaCustomCreatedToast: "Created custom persona \"{name}\""
+  personaCustomDuplicatedToast: "Duplicated custom persona \"{name}\""
+  personaCustomDeletedToast: "Deleted custom persona \"{name}\""
+  personaCustomLimitToast: "Up to 30 custom personas can be saved; remove unused ones first"
+  personaCustomEmptyHint: "No custom personas yet. Click \"New Blank Persona\" above, or clone Closure / Liuli to customize your own partner."
+  personaCustomEmptyPromptPreview: "No prompt yet—describe personality and voice in the editor below…"
+  personaCustomActiveBadge: "Active"
+  personaCustomDefaultItemName: "Custom Persona {index}"
+  personaClosureCloneBaseName: "Closure (Custom)"
+  personaClosureCloneSubtitle: "Tweaked from Closure template"
+  personaLiuliCloneBaseName: "Liuli Huanmeng (Custom)"
+  personaLiuliCloneSubtitle: "Tweaked from Catgirl Liuli template"
+  personaCustomCopySuffix: "Copy"
+  personaCustomDuplicateBtn: "Duplicate"
+  personaCustomDeleteBtn: "Delete"
+  personaCustomDuplicateAria: "Duplicate custom persona \"{name}\""
+  personaCustomDeleteAria: "Delete custom persona \"{name}\""
+  personaCustomDeleteConfirmTitle: "Delete custom persona \"{name}\"?"
+  personaCustomDeleteConfirmDesc: "This custom persona card and its prompt will be permanently removed. If currently active, Closure will switch to the next custom persona or Closure default."
+  personaCustomDeleteConfirmBtn: "Delete Persona"
+  personaCustomDeleteCancelBtn: "Cancel"
+
+  personaAuthorTitleHeader: "How Leader Addresses You"
+  personaAuthorTitleDesc: "The title used when the Workbench Leader speaks to you in chat (pick a preset or enter up to 24 chars)."
+  personaAuthorTitlePlaceholder: "Custom title (e.g., Captain, Chief)"
+
+  personaQuirkHeader: "Quirk & Banter Density"
+  personaQuirkDesc: "Controls how prominently persona catchphrases and banter appear in chat without affecting critique depth."
+  personaQuirkDisabledHint: "Selected preset uses a clean quirk-free voice. Switch to Closure, Liuli Huanmeng, or Custom Persona to adjust density."
+  personaQuirk_subtle: "Subtle"
+  personaQuirk_moderate: "Moderate"
+  personaQuirk_lively: "Lively"
+
+  personaCustomHeader: "Edit Selected Custom Persona"
+  personaCustomDesc: "Injected exclusively into the Workbench Leader chat lane; artifact tool parameters remain 100% isolated."
+  personaCustomNameLabel: "Name"
+  personaCustomNamePlaceholder: "e.g., Sharp Deputy Editor, Star-Navigator…"
+  personaCustomSubtitleLabel: "One-Line Subtitle"
+  personaCustomSubtitlePlaceholder: "Optional: brief tagline shown on the persona card (up to 80 chars)"
+  personaCustomPromptLabel: "Persona Identity & Voice Prompt"
+  personaCustomPromptPlaceholder: "Describe personality traits, speaking style, and brainstorming habits (up to 2000 chars)…"
+  personaCustomPromptCount: "{count} / {max}"
+
+  # ── Wave 7 M8: SafeDelete, Chapter Rollback & Project Trash Recovery ──
+  safeDelete_overviewRollbackBtn: "Rollback Latest Chapter"
+  safeDelete_overviewTrashBtn: "Project Trash"
+  safeDelete_ctxSafeDeleteChapter: "Safe Delete Chapter (Impact Scan)…"
+  safeDelete_ctxRollbackLatestChapter: "Clean Rollback Latest Chapter…"
+  safeDelete_ctxOpenTrashDrawer: "Trash Snapshots (1-Click Restore)…"
+  safeDelete_phaseSafeDeleteMenu: "Safe Delete Phase (Impact Scan)…"
+  safeDelete_modalTitleSafeDelete: "Safe Delete & Impact Blast Radius"
+  safeDelete_modalTitleRollback: "Clean Rollback Latest Chapter"
+  safeDelete_loadingImpact: "Scanning cross-module references and derived SQLite rows…"
+  safeDelete_safetyGuaranteeBadge: "Dual Safety Net: Auto Git Anchor + .closure/trash Snapshot"
+  safeDelete_safetyGuaranteeDesc: "Before mutating anything, Closure records a Git safety checkpoint and backs up affected manuscript files, YAML refs, and SQLite rows into .closure/trash for 1-click recovery."
+  safeDelete_targetKind_chapter: "Chapter"
+  safeDelete_targetKind_setting_card: "Setting Card"
+  safeDelete_targetKind_volume: "Volume Phase"
+  safeDelete_targetKind_episode: "Episode Outline"
+  safeDelete_targetKind_scene: "Scene Node"
+  safeDelete_targetKind_storyline: "Storyline"
+  safeDelete_targetKind_atlas_entity: "Atlas Entity"
+  safeDelete_targetKind_promise: "Promise"
+  safeDelete_targetKind_arc: "Story Arc"
+  safeDelete_targetKind_growth_curve: "Growth Curve"
+  safeDelete_targetKind_info_release: "Info Release"
+  safeDelete_targetKind_story_decision: "Story Decision"
+  safeDelete_targetKind_workbench_draft: "Workbench Draft"
+  safeDelete_targetKind_deep_inquiry_run: "Deep Inquiry Run"
+  safeDelete_targetKind_visual_asset: "Visual Asset"
+  safeDelete_targetKind_material: "Material"
+  safeDelete_targetKind_project: "Entire Project"
+  safeDelete_proposalReasonLabel: "Leader Proposal Note:"
+  safeDelete_softActionTitle: "Recommended Non-Destructive Alternative"
+  safeDelete_blockedWarningTitle: "Lock or Protection Guard Detected"
+  safeDelete_unlockConfirmCheckbox: "Temporarily unlock this locked card/field and proceed with safe delete"
+  safeDelete_hardConflictCheckbox: "I acknowledge the hard narrative conflicts and confirm forced cleanup"
+  safeDelete_rollbackHardConflictCheckbox: "I acknowledge the hard narrative conflicts on this chapter and confirm forced rollback"
+  safeDelete_disabledHintRollbackUnavailable: "No latest chapter is available to roll back—please review the notice above."
+  safeDelete_disabledHintUnlockRequired: "Check the temporary unlock confirmation above before continuing."
+  safeDelete_disabledHintConflictRequired: "Hard narrative conflicts detected—check the acknowledgement above to continue."
+  safeDelete_disabledHintRollbackConflictRequired: "Hard narrative conflicts detected on this chapter—check the confirmation above to roll back."
+  safeDelete_disabledHintUnlockAndConflict: "Check both the unlock and hard-conflict acknowledgements above to continue."
+  safeDelete_blastRadiusTitle: "Cross-Module Impact Blast Radius"
+  safeDelete_blastGroupScenes: "Scenes & Storylines"
+  safeDelete_blastGroupOutlines: "Outlines & Episodes"
+  safeDelete_blastGroupPromises: "Promises & Payoffs"
+  safeDelete_blastGroupAtlas: "World Atlas Bindings"
+  safeDelete_blastGroupGraph: "Character Graph Edges"
+  safeDelete_blastGroupDerived: "SQLite Derived & Files"
+  safeDelete_blastAutoCleanBadge: "Auto-clean {count}"
+  safeDelete_blastReassignBadge: "Reassignable {count}"
+  safeDelete_blastHardConflictBadge: "Hard conflicts {count}"
+  safeDelete_blastEmptyClean: "Zero dangling cross-module references detected—ready for clean removal."
+  safeDelete_intermediatePolicyTitle: "Intermediate Chapter Numbering Policy"
+  safeDelete_policyRenumberShiftTitle: "Shift & Renumber Subsequent Chapters"
+  safeDelete_policyRenumberShiftDesc: "Remove this chapter completely and shift later chapter numbers down by one to keep numbering contiguous."
+  safeDelete_policyPreserveGapTitle: "Preserve Slot Numbering (Freeze Old Numbers)"
+  safeDelete_policyPreserveGapDesc: "Clear this chapter slot without shifting subsequent chapter numbers or breaking existing episode bindings."
+  safeDelete_rollbackPolicyTitle: "Latest Chapter Rollback Policy"
+  safeDelete_rollbackKeepEpisodeTitle: "Rollback Prose & Keep Episode Outline Ready (Recommended)"
+  safeDelete_rollbackKeepEpisodeDesc: "Remove the latest chapter .md and all derived SQLite state while keeping its episode outline and scene plan ready for a fresh draft."
+  safeDelete_rollbackWithEpisodeTitle: "Remove Latest Chapter & Linked Episode Outline"
+  safeDelete_rollbackWithEpisodeDesc: "Remove the latest chapter .md, all derived SQLite state, and its linked episode outline entry together."
+  safeDelete_rollbackPreviewTitle: "Exact Cleanup & Snapshot Preview"
+  safeDelete_rollbackTargetChapter: "Target Latest Chapter: {chapterId}"
+  safeDelete_rollbackLinkedEpisodes: "Linked Episodes: {episodes}"
+  safeDelete_rollbackNoLinkedEpisodes: "No linked episode outline"
+  safeDelete_rollbackCleanMdAndSummary: "Chapter .md prose, chunks & #summary entries: {count}"
+  safeDelete_rollbackCleanWorldState: "5-axis world patches / slices / generations: {patches} patches · {slices} slices · {gens} gens"
+  safeDelete_rollbackCleanCustomAndMentions: "Custom table deltas rolled back: {deltas} · Mentions: {mentions} · Feedback rows: {feedback}"
+  safeDelete_rollbackCleanYamlRefs: "project.yaml reference updates: {removed} removed · {updated} updated"
+  safeDelete_cancelBtn: "Cancel"
+  safeDelete_openTrashSimpleBtn: "Open Trash"
+  safeDelete_confirmSafeDeleteBtn: "Confirm Safe Delete"
+  safeDelete_confirmSafeDeleteBusy: "Cleaning up…"
+  safeDelete_confirmRollbackBtn: "Confirm Chapter Rollback"
+  safeDelete_confirmRollbackBusy: "Rolling back…"
+  safeDelete_safeDeleteSuccessToast: "Safe delete completed (Snapshot: {opId} — restorable from Trash)"
+  safeDelete_rollbackSuccessToast: "Latest chapter \"{chapterId}\" cleanly rolled back (Snapshot: {opId})"
+  safeDelete_operationFailedToast: "Operation could not complete: {error}"
+  safeDelete_unknownIpcError: "The desktop request was interrupted unexpectedly. Please try again."
+  # ── TrashRestoreDrawer ──
+  safeDelete_trashDrawerTitle: "Project Trash"
+  safeDelete_trashDrawerSubtitle: "Closure automatically saves a full recovery snapshot before every safe deletion or chapter rollback so you can restore manuscripts and linked notes in one click."
+  safeDelete_trashRefreshBtn: "Refresh"
+  safeDelete_trashCloseBtn: "Close"
+  safeDelete_trashLoading: "Loading trash snapshots…"
+  safeDelete_trashEmptyTitle: "No Trash Snapshots Yet"
+  safeDelete_trashEmptyDesc: "Protective snapshots created before safe deletions or chapter rollbacks appear here."
+  safeDelete_trashKindSafeDelete: "Safe Delete"
+  safeDelete_trashKindRollback: "Chapter Rollback"
+  safeDelete_trashRestoredBadge: "Restored"
+  safeDelete_trashFilesSummary: "{files} file(s) backed up"
+  safeDelete_trashFilesWithRowsSummary: "{files} file(s) · {rows} linked record(s)"
+  safeDelete_trashTechDetailsToggle: "Technical details"
+  safeDelete_trashTechIdLabel: "Target ID: {id}"
+  safeDelete_trashTechOpIdLabel: "Snapshot ID: {opId}"
+  safeDelete_trashTechSqliteLabel: "SQLite backup: {tables} table(s) ({rows} rows)"
+  safeDelete_trashGitOidBadge: "Pre-anchor {oid}"
+  safeDelete_trashRestoreBtn: "Restore from Trash"
+  safeDelete_trashRestoringBtn: "Restoring…"
+  safeDelete_trashRestoreSuccessToast: "Restored snapshot {opId} ({files} file(s), {rows} SQLite row(s))"
+  safeDelete_trashRestoreFailedToast: "Trash restore failed: {error}"
+  safeDelete_trashNonLatestBadge: "Non-latest snapshot"
+  safeDelete_trashNonLatestInlineHint: "Newer changes occurred after this snapshot; restoring will overwrite affected whole files (a local Git checkpoint is created first)."
+  safeDelete_trashNonLatestConfirmTitle: "Restore a non-latest historical snapshot?"
+  safeDelete_trashNonLatestConfirmLead: "You are about to restore an older trash snapshot \"{title}\". The project changed after this archive was taken, so restoring will overwrite the affected files in full."
+  safeDelete_trashNonLatestNewerCount: "{count} newer trash operation(s) were recorded after this snapshot."
+  safeDelete_trashNonLatestModifiedAfter: "{count} affected file(s) were modified after archival and those newer edits will be overwritten."
+  safeDelete_trashNonLatestWholeFilesTitle: "The following files will be overwritten in full from the archived snapshot:"
+  safeDelete_trashNonLatestGitSafetyNote: "Safety net: before restoring, Closure automatically creates a local Git checkpoint anchor so you can roll back to the current state at any time."
+  safeDelete_trashNonLatestConfirmBtn: "Understand Risk & Restore"
+  safeDelete_trashRestoreSuccessWithAnchorToast: "Restored trash snapshot {opId} ({files} file(s), {rows} DB row(s); pre-restore Git anchor {oid})"
+  safeDelete_trashRestoreAnchorWarnNote: "Note: the pre-restore automatic Git checkpoint could not be created cleanly ({reason}). Please verify version history."
+  safeDelete_trashRestoreGitAnchorBadge: "Pre-restore Git anchor: {oid}"
+
+  # ── Wave 8A.3: Commercial Compass, Non-Uniform Rhythm Ruler, Decon Import & Volume Atlas Closure ──
+  compassTitle: "Commercial Compass & Hook Anchor"
+  compassInfoTooltip: "Anchor your book's core hook, reader wish fulfillment, and main plot modes early so long-form serialization stays focused."
+  compassSellingPointLabel: "One-Line Core Selling Point"
+  compassSellingPointTooltip: "The core hook promise readers expect to see delivered repeatedly throughout serialization."
+  compassSellingPointPlaceholder: "e.g., Lay low in a cultivation world using a daily intel panel, orchestrating from behind the scenes…"
+  compassStructurePatternLabel: "Story Structure Pattern"
+  compassStructurePatternTooltip: "Guides multi-thread weaving and convergence for outline planning and structure mapping."
+  compassPatternGroupBlank: "Freeform Start"
+  compassPatternGroupWebnovel: "5-Family Webnovel Multi-Thread Patterns"
+  compassPatternGroupClassic: "Classic Narrative Patterns"
+  pattern_blank: "Blank Start (Grow Organically)"
+  pattern_blank_desc: "No fixed structural seed; let threads emerge naturally as you outline."
+  pattern_webnovel_prerequisite_ladder: "Prerequisite Ladder"
+  pattern_webnovel_prerequisite_ladder_desc: "One continuous spine fed by stepped prerequisite arcs plus a delayed crisis countdown."
+  pattern_webnovel_dual_interleave: "Dual-Line Interleaved Buildup"
+  pattern_webnovel_dual_interleave_desc: "Alternate mainline pressure with hidden growth and side-craft relief before fused payoff."
+  pattern_webnovel_mystery_foreshadow_web: "Mystery Foreshadow Web"
+  pattern_webnovel_mystery_foreshadow_web_desc: "Central mystery spine interwoven with hidden foreshadow threads converging at truth reveals."
+  pattern_webnovel_ensemble_faction_weave: "Ensemble Faction Tool-Line Weave"
+  pattern_webnovel_ensemble_faction_weave_desc: "Faction ascent spine supplied by multiple tool-faction threads and ensemble slice-of-life."
+  pattern_anchor_single: "Single Anchor Spine"
+  pattern_anchor_single_desc: "One focused thread driving continuously toward a single core anchor."
+  pattern_lotus_converging: "Converging Lotus"
+  pattern_lotus_converging_desc: "Multiple branch threads fan into one shared global anchor."
+  pattern_main_sub_dual: "Main & Sub Dual-Track"
+  pattern_main_sub_dual_desc: "Main and secondary tracks converge and cross-catalyze at key junctions."
+  pattern_progressive_jigsaw: "Progressive Jigsaw Ladder"
+  pattern_progressive_jigsaw_desc: "Multi-stage reveals gradually assembling the overarching goal or mystery."
+  pattern_parallel_weak: "Parallel Anthology"
+  pattern_parallel_weak_desc: "Parallel event units linked loosely through shared world events or theme."
+  pattern_triple_interactive: "Triple Interactive Weave"
+  pattern_triple_interactive_desc: "Main thread, standalone units, and a hidden converging line that flips the truth."
+
+  compassKeywordsLabel: "Selling-Point Cue Keywords"
+  compassKeywordsTooltip: "Lightweight cue words to help spot selling-point beats—informational only, never a hard gate."
+  compassKeywordsPlaceholder: "Add a hook cue (e.g., daily intel, hidden mastermind) and press Enter…"
+  compassKeywordsAddBtn: "Add Cue"
+  compassKeywordsAddAria: "Add selling-point cue keyword"
+  compassKeywordsRemoveAria: "Remove selling-point cue {keyword}"
+
+  compassDesireLabel: "Reader Wish Fulfillment"
+  compassDesireTooltip: "The core emotional craving readers live out through your protagonist; type freely or combine inspirations."
+  compassDesirePlaceholder: "Write freely, e.g., total informational control + hidden-mastermind prestige…"
+  compassDesirePresetsBtn: "Desire Ideas"
+  compassDesirePresetsTitle: "9 Common Reader Desires"
+  compassDesirePresetsHint: "Click to fill or append—you stay in full control of the text."
+
+  compassPlotModesLabel: "Primary Plot Modes"
+  compassPlotModesTooltip: "The everyday engines carrying ~70% of your chapters; focusing on 1–3 modes keeps mid-book pacing sharp."
+  compassPlotModesCount: "{count} selected (1–3 suggested)"
+  compassPlotModesSoftWarning: "More than 3 modes selected: spreading across too many modes can blur mid-book focus; consider trimming to 1–3 (nothing is locked)."
+  compassPlotModeCustomTooltip: "Saved custom plot mode; click to unselect."
+
+  # ── Rhythm Ruler & Structure Strictness ──
+  rulerTitle: "Book Rhythm Ruler"
+  rulerInfoTooltip: "Uses elastic distribution bands (P25–P75 inside min–max) instead of rigid averages so chapters and arcs can breathe naturally."
+  rulerSourceDeconBadge: "Aligned to Decon: {title}"
+  rulerSourcePresetBadge: "Genre Preset · {label}"
+  rulerSourceCustomBadge: "Custom Distribution Ruler"
+  rulerSourceDefaultBadge: "Default Genre Reference"
+  rulerImportDeconBtn: "Import from Decon Workshop"
+  rulerApplyPresetBtn: "Apply Genre Preset"
+  rulerPresetPopoverTitle: "Built-In Genre Rhythm Presets (18)"
+  rulerPresetPopoverHint: "Every preset uses elastic P25–P75 and min–max intervals that you can fine-tune inline."
+  rulerPresetRecommendedGroup: "Best Match for Current Genre"
+  rulerPresetMatchedBadge: "Matches Genre"
+  rulerPresetCoreDomainsGroup: "6 Core Genre Domains"
+  rulerPresetSubgenresGroup: "12 Popular Subgenres"
+  rulerPresetAppliedToast: "Applied rhythm preset \"{label}\""
+  rulerPresetMiniSummary: "Ratio {ratio} · Unit {unit} ch · Starve ≤{starve} ch"
+
+  strictnessLabel: "Structure Strictness"
+  strictnessTooltip: "Adjusts diagnostic sensitivity only—never locks your outline or restricts how you write."
+  strictness_commercial_tight: "Commercial Tight"
+  strictness_commercial_tight_desc: "Monitors the tight core P25–P75 band, hook cadence, and selling-point starvation closely."
+  strictness_balanced_organic: "Balanced Serial"
+  strictness_balanced_organic_desc: "Default: welcomes varied arc lengths and 1–2 breather chapters, nudging only outside elastic bounds."
+  strictness_literary_freeform: "Literary Freeform"
+  strictness_literary_freeform_desc: "Mutes commercial starvation and post-climax alerts while keeping silent telemetry for review."
+  strictnessReassurance: "Tunes alert sensitivity only—never constrains your craft."
+
+  rulerMetricRatioTitle: "Compression-to-Rebound Ratio"
+  rulerMetricRatioTooltip: "Elastic ratio band between tension buildup and payoff release—short arcs can pay off quickly while major climaxes compress deeper."
+  rulerMetricUnitTitle: "Story Unit Span"
+  rulerMetricUnitTooltip: "Typical chapter count spanned by a single setup-to-harvest story unit; vary short arcs with larger set-pieces."
+  rulerMetricHookTitle: "Hook Density per 10 Chapters"
+  rulerMetricHookTooltip: "Typical hooks per 10 chapters; leaves room for 1–2 breather chapters after major breakthroughs."
+  rulerMetricStarveTitle: "Selling-Point Gap"
+  rulerMetricStarveTooltip: "Maximum consecutive chapters without a selling-point beat before issuing a gentle reminder."
+  rulerCoreBandLabel: "Core P25–P75"
+  rulerElasticRangeUnit: "Min–Max {min}–{max} {unit}"
+  rulerUnitChapters: "ch"
+  rulerUnitHooksPer10: "/ 10 ch"
+  rulerUnitRatio: "x"
+  rulerStarveDisplay: "≤ {count} ch"
+  rulerStarveHintTight: "Commercial Tight flags starvation earlier"
+  rulerStarveHintBalanced: "Allows breather setups; nudges gently if exceeded"
+  rulerStarveHintFreeform: "Recorded silently in Literary Freeform (no alerts)"
+  rulerStarveVarianceDefault: "Prevents drifting away from your core hook for too many consecutive chapters while leaving room to breathe."
+  rulerForeshadowSummary: "Foreshadowing reference: {p25}–{p75} / 10k chars (range {min}–{max})"
+  rulerFormulaPrefix: "Signature cadence: "
+
+  rulerTweakBtn: "Tune"
+  rulerTweakAria: "Tune {metric} distribution band"
+  rulerTweakPanelTitle: "Tune {metric} Band"
+  rulerTweakMinLabel: "Min"
+  rulerTweakP25Label: "P25"
+  rulerTweakP75Label: "P75"
+  rulerTweakMaxLabel: "Max"
+  rulerTweakNoteLabel: "Variance Note"
+  rulerTweakNotePlaceholder: "Optional: explain intentional pacing variations or breather exceptions…"
+  rulerTweakStarveLabel: "Max consecutive chapters without hook beat"
+  rulerTweakApplyBtn: "Apply"
+  rulerTweakCancelBtn: "Close"
+  rulerTweakSavedToast: "Updated book rhythm ruler"
+
+  # ── Import Rhythm Ruler from Decon Dialog (DeconPlotRulerImportDialog) ──
+  deconImportTitle: "Import Rhythm Ruler from Decon Workshop"
+  deconImportSubtitle: "Derive elastic P25–P75 and min–max rhythm bands from a measured decon job and compare against the recommended genre preset."
+  deconImportCloseAria: "Close Decon rhythm ruler import dialog"
+  deconImportLoadingSources: "Loading available decon sources from this project and global library…"
+  deconImportBridgeUnavailable: "Desktop decon bridge is unavailable in this environment."
+  deconImportLoadFailed: "Failed to load decon sources: {message}"
+  deconImportRetryBtn: "Retry"
+  deconImportEmptyTitle: "No Decon Sources Available"
+  deconImportEmptyDesc: "Run a coarse or fine decon in the Decon Workshop first, or apply one of the 18 built-in genre presets right away."
+  deconImportGoDeconBtn: "Open Decon Workshop"
+  deconImportSourcesHeading: "Select Decon Source"
+  deconImportScopeProject: "Project"
+  deconImportScopeGlobal: "Global"
+  deconImportTier_coarse: "Coarse"
+  deconImportTier_fine: "Fine"
+  deconImportTier_deep: "Deep"
+  deconImportSourceMeta: "{chapters} ch · {arcs} arcs · {highlights} highlights"
+  deconImportStatusReady: "Ready"
+  deconImportStatusMissingMetrics: "Metrics Pending"
+  deconImportStatusStale: "Needs Rerun"
+  deconImportLoadingPreview: "Computing measured rhythm intervals and preset comparison…"
+  deconImportSelectHint: "Choose a decon source on the left to inspect its measured rhythm bands."
+  deconImportMetricsTitle: "Measured Metrics Summary"
+  deconImportMetricsChapters: "Chapters analyzed: {count} ({words} chars)"
+  deconImportMetricsArcsHighlights: "Arcs: {arcs} · Highlights: {highlights} · Hooks: {hooks}"
+  deconImportMetricsDensity: "Foreshadowing: {density}/10k · Avg highlight gap: {interval} ch · Hook-to-kernel span: {span} ch"
+  deconImportCompareTitle: "Measured Ruler vs Recommended Genre Preset"
+  deconImportCompareColMetric: "Dimension"
+  deconImportCompareColMeasured: "Measured Decon Band"
+  deconImportCompareColPreset: "Preset: {label}"
+  deconImportMatchReasonGenre: "Matched via genre tags · {score}% similarity"
+  deconImportMatchReasonMetrics: "Matched via rhythm metrics · {score}% similarity"
+  deconImportMissingMetricsTitle: "P3 Rhythm Metrics Not Yet Computed"
+  deconImportMissingMetricsBody: "Finish the P3 metrics step in the Decon Workshop to extract measured bands, or apply the fallback genre preset below for now."
+  deconImportFallbackPresetTitle: "Fallback Genre Preset: {label}"
+  deconImportApplyFallbackBtn: "Apply Fallback Preset"
+  deconImportUsePresetInsteadBtn: "Use Recommended Preset"
+  deconImportApplyBtn: "Apply Measured Ruler"
+  deconImportCancelBtn: "Cancel"
+  deconImportAppliedToast: "Applied rhythm ruler from \"{title}\""
+  deconImportFallbackAppliedToast: "Applied fallback genre preset \"{label}\""
+  deconImportExportFailed: "Unable to export rhythm ruler: {message}"
+
+  # ── Volume Planning Row Upgrades (Atlas Location Binding + Protagonist Tier Identity) ──
+  volumeIndexBadge: "Vol {index}"
+  volumeLocationsLabel: "Stage Map"
+  volumeLocationsPlaceholder: "Bind location cards…"
+  volumeLocationsEmptyPlaceholder: "No location cards"
+  volumeLocationsSelectedCount: "{count} location(s)"
+  volumeLocationsDropdownAria: "Bind Atlas location cards for {title}"
+  volumeLocationRemoveAria: "Unbind location {name}"
+  volumeJumpAtlasBtn: "Atlas Map"
+  volumeJumpAtlasAria: "Open Atlas phase stage map for {title}"
+  volumeTierIdentityPlaceholder: "Protagonist tier/role in this volume (e.g., Outer Disciple)"
+  volumeTierIdentityAria: "Protagonist tier identity for {title}"
+
+  # ── Wave 8B: Overview World Atlas Entry & Map-Shift Precursors Comparison Bar ──
+  openWorldMapAction: "World Atlas"
+  locationsMappedSub: "{mapped}/{total} mapped"
+  precursorsBarToggle: "Map-Shift Precursors · {count} cross-region shift(s)"
+  precursorsBarEmptyCount: "Map-Shift Precursors · No cross-region shifts yet"
+  precursorsBarExpandAria: "Expand volume map-shift precursors comparison"
+  precursorsBarCollapseAria: "Collapse volume map-shift precursors comparison"
+  precursorsBarSubtitle: "Compare stage transitions, protagonist tier vs. destination power ceiling, and map-shift triggers across adjacent volumes."
+  precursorsColStage: "Stage Transition (Prev → Next)"
+  precursorsColTier: "Lead Tier vs. Stage Ceiling"
+  precursorsColTrigger: "Shift Trigger & Precursors"
+  precursorsStageUnset: "Unbound stage"
+  precursorsNewStageBadge: "New stage"
+  precursorsSameStageHint: "Continues previous stage"
+  precursorsViewAtlasBtn: "View in World Atlas"
+  precursorsTierUnset: "Lead tier unset"
+  precursorsCeilingLabel: "Stage tier range: {range}"
+  precursorsCeilingLimit: "Ceiling: {limit}"
+  precursorsCeilingFallback: "Volume ceiling: {ceiling}"
+  precursorsCeilingUnset: "Add tier range on location card"
+  precursorsTriggerPlaceholder: "Describe the trigger that moves the protagonist to the new stage…"
+  precursorsTriggerAria: "Map-shift trigger for {title}"
+  precursorsMissingTriggerHint: "Add a shift trigger for a smoother transition"
+  precursorsChecklistSummary: "Precursors {filled}/3"
+
+  # ── Wave 10.2: Cross-Page Genre Cascade Recommendation Bar ──
+  cascadeTitle: "Genre Cascade Recommendations"
+  cascadeSubtitle: "Matches style, guardrails, plot ruler, schemas, tables, WorldSim, Atlas, and visual anchors from your genre tags. Author-customized configs stay unchecked and protected by default."
+  cascadePickGenreHint: "Pick 1–2 genre tags above to unlock synchronized cross-page presets for style, pacing, guardrails, and schemas."
+  cascadeSyncSelectedBtn: "Sync Selected ({count})"
+  cascadeSyncingBtn: "Syncing…"
+  cascadeSyncDoneToast: "Non-destructively synced {count} genre preset module(s)"
+  cascadeExpand: "Show Details"
+  cascadeCollapse: "Collapse"
+  cascadeProtectedBadge: "Customized · Protected"
+  cascadeSyncedBadge: "Aligned"
+  cascadePendingBadge: "Recommended"
+  cascadeNoneRecommended: "No mandatory system table"
+  cascadeItemStyleSuite: "5-Stage Style & Title Preset"
+  cascadeItemGuardrails: "Anti-Collapse World Guardrails"
+  cascadeItemPlotRuler: "25-Genre Plot Ruler"
+  cascadeItemCardSchema: "Setting Card Schema Pack"
+  cascadeItemCustomTables: "Custom System Table Blueprints"
+  cascadeItemWorldSim: "WorldSim V2 Starter Pack"
+  cascadeItemAtlas: "Atlas Domain & Terrain Preset"
+  cascadeItemVisualKit: "Wave 9B BookStyleKit Anchor"
+  cascadeCardPackMeta: "{categories} categories · {fields} fields"
+  cascadePreviewFieldsBtn: "Preview Fields"
+  cascadeHideFieldsBtn: "Hide Preview"
+  cascadePreviewCategoriesLabel: "Categories:"
+  cascadePreviewFieldsLabel: "Custom Fields:"
+  newProjectR18AgeConfirm: "I confirm enabling the 18+ / R18 adult content rail for this project (disables public platform blocks and unlocks R18 tags & settings)."
+  rulerOuterBand: " ({outer})"
+  visualRecipeLabels:
+    genreXianxiaCultivation: Xianxia Ink & Cloud Kit
+    genreUrbanSupernaturalLn: Urban Supernatural LN Kit
+    genreUrbanNoirClueboard: Urban Noir Clueboard Kit
+    genreWesternFantasyEpic: Western Fantasy Epic Kit
+    genreAncientMystery: Ancient Mystery Brush Kit
+    genreScifiCyberWasteland: Sci-Fi Cyber Wasteland Kit
+    genreModernRomanceSoft: Soft Modern Romance Kit
+  coverVisual:
+    triggerAdjustBtn: Cover Studio
+    triggerOpenBtn: Cover Studio
+    milestoneB: Launch Book Cover
+    milestoneA: Concept Book Cover
+    messageMilestoneB: 3+ chapters drafted — craft your launch book cover (832×1216) with thumbnail safe-area checks.
+    messageMilestoneA: Book premise is ready — create a concept cover and lock your book visual style.
+    specOpusFree: 832×1216 Portrait · Free Standard Size
+    specPortrait: 832×1216 Portrait
+    bannerAriaLabel: Cover Visual Director Suggestion
+    lockedStyleBtn: "Style: {name}"
+    lockStyleBtn: Lock Book Style
+    openCoverStudioBtn: Open Cover Studio
+    dismissBtn: Dismiss
+
+# ── structure ──
+structure:
+  save:
+    invalidEpisodes: "The chapter list could not be saved because it is invalid. Correct it before saving again."
+    readFailed: "The current version could not be read. Try reading it again before editing."
+    writeUnknown: "The save outcome is unconfirmed. Your edits are retained and another save is blocked. If the app stays unresponsive, keep a copy of your edits before restarting."
+    retained: "Your scene edits are still here. Saving could not be confirmed. Read the current version before deciding what to keep."
+    unbind: "This scene has an author time plan. Unbind the plan before deleting the scene. Your proposed edit is retained."
+    readCurrent: "Read current version"
+    discard: "Discard draft and use current version"
+    current: "Current saved version: {count} scenes. Your draft is retained."
+    currentTitle: "Current scene title: {title}"
+    unqualified: "This older proposal has no verified starting version and was not applied. Read the current version, then discard this proposal and make a new edit."
+    chapterPartial: "The chapter list was saved. The scene arrangement still needs attention; the chapter insertion will not be repeated."
+  emptyTitle: "No narrative structure yet"
+  emptyDesc: "There is no saved scene structure to arrange yet. Once one is available, use the timeline to add and arrange scenes. Story time and chapter order stay separate."
+  emptyCta: "Open Agent panel"
+  # F6 (2026-09-28 §7.4 empty-state contract): outline exists (phases/episodes)
+  # while scene_graph is empty — say so honestly + outline/discussion entries.
+  emptyOutlineTitle: "Outline exists — scenes not arranged yet"
+  emptyOutlineDesc: "Your outline and chapters are ready. Return to the outline to keep planning, or hand the chapters to the workbench and let the AI draft the first scene arrangement."
+  emptyOpenOutline: "Open outline"
+  noLines: "Scene graph has scenes but no lines defined"
+  skeleton:
+    causal: "Causal skeleton"
+  # W10 (design §15.4): collapsible zone headers — button hint + summary.
+  zone:
+    workbenchSummary: "{chapters} ch · {scenes} scenes"
+  overlay:
+    validation: "Validation"
+    spatialValidation: "Spatial checks"
+    spatialValidationHint: "Check cross-scene travel spans and unrevealed secret places, with one-click literary override"
+    displacement: "Displacement"
+    visibility: "Visibility"
+    # dogfood R2 batch B (SP-4): second curve-overlay group + reserved foreshadow
+    # placeholder (disabled toggle — ships with the promise-panel story).
+    # F6: toggles moved into the page toolbar's Display options menu; keys reused.
+    emotion: "Emotion"
+    pacing: "Pacing"
+    foreshadow: "Foreshadowing"
+    foreshadowHint: "Switch to Foreshadowing to inspect or plan setups and payoffs"
+    # Batch 8 (8.4): disabled-toggle hints while the underlying curve data is absent.
+    emotionMissing: "No emotion annotation data in this project yet"
+    pacingMissing: "No pacing annotation data in this project yet"
+    undercurrent: "Undercurrent Collisions"
+    undercurrentHint: "Overlay projected behind-the-scenes collisions and delayed ripples without altering card size"
+  # dogfood R2 batch B (SP-5): volume bands (second header row + unassigned grey).
+  volumeBand:
+    label: "Volume"
+    unassigned: "Unassigned"
+  # dogfood R2 batch B (SP-5): whole-book minimap (causal-side compressed strip).
+  minimap:
+    label: "Whole-book minimap"
+    # structure rebuild R4/AC6: discoverability — hover tooltip advertising click-to-seek.
+    seekHint: "Click or drag to seek this position"
+    # round-9 T20: container title — the what-is-this-card answer for the visible-chrome form.
+    title: "Minimap"
+  # 08-26 structure rebuild batch 1 (R4): canvas zoom group (−/%/＋/fit; % resets).
+  # F6 (2026-09-28): promoted to the page toolbar (§7.4 range · zoom · fit · locate
+  # + Display options).
+  zoom:
+    group: "Structure toolbar"
+    in: "Zoom in"
+    out: "Zoom out"
+    reset: "Reset zoom (100%)"
+    fit: "Fit width"
+    fitTitle: "Zoom until all columns are visible"
+  # F6 (2026-09-28 §7.4): new page-toolbar controls (volume scope + locate + display options).
+  toolbar:
+    locate: "Locate selected"
+    locateHint: "Scroll to the currently selected scene"
+    locateDisabled: "No scene selected yet (click a card/chip first)"
+    displayOptions: "Display options"
+    scopeLabel: "Volume scope"
+    scopeAll: "All"
+    lineFilterLabel: "Focus story line"
+    minimap: "Minimap"
+    minimapHint: "Show or hide the whole-book minimap"
+    create: "+ New"
+    createHint: "Create a scene, story line, or promise"
+    createScene: "New scene"
+    createLine: "New story line"
+    createPromise: "New local promise"
+    # W10 (design §15.2): legend row retired — toolbar Legend button + acrylic popover.
+    legend: "Legend"
+    legendHint: "What the marks on the structure page mean"
+    groupingLabel: "Plot-line grouping"
+    groupingPrefix: "Group:"
+    groupTopology: "Topology"
+    groupFiveFamilies: "Five families"
+    # Volume scope summary (CR-8 final wording: navigation-focus contract — "Focused"
+    # leads and the parenthetical states nothing is hidden; out-of-range counts kept
+    # honest so it never reads like a filter).
+    scopeSummary: "Focused on “{title}” chapters {from}–{to} · {chapters} ch · {scenes} scenes · {restChapters} ch / {restScenes} scenes outside (navigation focus, nothing hidden)"
+  # 08-26 structure rebuild batch 2 (R2): structure legend (completeness is an
+  # acceptance line — every visual mark must be listed here).
+  # W10: the legend is the content of the toolbar Legend popover (the collapsed
+  # summary row is retired).
+  legend:
+    label: "Structure legend"
+    lineHue: "Colour = story line"
+    selectedRing: "Ring = selected"
+    aiNew: "✦ = AI-added (brief pulse)"
+    validation: "Corner badge = validation count"
+    emotionBar: "Bottom bar = emotion reservoir (amber rebound · slate neutral · indigo compress)"
+    displacement: "Dashed border = time displacement (line-level)"
+    reorderOrdinal: "Steel-blue ordinal = reading-order jump (chapter workbench)"
+    # Batch B (CR group 3b, R2 six-dimension matrix completion): visibility and
+    # pacing-heat notation families join the legend.
+    visibilityDim: "Transparency = hidden (line visibility toggle)"
+    pacingHeat: "Top-edge strip = pacing heat (off by default)"
+    spanWideCaption: "Wide card"
+    spanWide: "= the scene spans chapters (arc-based writing units). Drag its card edge sideways; the +/- buttons are gone."
+    stackOrderCaption: "Stacked chips"
+    stackOrder: "= several scenes land in one chapter, ordered by reading sequence."
+    emptySlotCaption: "Empty slot"
+    emptySlot: "= the chapter exists but has no scenes yet; hover it to create one."
+    paletteNote: "12-hue line palette cycles · beyond 12, lane position is primary"
+    # Batch 8 (8.5, user-ratified): "two families of lines" guide — vertical arcs
+    # (cross-view anchors) / in-zone edges (causal · suspense) / cross-line links.
+    # T17 (08-27 user re-baseline): arcs render zero by default — hover or selection
+    # is the only visibility gate.
+    linkAnchorCaption: "Vertical arc"
+    linkAnchor: "= cross-view anchor for the SAME scene (causal card ↔ workbench chip). Hidden by default — shown only while hovering either card of the scene, or when the scene is selected (misaligned scenes such as reorders get a steel-blue arc). A pending (unscheduled) endpoint draws none — not even on hover or selection."
+    linkCausalCaption: "In-zone line"
+    linkCausal: "= an edge between scenes — solid = CAUSAL · dashed = SUSPENSE (setup → payoff). Edges touching an unscheduled scene draw none."
+    linkCrossLineCaption: "Line-to-line link"
+    linkCrossLine: "= a cross-line reference — an event in one story line steering another."
+  # 08-26 batch 2 (implement 2.4): lane scene count.
+  lane:
+    scenes: "{n} scenes"
+    pendingCount: "{n} unscheduled scene(s)"
+  # 08-26 structure rebuild batch 3 (prd R1): chapter planning workbench (merged
+  # grid — rows=lines / cols=chapters / chips=scene slices in reading order;
+  # supersedes the 1.10 "chapter weaving" panel, edit gestures fully migrated).
+  workbench:
+    title: "Chapter planning workbench"
+    # F6 (2026-09-28 §7.4 sparse-grid quiet blanks): the per-cell "No scenes yet"
+    # note retired; one explanation rides the title row.
+    emptyHint: "Blank chapter slot = built but no scenes yet — drop a scene chip, or use the column-header “+”"
+    chapterColumn: "Chapter {n}"
+    pendingColumn: "Unscheduled"
+    pendingHint: "Scenes with no chapter assignment — attach a chapter (presentationSpans / episode / presentation-order chapter) to move them into chapter columns"
+    # W10 (design §15.5): hint on the narrowed column when no scene is unscheduled.
+    pendingEmptyHint: "No unscheduled scenes — drag a scene here to take it out of its chapter"
+    # 08-27 findings batch 5 (T10/T11): the "continues into chapter N" marker retired
+    # with T10 (the wide-card form itself carries the semantics — no verbal restatement);
+    # three hover titles for always-rendered handles in their unusable states.
+    handleRightAtEnd: "Right edge is already the last built chapter"
+    handleLeftSingle: "A single-chapter card's left edge doesn't participate (first-chapter stability)"
+    handleLeftAtFirst: "Left edge is already the first chapter"
+  # dogfood R2 batch A: the four roles (shared by the context menu + drawer select).
+  role:
+    normal: "● Normal"
+    coreAnchor: "★ Core anchor"
+    secondaryAnchor: "◇ Secondary anchor"
+    forkPoint: "◆ Fork point"
+  # dogfood R2 batch A (SP-3): line management.
+  line:
+    add: "Add line"
+    defaultName: "New line"
+    unassigned: "Unassigned line"
+    menuHint: "Right-click a lane: rename / topology / displacement / visibility / delete"
+  lineTopology:
+    converging: "Converging"
+    parallel-worldview: "Parallel worldview (mesh)"
+    offline: "Offline"
+    if-branch: "IF branch"
+    side: "Side story"
+  lineDisplacement:
+    none: "No displacement"
+    prologue: "Prologue"
+    epilogue: "Epilogue"
+    flashback: "Flashback"
+    distant: "Distant"
+  # dogfood R2 batch A (SP-1/SP-3): context menu + delete confirmations.
+  ctx:
+    addSceneBlocked: "Can't create here yet (chapter not built)"
+    menuLabel: "Timeline menu"
+    rename: "Rename"
+    setRole: "Set as {role}"
+    copyId: "Copy id"
+    deleteScene: "Delete scene"
+    deleteSceneHint: "breaks {n} causal edge(s)"
+    addSceneAt: "New scene in chapter {col}"
+    # 08-27 round-3 CR decision conversion (R11 batch-3 insert-chapter entry, both zone column headers).
+    # insertChapterTitle is a data value frozen at creation time (episode.title).
+    insertChapterTitle: "New chapter"
+    insertChapterLeft: "Insert new chapter before chapter {n}"
+    insertChapterBlocked: "Can't insert a chapter here"
+    openChapterWrite: "Open chapter in Writing"
+    createChapterWrite: "Create chapter & open Writing"
+    aiDraftChapter: "AI draft this chapter"
+    renameLine: "Rename"
+    editLineFamily: "Configure five-family & supply…"
+    setTopology: "Topology: {role}"
+    setDisplacement: "Displacement: {d}"
+    setVisibilityOpen: "Visible (open)"
+    setVisibilityHidden: "Hidden until…"
+    visibilityTargetLabel: "Hidden until (target id):"
+    visibilityTargetPlaceholder: "scene id / event"
+    deleteLine: "Delete line"
+    deleteLineHint: "{m} scene(s) lose this line (scenes kept)"
+    deleteSceneTitle: "Delete scene"
+    deleteLineTitle: "Delete story line"
+    deleteSceneConfirm: "This breaks {n} causal edge(s) and deletes the scene. Continue?"
+    deleteSceneConfirmPlain: "Delete this scene?"
+    deleteLineConfirm: "{m} scene(s) will lose this line's membership (scenes kept). Delete the line?"
+    deleteLineConfirmPlain: "Delete this story line?"
+    deleteConfirm: "Delete"
+    deleteCancel: "Cancel"
+  time:
+    order: "Arrange structure by"
+    chapterOrder: "Chapter order"
+    storyOrder: "Story time"
+    qualifiedRead: "Read the saved scene structure before editing time plans."
+    authorOnly: "Author plans describe intended story time. They do not change prose, extracted facts, or the reading position."
+    binding: "Scene time plan"
+    bind: "Apply binding"
+    unbound: "No plan (unbind)"
+    unnamedPlan: "Untitled time plan"
+    shared: "This plan is shared by {count} scenes. Editing it updates their intended time together."
+    kind: "Plan shape"
+    point: "Point in time"
+    interval: "Time interval"
+    relative: "Relative to a reference"
+    exact: "Exact"
+    approximate: "Approximate range"
+    unknown: "Unknown"
+    original: "Original time expression"
+    endpointOriginal: "Original endpoint expression"
+    precision: "Expression precision"
+    expressionUnit: "Expression unit"
+    calendar: "Calendar and time domain"
+    calendarHumanGregorian: "Gregorian calendar"
+    domainHumanFallback: "Story time domain"
+    diagnosticHint: "Inspect internal calendar and time-domain version details"
+    calendarVersion: "{name} · calendar {revision} · {domain} ({domainRevision})"
+    domainOnly: "Time domain {domain} ({revision}) · no calendar"
+    keepEndpointCalendars: "Keep each endpoint's saved calendar and domain"
+    createCalendarTemplate: "Create a Gregorian calendar for this plan"
+    tickCoordinate: "Time coordinate (ticks)"
+    reference: "Reference time"
+    chooseReference: "Choose a reference"
+    referenceLabel: "Reference {index}: {text}"
+    referenceDetails: "Reference detail: {certainty}; precision {precision}; bounds {bounds}; {context}"
+    referenceExact: "{date}"
+    referenceApproximate: "{lower} to {upper}"
+    referenceUnknown: "unknown ({reason})"
+    unbounded: "unbounded"
+    referenceMissing: "Choose an existing reference before saving this relative plan."
+    relativeNeedsCalendar: "Relative offsets require the selected reference's stored calendar revision."
+    relativeUnitUnsupported: "Unit {unit} is not available in the selected reference calendar revision."
+    unsupported: "unsupported saved value"
+    relativeExistingPreserved: "The saved relative plan is preserved for context even though its current reference or unit is outside the supported editor choices: {reason}"
+    relativeOriginalRetained: "The inner relative expression keeps its own uncertainty: {text} ({precision}, {unit})."
+    offset: "Offset (negative = before)"
+    unit: "Unit"
+    at: "At"
+    start: "Start"
+    end: "End"
+    certainty: "Time certainty"
+    resolution: "Coordinate resolution unit"
+    reason: "What is unknown?"
+    rangeHint: "Bounds describe uncertainty, not duration. Leave an unavailable bound unset."
+    lower: "Earliest bound known"
+    upper: "Latest bound known"
+    year: "Year"
+    segment: "Month or festival"
+    day: "Day"
+    timeOfDay: "Time since start of day"
+    addCalendar: "Add a calendar"
+    newDomain: "A new calendar has its own time domain. It will not align with other calendars automatically. Existing rules and revisions stay intact."
+    calendarName: "Calendar name"
+    calendarType: "Calendar rules"
+    gregorian: "Gregorian (proleptic)"
+    fixedCalendar: "Fixed months, repeating every year"
+    segmentNames: "Month names, separated by commas"
+    segmentDays: "Days in each month"
+    nameRequired: "Enter a calendar name."
+    hasDuration: "Also assert a duration"
+    duration: "Duration"
+    save: "Save author plan"
+    useSaved: "Use saved plan"
+    saving: "Saving time plan…"
+    saved: "Time plan saved."
+    savedEarlier: "Earlier edit saved. Your newer input is still unsaved."
+    unsaved: "Unsaved author plan"
+    notSaved: "Save could not be confirmed. Your draft is retained. Read the current version and reconcile before saving again."
+    reconcile: "Resolve the retained scene edit using the save status above before saving this plan."
+    sourceChanged: "The saved version changed. Your input is retained. Use the saved plan to discard this input and start from the current version."
+    invalid: "Time plan needs attention: {reason}"
+    filterLine: "Story line"
+    allLines: "All story lines"
+    filterAsset: "Associated character, place or asset"
+    allAssets: "All associations"
+    filterPromise: "Scenes planned for promise"
+    allPromises: "All promises"
+    promiseMissing: "Promise no longer in saved plans"
+    promiseFiltered: "The chosen promise is not in the saved promise plans, so no scenes are shown. Choose All promises to clear it."
+    selectionFiltered: "The selected scene is outside these filters. Its detail remains open."
+    undo: "Undo last time edit"
+    legend: "◆ exact point · solid bar: exact interval · dashed band: uncertainty, not duration. Domains and calendar revisions have separate axes."
+    noMatches: "No scenes match these filters"
+    unlocated: "Time not located"
+    unlocatedHint: "No comparable bounded date. Edit the author plan to add information."
+    noPlan: "No author time plan"
+    scale: "Time scale"
+    fit: "Fit planned times"
+    previous: "Earlier time window"
+    next: "Later time window"
+    axis: "Story-time axis"
+    selectPlan: "Select time plan for {title}"
+    dragHint: "Drag to move this precise author plan. Use Time plan details for keyboard date editing."
+    readOnlyGeometry: "This expression cannot be changed geometrically. Edit its time plan in details."
+    resizeStart: "Resize planned start"
+    resizeEnd: "Resize planned end"
+    resizeHint: "Drag to resize, or edit the endpoint date in Time plan details."
+    precisions:
+      tick: "Tick"
+      subday: "Time of day"
+      day: "Day"
+      month: "Month"
+      year: "Year"
+      approximate: "Approximate"
+      unknown: "Unknown"
+      ordinal: "Order only"
+    units:
+      tick: "Tick"
+      second: "Second"
+      minute: "Minute"
+      hour: "Hour"
+      day: "Day"
+      week: "Week"
+      month: "Month"
+      year: "Year"
+    newPlan: "New plan for this scene"
+    storedResolution: "Stored resolution: {count} ticks"
+    eventSummary: "{expression} · {certainty} · {dates}"
+  fiveFamily:
+    continuous: "Main / Continuous"
+    continuousDesc: "Core continuous plot line driving long-arc desire and escalation"
+    prerequisite: "Prerequisite"
+    prerequisiteDesc: "Setup arc supplying intel, power, tools, or conditions for a target arc"
+    delayed: "Delayed"
+    delayedDesc: "Cross-unit suspended thread, countdown, or ladder milestone"
+    foreshadowing: "Foreshadowing"
+    foreshadowingDesc: "Clue, rule loophole, or idle piece planted ahead of a twist"
+    pacing_side: "Pacing / Side"
+    pacing_sideDesc: "Romance, craft, slice-of-life, or growth side line for breathing room"
+    unclassified: "Unclassified"
+    unclassifiedDesc: "Legacy plot lines without a five-family tag yet"
+    groupSummary: "{lines} lines · {scenes} scenes"
+  bands:
+    storyUnits: "Story units"
+    reservoir: "Emotional reservoir"
+    foreshadowRadar: "Foreshadow radar"
+    foreshadowRadarHint: "Show or hide the chapter-aligned foreshadowing lifeline radar band"
+    supplyEdges: "Prerequisite supply edges"
+  focus:
+    singleChapter: "Focused on Chapter {n}{label}"
+    chapterRange: "Focused on Chapters {from}–{to}{label}"
+    chapterRangeShort: "Ch {from}–{to}"
+    returnOutline: "↩ Back to outline"
+    clearFocus: "✕ Clear focus"
+  storyUnitsBand:
+    empty: "No story units defined in the outline yet"
+    openInOutline: "Outline"
+  reservoir:
+    granularityNone: "Unannotated"
+    granularity:
+      chapter: "Chapter"
+      episode: "Episode"
+      scene: "Scene"
+      act: "Volume"
+    ratioBand: "Compression ratio {min}–{max}"
+    ratioHint: "Active genre compression-to-rebound ratio band"
+    jumpOutline: "Open in outline"
+    markIntentionalVariance: "Intentional · Mark override"
+    defaultVarianceReason: "Intentional pacing variance"
+    variancePlaceholder: "Optional note for this variance"
+    confirmVariance: "Confirm"
+    balancedHint: "Compression and rebound pacing look balanced"
+    reboundLegend: "+1 Rebound"
+    axisLegend: "0 Axis"
+    compressLegend: "-1 Compress"
+    arousalLegend: "● Arousal"
+  radar:
+    overdueSummary: "🫏 {n} overdue"
+    lifelineLegend: "🌱 Plant — 🌿 Feed — 💥 Payoff/Twist"
+    expandAll: "Show {n} more"
+    collapse: "Collapse"
+    openFullList: "Open full list"
+    empty: "No promises registered yet"
+    overdueTag: "🫏 Overdue +{n} ch"
+    feedBeatAtChapter: "Add feed beat in Ch {n}"
+    feedBeatNote: "Keep “{title}” alive with a reminder beat in Chapter {n}"
+    feedFocusLabel: "{title} · Echo beat"
+    cadenceBadge: "Every {n} ch"
+    cadenceUnset: "Cadence"
+    cadenceLabel: "Reminder cadence (chapters)"
+    cadenceSave: "Save"
+    kind:
+      plant: "🌱 Plant"
+      feed: "🌿 Feed"
+      payoff: "💥 Payoff / Twist"
+  createSceneDialog:
+    title: "New Scene"
+    sceneTitleLabel: "Scene Title"
+    sceneTitlePlaceholder: "e.g., Rooftop promise after school"
+    episodeLabel: "Episode / Chapter"
+    episodeOption: "Episode {n} · {title}"
+    episodePending: "Unassigned (Pending)"
+    lineLabel: "Narrative Line"
+    autoMainLine: "Auto-create main line"
+    newLineOption: "Create a new narrative line"
+    defaultMainLineName: "Main line"
+    summaryLabel: "Brief Summary (Optional)"
+    summaryPlaceholder: "Summarize the core conflict, information shift, or character beat"
+    confirm: "Create Scene"
+  lineFamilyDialog:
+    title: "Plot-line family & supply · {name}"
+    intro: "Five-family roles are orthogonal to MICE tags. Prerequisite lines with supply targets render amber-gold directed edges."
+    familyLabel: "Five-family group"
+    familyUnset: "Unclassified"
+    subtypeLabel: "22-subtype function"
+    subtypeUnset: "Not selected"
+    weavingLabel: "Weaving mode"
+    weavingUnset: "Default"
+    weaving:
+      interleaved: "Interleaved"
+      progressive: "Progressive"
+      fused: "Fused"
+    cadenceLabel: "Target cadence (chapters)"
+    cadencePlaceholder: "e.g. 6"
+    supplyTitle: "🔑 Prerequisite supply targets"
+    supplyHint: "Select which main lines, story units, or key scenes this line supplies intel, power, tools, or prerequisites for."
+    targetLines: "Supplies plot lines"
+    targetUnits: "Supplies story units"
+    targetScenes: "Supplies key scenes"
+    freeformOverride: "🕊️ Intentional silence (exempt from cadence alerts)"
+    save: "Save"
+  spatial:
+    locationTooltip: "{name} · {map}"
+    locationBadgeAria: "Location: {name}"
+    badgeButtonAria: "Inspect {count} spatial validation notice(s)"
+    popoverTitle: "Spatial validation"
+    travelConflictTitle: "Travel span reminder"
+    secretLeakTitle: "Unrevealed secret location"
+    overrideTrigger: "🕊️ Intentional cut / override"
+    overrideMenuTitle: "Why this jump is intentional"
+    overrideHint: "Narrative rhythm always comes first. Picking a reason downgrades this warning to a calm note."
+    overrideReasonPlaceholder: "Optional custom note"
+    overrideConfirm: "Apply override"
+    overrideApplied: "🕊️ Marked intentional override"
+    overrideAppliedWithReason: "🕊️ Intentional override · {reason}"
+    overrideRevoke: "Remove override"
+    reasons:
+      omit_travel: "Omit travel"
+      parallel_montage: "Parallel montage"
+      flashback: "Flashback / intercut"
+      arcane_teleport: "Arcane teleport"
+      literary_whitespace: "Literary whitespace"
+  undercurrent:
+    badgeAria: "Inspect {count} projected undercurrent collision(s)"
+    popoverTitle: "Projected Undercurrent & Delayed Ripples"
+    popoverHint: "Undercurrents are soft creative signals — you can defer or ignore any item at any time."
+    etaChapter: "Around Ch. {chapter}"
+    openClockBtn: "Open Undercurrent Clock"
+    overrideTrigger: "🕊️ Defer / Ignore Undercurrent"
+    overrideMenuAria: "Manage undercurrent collision reminder"
+    overrideDefer: "Defer this undercurrent (hold off here)"
+    overrideIgnore: "Ignore this undercurrent (do not collide)"
+    overrideDeferredToast: "Deferred \"{title}\" — keeping your scene pacing in charge."
+    overrideIgnoredToast: "Ignored \"{title}\" for this scene."
+    overrideFailedToast: "Could not update this undercurrent right now."
+    detailSectionTitle: "Projected Undercurrent Collisions"
+  patternSeeds:
+    triggerBtn: "Plot Skeletons"
+    title: "10 Recommended Plot Skeletons (Genre-Ranked)"
+    subtitle: "Includes 4 webnovel five-family skeletons and 6 classic multi-thread topologies. Preview lines & growth rules, set as book pattern, or send to AI outline planning."
+    recommendedBadge: "Genre Match"
+    webnovelTag: "Webnovel V3"
+    classicTag: "Classic"
+    activeBadge: "Active"
+    linesLabel: "Storylines:"
+    whenToUseLabel: "When to use:"
+    growthRuleLabel: "Growth rule:"
+    previewBtn: "Preview"
+    hidePreviewBtn: "Hide Preview"
+    fillOutlineRefBtn: "Send to Outline AI"
+    applyBtn: "Set Book Skeleton"
+    appliedToast: "Set book structure skeleton to \"{label}\""
+    sentToAiToast: "Drafted \"{label}\" skeleton reference in AI Workbench"
+    outlinePromptTemplate: "Please help structure my outline using the \"{label}\" ({pattern}) plot skeleton. Suggested storylines: {lines}. Growth rule: {growthRule}."
+  spatialOverride:
+    wordOverride: intentional jump-cut
+    wordMontage: omitted travel
+    wordHardCut: hard cut
+  promise:
+    locating: Opening source
+    locateFailed: Could not open the source
+    structureViews: Structure views
+    structureView: Structure and time
+    openProject: Open a project first
+    authorOverview: Author overview
+    authorOverviewPartial: The author overview shows partial qualified textual evidence. It does not establish whole-book progress or character knowledge.
+    authorOverviewUnknown: Actual progress is unverified. Plans and historical records are not textual evidence.
+    saving: Committing
+    commitFailed: Commit failed. Changes are retained; check the source before retrying.
+    commitUnknown: The write effect is unknown. Changes are retained and another commit is blocked to avoid duplicate writes.
+    commitHelp: Only applied local previews are committed. Unapplied input stays in the editor.
+    separator: " · "
+    range: –
+    referencePresent: Arrangement record retained
+    reconcileSource: Reconcile and resume local editing
+    conflictHelp: The source and local version both changed. Choose a version for the local preview. This does not write to the project.
+    previousSource: Source before editing
+    latestSource: Latest source
+    localValue: Retained local content
+    keepLocal: Keep local version
+    useLatest: Use latest source
+    recordConflict: Record changed or removed
+    removedValue: Record removed
+    retainedInput: Unapplied input
+    retainedPreview: Local preview
+    omitted: Additional eligible entries omitted
+    captureGap: Read context unverified
+    registryGap: Registry source unverified
+    structureGap: Structure source unverified
+    selectionGap: Selection unverified
+    actualGap: Actual coverage incomplete
+    occurrenceGap: Some occurrences excluded
+    semanticGap: Payoff effect unverified
+    wholeLineGap: Whole-line fulfillment unverified
+    publicationAbsentGap: Published chapter basis absent
+    publicationOutdatedGap: Published chapter basis outdated
+    title: Foreshadowing
+    promise: Promise
+    progress: Actual progress
+    plans: Future arrangements
+    latest: Latest evidence
+    search: Search promises
+    filter: Author disposition
+    all: All
+    scope: Actual scope
+    loading: Reading promises
+    error: Read failed
+    corrupt: Promise records are invalid
+    absent: Promise registry is absent
+    unavailable: Current source unavailable
+    empty: This read contains no promises
+    noMatch: No matching promises
+    retry: Read again
+    overview: Overview
+    evidence: Textual evidence
+    plan: Plans
+    detail: Promise details
+    close: Close details
+    resize: Resize details
+    more: More actions
+    unknown: Unverified
+    unplanted: Not planted
+    planted: Planted
+    echoed: Developing
+    paid_off: Paid off
+    active: Active
+    paused: Paused
+    manual-closed: Closed by author
+    abandoned: Abandoned
+    legacy-closure-unverified: Legacy closure unverified
+    automatic-fulfilled: Qualified fulfillment
+    complete: Complete coverage
+    incomplete: Incomplete coverage
+    lower-bound: At least these observations
+    fulfills: Expected effect fulfilled
+    partial: Partial fulfillment
+    conflicted: Conflicting fulfillment evidence
+    undetermined: Fulfillment undetermined
+    no-fulfillment: Expected effect not fulfilled
+    expectation: Reader expectation
+    payoff: Expected payoff effect
+    localInstruction: This arrangement
+    noEvidence: No current qualified evidence; count unknown
+    noPlans: No arrangements
+    history: Unverified or outside the current projection
+    legacy: Legacy beats, not classified or verified
+    source: Source
+    locate: View source
+    locateUnavailable: Source navigation unavailable
+    unresolved: Target needs reassociation
+    chapter-only: Scene to be decided
+    bound: Scene linked
+    chapter: Chapter
+    scene: Scene
+    kind: Arrangement kind
+    note: Local instruction
+    chooseChapter: Choose a chapter
+    laterScene: Decide later
+    plant: Plant
+    advance: Advance
+    setback: Setback / misdirection
+    payoffKind: Payoff
+    addPlan: Add local arrangement
+    edit: Edit local arrangement
+    remove: Remove this arrangement preview
+    apply: Apply local preview
+    cancelEdit: Close editor
+    local: Local preview, not saved
+    dirty: Input retained
+    undo: Undo local preview
+    commit: Commit to project
+    commitUnavailable: Project writes are not connected. Changes are local previews.
+    invalid: Choose a valid chapter and arrangement
+    sceneCleared: The scene is not in this chapter. Its link was cleared; the instruction was retained.
+    missingChapter: Original chapter unavailable
+    missingScene: Original scene unavailable
+    changedSource: Source changed. Local previews are retained and need reconciliation.
+    invalidSubject: Use a name of 1–200 characters. Your input is retained.
+    name: Name
+    description: Notes
+    editSubject: Edit subject
+    addSubject: New local promise
+    create: Create local preview
+    pause: Preview pause
+    resume: Preview resume
+    closeControl: Preview author closure
+    abandon: Preview abandon
+    reopen: Preview reopen
+    unrun: Not extracted
+    missing: No extraction record
+    failed: Latest extraction failed
+    cancelled: Latest extraction cancelled
+    attemptPartial: Latest extraction incomplete
+    attemptComplete: Latest extraction complete
+    reference: Historical arrangement link
+    planMarker: Plan
+    actualMarker: Text
+    previewMarker: Local plan
+    noRead: Waiting for project read
+    cat_setup_payoff: Setup & payoff
+    cat_prophecy: Prophecy
+    cat_motif: Motif
+    cat_mirror: Mirror & parallel
+    cat_countdown_crisis: Countdown crisis
+    cat_power_showcase: Power showcase
+    cat_ranking_milestone: Ranking milestone
+    cat_revenge_debt: Vow & reckoning
+    cat_mystery: Mystery
+    cat_character_arc: Character arc
+    cat_foreshadow: Foreshadowing
+    cat_twist: Twist
+    cat_relationship: Relationship
+    cat_world_rule: World rule
+    cat_secret: Secret
+    progressUnverifiedHint: Not yet extracted from chapters (sync chapters to verify fulfillment)
+    sourceProjectOutline: Project outline
+    revisionFormat: Rev. {rev}
+  visualBadge:
+    adoptedTitle: Adopted scene illustration (view in right detail drawer)
+    directorTitle: Event CG visual suggestion
+    adoptedShort: Img
+    directorShort: CG
+  craftBadge:
+    weight_heavy_dramatize: Heavy
+    weight_standard: Std
+    weight_functional_summary: Brief
+
+# ── sceneDetail ──
+# W10a (design §15.3): right-docked scene detail pane on the Structure page.
+# Replaces the structure.drawer.* keys of the retired floating editor.
+sceneDetail:
+  title: "Scene detail"
+  close: "Close"
+  locate: "Locate on timeline"
+  more: "More"
+  copyId: "Copy scene id"
+  deleteScene: "Delete scene"
+  resizeHandle: "Resize the scene detail pane"
+  titleField: "Scene title"
+  # Read-only identity line in the header: "Ch. N · Line, Line".
+  identity: "{chapter} · {lines}"
+  identityChapter: "Ch. {n}"
+  identityChapterRange: "Ch. {from}–{to}"
+  identityPending: "Unscheduled"
+  identityNoLines: "No story line"
+  lineSeparator: ", "
+  tabs:
+    time: "Time plan"
+    label: "Scene detail tabs"
+    summary: "Summary"
+    relations: "Relations"
+    reference: "Reference"
+    craft: "Craft"
+  section:
+    semantic: "Summary"
+    lines: "Story lines"
+    enums: "Outcome & pacing"
+    state: "Role & time"
+    edges: "Causal edges"
+    issues: "Validation issues"
+    act: "Act (phase)"
+    beat: "Chapter beats"
+    retention: "Coordinates & membership"
+  # Tooltip behind the ⓘ next to each section title (old section preamble + zone badge, merged).
+  hint:
+    semantic: "The summary carries what the scene means. Write it yourself, or let AI draft it and finalize it on your own terms. Your words here are the final fact; AI is only asked once each time you press \"Ask AI to complete summary\" (disabled while a run is active)."
+    lines: "Which story lines the scene belongs to. Multi-line scenes appear in every line's row. Changes write immediately and can be undone."
+    enums: "The dropdown offers common vocabulary as a suggestion; pick Custom… to enter any value. Changes write immediately and can be undone."
+    state: "Role and story time are the scene's hard coordinates. Changes write immediately and can be undone."
+    edges: "Incoming edges are causes pointing into this scene; outgoing edges are the effects it drives. Removing an edge never deletes the scene. Changes write immediately and can be undone."
+    issues: "Read-only structure checks. They follow the Validation switch under Display options in the toolbar."
+    act: "Resolved from the act references of the lines this scene joins. For context only."
+    beat: "The chapter's emotion curve and pacing plan (written by outline planning). Read-only here."
+    retention: "A faithful record of coordinates and membership. Move scenes between chapters by dragging them in the chapter workbench or dragging card edges, not here."
+  summaryField: "Scene summary"
+  summaryPlaceholder: "Scene summary (write directly, or ask AI to complete)"
+  aiSummary: "Ask AI to complete summary"
+  aiBusy: "Agent is running — try again later"
+  aiSummaryMessage: "Please complete the summary of scene \"{scene}\" and persist it via the scene_graph_update tool."
+  noLines: "None (add a line in the lane list first)"
+  addLineTag: "+ Add line"
+  removeLineTag: "Remove line membership"
+  outcomeType: "Outcome type"
+  pacingRole: "Pacing role"
+  customValue: "Custom…"
+  unset: "(unset)"
+  vocabPrior: "Vocabulary is a suggestion — custom values are allowed"
+  role: "Role"
+  storyTime: "Chronology order"
+  edgeIncoming: "Incoming"
+  edgeOutgoing: "Outgoing"
+  noEdges: "None"
+  edgeTo: "Connect to"
+  edgeToPlaceholder: "Pick a scene…"
+  edgeType: "Edge type"
+  addEdge: "Connect"
+  removeEdge: "Remove this edge"
+  edgeTypeCausal: "Causal"
+  edgeTypeSuspense: "Suspense"
+  issuesOff: "Validation is off"
+  issuesOffHint: "Turn it on to list this scene's structure issues here."
+  enableValidation: "Turn on validation"
+  noIssues: "No issues on this scene"
+  emotionalBeats: "Emotional beats"
+  pacingBeats: "Pacing beats"
+  noBeats: "No beats recorded"
+  presentationOrder: "Presentation order"
+  poDragHint: "(reorder within a chapter via the workbench drag)"
+  storyTimeLabel: "Story time label"
+  episode: "Chapter"
+  actRef: "Act ref"
+  # Human-readable chapter membership (N = index + 1, same as the workbench
+  # column headers; a missing lookup falls back to the raw id).
+  episodeValue: "Ch. {n} · {title}"
+  episodeValueNoTitle: "Chapter {n} (untitled)"
+  deleteDescEdges: "This will break {n} causal edge(s). The scene graph can be restored via the field undo stack. Delete?"
+  deleteDescPlain: "The scene can be restored via the field undo stack. Delete this scene?"
+  deleteConfirm: "Delete"
+  deleteCancel: "Cancel"
+  writeBridgeLabel: "Chapter Writing"
+  openChapterBtn: "Open Chapter"
+  createChapterBtn: "Create & Write"
+  aiDraftBtn: "AI Draft Chapter"
+  twistFairness:
+    title: "🎭 Twist Fairness Kit"
+    disguiserLabel: "① Linked Disguiser"
+    noDisguiserBound: "No disguiser character linked yet"
+    bindDisguiser: "+ Link {name}"
+    priorCountLabel: "② Prior Foreshadowing"
+    priorCountText: "Planted {count} / need ≥ {required}"
+    plantButton: "+ 1-Click Plant Earlier Clue"
+    dialogTitle: "Plant Earlier Twist Foreshadowing"
+    dialogDesc: "Twist “{label}” currently has {count} prior clue(s) (recommended ≥ {required}). Pick an earlier window:"
+    windowListLabel: "Recommended earlier windows"
+    noPriorWindow: "This twist is already in the earliest chapter; no earlier chapter window is available."
+    plantTitleLabel: "Foreshadowing title"
+    plantSummaryLabel: "Clue detail (how it lands naturally earlier)"
+    defaultPlantTitle: "Twist clue: {label}"
+    defaultPlantSummary: "Plant a subtle, fair detail pointing toward “{label}” so the reveal feels earned."
+    defaultPlantSummaryDisguiser: "Plant a subtle tell around disguiser “{name}” to set up the reveal in “{label}”."
+    confirmPlant: "Confirm plant"
+    confirmAndJump: "Plant & jump to outline"
+    windowReason:
+      same_disguiser: "Same disguiser · Best window"
+      same_line: "Same plot line · Seamless"
+      same_unit_setup: "Same unit setup · Early prep"
+      earlier_chapter: "Earlier chapter slot"
+  location:
+    label: "Location"
+    unset: "No location set"
+    selectAria: "Select scene location"
+    openInAtlas: "Locate scene on map"
+    openInAtlasHint: "Open World Atlas at this scene's story time"
+    returnLabel: "Structure"
+    spatialAlertsCount: "{count} spatial notice(s)"
+  visualDirector:
+    sectionTitle: Scene Visual & Event CG
+    badgeAdopted: Adopted
+    badgeSuggestion: Director Suggestion
+    badgeUnassigned: Unassigned
+    openStudioBtn: Open Studio
+    kindMonoSketch: Mono Sketch Plate
+    kindColorEventCg: Color Event CG
+    kindSceneBackdrop: Scene Background
+    opusFreeBadge: Free Standard Size
+    openBoardBtn: Production Board
+    dismissBtn: Dismiss
+    emptyText: Bind a scene illustration or event CG in Visual Studio.
+    emptyStudioBtn: Visual Studio
+  deepInquiryGap: Probe scene logic & foreshadowing
+  deepInquiryGapHint: Send scene "{title}" to Closure to probe causal links, logic holes, and foreshadowing gaps
+  deepInquiryPrompt: Inspect the scene "{title}" and probe its upstream/downstream causal links, logic holes, and foreshadowing gaps layer by layer.
+  deepInquiryPromptWithSummary: 'Inspect the scene "{title}" (summary: {summary}) and probe its upstream/downstream causal links, logic holes, and foreshadowing gaps layer by layer.'
+  craft:
+    coreTitle: "Scene Dramatic Engine"
+    coreHint: "Define scene weight, goal/obstacle, entry-to-exit polarity shift, and dramatic irony. Changes auto-save and support undo."
+    authoredBy:
+      manual_ui: "Author edited"
+      author_discussion: "Co-authored"
+      director_auto: "Director draft"
+    promoteAuthorBtn: "Confirm as author draft"
+    weightLabel: "Scene weight"
+    weight:
+      heavy_dramatize: "Heavy dramatization"
+      standard: "Standard pacing"
+      functional_summary: "Functional summary"
+    lensLabel: "Scene Philosophy Lens"
+    lensInherited: "Inherits book / parent lens"
+    lensOverrideBtn: "Override"
+    lensCollapseBtn: "Collapse"
+    lensClearBtn: "Reset to inherit"
+    lensCountHint: "{count}/{max} active"
+    goalLabel: "Scene goal"
+    goalPlaceholder: "What the focal character concretely wants to win, learn, or protect here…"
+    obstacleLabel: "Obstacle"
+    obstaclePlaceholder: "Who or what hard constraint directly blocks the goal…"
+    tacticShiftLabel: "Tactic shift"
+    tacticShiftPlaceholder: "How the character pivots, bargains, or counters after hitting resistance…"
+    polarityTitle: "Polarity shift"
+    polarityEntry: "Entry state"
+    polarityEntryPlaceholder: "Opening value/emotion charge (e.g., confident / trusting)"
+    polarityTurnPoint: "Turning point"
+    polarityTurnPointPlaceholder: "The action, reveal, or shock that flips the scene…"
+    polarityExit: "Exit state"
+    polarityExitPlaceholder: "Closing value/emotion charge (e.g., cornered / resolute)"
+    polarityIncompleteHint: "Fill entry, turning point, and exit together to save a complete polarity shift."
+    infoGapTitle: "Info-gap hook"
+    readerKnowsLabel: "Reader knows"
+    readerKnowsPlaceholder: "Crucial fact visible to the reader but missed by characters on stage…"
+    characterBlindsLabel: "Character blind spot"
+    characterBlindsPlaceholder: "What a key character misreads or remains blind to…"
+    dramaticIronyLabel: "Dramatic irony"
+    dramaticIronyPlaceholder: "Tension generated by the clash between words and hidden truth…"
+    scenario3x3Title: "Scenario & Space Design"
+    functionNeedLabel: "Functional need"
+    functionNeedPlaceholder: "Why this scene must happen in this specific setting…"
+    blockingConstraintLabel: "Physical blocking constraint"
+    blockingConstraintPlaceholder: "How layout, weather, distance, or visibility constrains movement…"
+    spatialSymbolismLabel: "Spatial symbolism"
+    spatialSymbolismPlaceholder: "How the setting visually echoes the character's inner state…"
+    causalEchoLabel: "Causal echo"
+    causalEchoPlaceholder: "Motif or spatial callback linking earlier setup to later payoff…"
+    stagingTitle: "Staging & Subtext"
+    stageTonePermitLabel: "Stage tone"
+    stageTonePermitPlaceholder: "Taut restraint / crowded cover / polite hostility…"
+    blockingPropsLabel: "Blocking & key props"
+    blockingPropsPlaceholder: "Physical movement and props anchoring visual rhythm…"
+    subtextLabel: "Subtext"
+    subtextPlaceholder: "What characters mean underneath what they say aloud…"
+    imageRevealLabel: "Visual reveal"
+    imageRevealPlaceholder: "Truth shown through a concrete image or gesture instead of exposition…"
+    perfMotiveTitle: "Performance Motivation (Optional)"
+    perfMotiveHint: "Adds performative sparks to prevent flat polite exchanges; must stay subordinate to story motive."
+    perfSourceLabel: "Performance source"
+    perfSourceUnset: "(none)"
+    perfSource_deus_ex_micro: "Micro deus ex machina (taut → release)"
+    perfSource_character_source: "Character-driven spark"
+    perfSource_plot_contrast: "Plot contrast / situational twist"
+    perfSource_env_rule_trial: "Environment / rule trial"
+    perfBeatHookLabel: "Beat hook"
+    perfBeatHookPlaceholder: "Concrete action, bit, or situational pivot sparking the beat…"
+    perfRespectsStoryMotiveLabel: "Subordinate to story motive (preserves plot causality & character bounds)"
+    perfIncompleteHint: "Pick a source and enter a beat hook together to save performance motivation."
+    cadenceTitle: "Cadence & Freeze-Frame"
+    rhythmWaveLabel: "Rhythm wave"
+    rhythmWavePlaceholder: "Slow build to snap turn / sudden raid / feint then strike…"
+    foilNoiseBufferLabel: "Ambient buffer"
+    foilNoiseBufferPlaceholder: "Background chatter or ambient detail contrasting the core silence…"
+    doubleDutyBeatLabel: "Double-duty beat"
+    doubleDutyBeatPlaceholder: "A single action advancing both plot and relationship or foreshadowing…"
+    climaxFreezeFrameLabel: "Climax freeze-frame"
+    climaxFreezeFramePlaceholder: "The final lingering image closing the scene…"
+    translationCuesTitle: "Novel Translation Cues"
+    translationCuesEmpty: "No translation cues yet (add reminders to avoid stiff screenplay phrasing)"
+    translationCuesPlaceholder: "e.g., Render via sensory interiority rather than stage directions…"
+    addCueBtn: "Add"
+    removeCueAria: "Remove cue \"{cue}\""

@@ -3,19 +3,11 @@
  * these to renderer-friendly messages; agent maps them to run warnings.
  */
 
-// 09-12 子2 fallback chains (W2 L1): classifyGenerationFailure reuses the
-// generate.ts private-error predicates (program-error WeakSet tagging, abort
-// shapes, cause-chain timeout scan) instead of duplicating them. This is a
-// DELIBERATE intra-package cycle (generate.ts imports the error classes from
-// here): every binding below is consumed lazily inside function bodies, and
-// generate.ts never touches this module's exports at module-evaluation time,
-// so both load orders resolve cleanly.
-import { isAbortLikeError, isDeltaCallbackError, findTimeoutError, errorMessage } from './generate';
-// C3.2 W3：BudgetExceededError 物理落位 budgetGate.ts（零 import 模块——本文件与
-// usageSink.ts 两消费链都挂得住，不再加深 errors↔generate 既有环）；此处转出保持
-// 「错误类从 errors.ts 出口」的调用方视角。
-import { BudgetExceededError } from './budgetGate';
-export { BudgetExceededError, budgetExceededMessage } from './budgetGate';
+import {
+  isLocationUnsupportedModelError,
+  isModelUnavailableSignal,
+} from '@closure/shared-contracts';
+import { isDeltaCallbackError } from './deltaCallbackErrors';
 
 export class ProtocolHttpError extends Error {
   readonly status: number;
@@ -66,17 +58,24 @@ export class ProtocolTimeoutError extends Error {
 export class StreamInterruptedError extends ProtocolHttpError {
   readonly accumulatedText: string;
   readonly accumulatedReasoning?: string;
+  /** True when interruption occurred during an uncommitted pure-text draft with zero tool side effects. */
+  readonly recoverableDraft: boolean;
+  readonly hadToolCalls: boolean;
   constructor(details: {
     message: string;
     accumulatedText: string;
     accumulatedReasoning?: string;
     status?: number;
     bodyExcerpt?: string;
+    recoverableDraft?: boolean;
+    hadToolCalls?: boolean;
   }) {
     super(details.message, details.status ?? 502, details.bodyExcerpt);
     this.name = 'StreamInterruptedError';
     this.accumulatedText = details.accumulatedText;
     this.accumulatedReasoning = details.accumulatedReasoning;
+    this.recoverableDraft = details.recoverableDraft === true;
+    this.hadToolCalls = details.hadToolCalls === true;
   }
 }
 
@@ -114,6 +113,14 @@ export function isContextOverflowError(err: unknown): boolean {
   );
 }
 
+export function isLocationUnsupportedProtocolError(err: unknown): boolean {
+  if (isLocationUnsupportedModelError(err)) return true;
+  if (err instanceof ProtocolHttpError && typeof err.bodyExcerpt === 'string') {
+    return isLocationUnsupportedModelError(err.bodyExcerpt);
+  }
+  return false;
+}
+
 export class ProtocolNotImplementedError extends Error {
   constructor(message: string) {
     super(message);
@@ -149,20 +156,29 @@ export class CircuitOpenError extends Error {
 /** Failure family for {@link classifyGenerationFailure} (design §3 table). */
 export type FallbackFailureKind =
   // fallback-ELIGIBLE families — a different model may succeed
-  | 'auth'       // ProtocolHttpError 401/403
-  | 'quota'      // ProtocolHttpError 429/402 (quota/payment)
-  | 'timeout'    // ProtocolHttpError 408 / ProtocolTimeoutError (incl. agy print-timeout, first-event windows)
-  | 'server'     // ProtocolHttpError ≥500 (incl. agy crash / terminal ERROR mapped to 502 by 子1)
-  | 'network'    // fetch TypeError family (fetch failed / ECONNREFUSED / ETIMEDOUT / ECONNRESET / EPROTO / EAI_AGAIN)
+  | 'auth' // ProtocolHttpError 401/403
+  | 'quota' // ProtocolHttpError 429/402 (quota/payment)
+  | 'timeout' // ProtocolHttpError 408 / ProtocolTimeoutError (incl. agy print-timeout, first-event windows)
+  | 'server' // ProtocolHttpError ≥500 (incl. agy crash / terminal ERROR mapped to 502 by 子1)
+  | 'network' // fetch TypeError family (fetch failed / ECONNREFUSED / ETIMEDOUT / ECONNRESET / EPROTO / EAI_AGAIN)
   // fallback-INELIGIBLE families — request-intrinsic or already-visible failures
-  | 'overflow'   // context-window overflow — runLoop compaction is the remedy (never burn the chain)
-  | 'schema'     // ProtocolSchemaError / ProtocolCapabilityError / ProtocolNotImplementedError (request/config malformation; agy invalid model lands here via 子1)
+  | 'overflow' // context-window overflow — runLoop compaction is the remedy (never burn the chain)
+  | 'schema' // ProtocolSchemaError / ProtocolCapabilityError / ProtocolNotImplementedError (request/config malformation; agy invalid model lands here via 子1)
   | 'circuit-open' // CircuitOpenError — the gateway's own breaker refused the call locally; cooldown wait is the remedy (never burn the chain)
-  | 'budget'     // BudgetExceededError — monthly hard-cap refusal issued locally before any request; account-level, no model rescues it (never burn the chain)
-  | 'interrupted'// StreamInterruptedError — content already flowed, "never retried" red line
-  | 'abort'      // user cancellation — not a failure
-  | 'program'    // onDelta consumer throw (generate.ts WeakSet tagging)
-  | 'other';     // unknown — conservative direct throw
+  | 'budget' // Historical ledger error_kind value (text LLM monthly budget gate removed in 0.5.0 Wave A1)
+  | 'interrupted' // StreamInterruptedError — ineligible by default; controlled recoverableDraft allows draft rollback
+  | 'refusal' // TavernRefusalInterceptedError — controlled refusal recovery when uncommitted draft
+  | 'safety_refusal' // AntigravityAcpStopError(stopReason='refusal') — protocol-level safety refusal
+  | 'abort' // user cancellation — not a failure
+  | 'program' // onDelta consumer throw (generate.ts WeakSet tagging)
+  | 'other'; // unknown — conservative direct throw
+
+export interface ClassifyGenerationFailureOptions {
+  /** Allow controlled recovery for uncommitted pure-text draft interruption. */
+  readonly allowRecoverableDraftRollback?: boolean;
+  /** Allow controlled refusal fallback for refusal errors (defaults to true unless disabled). */
+  readonly allowRefusalFallback?: boolean;
+}
 
 export type GenerationFailureClassification = {
   /** True = the gateway fallback loop may advance to the next chain entry. */
@@ -175,7 +191,34 @@ export type GenerationFailureClassification = {
 /** Cap for the reason excerpt — the full message lives on the original error. */
 const FAILURE_REASON_CHAR_CAP = 300;
 
-const NETWORK_ERROR_SIGNATURES = /fetch failed|ECONNREFUSED|ETIMEDOUT|ECONNRESET|EPROTO|EAI_AGAIN|connect timeout/i;
+const NETWORK_ERROR_SIGNATURES =
+  /fetch failed|ECONNREFUSED|ETIMEDOUT|ECONNRESET|EPROTO|EAI_AGAIN|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|ECONNABORTED|socket hang up|ERR_NETWORK|connect timeout|cli-acp-network-issue/i;
+const CLI_ACP_QUOTA_RE = /cli-acp-(?:credits-exhausted|quota-reached)/i;
+const CLI_ACP_AUTH_RE = /cli-acp-(?:account-disabled|verification-required)/i;
+const CLI_ACP_SERVER_RE =
+  /cli-acp-(?:server-overloaded|agent-execution-terminated|empty-degenerated-turn)/i;
+const CLI_ACP_TIMEOUT_RE = /cli-acp-[a-z0-9-]*timeout/i;
+
+function errorSignalText(err: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = err;
+  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === 'string' && code) parts.push(code);
+    if (current.message) parts.push(current.message);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return parts.join(' ');
+}
+
+function isTimeoutNameError(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
+    if (current.name === 'TimeoutError') return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
 
 /**
  * Network-family predicate (design §3): fetch surfaces transport failures as
@@ -187,6 +230,8 @@ function isNetworkFamilyError(err: unknown): boolean {
   let current: unknown = err;
   for (let depth = 0; current instanceof Error && depth < 5; depth++) {
     if (current.name === 'ConnectTimeoutError') return true;
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === 'string' && NETWORK_ERROR_SIGNATURES.test(code)) return true;
     if (NETWORK_ERROR_SIGNATURES.test(current.message)) return true;
     current = (current as { cause?: unknown }).cause;
   }
@@ -195,14 +240,21 @@ function isNetworkFamilyError(err: unknown): boolean {
 
 function failureReason(kind: FallbackFailureKind, err: unknown): string {
   const detail =
-    err instanceof ProtocolHttpError ? `HTTP ${err.status}: ${errorMessage(err)}` : errorMessage(err);
-  const capped = detail.length > FAILURE_REASON_CHAR_CAP
-    ? `${detail.slice(0, FAILURE_REASON_CHAR_CAP)}…(+${detail.length - FAILURE_REASON_CHAR_CAP} chars)`
-    : detail;
+    err instanceof ProtocolHttpError
+      ? `HTTP ${err.status}: ${errorMessage(err)}`
+      : errorMessage(err);
+  const capped =
+    detail.length > FAILURE_REASON_CHAR_CAP
+      ? `${detail.slice(0, FAILURE_REASON_CHAR_CAP)}…(+${detail.length - FAILURE_REASON_CHAR_CAP} chars)`
+      : detail;
   return `${kind}: ${capped}`;
 }
 
-function classification(kind: FallbackFailureKind, eligible: boolean, err: unknown): GenerationFailureClassification {
+function classification(
+  kind: FallbackFailureKind,
+  eligible: boolean,
+  err: unknown,
+): GenerationFailureClassification {
   return { eligible, kind, reason: failureReason(kind, err) };
 }
 
@@ -227,7 +279,58 @@ function classification(kind: FallbackFailureKind, eligible: boolean, err: unkno
  * are ProtocolHttpError subclasses — overflow must beat the 4xx row, interrupted
  * must beat the ≥500 row), and abort shapes never masquerade as server errors.
  */
-export function classifyGenerationFailure(err: unknown): GenerationFailureClassification {
+function classifyTavernBridgeError(err: unknown): GenerationFailureClassification | undefined {
+  if (!(err instanceof Error) || err.name !== 'TavernBridgeError') return undefined;
+  const rec = err as { code?: unknown; httpStatus?: unknown };
+  const code = typeof rec.code === 'string' ? rec.code : '';
+  if (code === 'aborted') return classification('abort', false, err);
+  if (
+    code === 'showcase-blocked' ||
+    code === 'track-denied' ||
+    code === 'secret-leak-blocked' ||
+    code === 'invalid-body'
+  ) {
+    return classification('other', false, err);
+  }
+  if (code === 'lane-timeout') return classification('timeout', true, err);
+  if (code === 'upstream-network-error') return classification('network', true, err);
+  if (code === 'lane-failed') return classification('server', true, err);
+  if (code === 'upstream-http-error') {
+    const status =
+      typeof rec.httpStatus === 'number' && Number.isFinite(rec.httpStatus)
+        ? rec.httpStatus
+        : undefined;
+    if (status === 401 || status === 403) return classification('auth', true, err);
+    if (status === 429 || status === 402) return classification('quota', true, err);
+    if (status === 408) return classification('timeout', true, err);
+    if (status === undefined || status >= 500) return classification('server', true, err);
+    if (isLocationUnsupportedProtocolError(err)) {
+      return { eligible: true, kind: 'network', reason: 'location-unsupported' };
+    }
+    if (isModelUnavailableSignal(err)) return classification('server', true, err);
+    return classification('other', false, err);
+  }
+  return undefined;
+}
+
+function isTavernRefusalInterceptedErrorLike(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    err.name === 'TavernRefusalInterceptedError' ||
+    (err as { code?: unknown }).code === 'tavern-refusal-intercepted'
+  );
+}
+
+function isAntigravityAcpRefusalStopErrorLike(err: unknown): boolean {
+  if (!(err instanceof Error) || err.name !== 'AntigravityAcpStopError') return false;
+  const stopReason = (err as { stopReason?: unknown }).stopReason;
+  return typeof stopReason === 'string' && stopReason.trim().toLowerCase() === 'refusal';
+}
+
+export function classifyGenerationFailure(
+  err: unknown,
+  options?: ClassifyGenerationFailureOptions,
+): GenerationFailureClassification {
   // Program errors (onDelta consumer throw): consumer bugs, never stream
   // failures — classified ahead of everything (the WeakSet tag is authoritative).
   if (isDeltaCallbackError(err)) return classification('program', false, err);
@@ -235,10 +338,32 @@ export function classifyGenerationFailure(err: unknown): GenerationFailureClassi
   // path intact — runLoop's compaction retry is the remedy, cross-window rescue
   // deliberately does not burn the chain.
   if (isContextOverflowError(err)) return classification('overflow', false, err);
-  // Interrupted stream: content already flowed to the user — never retried,
-  // never silently regenerated on another model (double-insurance with the
-  // gateway's producedDelta gate).
-  if (err instanceof StreamInterruptedError) return classification('interrupted', false, err);
+  // Interrupted stream: ineligible by default when partial output is committed;
+  // controlled recoverableDraft (zero tool calls, uncommitted draft) allows rollback/fallback.
+  if (err instanceof StreamInterruptedError) {
+    const canRecover =
+      !err.hadToolCalls && err.recoverableDraft && options?.allowRecoverableDraftRollback !== false;
+    return classification('interrupted', canRecover, err);
+  }
+  // Controlled recovery for tavern refusal interception (uncommitted pure-text draft).
+  if (isTavernRefusalInterceptedErrorLike(err)) {
+    const eligible =
+      options?.allowRefusalFallback !== undefined
+        ? options.allowRefusalFallback
+        : options?.allowRecoverableDraftRollback !== false;
+    return classification('refusal', eligible, err);
+  }
+  // Protocol-level Antigravity ACP refusal stop.
+  if (isAntigravityAcpRefusalStopErrorLike(err)) {
+    const eligible =
+      options?.allowRefusalFallback !== undefined
+        ? options.allowRefusalFallback
+        : options?.allowRecoverableDraftRollback !== false;
+    return classification('safety_refusal', eligible, err);
+  }
+  // Controlled recovery for tavern bridge transport/lane faults (security/abort stay Fail-Closed).
+  const bridgeClassification = classifyTavernBridgeError(err);
+  if (bridgeClassification) return bridgeClassification;
   // Abort family: user cancellation is not a failure.
   if (isAbortLikeError(err)) return classification('abort', false, err);
   // Schema / capability family: request or config malformation — same death on
@@ -255,15 +380,23 @@ export function classifyGenerationFailure(err: unknown): GenerationFailureClassi
   // breaker either; it is simply never eligible (waiting out the cooldown is the
   // only remedy).
   if (err instanceof CircuitOpenError) return classification('circuit-open', false, err);
-  // Monthly-budget refusal (C3.2 W3): another LOCAL verdict issued before any request
-  // went out — account-level, so switching models cannot rescue it and the chain must
-  // not burn (the blocked call has already been ledgered as a 'budget' failure row).
-  if (err instanceof BudgetExceededError) return classification('budget', false, err);
+  // Loop safety: an already-exhausted chain error is terminal and must not re-enter as eligible.
+  if (err instanceof FallbackChainExhaustedError) return classification('other', false, err);
   // Timeouts (direct or wrapped in a cause chain by the AI SDK) — per-model
   // liveness facts, eligible on BOTH lanes (open item A verdict: each attempt
   // stays individually bounded, the no-unbounded-wait red line holds).
-  if (err instanceof ProtocolTimeoutError || findTimeoutError(err) !== undefined) {
+  if (
+    err instanceof ProtocolTimeoutError ||
+    findTimeoutError(err) !== undefined ||
+    isTimeoutNameError(err)
+  ) {
     return classification('timeout', true, err);
+  }
+  // Regional / proxy-node precondition block (HTTP 400 FAILED_PRECONDITION: User location is not
+  // supported or cli-acp-location-unsupported): retryable on the single model and eligible for
+  // fallback-chain advancement once retries exhaust (ordinary 4xx below stays ineligible).
+  if (isLocationUnsupportedProtocolError(err)) {
+    return { eligible: true, kind: 'network', reason: 'location-unsupported' };
   }
   // HTTP statuses.
   if (err instanceof ProtocolHttpError) {
@@ -271,8 +404,18 @@ export function classifyGenerationFailure(err: unknown): GenerationFailureClassi
     if (err.status === 429 || err.status === 402) return classification('quota', true, err);
     if (err.status === 408) return classification('timeout', true, err);
     if (err.status >= 500) return classification('server', true, err);
+    if (isModelUnavailableSignal(err)) return classification('server', true, err);
     // Other 4xx: request-shaped — a different model dies the same death.
     return classification('other', false, err);
+  }
+  // Structured CLI ACP terminal codes surfaced outside ProtocolHttpError.
+  const signalText = errorSignalText(err);
+  if (signalText) {
+    if (CLI_ACP_QUOTA_RE.test(signalText)) return classification('quota', true, err);
+    if (CLI_ACP_AUTH_RE.test(signalText)) return classification('auth', true, err);
+    if (CLI_ACP_TIMEOUT_RE.test(signalText)) return classification('timeout', true, err);
+    if (CLI_ACP_SERVER_RE.test(signalText)) return classification('server', true, err);
+    if (isModelUnavailableSignal(signalText)) return classification('server', true, err);
   }
   // Network family (raw fetch transport failures).
   if (isNetworkFamilyError(err)) return classification('network', true, err);
@@ -307,4 +450,29 @@ export class FallbackChainExhaustedError extends Error {
     this.name = 'FallbackChainExhaustedError';
     this.attempts = attempts;
   }
+}
+
+export function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (err instanceof Error && err.name === 'AbortError') return true;
+  return signal !== undefined && err === signal.reason;
+}
+
+/**
+ * Locate a `ProtocolTimeoutError` anywhere in an error's cause chain. The AI
+ * SDK may wrap the fetch abort reason (our connect-timeout error) before it
+ * reaches the consumer, and timeouts must never degrade to the unbounded
+ * non-streaming fallback (#50).
+ */
+export function findTimeoutError(err: unknown): ProtocolTimeoutError | undefined {
+  let current: unknown = err;
+  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
+    if (current instanceof ProtocolTimeoutError) return current;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }

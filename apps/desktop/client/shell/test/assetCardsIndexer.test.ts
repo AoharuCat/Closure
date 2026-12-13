@@ -1,12 +1,15 @@
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { WORKSPACE_DIRECTORY_NAME, type ResolvedModel } from '@closure/shared-contracts';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is never
 // touched. Distinct dir from the other suites so they never collide.
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-asset-cards-indexer');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-asset-cards-indexer',
+);
 const PROJECT_DIR = path.join(TEST_HOME, 'my-project');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -36,10 +39,19 @@ import {
   materializeAssetCardBody,
   reindexAssetCards,
 } from '../main/db/assetCardsIndexer';
-import { EMBED_DIM, floatArrayToBuffer, getCurrentVecDim } from '../main/db/closureIndexer';
+import { EMBED_DIM, getCurrentVecDim } from '../main/db/closureIndexer';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
 import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import {
+  closeVectorIntegration,
+  installVectorIntegration,
+  hasCurrentVectorProjection,
+  VECTOR_POLICIES,
+} from '../main/db/vectorIntegration';
+import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createLocalResources } from '../main/runtime/localResources';
+import { allowPath } from '../main/ipc/pathGuard';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI; under plain-Node
 // vitest its ABI may not match, so the SQL integration suite skips (same gate as
@@ -83,14 +95,64 @@ function vec512(slot = 0): number[] {
   return v;
 }
 
+// Use the existing explicit provider owner and real Lance/SQLite publication.
+// Legacy ReindexDeps.embed no longer grants an indexing model.
+function installNumericProvider(embed: () => Promise<number[]>) {
+  const recipe = createRecipe({
+    mode: 'local',
+    selectionRevision: 'asset-cards-fixture',
+    dimension: 128,
+    build: {
+      transformers: '4.3.2',
+      ort: '1.31.1',
+      platform: 'win32',
+      arch: 'x64',
+      provider: 'cpu',
+      nativePayloadSha256: 'a'.repeat(64),
+    },
+  });
+  installVectorIntegration({
+    directory: path.join(TEST_HOME, 'lance'),
+    selectionRevision: 'asset-cards-fixture',
+    resources: createLocalResources(),
+    assertCurrent() {},
+    async unload() {},
+    provider: {
+      descriptor: describeEmbeddingRecipe(recipe),
+      async embed(context, inputs) {
+        const vectors = [];
+        for (let index = 0; index < inputs.length; index++)
+          vectors.push((await embed()).slice(0, recipe.dimension));
+        return {
+          projectId: context.projectId,
+          requestId: context.requestId,
+          indexGeneration: context.indexGeneration,
+          selectionRevision: context.selectionRevision,
+          recipe,
+          vectors,
+        };
+      },
+    },
+  });
+  return recipe;
+}
+
 /** Build + persist a project.yaml with the given asset_cards, register it so
  *  getProject(path) resolves a registry projectId (the namespace query_story uses). */
 async function seedProject(cards: unknown[]): Promise<string> {
-  const { saveProject } = await import('@orison/desktop-local-bff');
+  const { saveProject } = await import('../main/sync');
   mkdirSync(PROJECT_DIR, { recursive: true });
+  allowPath(PROJECT_DIR);
   const now = new Date().toISOString();
   saveProject(PROJECT_DIR, {
-    meta: { id: 'uuid-test', name: 'Test', type: 'novel', version: 1, created_at: now, updated_at: now },
+    meta: {
+      id: 'uuid-test',
+      name: 'Test',
+      type: 'novel',
+      version: 1,
+      created_at: now,
+      updated_at: now,
+    },
     storyboard: { shots: [] },
     asset_cards: cards as never,
   } as never);
@@ -106,7 +168,7 @@ async function seedProject(cards: unknown[]): Promise<string> {
 
 // ── materializeAssetCardBody pure-logic tests (RUN under plain vitest, no DB) ──
 describe('materializeAssetCardBody (pure, Story 2.7 R3)', () => {
-  it('flattens a character card: name + summary + basics.aliases + typed fields + details + tags', () => {
+  it('preserves a character card as canonical JSON, including aliases, typed fields, details and tags', () => {
     const body = materializeAssetCardBody({
       id: 'c1',
       type: 'character',
@@ -120,7 +182,7 @@ describe('materializeAssetCardBody (pure, Story 2.7 R3)', () => {
     // headline
     expect(body).toContain('德克萨斯');
     expect(body).toContain('罗德岛干员');
-    // aliases flattened (entity-search discoverable)
+    // aliases remain searchable in the JSON representation
     expect(body).toContain('德狗子');
     expect(body).toContain('Texas');
     // typed scalar fields
@@ -130,16 +192,15 @@ describe('materializeAssetCardBody (pure, Story 2.7 R3)', () => {
     expect(body).toContain('寡言');
     // customFields (details)
     expect(body).toContain('喜欢甜品');
-    // tags joined as a labeled free-text line
-    expect(body).toContain('标签：核心 / 前期');
+    expect(JSON.parse(body).tags).toEqual(['核心', '前期']);
   });
 
-  it('minimal card (id+type+name) → body is just the name (missing fields tolerated)', () => {
+  it('keeps minimal card identity and type in the canonical body without injecting defaults', () => {
     const body = materializeAssetCardBody({ id: 'c1', type: 'rule', name: '魔法守恒' } as never);
-    expect(body).toBe('魔法守恒');
+    expect(body).toBe('{"id":"c1","name":"魔法守恒","type":"rule"}');
   });
 
-  it('skips empty / null / undefined leaves (no blank lines, no "undefined")', () => {
+  it('preserves empty authored fields in JSON instead of dropping their structure', () => {
     const body = materializeAssetCardBody({
       id: 'c2',
       type: 'location',
@@ -152,11 +213,15 @@ describe('materializeAssetCardBody (pure, Story 2.7 R3)', () => {
     expect(body).toContain('大型城市');
     expect(body).toContain('灰蓝');
     expect(body).not.toContain('undefined');
-    // no blank lines (empty arrays / strings dropped)
+    expect(JSON.parse(body)).toMatchObject({
+      summary: '',
+      basics: { aliases: [] },
+      environment: { moodKeywords: [] },
+    });
     expect(body.split('\n')).not.toContain('');
   });
 
-  it('flattens nested objects recursively (golden_finger limitations hard limit)', () => {
+  it('retains nested objects (golden_finger limitations hard limit)', () => {
     const body = materializeAssetCardBody({
       id: 'gf1',
       type: 'golden_finger',
@@ -167,7 +232,7 @@ describe('materializeAssetCardBody (pure, Story 2.7 R3)', () => {
     expect(body).toContain('每日三次');
   });
 
-  it('boolean + number leaves are stringified (golden_finger.basics.unique)', () => {
+  it('preserves primitive types (golden_finger.basics.unique)', () => {
     const body = materializeAssetCardBody({
       id: 'gf2',
       type: 'golden_finger',
@@ -175,6 +240,7 @@ describe('materializeAssetCardBody (pure, Story 2.7 R3)', () => {
       basics: { unique: true, awakeningTime: '第三章' },
     } as never);
     expect(body).toContain('true');
+    expect(JSON.parse(body).basics.unique).toBe(true);
     expect(body).toContain('第三章');
   });
 
@@ -188,23 +254,23 @@ describe('materializeAssetCardBody (pure, Story 2.7 R3)', () => {
 describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', () => {
   beforeAll(clean);
   afterAll(clean);
+  afterEach(async () => {
+    await closeVectorIntegration();
+  });
 
-  it('writes closure_entry (entry_type=card.type, source_kind=setting_card) + entry_fts + entry_vec', async () => {
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+  it('writes the canonical card, FTS and a qualified vector projection through the explicit owner', async () => {
+    mkdirSync(path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'data'), { recursive: true });
     const db = getDb();
-    const vecAvailable = isSqliteVecAvailable();
     const projectPath = await seedProject([
       { id: 'card-A', type: 'character', name: 'Ranger', summary: 'texas ranger silent hunter' },
     ]);
 
     let embedCalls = 0;
-    const { reindexed, orphaned } = await reindexAssetCards(projectPath, {
-      resolveModel: () => stubModel(),
-      embed: async () => {
-        embedCalls++;
-        return vec1024();
-      },
+    const recipe = installNumericProvider(async () => {
+      embedCalls++;
+      return vec1024();
     });
+    const { reindexed, orphaned } = await reindexAssetCards(projectPath);
     expect(reindexed).toBe(1);
     expect(orphaned).toBe(0);
     expect(embedCalls).toBe(1);
@@ -214,8 +280,13 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
         'SELECT entry_type, source_kind, name, body_text, content_hash, model, dim FROM closure_entry WHERE entry_id=?',
       )
       .get('card-A') as {
-      entry_type: string; source_kind: string; name: string; body_text: string;
-      content_hash: string; model: string | null; dim: number | null;
+      entry_type: string;
+      source_kind: string;
+      name: string;
+      body_text: string;
+      content_hash: string;
+      model: string | null;
+      dim: number | null;
     };
     expect(entry.entry_type).toBe('character');
     expect(entry.source_kind).toBe('setting_card');
@@ -223,8 +294,8 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
     expect(entry.body_text).toContain('Ranger');
     expect(entry.body_text).toContain('texas ranger');
     expect(entry.content_hash.length).toBe(64); // sha256 hex
-    expect(entry.model).toBe('text-embedding-3-test');
-    expect(entry.dim).toBe(EMBED_DIM);
+    expect(entry.model).toBe(recipe.model);
+    expect(entry.dim).toBe(recipe.dimension);
 
     // entry_fts MATCH finds a body-only term (proves AFTER INSERT trigger). Use a
     // 6-char ASCII term (trigram tokenizer needs 3+ chars).
@@ -233,26 +304,12 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
       .all('silent') as { entry_id: string }[];
     expect(ftsHits.map((h) => h.entry_id)).toContain('card-A');
 
-    if (vecAvailable) {
-      const projectIdRow = db
-        .prepare('SELECT project_id FROM closure_entry WHERE entry_id=?')
-        .get('card-A') as { project_id: string };
-      const rows = db
-        .prepare(
-          `SELECT entry_id, distance FROM entry_vec WHERE project_id = ? AND embedding MATCH ? AND k = 1 ORDER BY distance`,
-        )
-        .all(projectIdRow.project_id, floatArrayToBuffer(vec1024())) as { entry_id: string; distance: number }[];
-      // KNN finds the card by its vector (project_id scoping works regardless of
-      // the specific registry id).
-      expect(rows.map((r) => r.entry_id)).toContain('card-A');
-    }
+    expect(await hasCurrentVectorProjection('entry', 'card-A', VECTOR_POLICIES.cards)).toBe(true);
   });
 
   it('projectId is the REGISTRY id (query_story namespace), not project.yaml meta.id', async () => {
     const db = getDb();
-    const projectPath = await seedProject([
-      { id: 'card-idns', type: 'location', name: 'Lungmen' },
-    ]);
+    const projectPath = await seedProject([{ id: 'card-idns', type: 'location', name: 'Lungmen' }]);
     await reindexAssetCards(projectPath, {
       resolveModel: () => null, // FTS-only, no embed needed for this assertion
       embed: async () => vec1024(),
@@ -271,16 +328,13 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
       { id: 'card-skip', type: 'prop', name: '打火机', summary: '银色打火机' },
     ]);
     let embedCalls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embed: async () => {
-        embedCalls++;
-        return vec1024();
-      },
-    };
-    await reindexAssetCards(projectPath, deps);
+    installNumericProvider(async () => {
+      embedCalls++;
+      return vec1024();
+    });
+    await reindexAssetCards(projectPath);
     expect(embedCalls).toBe(1);
-    await reindexAssetCards(projectPath, deps); // unchanged → skip
+    await reindexAssetCards(projectPath); // unchanged → skip
     expect(embedCalls).toBe(1);
   });
 
@@ -295,7 +349,11 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
     });
     const entry = db
       .prepare('SELECT model, dim, content_hash FROM closure_entry WHERE entry_id=?')
-      .get('card-nomodel') as { model: string | null; dim: number | null; content_hash: string | null };
+      .get('card-nomodel') as {
+      model: string | null;
+      dim: number | null;
+      content_hash: string | null;
+    };
     expect(entry.model).toBeNull();
     expect(entry.dim).toBeNull();
     expect(entry.content_hash).toBeNull(); // pending_embed
@@ -321,10 +379,17 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
     ).toBeDefined();
 
     // Re-save yaml with only card-keep (card-del deleted).
-    const { saveProject } = await import('@orison/desktop-local-bff');
+    const { saveProject } = await import('../main/sync');
     const now = new Date().toISOString();
     saveProject(projectPath, {
-      meta: { id: 'uuid-test', name: 'Test', type: 'novel', version: 1, created_at: now, updated_at: now },
+      meta: {
+        id: 'uuid-test',
+        name: 'Test',
+        type: 'novel',
+        version: 1,
+        created_at: now,
+        updated_at: now,
+      },
       storyboard: { shots: [] },
       asset_cards: [{ id: 'card-keep', type: 'organization', name: 'RhodesIsland' }] as never,
     } as never);
@@ -348,7 +413,10 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
       { id: 'card-coexist', type: 'visual_motif', name: '红色围巾' },
     ]);
     // Run reindexAssetCards once so card-coexist lands + we know its project_id.
-    await reindexAssetCards(projectPath, { resolveModel: () => null, embed: async () => vec1024() });
+    await reindexAssetCards(projectPath, {
+      resolveModel: () => null,
+      embed: async () => vec1024(),
+    });
     const row = db
       .prepare('SELECT project_id FROM closure_entry WHERE entry_id=?')
       .get('card-coexist') as { project_id: string };
@@ -359,7 +427,10 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
        VALUES (?, ?, 'character', 'asset_card', 'proj-asset', 'should survive')`,
     ).run('proj-asset-X', row.project_id);
 
-    await reindexAssetCards(projectPath, { resolveModel: () => null, embed: async () => vec1024() });
+    await reindexAssetCards(projectPath, {
+      resolveModel: () => null,
+      embed: async () => vec1024(),
+    });
 
     // The project_assets row survives — orphan cleanup only touches source_kind='setting_card'.
     const survivor = db
@@ -372,18 +443,28 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
     // Write a project.yaml but do NOT call ensureProject. getProject(path) returns
     // undefined → reindexAssetCards skips (cards would be unqueryable without a
     // registry id).
-    const { saveProject } = await import('@orison/desktop-local-bff');
+    const { saveProject } = await import('../main/sync');
     const unregisteredDir = path.join(TEST_HOME, 'unregistered');
     mkdirSync(unregisteredDir, { recursive: true });
     const now = new Date().toISOString();
     saveProject(unregisteredDir, {
-      meta: { id: 'uuid-unreg', name: 'Unreg', type: 'novel', version: 1, created_at: now, updated_at: now },
+      meta: {
+        id: 'uuid-unreg',
+        name: 'Unreg',
+        type: 'novel',
+        version: 1,
+        created_at: now,
+        updated_at: now,
+      },
       storyboard: { shots: [] },
       asset_cards: [{ id: 'card-unreg', type: 'character', name: 'Ghost' }] as never,
     } as never);
 
     await expect(
-      reindexAssetCards(unregisteredDir, { resolveModel: () => null, embed: async () => vec1024() }),
+      reindexAssetCards(unregisteredDir, {
+        resolveModel: () => null,
+        embed: async () => vec1024(),
+      }),
     ).resolves.toEqual({ reindexed: 0, orphaned: 0 });
   });
 
@@ -392,10 +473,8 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
     const projectPath = await seedProject([
       { id: 'card-f1', type: 'prop', name: '打火机', summary: '银色打火机' },
     ]);
-    const deps = {
-      resolveModel: () => stubModel(),
-      embed: async () => vec1024(),
-    };
+    installNumericProvider(async () => vec1024());
+    const deps = {};
     // First call: card has no prior hash -> written -> reindexed=1.
     const r1 = await reindexAssetCards(projectPath, deps);
     expect(r1.reindexed).toBe(1);
@@ -456,27 +535,23 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
     ]);
     let activeEmbeds = 0;
     let maxConcurrent = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embed: async () => {
-        activeEmbeds++;
-        maxConcurrent = Math.max(maxConcurrent, activeEmbeds);
-        await new Promise((r) => setTimeout(r, 10));
-        activeEmbeds--;
-        return vec1024();
-      },
-    };
+    installNumericProvider(async () => {
+      activeEmbeds++;
+      maxConcurrent = Math.max(maxConcurrent, activeEmbeds);
+      await new Promise((r) => setTimeout(r, 10));
+      activeEmbeds--;
+      return vec1024();
+    });
     // Fire two concurrent reindexes (force=true so both embed, not hash-skip).
     await Promise.all([
-      reindexAssetCards(projectPath, { ...deps, force: true }),
-      reindexAssetCards(projectPath, { ...deps, force: true }),
+      reindexAssetCards(projectPath, { force: true }),
+      reindexAssetCards(projectPath, { force: true }),
     ]);
     // Serialized: no overlapping embed calls (also honors the API-concurrency guard).
     expect(maxConcurrent).toBe(1);
   });
 
-  // ── F8 (EDGE-4): duplicate card ids -> last-wins (ON CONFLICT), warned (not silent) ──
-  it('F8: duplicate card ids in yaml -> last-wins survivor, single row', async () => {
+  it('duplicate card ids cannot publish an ambiguous canonical source span', async () => {
     const db = getDb();
     const projectPath = await seedProject([
       { id: 'dup-id', type: 'character', name: 'First Card' },
@@ -486,16 +561,10 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
       resolveModel: () => null,
       embed: async () => vec1024(),
     });
-    // ON CONFLICT last-wins: the second card's name is the survivor.
-    const row = db
-      .prepare('SELECT name FROM closure_entry WHERE entry_id=?')
-      .get('dup-id') as { name: string };
-    expect(row.name).toBe('Second Card');
-    // Deduped to a single row (not two).
     const count = db
       .prepare('SELECT COUNT(*) AS n FROM closure_entry WHERE entry_id=?')
       .get('dup-id') as { n: number };
-    expect(count.n).toBe(1);
+    expect(count.n).toBe(0);
   });
 
   // ── F9 (EDGE-5): card.id colliding with a project_assets row -> skip, not clobber ──
@@ -532,88 +601,126 @@ describe.skipIf(!sqliteUsable)('reindexAssetCards DB integration (Story 2.7)', (
 });
 
 // ── Story 8.7 S4：status 物化 + 卡类单 #body 向量 ──
-describe.skipIf(!sqliteUsable)('reindexAssetCards Story 8.7 S4 (status materialization / single #body vector)', () => {
-  beforeAll(clean);
-  afterAll(clean);
+describe.skipIf(!sqliteUsable)(
+  'reindexAssetCards Story 8.7 S4 (status materialization / single #body vector)',
+  () => {
+    beforeAll(clean);
+    afterAll(clean);
 
-  it('status is materialized into closure_entry (card schema default draft)', async () => {
-    const db = getDb();
-    const projectPath = await seedProject([
-      { id: 'card-st1', type: 'character', name: 'Status Default' },
-      { id: 'card-st2', type: 'character', name: 'Status Explicit', status: 'deprecated' },
-    ]);
-    await reindexAssetCards(projectPath, { resolveModel: () => null, embed: async () => vec1024() });
-    const st1 = db.prepare('SELECT status FROM closure_entry WHERE entry_id=?').get('card-st1') as { status: string | null };
-    const st2 = db.prepare('SELECT status FROM closure_entry WHERE entry_id=?').get('card-st2') as { status: string | null };
-    // saveProject runs the schema (status defaults 'draft'); the indexer
-    // materializes it. Explicit status passes through.
-    expect(st1.status).toBe('draft');
-    expect(st2.status).toBe('deprecated');
-  });
-
-  it('a status-only edit reindexes (status is in the hash payload — no stale filter dimension)', async () => {
-    const db = getDb();
-    const projectPath = await seedProject([
-      { id: 'card-stflip', type: 'prop', name: 'Status Flip', summary: 'same body' },
-    ]);
-    await reindexAssetCards(projectPath, { resolveModel: () => null, embed: async () => vec1024() });
-    expect(
-      (db.prepare('SELECT status FROM closure_entry WHERE entry_id=?').get('card-stflip') as { status: string | null }).status,
-    ).toBe('draft');
-
-    // Re-save with ONLY the status changed (draft -> locked), body identical.
-    const { saveProject } = await import('@orison/desktop-local-bff');
-    const now = new Date().toISOString();
-    saveProject(projectPath, {
-      meta: { id: 'uuid-test', name: 'Test', type: 'novel', version: 1, created_at: now, updated_at: now },
-      storyboard: { shots: [] },
-      asset_cards: [
-        { id: 'card-stflip', type: 'prop', name: 'Status Flip', summary: 'same body', status: 'locked' },
-      ] as never,
-    } as never);
-    await reindexAssetCards(projectPath, { resolveModel: () => null, embed: async () => vec1024() });
-    expect(
-      (db.prepare('SELECT status FROM closure_entry WHERE entry_id=?').get('card-stflip') as { status: string | null }).status,
-    ).toBe('locked');
-  });
-
-  it('card-type entries write a SINGLE #body vector row (no identity redundancy)', async () => {
-    if (!isSqliteVecAvailable()) return; // vec0 gate
-    const db = getDb();
-    const projectPath = await seedProject([
-      { id: 'card-vec1', type: 'character', name: 'Vec Single', summary: 'texas ranger' },
-    ]);
-    let embedCalls = 0;
-    await reindexAssetCards(projectPath, {
-      resolveModel: () => stubModel(),
-      embed: async () => {
-        embedCalls++;
-        return vec1024();
-      },
+    it('status is materialized into closure_entry (card schema default draft)', async () => {
+      const db = getDb();
+      const projectPath = await seedProject([
+        { id: 'card-st1', type: 'character', name: 'Status Default' },
+        { id: 'card-st2', type: 'character', name: 'Status Explicit', status: 'deprecated' },
+      ]);
+      await reindexAssetCards(projectPath, {
+        resolveModel: () => null,
+        embed: async () => vec1024(),
+      });
+      const st1 = db
+        .prepare('SELECT status FROM closure_entry WHERE entry_id=?')
+        .get('card-st1') as { status: string | null };
+      const st2 = db
+        .prepare('SELECT status FROM closure_entry WHERE entry_id=?')
+        .get('card-st2') as { status: string | null };
+      // saveProject runs the schema (status defaults 'draft'); the indexer
+      // materializes it. Explicit status passes through.
+      expect(st1.status).toBe('draft');
+      expect(st2.status).toBe('deprecated');
     });
-    // Single embed (the materialized body already contains name+summary —
-    // design §1.3: an identity vector for cards is pure redundancy).
-    expect(embedCalls).toBe(1);
-    const rows = db
-      .prepare('SELECT vector_id, entry_id, vector_kind, status, visibility FROM entry_vec WHERE entry_id=?')
-      .all('card-vec1') as {
-      vector_id: string;
-      entry_id: string;
-      vector_kind: string;
-      status: string;
-      visibility: string;
-    }[];
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toEqual({
-      vector_id: 'card-vec1#body',
-      entry_id: 'card-vec1',
-      vector_kind: 'body',
-      // Story 8.3 CR-005: setting_card rows carry a REAL status (schema default
-      // 'draft' — the only source with one, 8.7 §1.2) + the 'known' literal,
-      // mirroring the closure_entry INSERT for KNN/belt agreement.
-      status: 'draft',
-      visibility: 'known',
-    });
-  });
-});
 
+    it('a status-only edit reindexes (status is in the hash payload — no stale filter dimension)', async () => {
+      const db = getDb();
+      const projectPath = await seedProject([
+        { id: 'card-stflip', type: 'prop', name: 'Status Flip', summary: 'same body' },
+      ]);
+      await reindexAssetCards(projectPath, {
+        resolveModel: () => null,
+        embed: async () => vec1024(),
+      });
+      expect(
+        (
+          db.prepare('SELECT status FROM closure_entry WHERE entry_id=?').get('card-stflip') as {
+            status: string | null;
+          }
+        ).status,
+      ).toBe('draft');
+
+      // Re-save with ONLY the status changed (draft -> locked), body identical.
+      const { saveProject } = await import('../main/sync');
+      const now = new Date().toISOString();
+      saveProject(projectPath, {
+        meta: {
+          id: 'uuid-test',
+          name: 'Test',
+          type: 'novel',
+          version: 1,
+          created_at: now,
+          updated_at: now,
+        },
+        storyboard: { shots: [] },
+        asset_cards: [
+          {
+            id: 'card-stflip',
+            type: 'prop',
+            name: 'Status Flip',
+            summary: 'same body',
+            status: 'locked',
+          },
+        ] as never,
+      } as never);
+      await reindexAssetCards(projectPath, {
+        resolveModel: () => null,
+        embed: async () => vec1024(),
+      });
+      expect(
+        (
+          db.prepare('SELECT status FROM closure_entry WHERE entry_id=?').get('card-stflip') as {
+            status: string | null;
+          }
+        ).status,
+      ).toBe('locked');
+    });
+
+    it('card-type entries write a SINGLE #body vector row (no identity redundancy)', async () => {
+      if (!isSqliteVecAvailable()) return; // vec0 gate
+      const db = getDb();
+      const projectPath = await seedProject([
+        { id: 'card-vec1', type: 'character', name: 'Vec Single', summary: 'texas ranger' },
+      ]);
+      let embedCalls = 0;
+      await reindexAssetCards(projectPath, {
+        resolveModel: () => stubModel(),
+        embed: async () => {
+          embedCalls++;
+          return vec1024();
+        },
+      });
+      // Single embed (the materialized body already contains name+summary —
+      // design §1.3: an identity vector for cards is pure redundancy).
+      expect(embedCalls).toBe(1);
+      const rows = db
+        .prepare(
+          'SELECT vector_id, entry_id, vector_kind, status, visibility FROM entry_vec WHERE entry_id=?',
+        )
+        .all('card-vec1') as {
+        vector_id: string;
+        entry_id: string;
+        vector_kind: string;
+        status: string;
+        visibility: string;
+      }[];
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toEqual({
+        vector_id: 'card-vec1#body',
+        entry_id: 'card-vec1',
+        vector_kind: 'body',
+        // Story 8.3 CR-005: setting_card rows carry a REAL status (schema default
+        // 'draft' — the only source with one, 8.7 §1.2) + the 'known' literal,
+        // mirroring the closure_entry INSERT for KNN/belt agreement.
+        status: 'draft',
+        visibility: 'known',
+      });
+    });
+  },
+);

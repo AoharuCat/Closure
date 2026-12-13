@@ -26,7 +26,10 @@ describe('breakerVerdict', () => {
 
   it('open：冷却期内 → open 且带精确剩余冷却', () => {
     const state = { failures: [], openedAt: T0 };
-    expect(breakerVerdict(state, T0 + 1)).toEqual({ kind: 'open', cooldownLeftMs: BREAKER_COOLDOWN_MS - 1 });
+    expect(breakerVerdict(state, T0 + 1)).toEqual({
+      kind: 'open',
+      cooldownLeftMs: BREAKER_COOLDOWN_MS - 1,
+    });
     expect(breakerVerdict(state, T0 + BREAKER_COOLDOWN_MS - 1)).toEqual({
       kind: 'open',
       cooldownLeftMs: 1,
@@ -36,7 +39,9 @@ describe('breakerVerdict', () => {
   it('half-open：冷却期满（恰好到点即满）→ half-open', () => {
     const state = { failures: [], openedAt: T0 };
     expect(breakerVerdict(state, T0 + BREAKER_COOLDOWN_MS)).toEqual({ kind: 'half-open' });
-    expect(breakerVerdict(state, T0 + BREAKER_COOLDOWN_MS + 999_999)).toEqual({ kind: 'half-open' });
+    expect(breakerVerdict(state, T0 + BREAKER_COOLDOWN_MS + 999_999)).toEqual({
+      kind: 'half-open',
+    });
   });
 });
 
@@ -128,7 +133,12 @@ describe('breakerVerdict — 时钟回拨（CR-11）', () => {
   it('回拨全程态迁移：open → 回拨判 half-open → 探针失败在回拨时刻重开 → 新冷却期内正确 open', () => {
     // T0 开断（阈值触发形态），随后时钟回拨 60s。
     let state: BreakerState = recordEligibleFailure(
-      { failures: Array.from({ length: BREAKER_THRESHOLD - 1 }, (_, i) => T0 - (BREAKER_THRESHOLD - 1 - i)) },
+      {
+        failures: Array.from(
+          { length: BREAKER_THRESHOLD - 1 },
+          (_, i) => T0 - (BREAKER_THRESHOLD - 1 - i),
+        ),
+      },
       T0,
     );
     expect(state.openedAt).toBe(T0);

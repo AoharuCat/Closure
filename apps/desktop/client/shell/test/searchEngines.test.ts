@@ -17,22 +17,16 @@ vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
 import {
   createBaiduHtmlAdapter,
-  createBingHtmlAdapter,
-  createDdgHtmlAdapter,
   createSearxngAdapter,
-  createAnysearchAdapter,
   createBochaAdapter,
-  createTavilyAdapter,
+  decodeBingUrl,
   extractCookiePair,
   looksLikeBaiduCaptcha,
-  looksLikeBingCaptcha,
   parseBaiduHtml,
   parseBingHtml,
   parseBochaJson,
   parseDdgHtml,
   parseSearxngJson,
-  parseTavilyJson,
-  parseAnysearchJson,
   unwrapDdgRedirect,
   EngineUnavailableError,
   netEngineFetch,
@@ -51,9 +45,10 @@ function res(text: string, init: Partial<EngineFetchResult> = {}): EngineFetchRe
 }
 
 /** Recording fetcher: routes by URL substring; unmatched URLs throw (network). */
-function makeFetcher(
-  routes: Record<string, EngineFetchResult | Error>,
-): { fetcher: EngineFetcher; calls: { url: string; init?: EngineFetchInit; opts?: EngineFetchOpts }[] } {
+function makeFetcher(routes: Record<string, EngineFetchResult | Error>): {
+  fetcher: EngineFetcher;
+  calls: { url: string; init?: EngineFetchInit; opts?: EngineFetchOpts }[];
+} {
   const calls: { url: string; init?: EngineFetchInit; opts?: EngineFetchOpts }[] = [];
   return {
     calls,
@@ -92,11 +87,11 @@ const BAIDU_HTML = `<html><body><div id="content_left">
 <div class="c-container new-pmd"><h3><a href="http://www.baidu.com/link?url=jkl">无 result 类的块</a></h3></div>
 </div></body></html>`;
 
-const BAIDU_CAPTCHA_HTML = '<html><body><div class="passMod_dialog-wrapper"><div>百度安全验证</div></div></body></html>';
+const BAIDU_CAPTCHA_HTML =
+  '<html><body><div class="passMod_dialog-wrapper"><div>百度安全验证</div></div></body></html>';
 
-const BAIDU_NO_RESULT_HTML = '<html><body><div id="content_left"><div class="content_none">很抱歉，没有找到</div></div></body></html>';
-
-const BING_CAPTCHA_HTML = '<html><body><div class="captcha_header">Verify that you are not a robot</div></body></html>';
+const BAIDU_NO_RESULT_HTML =
+  '<html><body><div id="content_left"><div class="content_none">很抱歉，没有找到</div></div></body></html>';
 
 const DDG_HTML = `<html><body>
 <div class="links_main links_deep result__body">
@@ -119,25 +114,20 @@ const SEARXNG_JSON = JSON.stringify({
   ],
 });
 
-const TAVILY_JSON = JSON.stringify({
-  query: '阿米娅',
-  results: [{ title: '阿米娅', url: 'https://example.com/amiya', content: 'Tavily 摘要', score: 0.99 }],
-});
-
 const BOCHA_JSON = JSON.stringify({
   code: 200,
   data: {
     webPages: {
       value: [
-        { name: '阿米娅', url: 'https://example.com/amiya', snippet: '', summaries: [{ text: '博查长摘要' }] },
+        {
+          name: '阿米娅',
+          url: 'https://example.com/amiya',
+          snippet: '',
+          summaries: [{ text: '博查长摘要' }],
+        },
       ],
     },
   },
-});
-
-const ANYSEARCH_JSON = JSON.stringify({
-  code: 0,
-  data: { results: [{ title: '阿米娅', url: 'https://example.com/amiya', snippet: '', content: 'AnySearch 正文摘要' }] },
 });
 
 // ── Bing ──
@@ -161,7 +151,8 @@ describe('parseBingHtml (openserp + SearXNG bing.py port)', () => {
     const hits = parseBingHtml(BING_HTML);
     // Block 3: empty <a> text but aria-label present — no href though → still skipped.
     // The aria-label fallback case with a href:
-    const html = '<ol id="b_results"><li class="b_algo"><h2><a aria-label="可见标题" href="https://x.example.com/a"></a></h2></li></ol>';
+    const html =
+      '<ol id="b_results"><li class="b_algo"><h2><a aria-label="可见标题" href="https://x.example.com/a"></a></h2></li></ol>';
     const withHref = parseBingHtml(html);
     expect(withHref[0]?.title).toBe('可见标题');
     expect(hits.find((h) => h.title === '罗德岛档案库')).toBeUndefined(); // no href → skipped
@@ -176,30 +167,21 @@ describe('parseBingHtml (openserp + SearXNG bing.py port)', () => {
     const hits = parseBingHtml(BING_HTML);
     expect(hits.find((h) => h.url === 'https://ad.example.com/promo')).toBeUndefined();
   });
-});
 
-describe('bing adapter', () => {
-  it('returns hits on 200', async () => {
-    const { fetcher, calls } = makeFetcher({ '/search': res(BING_HTML) });
-    const hits = await createBingHtmlAdapter(fetcher).search('明日方舟', signal);
-    expect(hits.length).toBe(1);
-    expect(calls[0]?.url).toBe('https://cn.bing.com/search?q=' + encodeURIComponent('明日方舟'));
+  it('10-11 pools: unwraps bing u=a1<urlsafe-base64> redirect hrefs (search-boost decodeBingUrl port)', () => {
+    // base64url('https://example.com/real-target') with a1 prefix and -/_ alphabet
+    const encoded = `a1${Buffer.from('https://example.com/real-target', 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    const html = `<ol id="b_results"><li class="b_algo"><h2><a href="https://www.bing.com/ck/a?u=${encoded}&ntb=1">真实目标</a></h2></li></ol>`;
+    const hits = parseBingHtml(html);
+    expect(hits[0]?.url).toBe('https://example.com/real-target');
+    // Plain hrefs pass through untouched
+    expect(decodeBingUrl('https://example.com/plain')).toBe('https://example.com/plain');
   });
 
-  it('captcha page → anti-bot EngineUnavailableError', async () => {
-    const { fetcher } = makeFetcher({ '/search': res(BING_CAPTCHA_HTML) });
-    await expect(createBingHtmlAdapter(fetcher).search('x', signal)).rejects.toMatchObject({
-      reason: 'anti-bot',
-    });
-    expect(looksLikeBingCaptcha(BING_CAPTCHA_HTML)).toBe(true);
-  });
-
-  it('0 parsed hits (legit empty page) → empty, non-2xx → http', async () => {
-    const empty = makeFetcher({ '/search': res('<ol id="b_results"></ol>') });
-    await expect(createBingHtmlAdapter(empty.fetcher).search('x', signal)).rejects.toMatchObject({ reason: 'empty' });
-
-    const http = makeFetcher({ '/search': res('denied', { status: 403, ok: false }) });
-    await expect(createBingHtmlAdapter(http.fetcher).search('x', signal)).rejects.toMatchObject({ reason: 'http' });
+  it('10-11 pools: news_dt span carries the publication date (search-boost engines.js port)', () => {
+    const html = `<ol id="b_results"><li class="b_algo"><h2><a href="https://news.example.com/x">新闻标题</a></h2><div class="b_caption"><p>摘要</p></div><span class="news_dt">2026-10-01</span></li></ol>`;
+    const hits = parseBingHtml(html);
+    expect(hits[0]?.published).toBe('2026-10-01');
   });
 });
 
@@ -208,7 +190,12 @@ describe('bing adapter', () => {
 describe('parseBaiduHtml (openserp baidu port)', () => {
   it('parses result c-container blocks: h3 a + c-abstract, skipping tuiguang ads', () => {
     const hits = parseBaiduHtml(BAIDU_HTML);
-    expect(hits.map((h) => h.title)).toEqual(['阿米娅 - 萌娘百科', '明日方舟', '干员档案', '无 result 类的块']);
+    expect(hits.map((h) => h.title)).toEqual([
+      '阿米娅 - 萌娘百科',
+      '明日方舟',
+      '干员档案',
+      '无 result 类的块',
+    ]);
     expect(hits[0]?.snippet).toBe('阿米娅是《明日方舟》的主角。');
   });
 
@@ -230,7 +217,9 @@ describe('baidu adapter', () => {
     // routes match in insertion order.
     const { fetcher, calls } = makeFetcher({
       '/s?wd=': res(BAIDU_HTML),
-      'baidu.com/': res('', { setCookie: ['BAIDUID=ABC123:FG=1; Path=/; Max-Age=31536000', 'BIDUPSID=XYZ; Path=/'] }),
+      'baidu.com/': res('', {
+        setCookie: ['BAIDUID=ABC123:FG=1; Path=/; Max-Age=31536000', 'BIDUPSID=XYZ; Path=/'],
+      }),
     });
     const hits = await createBaiduHtmlAdapter(fetcher).search('阿米娅', signal);
     expect(hits.length).toBe(4);
@@ -263,15 +252,23 @@ describe('baidu adapter', () => {
 
   it('captcha page → anti-bot; no-result page → empty', async () => {
     const captcha = makeFetcher({ '/s?wd=': res(BAIDU_CAPTCHA_HTML) });
-    await expect(createBaiduHtmlAdapter(captcha.fetcher).search('x', signal)).rejects.toMatchObject({ reason: 'anti-bot' });
+    await expect(createBaiduHtmlAdapter(captcha.fetcher).search('x', signal)).rejects.toMatchObject(
+      { reason: 'anti-bot' },
+    );
 
     const noResult = makeFetcher({ '/s?wd=': res(BAIDU_NO_RESULT_HTML) });
-    await expect(createBaiduHtmlAdapter(noResult.fetcher).search('x', signal)).rejects.toMatchObject({ reason: 'empty' });
+    await expect(
+      createBaiduHtmlAdapter(noResult.fetcher).search('x', signal),
+    ).rejects.toMatchObject({ reason: 'empty' });
   });
 
   it('wappass redirect landing (finalUrl) counts as captcha (SearXNG baidu.py)', async () => {
-    expect(looksLikeBaiduCaptcha('<html></html>', 'https://wappass.baidu.com/captcha?x=1')).toBe(true);
-    expect(looksLikeBaiduCaptcha('<html>正常页</html>', 'https://www.baidu.com/s?wd=x')).toBe(false);
+    expect(looksLikeBaiduCaptcha('<html></html>', 'https://wappass.baidu.com/captcha?x=1')).toBe(
+      true,
+    );
+    expect(looksLikeBaiduCaptcha('<html>正常页</html>', 'https://www.baidu.com/s?wd=x')).toBe(
+      false,
+    );
   });
 });
 
@@ -293,35 +290,24 @@ describe('parseDdgHtml (ddgs port)', () => {
 
   it('unwrapDdgRedirect leaves non-wrapped hrefs untouched', () => {
     expect(unwrapDdgRedirect('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
-    expect(unwrapDdgRedirect('//duckduckgo.com/l/?uddg=https%3A%2F%2Fx.com%2Fy&rut=z')).toBe('https://x.com/y');
+    expect(unwrapDdgRedirect('//duckduckgo.com/l/?uddg=https%3A%2F%2Fx.com%2Fy&rut=z')).toBe(
+      'https://x.com/y',
+    );
   });
 });
 
-describe('ddg adapter', () => {
-  it('POSTs form-encoded q to the html endpoint (no vqd token)', async () => {
-    const { fetcher, calls } = makeFetcher({ 'html.duckduckgo.com': res(DDG_HTML) });
-    const hits = await createDdgHtmlAdapter(fetcher).search('阿米娅', signal);
-    expect(hits.length).toBe(2);
-    expect(calls[0]?.init?.method).toBe('POST');
-    expect(calls[0]?.init?.body).toBe(`q=${encodeURIComponent('阿米娅')}`);
-    expect((calls[0]?.init?.headers as Record<string, string>)['content-type']).toBe('application/x-www-form-urlencoded');
-  });
-
-  it('anomaly page parses to 0 → anti-bot; plain empty → empty', async () => {
-    const anomaly = makeFetcher({ 'duckduckgo': res('<html>If this persists you have likely been flagged for an anomaly. bots.</html>') });
-    await expect(createDdgHtmlAdapter(anomaly.fetcher).search('x', signal)).rejects.toMatchObject({ reason: 'anti-bot' });
-
-    const empty = makeFetcher({ 'duckduckgo': res('<html><body>no results</body></html>') });
-    await expect(createDdgHtmlAdapter(empty.fetcher).search('x', signal)).rejects.toMatchObject({ reason: 'empty' });
-  });
-});
+// The bing/ddg ADAPTER tests moved to searchBoostEngines.test.ts with the
+// 10-11 pools child — the upstream v0.2.4 request protocols
+// (www.bing.com + count / DDG html GET) live in the search-boost providers.
 
 // ── JSON engines ──
 
 describe('searxng adapter + parseSearxngJson', () => {
   it('parses results[] {title,url,content}', () => {
     const hits = parseSearxngJson(SEARXNG_JSON);
-    expect(hits).toEqual([{ title: '阿米娅', url: 'https://example.com/amiya', snippet: '主角', engine: 'searxng' }]);
+    expect(hits).toEqual([
+      { title: '阿米娅', url: 'https://example.com/amiya', snippet: '主角', engine: 'searxng' },
+    ]);
   });
 
   it('tries URLs in order; first URL that yields hits wins', async () => {
@@ -329,7 +315,10 @@ describe('searxng adapter + parseSearxngJson', () => {
       'bad.example': res('not json', { status: 200 }),
       'good.example': res(SEARXNG_JSON),
     });
-    const hits = await createSearxngAdapter(['https://bad.example', 'https://good.example/'], fetcher).search('阿米娅', signal);
+    const hits = await createSearxngAdapter(
+      ['https://bad.example', 'https://good.example/'],
+      fetcher,
+    ).search('阿米娅', signal);
     expect(hits.length).toBe(1);
     expect(calls.map((c) => c.url)).toEqual([
       'https://bad.example/search?q=%E9%98%BF%E7%B1%B3%E5%A8%85&format=json',
@@ -338,14 +327,26 @@ describe('searxng adapter + parseSearxngJson', () => {
   });
 
   it('all URLs failing → last error; all answering-but-empty → empty', async () => {
-    const allFail = makeFetcher({ 'a.example': res('x', { status: 500, ok: false }), 'b.example': res('y', { status: 403, ok: false }) });
+    const allFail = makeFetcher({
+      'a.example': res('x', { status: 500, ok: false }),
+      'b.example': res('y', { status: 403, ok: false }),
+    });
     await expect(
-      createSearxngAdapter(['https://a.example', 'https://b.example'], allFail.fetcher).search('q', signal),
+      createSearxngAdapter(['https://a.example', 'https://b.example'], allFail.fetcher).search(
+        'q',
+        signal,
+      ),
     ).rejects.toMatchObject({ reason: 'http' });
 
-    const allEmpty = makeFetcher({ 'a.example': res('{"results":[]}'), 'b.example': res('{"results":[]}') });
+    const allEmpty = makeFetcher({
+      'a.example': res('{"results":[]}'),
+      'b.example': res('{"results":[]}'),
+    });
     await expect(
-      createSearxngAdapter(['https://a.example', 'https://b.example'], allEmpty.fetcher).search('q', signal),
+      createSearxngAdapter(['https://a.example', 'https://b.example'], allEmpty.fetcher).search(
+        'q',
+        signal,
+      ),
     ).rejects.toMatchObject({ reason: 'empty' });
   });
 
@@ -367,50 +368,39 @@ describe('searxng adapter + parseSearxngJson', () => {
       'b.example': res('<html>not json</html>'),
     });
     await expect(
-      createSearxngAdapter(['https://a.example', 'https://b.example'], mixed.fetcher).search('q', signal),
+      createSearxngAdapter(['https://a.example', 'https://b.example'], mixed.fetcher).search(
+        'q',
+        signal,
+      ),
     ).rejects.toMatchObject({ reason: 'http', message: expect.stringContaining('不是 JSON') });
   });
 });
 
-describe('tavily / bocha / anysearch adapters', () => {
-  it('tavily: Bearer key POST → results[] {title,url,content}', async () => {
-    const { fetcher, calls } = makeFetcher({ 'api.tavily.com': res(TAVILY_JSON) });
-    const hits = await createTavilyAdapter('tvly-test', fetcher).search('阿米娅', signal);
-    expect(hits[0]).toEqual({ title: '阿米娅', url: 'https://example.com/amiya', snippet: 'Tavily 摘要', engine: 'tavily' });
-    expect((calls[0]?.init?.headers as Record<string, string>).authorization).toBe('Bearer tvly-test');
-    expect(calls[0]?.init?.method).toBe('POST');
-  });
-
+describe('bocha adapter + parseBochaJson', () => {
   it('bocha: Bing-compatible envelope, summaries[] fallback when snippet empty', async () => {
     const hits = parseBochaJson(BOCHA_JSON);
-    expect(hits[0]).toEqual({ title: '阿米娅', url: 'https://example.com/amiya', snippet: '博查长摘要', engine: 'bocha' });
+    expect(hits[0]).toEqual({
+      title: '阿米娅',
+      url: 'https://example.com/amiya',
+      snippet: '博查长摘要',
+      engine: 'bocha',
+    });
 
     const { fetcher, calls } = makeFetcher({ 'api.bochaai.com': res(BOCHA_JSON) });
     const viaAdapter = await createBochaAdapter('sk-bocha', fetcher).search('阿米娅', signal);
     expect(viaAdapter.length).toBe(1);
-    expect((calls[0]?.init?.headers as Record<string, string>).authorization).toBe('Bearer sk-bocha');
+    expect((calls[0]?.init?.headers as Record<string, string>).authorization).toBe(
+      'Bearer sk-bocha',
+    );
   });
 
   it('bocha: code !== 200 envelope parses to 0 → empty', () => {
     expect(parseBochaJson('{"code":429,"msg":"limit"}')).toEqual([]);
   });
-
-  it('anysearch: code:0 envelope {data.results[]}, anonymous works (no auth header without key)', async () => {
-    expect(parseAnysearchJson(ANYSEARCH_JSON)[0]?.snippet).toBe('AnySearch 正文摘要'); // snippet falls back to content
-
-    const { fetcher, calls } = makeFetcher({ 'api.anysearch.com': res(ANYSEARCH_JSON) });
-    const hits = await createAnysearchAdapter(undefined, fetcher).search('阿米娅', signal);
-    expect(hits.length).toBe(1);
-    const headers = calls[0]?.init?.headers as Record<string, string>;
-    expect(headers.authorization).toBeUndefined(); // key optional — anonymous
-    expect(headers['content-type']).toBe('application/json');
-  });
-
-  it('anysearch: code !== 0 envelope → empty via adapter', async () => {
-    const { fetcher } = makeFetcher({ 'api.anysearch.com': res('{"code":401,"message":"unauthorized"}') });
-    await expect(createAnysearchAdapter(undefined, fetcher).search('q', signal)).rejects.toMatchObject({ reason: 'empty' });
-  });
 });
+
+// The tavily / anysearch ADAPTER tests moved to searchBoostEngines.test.ts with
+// the 10-11 pools child — upstream v0.2.4 protocols over the bounded transport.
 
 // ── Misc ──
 

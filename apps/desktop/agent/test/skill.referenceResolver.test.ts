@@ -16,13 +16,17 @@ describe('skill reference resolver', () => {
     skillDir = path.join(root, 'story');
     referencePath = path.join(skillDir, 'references', 'opening-design.md');
     mkdirSync(path.dirname(referencePath), { recursive: true });
-    writeFileSync(referencePath, `# Opening Design
+    writeFileSync(
+      referencePath,
+      `# Opening Design
 
 line one
 line two
 line three
 line four
-`, 'utf-8');
+`,
+      'utf-8',
+    );
   });
 
   afterEach(() => {
@@ -32,7 +36,9 @@ line four
   it('resolves relative reference paths and loads content in full, excerpt, and summary modes', async () => {
     const resolver = await import('../src/skill/runtime/referenceResolver');
 
-    expect(resolver.resolveReferencePath(skillDir, 'references/opening-design.md')).toBe(referencePath);
+    expect(resolver.resolveReferencePath(skillDir, 'references/opening-design.md')).toBe(
+      referencePath,
+    );
 
     const full = await resolver.loadReference({
       skillDir,

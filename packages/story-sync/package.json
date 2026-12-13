@@ -1,5 +1,5 @@
 {
-  "name": "@orison/story-sync",
+  "name": "@closure/story-sync",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -19,9 +19,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@orison/shared-contracts": "workspace:*"
+    "@closure/shared-contracts": "workspace:*"
   },
   "devDependencies": {
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }

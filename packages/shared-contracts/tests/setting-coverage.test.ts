@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { assetCardSchema, sceneGraphSchema, type AssetCard, type SceneGraph } from '../src';
 import {
-  assetCardSchema,
   countCharacterCards,
   findSettingCoverageGaps,
   findUnanchoredCharacterProgressions,
-  sceneGraphSchema,
   settingCoverageGapSchema,
-  type AssetCard,
-  type SceneGraph,
-} from '../src';
+} from '../src/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 2.2 WP-C：findSettingCoverageGaps（B 轴结构覆盖缺口，纯函数）。
@@ -22,8 +19,7 @@ function parseGraph(raw: unknown): SceneGraph {
   return sceneGraphSchema.parse(raw);
 }
 
-const card = (id: string): AssetCard =>
-  assetCardSchema.parse({ id, type: 'character', name: id });
+const card = (id: string): AssetCard => assetCardSchema.parse({ id, type: 'character', name: id });
 
 /** Minimal scene fixture (mirror scene-graph-analytics.test node helper + optional assetRefs). */
 function node(id: string, assetRefs?: string[]) {
@@ -169,10 +165,20 @@ describe('findSettingCoverageGaps：输出顺序与 schema 契约', () => {
 
   it('schema 拒绝未知 kind 与空 sceneIds（契约下界）', () => {
     expect(
-      settingCoverageGapSchema.safeParse({ kind: 'nope', sceneIds: ['s1'], severity: 'info', message: 'x' }).success,
+      settingCoverageGapSchema.safeParse({
+        kind: 'nope',
+        sceneIds: ['s1'],
+        severity: 'info',
+        message: 'x',
+      }).success,
     ).toBe(false);
     expect(
-      settingCoverageGapSchema.safeParse({ kind: 'scene_no_refs', sceneIds: [], severity: 'info', message: 'x' }).success,
+      settingCoverageGapSchema.safeParse({
+        kind: 'scene_no_refs',
+        sceneIds: [],
+        severity: 'info',
+        message: 'x',
+      }).success,
     ).toBe(false);
   });
 });
@@ -187,7 +193,12 @@ describe('countCharacterCards（全库 character 卡计数）', () => {
 
   it('只计 type=character（地点/规则卡不计入）', () => {
     const character = assetCardSchema.parse({ id: 'hero', type: 'character', name: '主角' });
-    const location = assetCardSchema.parse({ id: 'city', type: 'location', name: '城', location_type: '城市' });
+    const location = assetCardSchema.parse({
+      id: 'city',
+      type: 'location',
+      name: '城',
+      location_type: '城市',
+    });
     expect(countCharacterCards([character, location])).toBe(1);
     expect(countCharacterCards([character])).toBe(1);
   });
@@ -196,7 +207,9 @@ describe('countCharacterCards（全库 character 卡计数）', () => {
 describe('findUnanchoredCharacterProgressions（集纲人物段悬空）', () => {
   it('progressions 人物无卡 → 去重保序 id 列表', () => {
     const episode = {
-      id: 'ep1', index: 0, title: 't',
+      id: 'ep1',
+      index: 0,
+      title: 't',
       character_progressions: [
         { characterId: 'hero', from: 'a', to: 'b' },
         { characterId: 'ghost', from: 'a', to: 'b' },

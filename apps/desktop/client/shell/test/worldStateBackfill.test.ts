@@ -6,15 +6,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // 本 suite 不跑真物化，mock 防其真实模块链加载 better-sqlite3）+ logger。
 // 这样 suite 不依赖 better-sqlite3 ABI（mirror worldStateHandlers.test.ts mock 模式）；真 db round-trip
 // 见 worldStateBackfillSummary.test.ts（ABI-gated）。
-const { listWorldSlices, resetWorldState, materializeChapterSummaryCore, worldSliceEpisodeId, readKnownEpisodeIds, info } =
-  vi.hoisted(() => ({
-    listWorldSlices: vi.fn(),
-    resetWorldState: vi.fn(),
-    materializeChapterSummaryCore: vi.fn(),
-    worldSliceEpisodeId: vi.fn(),
-    readKnownEpisodeIds: vi.fn(),
-    info: vi.fn(),
-  }));
+const {
+  listWorldSlices,
+  resetWorldState,
+  materializeChapterSummaryCore,
+  worldSliceEpisodeId,
+  readKnownEpisodeIds,
+  info,
+} = vi.hoisted(() => ({
+  listWorldSlices: vi.fn(),
+  resetWorldState: vi.fn(),
+  materializeChapterSummaryCore: vi.fn(),
+  worldSliceEpisodeId: vi.fn(),
+  readKnownEpisodeIds: vi.fn(),
+  info: vi.fn(),
+}));
 
 vi.mock('../main/db/worldStateRepository', () => ({ listWorldSlices, resetWorldState }));
 vi.mock('../main/db/worldStateMaterialize', () => ({

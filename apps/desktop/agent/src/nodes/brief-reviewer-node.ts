@@ -1,14 +1,19 @@
 import { z } from 'zod';
 import {
+  UNIFIED_RETRIEVAL_TOOL_IDS,
   episodeOutlineSchema,
   type EpisodeOutline,
   type ReusableAgentNodeContract,
-} from '@orison/shared-contracts';
-import { createLlmNode, type LlmNodeDeps } from './llm-node';
+} from '@closure/shared-contracts';
+import { createLlmNode, type GenerateFn, type LlmNodeDeps } from './llm-node';
+import { runBoundedInChainReadonlyToolLoop } from './revision-optimizer-node';
 import { extractJson } from './extract-json';
 import { resolveEpisodeId } from './chapter-nodes';
 import { logger } from '../logger';
+import { formatCompactPromptKv, serializePromptVar } from '../utils/compactPromptKv';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
+
+export const BRIEF_REVIEWER_ALLOWED_TOOLS: readonly string[] = [...UNIFIED_RETRIEVAL_TOOL_IDS];
 
 // ── 链流程重排 W1c（task 09-13-chain-flow-restructure）：规划环 A2 位节点工厂 ──
 //
@@ -47,10 +52,6 @@ const BRIEF_REVIEWER_CONTRACT: ReusableAgentNodeContract = {
   producedArtifactKeys: [PLAN_REVIEW_KEY],
   sideEffects: ['call_model'],
 };
-
-// ════════════════════════════════════════════════════════════════════════════
-// 输出契约：plan_review artifact（design §1 A2 段 + W1c dispatch schema 定稿）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * verdict 三档（机械控制信号——W1a 环判据消费，须归一为 canonical 值）。
@@ -162,6 +163,12 @@ export interface PlanReviewFinding {
   grounding: string;
   /** 问题说明 + 可执行的重编方向。 */
   note: string;
+  /** P1-7 结构化重编修补：可选新增 mustHide 约束条目（verdict='revise' 时合入 二轮 compiledBriefRules 与 brief.mustHide）。 */
+  mustHideAdditions?: string[];
+  /** P1-7 结构化重编修补：可选新增 doNotWrite 约束条目（verdict='revise' 时合入二轮 compiledBriefRules 与 brief.doNotWrite）。 */
+  doNotWriteAdditions?: string[];
+  /** P1-7 结构化重编修补：可选通用约束补丁（合入二轮 compiledBriefRules）。 */
+  constraintPatches?: string[];
 }
 
 /** plan_review artifact shape（brief-reviewer-node 产，规划环 verdict 源）。 */
@@ -170,8 +177,7 @@ export interface PlanReviewArtifact {
   summary: string;
   findings: PlanReviewFinding[];
   /**
-   * graceful 失败标记（CR-E3 mirror wrapper 写入）：规划审核 LLM 失败 → 空 pass-through 直通写作，
-   * **非 clean pass**——观测面（summarize/UI/测试）据 skipped 区分「审核通过」与「未审核」。
+   * 保留字段仅作历史兼容；P1-7 起 brief-reviewer 失败改为 fail-closed error artifact 阻断链推进，不再跳过放行。
    */
   skipped?: true;
 }
@@ -187,14 +193,13 @@ const planReviewRawSchema = z.object({
         severity: z.string(),
         grounding: z.string().min(1),
         note: z.string().min(1),
+        mustHideAdditions: z.array(z.string().min(1)).optional(),
+        doNotWriteAdditions: z.array(z.string().min(1)).optional(),
+        constraintPatches: z.array(z.string().min(1)).optional(),
       }),
     )
     .default([]),
 });
-
-// ════════════════════════════════════════════════════════════════════════════
-// buildPrompt vars（W0-9 最小充分集，全部 A2 位现成 artifact）
-// ════════════════════════════════════════════════════════════════════════════
 
 /** episode_outlines 邻章窗口载荷（currentEpisodeId 帮 LLM 定位本章，episodes = 本章 ±1）。 */
 interface EpisodeOutlineWindow {
@@ -231,16 +236,14 @@ function buildBriefReviewerVars(run: RunSnapshot): Record<string, string> {
     episodes: selectEpisodeOutlineWindow(run.artifacts['episode_outlines'], episodeId),
   };
   return {
-    chapterBrief: JSON.stringify(run.artifacts['chapter_brief'] ?? {}),
-    episodeOutlines: JSON.stringify(outlineWindow),
-    emotionCurve: JSON.stringify(run.artifacts['emotion_curve'] ?? ''),
-    genreContract: JSON.stringify(run.artifacts['genreContract'] ?? ''),
+    chapterBrief: formatCompactPromptKv(run.artifacts['chapter_brief'] ?? {}),
+    episodeOutlines: formatCompactPromptKv(outlineWindow),
+    emotionCurve: serializePromptVar(run.artifacts['emotion_curve']),
+    genreContract: serializePromptVar(run.artifacts['genreContract']),
   };
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // parseOutput + graceful wrapper
-// ════════════════════════════════════════════════════════════════════════════
 
 function parsePlanReviewOutput(content: string): NodeResult {
   const raw = planReviewRawSchema.parse(JSON.parse(extractJson(content)));
@@ -255,6 +258,15 @@ function parsePlanReviewOutput(content: string): NodeResult {
     severity: normalizePlanReviewSeverity(f.severity),
     grounding: f.grounding,
     note: f.note,
+    ...(f.mustHideAdditions && f.mustHideAdditions.length > 0
+      ? { mustHideAdditions: f.mustHideAdditions }
+      : {}),
+    ...(f.doNotWriteAdditions && f.doNotWriteAdditions.length > 0
+      ? { doNotWriteAdditions: f.doNotWriteAdditions }
+      : {}),
+    ...(f.constraintPatches && f.constraintPatches.length > 0
+      ? { constraintPatches: f.constraintPatches }
+      : {}),
   }));
   // ── 软硬划界归一（链流程重排 W1d 落点：**本处单源**）──
   // design §1 M8「软维度 findings 不触发 auto revise」的消费侧实现。chainRunner readLoopVerdict
@@ -285,16 +297,32 @@ function isErrorArtifact(artifact: unknown): artifact is { error: true; message?
  * brief-reviewer 节点工厂：读 chapter_brief（+ optional episode_outlines/emotion_curve/genreContract）
  * → 单次 generate → plan_review artifact。
  *
- * **CR-E3 graceful wrapper**（mirror world-extractor）：规划审核是**增强非硬约束**——LLM 失败（初试+
- * 重试均败的 error artifact）不破链，转空 pass-through 直通写作（verdict='pass' + findings=[]）。
- * 但**永不假 pass 须区分**：failure 标 `skipped: true` 供观测（summarize/UI/测试辨「未审核」≠「审核
- * 通过」）。AbortError 已在 createLlmNode 内重抛（取消语义不吞成 pass-through）。
+ * **P1-7 Fail-Closed**：取消早期解析 2 次失败后返回 `{ verdict: 'pass', skipped: true }` 的假放行。
+ * 当 LLM 调用或 JSON/schema 解析在重试后仍失败时，保留 `error: true` 错误产物并阻断后续 `draft-writer`
+ * 执行（`chainRunner` 检出 `isErrorArtifact` 即停机报错），绝不带着未审任务卡进写作阶段。
  *
- * 范式判据（ADR-3）：六维判分归 LLM；本工厂只做 vars 组装 + parse + 归一 + graceful 包装。
+ * 范式判据（ADR-3）：六维判分归 LLM；本工厂只做 vars 组装 + parse + 归一 + fail-closed 阻断。
  *
  * @param deps LLM deps（generate/modelRef/signal/thinking/fallbacks/taskType，createLlmNode 用）。
  */
 export function createBriefReviewerNode(deps: LlmNodeDeps): AgentNode {
+  let activeRun: RunSnapshot | undefined;
+  const wrappedGenerate: GenerateFn = async (messages, system, _tools, abortSignal, opts) => {
+    const out = await runBoundedInChainReadonlyToolLoop({
+      nodeId: 'brief-reviewer-node',
+      childRole: 'plan-review',
+      projectPath: activeRun?.projectPath ?? '',
+      artifacts: activeRun?.artifacts ?? {},
+      allowedToolIds: BRIEF_REVIEWER_ALLOWED_TOOLS,
+      messages: [...messages],
+      system,
+      generate: deps.generate,
+      abortSignal,
+      genOpts: opts,
+    });
+    return { content: out.content, finishReason: 'stop' };
+  };
+
   const innerNode = createLlmNode(
     {
       nodeId: 'brief-reviewer-node',
@@ -303,27 +331,29 @@ export function createBriefReviewerNode(deps: LlmNodeDeps): AgentNode {
       buildPrompt: buildBriefReviewerVars,
       parseOutput: parsePlanReviewOutput,
     },
-    deps,
+    { ...deps, generate: wrappedGenerate },
   );
 
   return {
     contract: innerNode.contract,
     async run(input: NodeRunInput): Promise<NodeResult> {
+      activeRun = input.run;
       const result = await innerNode.run(input);
       if (isErrorArtifact(result.artifact)) {
         const message =
-          typeof result.artifact.message === 'string' ? result.artifact.message : 'unknown error';
-        logger.warn(
+          typeof result.artifact.message === 'string' && result.artifact.message.trim().length > 0
+            ? result.artifact.message
+            : 'brief-reviewer failed after retries';
+        logger.error(
           { nodeId: 'brief-reviewer-node', message },
-          'brief-reviewer: LLM failed after retries → skipped pass-through (chain continues, not a clean pass)',
+          'brief-reviewer: LLM or parse failed after retries → blocking chain (fail-closed)',
         );
         return {
           stateKey: PLAN_REVIEW_KEY,
           artifact: {
-            verdict: 'pass',
-            summary: `规划审核失败（${message}），跳过审核直通写作——skipped 标记，非 clean pass`,
-            findings: [],
-            skipped: true,
+            error: true,
+            nodeId: 'brief-reviewer-node',
+            message: `规划审核失败，已阻断放行（P1-7 fail-closed）：${message}`,
           },
         };
       }

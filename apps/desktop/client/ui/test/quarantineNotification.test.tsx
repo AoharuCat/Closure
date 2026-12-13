@@ -43,10 +43,14 @@ beforeEach(() => {
     notificationPanelOpen: false,
     resolvedLocale: 'zh-CN',
   } as any);
-  (window as any).orisonDesktop = {
-    onToolEvent: (cb: (event: Record<string, unknown>) => void) => {
-      emit = cb;
-      return () => { emit = undefined; };
+  (window as any).closureDesktop = {
+    agent: {
+      onToolEvent: (cb: (event: Record<string, unknown>) => void) => {
+        emit = cb;
+        return () => {
+          emit = undefined;
+        };
+      },
     },
   };
 });
@@ -54,7 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
 });
 
 function fire(event: Record<string, unknown>): void {

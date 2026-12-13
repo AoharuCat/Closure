@@ -1,13 +1,18 @@
 {
   "extends": "../../../../tsconfig.base.json",
   "compilerOptions": {
-    "types": [
-      "node"
-    ]
+    "incremental": true,
+    "tsBuildInfoFile": "./dist/.tsbuildinfo.typecheck",
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": false,
+    "rewriteRelativeImportExtensions": true
   },
   "include": [
     "main/**/*.ts",
     "preload/**/*.ts",
-    "test/**/*.ts"
+    "test/**/*.ts",
+    "../ui/src/shared/preload.d.ts",
+    "../ui/src/shared/vite-client.d.ts"
   ]
 }

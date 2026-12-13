@@ -1,81 +1,69 @@
-/**
- * parse_document tool handler (Story 3.6 WP6, R10 / design D11).
- *
- * `parse_document {filePath, maxChars?}` — parse an in-project document to
- * Markdown, endpoint-first with builtin fallback:
- *
- *   - PDF  : configured docParser endpoint (sidecar + /health probe ok) is
- *     tried FIRST (MinerU/docling OCR+layout quality, design D11); endpoint
- *     failure/unconfigured/dead-probe degrades to the builtin pdfjs text
- *     layer with the failure recorded as a note. A scanned verdict (avg
- *     <50 chars/page) returns the vision-path hint (analyze_image or
- *     configure an endpoint) instead of near-empty text.
- *   - DOCX : ALWAYS local mammoth (extractDocxText) — mammoth's raw-text
- *     quality is sufficient for research use and the parse is free/offline;
- *     the endpoint tier is reserved for PDF where OCR/layout actually matter
- *     (deliberate local-first call, NOT an oversight).
- *   - txt/md : direct utf-8 read.
- *   - EPUB : builtin jszip extraction (Story 10.1 Wave B, via='builtin-epub') —
- *     pure local, never the endpoint tier. Corrupt/encrypted → structured
- *     parse-failed; image-heavy epub degrades honestly (ok:true + scanned flag
- *     + note) per prd R1「扫描图 epub 诚实降级标注」.
- *
- * Path safety (mirror imageHandlers): `filePath` is project-RELATIVE; the
- * resolved path must stay inside projectDir (`assertWithinProject` throws on
- * escape — pattern B, an LLM probing ../../etc/passwd is an invariant
- * violation, not a graceful-degrade case). Everything ELSE never throws
- * (R8): missing file, unsupported kind, corrupt parse, dead endpoint all
- * degrade to friendly outputs.
- *
- * Reached via the unified toolExecution channel (agent-side remoteToolProxy
- * registration in agent/src/tool/builtin.ts — id `parse_document`). All
- * network/FS lives here in the shell (agent 纯编排零网络,
- * spec/agent/agent-tools.md injection boundary). classifyTool defaults to
- * 'read' (readonly/suggest/auto).
- *
- * Params are hand-coerced — no zod in this package (mirror wikiHandlers /
- * fetchHandlers coerce helpers); the agent-side tool definition carries the
- * zod surface the LLM sees.
- *
- * Testability: `createParseDocumentHandler` accepts injectable config loader
- * / probe / endpoint parser / pdf+docx extractors — unit tests run with ZERO
- * network (the real pdfjs/mammoth kernels are covered separately in
- * docParsing.test.ts with real fixture buffers).
- *
- * ── A 波 09-01（task 09-01-agent-chat-attachments design §1.2/§1.2c）──
- *
- * 解析管线抽成共享内核 {@link parseDocumentToMarkdown}（tool handler 与 inbox
- * 附件 IPC 双消费；内核保持与 tool 响应无耦合的纯函数形态——Epic 10.1 摄取
- * 基座是同一内核的第二个未来消费者，L5）。同文件收三个 inbox 附件 IPC
- * （`project:parse-inbox-doc` / `project:resolve-inbox-attachment` /
- * `project:store-attachment-description`），描述哈希身份缓存落
- * `.orison/attachment-meta.json`（main/research/attachmentMeta.ts）。
- */
-import { ipcMain } from 'electron';
-import { existsSync } from 'node:fs';
+/** Shared tool/inbox/material parser. PDF reads consume qualified MinerU artifacts; author dispatch lives in documentParseService. Other formats keep their local kernels. */
+import type { IpcMainInvokeEvent } from 'electron';
+import { defineGuardedIpcDomain } from '../../security/guardedIpc';
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import type { DocParserConfig } from '@orison/shared-contracts';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
-import { assertSafePath, assertWithinProject } from '../pathGuard';
+import {
+  shouldExcludeChapterFromTrack,
+  type DocParserConfig,
+  type NativeReadContext,
+} from '@closure/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
+import {
+  assertNotInternalProjectMetadataPath,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '../pathGuard';
+import {
+  assertSenderBoundToProject,
+  buildProjectChapterTrackMap,
+  resolveProjectEffectiveRatingTrack,
+} from '../showcaseExecutionPolicy';
+import { isManagedProjectDocumentPath } from '../managedProjectDocument';
+import { chapterIdOfChapterFilePath } from '../../db/mentionLedgerDegrade';
+import * as projectRepoMod from '../../db/projectRepository';
+import { getDb } from '../../db/index';
+import {
+  collectProjectAdultMaterialRelKeys,
+  collectProjectAdultVisualAssetRelKeys,
+  hasRestrictedFrontmatterDocument,
+  isProjectFileAdultRestricted,
+  normalizeComparableRelPath,
+  stripRestrictedTextBlocks,
+} from './restrictedBlockSanitizer';
+import { withProjectLock } from '../../fs/projectWriteLock';
 import { notifyUI } from '../toolNotify';
 import { getLogger } from '../../logger';
 import {
   NON_UTF8_SUSPECT_RATIO,
+  PDF_SCANNED_CHAR_THRESHOLD,
   SCANNED_PAGE_CHAR_THRESHOLD,
   classifyDocumentKind,
   decodeTextDocument,
+  extractCsvText,
   extractDocxText,
   extractEpubText,
+  extractHtmlDocText,
   extractPdfTextLayer,
+  extractPptxText,
+  extractXlsxText,
+  readPdfPageCount,
   utf8ReplacementCharRatio,
   type DocumentKind,
   type EpubTextExtraction,
-  type PdfTextExtraction,
 } from '../../research/docParsing';
-import { parseViaEndpoint, type EndpointParseResult } from '../../research/docParserAdapters';
-import { probeDocParser, readDocParserConfig, type DocParserProbeResult } from '../../research/docParserConfig';
+import {
+  buildScannedPdfGuidanceLines,
+  formatNativeOcrPdfMessages,
+  ocrPdfPagesWithNativeOcr,
+  resolveNativeOcrVia,
+  runNativeOcr,
+} from '../../research/nativeOcr';
+import { parseViaEndpoint } from '../../research/docParserAdapters';
+import { type DocParserProbeResult } from '../../research/docParserConfigV2';
 import {
   ATTACHMENT_SAMPLE_MAX_CHARS,
   findExactEntry,
@@ -84,13 +72,15 @@ import {
   saveAttachmentMeta,
   withAttachmentMetaLock,
 } from '../../research/attachmentMeta';
+import { focusFilter } from '../../research/searchBoostPageService';
 import { capFetchedText } from './fetchHandlers';
+import { extractWikiOutline } from './wikiHandlers';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 
 // ── Constants ──
 
-export const PARSE_DOC_DEFAULT_MAX_CHARS = 32_000;
-export const PARSE_DOC_MAX_CHARS_LIMIT = 64_000;
+export const PARSE_DOC_DEFAULT_MAX_CHARS = 64_000;
+export const PARSE_DOC_MAX_CHARS_LIMIT = 500_000;
 /**
  * PDF size ceiling (P4, CR 2026-08-15): a >100MB PDF read into the main
  * process (then multipart-copied for the endpoint, or text-layer-paged by
@@ -107,6 +97,13 @@ export type ParseDocVia =
   | 'builtin-pdfjs'
   | 'builtin-mammoth'
   | 'builtin-epub'
+  | 'builtin-pptx'
+  | 'builtin-xlsx'
+  | 'builtin-csv'
+  | 'builtin-html'
+  | 'builtin-win-ocr'
+  | 'builtin-macos-ocr'
+  | 'builtin-linux-ocr'
   | 'direct-read';
 
 export const PARSE_VIA_LABELS: Record<ParseDocVia, string> = {
@@ -116,21 +113,139 @@ export const PARSE_VIA_LABELS: Record<ParseDocVia, string> = {
   'builtin-pdfjs': '内置 PDF 文本层',
   'builtin-mammoth': '内置 mammoth',
   'builtin-epub': '内置 EPUB 解包',
+  'builtin-pptx': '内置 PPTX 解析',
+  'builtin-xlsx': '内置 XLSX 表格解析',
+  'builtin-csv': '内置 CSV/TSV 解析',
+  'builtin-html': '内置 HTML 转 Markdown',
+  'builtin-win-ocr': '系统原生离线 OCR',
+  'builtin-macos-ocr': 'macOS Apple Vision 离线 OCR',
+  'builtin-linux-ocr': 'Linux Tesseract 离线 OCR',
   'direct-read': '直读',
 };
 
 /** Mime defaults per kind (only used for the endpoint multipart upload). */
-const PDF_MIME = 'application/pdf';
 
 // ── Param coercion (no zod in this package — mirror wikiHandlers) ──
 
-export function coerceParseDocParams(params: Record<string, unknown>): { filePath?: string; maxChars?: number } {
-  const filePath = typeof params.filePath === 'string' && params.filePath.trim() ? params.filePath.trim() : undefined;
+export function coerceParseDocParams(params: Record<string, unknown>): {
+  filePath?: string;
+  maxChars?: number;
+  offset?: number;
+  focus?: string;
+  pageRange?: string;
+} {
+  const filePath =
+    typeof params.filePath === 'string' && params.filePath.trim()
+      ? params.filePath.trim()
+      : undefined;
   let maxChars: number | undefined;
   if (typeof params.maxChars === 'number' && Number.isFinite(params.maxChars)) {
     maxChars = Math.min(Math.max(Math.round(params.maxChars), 1), PARSE_DOC_MAX_CHARS_LIMIT);
   }
-  return { filePath, maxChars };
+  let offset: number | undefined;
+  if (typeof params.offset === 'number' && Number.isFinite(params.offset) && params.offset >= 0) {
+    offset = Math.trunc(params.offset);
+  }
+  const focusRaw = typeof params.focus === 'string' ? params.focus.trim() : '';
+  const focus = focusRaw || undefined;
+  let pageRange: string | undefined;
+  if (typeof params.pageRange === 'string' && params.pageRange.trim()) {
+    pageRange = params.pageRange.trim();
+  } else if (
+    params.pageRange &&
+    typeof params.pageRange === 'object' &&
+    !Array.isArray(params.pageRange)
+  ) {
+    const obj = params.pageRange as { start?: unknown; end?: unknown };
+    if (typeof obj.start === 'number' && Number.isFinite(obj.start) && obj.start >= 1) {
+      const s = Math.trunc(obj.start);
+      const e =
+        typeof obj.end === 'number' && Number.isFinite(obj.end) && obj.end >= s
+          ? Math.trunc(obj.end)
+          : s;
+      pageRange = `${s}-${e}`;
+    }
+  }
+  return {
+    filePath,
+    maxChars,
+    ...(offset !== undefined ? { offset } : {}),
+    ...(focus !== undefined ? { focus } : {}),
+    ...(pageRange !== undefined ? { pageRange } : {}),
+  };
+}
+
+const ESTIMATED_CHARS_PER_PAGE = 2_000;
+
+/**
+ * Extract a 1-based inclusive page range (e.g. `"1-5"` or `"3"`) from parsed
+ * document text. Uses explicit page markers when present, falling back to
+ * proportional/estimated page slices for unpaginated formats (MD/DOCX/EPUB).
+ */
+export function sliceDocumentByPageRange(
+  content: string,
+  pageRange: string,
+  totalPages?: number,
+): { text: string; note?: string } {
+  const m = /^\s*(\d+)(?:\s*[-–—~:]\s*(\d+))?\s*$/.exec(pageRange);
+  if (!m) {
+    return {
+      text: content,
+      note: `pageRange「${pageRange}」格式无效（应为如 "1-5" 或 "3"），已返回完整正文。`,
+    };
+  }
+  const startPage = Math.max(1, Number.parseInt(m[1]!, 10));
+  const endPage = m[2] ? Math.max(startPage, Number.parseInt(m[2], 10)) : startPage;
+
+  // 1) Explicit form-feed page breaks
+  if (content.includes('\f')) {
+    const pages = content.split('\f');
+    const selected = pages
+      .slice(startPage - 1, endPage)
+      .join('\n\n---\n\n')
+      .trim();
+    return {
+      text: selected,
+      note: `已按显式分页符截取第 ${startPage}–${Math.min(endPage, pages.length)} 页（共 ${pages.length} 页）。`,
+    };
+  }
+
+  // 2) Explicit heading/comment page markers (e.g. `--- Page 2 ---`, `## 第 2 页`, `<!-- page:2 -->`)
+  const markerRe =
+    /(?:^|\n)(?:---\s*Page\s+(\d+)\s*---|#{1,3}\s*(?:Page\s+(\d+)|第\s*(\d+)\s*页)\b[^\n]*|<!--\s*page\s*:\s*(\d+)\s*-->)/gi;
+  const markers: Array<{ page: number; index: number }> = [];
+  for (const hit of content.matchAll(markerRe)) {
+    const numStr = hit[1] ?? hit[2] ?? hit[3] ?? hit[4];
+    if (numStr && hit.index !== undefined) {
+      markers.push({ page: Number.parseInt(numStr, 10), index: hit.index });
+    }
+  }
+  if (markers.length > 0) {
+    const chunks: string[] = [];
+    for (let i = 0; i < markers.length; i += 1) {
+      const cur = markers[i]!;
+      if (cur.page >= startPage && cur.page <= endPage) {
+        const nextIndex = i + 1 < markers.length ? markers[i + 1]!.index : content.length;
+        chunks.push(content.slice(cur.index, nextIndex).trim());
+      }
+    }
+    return {
+      text: chunks.join('\n\n'),
+      note: `已按页码标记截取第 ${startPage}–${endPage} 页（命中 ${chunks.length} 页）。`,
+    };
+  }
+
+  // 3) Fallback proportional / estimated page slicing
+  const charsPerPage =
+    totalPages && totalPages > 0
+      ? Math.max(200, Math.ceil(content.length / totalPages))
+      : ESTIMATED_CHARS_PER_PAGE;
+  const charStart = (startPage - 1) * charsPerPage;
+  const charEnd = endPage * charsPerPage;
+  return {
+    text: content.slice(charStart, charEnd),
+    note: `文档无显式页码标记，已按估算页宽（约 ${charsPerPage} 字符/页）截取第 ${startPage}–${endPage} 页范围。`,
+  };
 }
 
 // ── Output builders (never a throw) ──
@@ -144,11 +259,67 @@ function buildSuccess(args: {
   pages?: number;
   scannedPages?: number[];
   notes?: string[];
+  offset?: number;
+  focus?: string;
+  pageRange?: string;
 }): ToolExecuteResponse {
-  const { text, truncated } = capFetchedText(args.content, args.maxChars);
-  const lines = [text, '', '---', `来源: ${args.filePath}（解析: ${PARSE_VIA_LABELS[args.via]}）`];
+  const allNotes = [...(args.notes ?? [])];
+  const sourceTotalChars = args.content.length;
+
+  let working = args.content;
+  if (args.pageRange) {
+    const ranged = sliceDocumentByPageRange(working, args.pageRange, args.pages);
+    working = ranged.text;
+    if (ranged.note) allNotes.push(ranged.note);
+  }
+
+  const focused = args.focus ? focusFilter(working, args.focus) : working;
+  const focusMiss = Boolean(args.focus && !focused && working.trim().length > 0);
+  const filteredByFocus = Boolean(args.focus && !focusMiss && focused.length < working.length);
+  const viewText = focusMiss ? '' : focused;
+
+  const offset = Math.min(args.offset ?? 0, viewText.length);
+  const slice = viewText.slice(offset, offset + args.maxChars);
+  const nextOffset = offset + slice.length < viewText.length ? offset + slice.length : null;
+  const truncated = offset > 0 || nextOffset !== null;
+  const outline = truncated ? extractWikiOutline(viewText) : [];
+
+  const text =
+    offset === 0 && !args.focus && !args.pageRange
+      ? capFetchedText(viewText, args.maxChars).text
+      : slice;
+
+  const lines: string[] = [text];
+  if (truncated) {
+    lines.push(
+      '',
+      `[分页显示：第 ${offset}–${offset + slice.length} / 共 ${viewText.length} 字符${nextOffset !== null ? `；传 offset=${nextOffset} 可继续翻页续读` : '（已读至末尾）'}]`,
+    );
+  }
+  if (outline.length > 0) {
+    const tocLines: string[] = ['文档目录（可用 focus="关键词" 或传 offset 跳读目标章节）：'];
+    let tocChars = tocLines[0]!.length;
+    for (const item of outline.slice(0, 60)) {
+      const indent = '  '.repeat(Math.max(0, item.level - 1));
+      const row = `${indent}- [offset=${item.offset}] ${item.title}`;
+      if (tocChars + row.length + 1 > 3_000) break;
+      tocLines.push(row);
+      tocChars += row.length + 1;
+    }
+    if (tocLines.length > 1) lines.push('', tocLines.join('\n'));
+  }
+  if (focusMiss) {
+    lines.push('', '注：未找到匹配 focus 的段落（focusMiss）——清空 focus 重新调用可取全文。');
+  } else if (filteredByFocus) {
+    lines.push(
+      '',
+      `注：focus 已筛选文档正文（命中 ${viewText.length} / 原文 ${sourceTotalChars} 字符）；需要全文请清空 focus 重新调用。`,
+    );
+  }
+
+  lines.push('', '---', `来源: ${args.filePath}（解析: ${PARSE_VIA_LABELS[args.via]}）`);
   if (args.pages !== undefined) lines.push(`页数: ${args.pages}`);
-  for (const note of args.notes ?? []) lines.push(`备注: ${note}`);
+  for (const note of allNotes) lines.push(`备注: ${note}`);
   return {
     title: `parse_document: ${args.filePath.slice(0, 40)}`,
     output: lines.join('\n'),
@@ -156,9 +327,17 @@ function buildSuccess(args: {
       via: args.via,
       kind: args.kind,
       chars: text.length,
+      totalChars: viewText.length,
+      sourceTotalChars,
+      offset,
+      nextOffset,
       truncated,
       pages: args.pages,
       scannedPages: args.scannedPages,
+      filteredByFocus,
+      focusMiss,
+      ...(args.pageRange ? { pageRange: args.pageRange } : {}),
+      ...(outline.length > 0 ? { outline } : {}),
     },
   };
 }
@@ -169,13 +348,14 @@ function buildScannedOutput(args: {
   scannedPages: number[];
   avgCharsPerPage: number;
   notes: string[];
+  platform?: NodeJS.Platform;
 }): ToolExecuteResponse {
-  const lines = [
-    `该 PDF 疑似扫描件（共 ${args.pages} 页，文本层平均 ${Math.round(args.avgCharsPerPage)} 字符/页，低于 ${SCANNED_PAGE_CHAR_THRESHOLD} 的判定阈值）——内置文本层提取拿不到可用内容，未返回正文。`,
-    '建议二选一：',
-    '- 在设置「研究与视觉」配置文档解析端点（MinerU / docling，带 OCR 能力）后重试 parse_document；',
-    '- 将 PDF 页面截图保存到项目内，用 analyze_image 逐页视觉识别（视觉模型未配置时会返回手动分析导出协议）。',
-  ];
+  const lines = buildScannedPdfGuidanceLines({
+    pages: args.pages,
+    avgCharsPerPage: args.avgCharsPerPage,
+    threshold: PDF_SCANNED_CHAR_THRESHOLD,
+    platform: args.platform,
+  });
   for (const note of args.notes) lines.push(`备注: ${note}`);
   return {
     title: `parse_document: ${args.filePath.slice(0, 40)}`,
@@ -191,15 +371,32 @@ function buildScannedOutput(args: {
   };
 }
 
-function buildFailureOutput(filePath: string, message: string, extra?: Record<string, unknown>): ToolExecuteResponse {
+function buildFailureOutput(
+  filePath: string,
+  message: string,
+  extra?: Record<string, unknown>,
+): ToolExecuteResponse {
   return {
     title: `parse_document: ${filePath.slice(0, 40)}`,
-    output: `${message}\n支持的格式：PDF / DOCX / TXT / MD / EPUB。请确认文件路径正确且文件未损坏。`,
+    output: `${message}\n支持的格式：PDF / DOCX / TXT / MD / EPUB / PPTX / XLSX / CSV / TSV / HTML。请确认文件路径正确且文件未损坏。`,
     metadata: { error: message, ...extra },
   };
 }
 
 // ── Shared parse core (A2 内核抽取，design §1.2) ──
+
+const MINERU_ENV_UNAVAILABLE_ERRORS: ReadonlySet<string> = new Set([
+  'local-runtime-not-installed',
+  'local-runtime-unavailable',
+  'mineru-local-runtime-not-ready',
+  'selected-tier-not-calibrated',
+  'native-owner-unavailable',
+  'mineru-native-owner-unavailable',
+  'mineru-managed-endpoint-unavailable',
+  'local-runtime-start-failed',
+  'mineru-runtime-start-failed',
+  'mineru-worker-start-failed',
+]);
 
 export interface ParseDocumentHandlerDeps {
   /** Endpoint config loader (default: sidecar readDocParserConfig, never throws). */
@@ -208,12 +405,33 @@ export interface ParseDocumentHandlerDeps {
   probe?: (opts?: { force?: boolean; signal?: AbortSignal }) => Promise<DocParserProbeResult>;
   /** Endpoint parser (default: parseViaEndpoint; tests inject stubs). */
   parseEndpoint?: typeof parseViaEndpoint;
-  /** PDF text-layer kernel (default: extractPdfTextLayer). */
+  /** Already-authorized MinerU artifact consumer; no implicit remote dispatch. */
+  parseMineruPdf?: (
+    root: string,
+    file: string,
+    bytes: Buffer,
+    abort?: AbortSignal,
+  ) => Promise<ParseDocumentResult>;
+  /** Built-in PDF text layer kernel (default: extractPdfTextLayer). */
   extractPdf?: typeof extractPdfTextLayer;
+  /** Built-in scanned PDF native offline OCR fallback (default: ocrPdfPagesWithNativeOcr). */
+  ocrPdf?: typeof ocrPdfPagesWithNativeOcr;
+  /** Built-in local image native offline OCR kernel (default: runNativeOcr). */
+  ocrImage?: typeof runNativeOcr;
   /** DOCX kernel (default: extractDocxText). */
   extractDocx?: typeof extractDocxText;
   /** EPUB kernel (default: extractEpubText; Story 10.1 Wave B). */
   extractEpub?: typeof extractEpubText;
+  /** PPTX kernel (default: extractPptxText). */
+  extractPptx?: typeof extractPptxText;
+  /** XLSX kernel (default: extractXlsxText). */
+  extractXlsx?: typeof extractXlsxText;
+  /** CSV/TSV kernel (default: extractCsvText). */
+  extractCsv?: typeof extractCsvText;
+  /** HTML kernel (default: extractHtmlDocText). */
+  extractHtml?: typeof extractHtmlDocText;
+  /** Platform override for tests (default: process.platform). */
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -226,6 +444,8 @@ export type ParseDocumentResult =
   | {
       ok: true;
       content: string;
+      assertCurrent?: () => void;
+      parserBasis?: { sourceByteHash: string; contentHash: string };
       via: ParseDocVia;
       kind: DocumentKind;
       pages?: number;
@@ -235,14 +455,28 @@ export type ParseDocumentResult =
       nonUtf8?: true;
       /** epub only（Story 10.1 Wave B）：扫描图 epub 降级标注——文本可提取但严重缺失，诚实返回非拒收。 */
       scanned?: true;
+      /**
+       * task2（2026-10-22 channel fix，blind4/auditor3）：实际被本分支消费的文件字节指纹
+       * （`sha256:<64hex>`，单读 boundary 处计算）。读取前失败（missing/empty/unsupported/
+       * too-large-pdf/read-failed）无此字段——绝不事后哈希当前盘上字节冒充消费证据。
+       */
+      sourceByteHash?: string;
     }
   | {
       ok: false;
-      reason: 'missing' | 'empty' | 'unsupported' | 'too-large-pdf' | 'read-failed' | 'parse-failed';
+      reason:
+        | 'missing'
+        | 'empty'
+        | 'unsupported'
+        | 'too-large-pdf'
+        | 'read-failed'
+        | 'parse-failed';
       /** 人话错误首行（与 tool 路径历史输出逐字一致）。 */
       error: string;
       kind?: DocumentKind;
       bytes?: number;
+      /** 读后失败（parse-failed）：消费字节指纹（防「A 失败却登记 B 的替换指纹」）。 */
+      sourceByteHash?: string;
     }
   | {
       ok: false;
@@ -253,115 +487,236 @@ export type ParseDocumentResult =
       scannedPages: number[];
       avgCharsPerPage: number;
       notes: string[];
+      /** 读后失败（scanned）：消费字节指纹。 */
+      sourceByteHash?: string;
     };
 
 /**
- * Parse an in-project document to Markdown text (endpoint-first PDF → local
+ * Parse an in-project document to Markdown text (retained MinerU PDF → local
  * mammoth docx → utf-8 text). Path safety: `filePath` is project-relative;
  * escape throws (`assertWithinProject`, pattern B). Everything else degrades
  * to a structured `{ok:false}` result — never throws (R8).
  */
+/** Existing local parser kernel. No remote parser or model permission is inferred from a library read. */
+export const parseLocalMaterialToMarkdown: typeof parseDocumentToMarkdown = (
+  root,
+  file,
+  _deps,
+  options,
+) => parseDocumentToMarkdown(root, file, {}, options);
+
 export async function parseDocumentToMarkdown(
   projectDir: string,
   filePath: string,
   deps: ParseDocumentHandlerDeps = {},
   opts: { abort?: AbortSignal } = {},
 ): Promise<ParseDocumentResult> {
-  const loadConfig = deps.loadConfig ?? readDocParserConfig;
-  const probe = deps.probe ?? ((o?: { force?: boolean; signal?: AbortSignal }) => probeDocParser(o));
-  const parseEndpoint = deps.parseEndpoint ?? parseViaEndpoint;
+  const effectivePlatform = deps.platform ?? process.platform;
   const extractPdf = deps.extractPdf ?? extractPdfTextLayer;
+  const ocrPdf = deps.ocrPdf ?? ocrPdfPagesWithNativeOcr;
+  const ocrImage = deps.ocrImage ?? runNativeOcr;
   const extractDocx = deps.extractDocx ?? extractDocxText;
   const extractEpub = deps.extractEpub ?? extractEpubText;
+  const extractPptx = deps.extractPptx ?? extractPptxText;
+  const extractXlsx = deps.extractXlsx ?? extractXlsxText;
+  const extractCsv = deps.extractCsv ?? extractCsvText;
+  const extractHtml = deps.extractHtml ?? extractHtmlDocText;
 
-  // PDF branch: endpoint-first (configured + probed healthy), builtin fallback
-  // with the failure recorded, scanned verdict → structured scanned result.
+  async function fallbackBuiltinPdf(
+    input: { filePath: string; fullPath: string; buffer: Buffer; abort?: AbortSignal },
+    fallbackNote?: string,
+  ): Promise<ParseDocumentResult> {
+    if (input.abort?.aborted) {
+      return { ok: false, reason: 'parse-failed', kind: 'pdf', error: '已停止等待文档解析。' };
+    }
+    let pdfLayer: Awaited<ReturnType<typeof extractPdfTextLayer>>;
+    try {
+      pdfLayer = await extractPdf(input.buffer);
+    } catch (err) {
+      const prefix = fallbackNote
+        ? '本地 MinerU 运行时未就绪，且内置 PDF 解析失败：'
+        : 'PDF 解析失败：';
+      return {
+        ok: false,
+        reason: 'parse-failed',
+        kind: 'pdf',
+        error: `${prefix}${errMsg(err)}（文件可能已损坏）`,
+      };
+    }
+
+    const baseNotes = fallbackNote ? [fallbackNote] : [];
+    if (!pdfLayer.isScannedCandidate && pdfLayer.text.trim().length > 0) {
+      return {
+        ok: true,
+        kind: 'pdf',
+        via: 'builtin-pdfjs',
+        content: pdfLayer.text,
+        pages: pdfLayer.pages,
+        scannedPages: pdfLayer.scannedPages,
+        notes: baseNotes,
+      };
+    }
+
+    const ocrMessages = formatNativeOcrPdfMessages(effectivePlatform);
+    const ocrRes = await ocrPdf(input.buffer, { signal: input.abort, platform: effectivePlatform });
+    if (ocrRes && ocrRes.text.trim().length > 0) {
+      return {
+        ok: true,
+        kind: 'pdf',
+        via: resolveNativeOcrVia(effectivePlatform),
+        content: ocrRes.text,
+        pages: pdfLayer.pages || ocrRes.pagesRecognized,
+        scannedPages: pdfLayer.scannedPages,
+        notes: [...baseNotes, ocrMessages.ocrNote],
+      };
+    }
+
+    return {
+      ok: false,
+      reason: 'scanned',
+      pages: pdfLayer.pages,
+      scannedPages: pdfLayer.scannedPages,
+      avgCharsPerPage: pdfLayer.avgCharsPerPage,
+      notes: baseNotes,
+      error: ocrMessages.scannedError,
+    };
+  }
+
+  async function isMineruEnvUnavailable(errorCode: string): Promise<boolean> {
+    if (MINERU_ENV_UNAVAILABLE_ERRORS.has(errorCode)) return true;
+    if (errorCode === 'mineru-protection') {
+      try {
+        const { readDocParserV2View } = await import('../../research/docParserConfigV2');
+        const view = readDocParserV2View();
+        return view.mode === 'online' && !view.onlineApiKeySet;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  // MinerU is the default PDF engine; built-in pdfjs-dist + Windows offline OCR
+  // seamlessly take over ONLY when MinerU is not ready / unavailable.
   async function parsePdfBranch(input: {
     filePath: string;
     fullPath: string;
     buffer: Buffer;
     abort?: AbortSignal;
   }): Promise<ParseDocumentResult> {
-    const notes: string[] = [];
+    if (input.abort?.aborted)
+      return { ok: false, reason: 'parse-failed', kind: 'pdf', error: '已停止等待文档解析。' };
 
-    // 1) Endpoint tier — only for PDF, only when configured AND healthy.
-    let config: DocParserConfig = {};
-    try {
-      config = loadConfig();
-    } catch {
-      // Config read failure → unconfigured (builtin path).
-    }
-    if (config.type && config.baseUrl) {
-      let probeResult: DocParserProbeResult;
-      try {
-        probeResult = await probe({ signal: input.abort });
-      } catch (err) {
-        probeResult = { ok: false, detail: errMsg(err) };
+    if (deps.parseMineruPdf) {
+      const mineruRes = await deps.parseMineruPdf(
+        projectDir,
+        input.filePath,
+        input.buffer,
+        input.abort,
+      );
+      if (mineruRes.ok) return mineruRes;
+      if (
+        input.abort?.aborted ||
+        mineruRes.reason === 'scanned' ||
+        mineruRes.error === 'waiting-stopped'
+      ) {
+        return mineruRes;
       }
-      if (probeResult.ok) {
-        let endpointResult: EndpointParseResult;
-        try {
-          // P4: the handler's already-read buffer rides along — the endpoint
-          // adapter must not read the same PDF a second time.
-          endpointResult = await parseEndpoint(config, input.fullPath, path.basename(input.filePath), PDF_MIME, {
-            signal: input.abort,
-            buffer: input.buffer,
-          });
-        } catch (err) {
-          endpointResult = { ok: false, error: errMsg(err) };
-        }
-        if (endpointResult.ok) {
-          return { ok: true, content: endpointResult.markdown, via: endpointResult.via, kind: 'pdf', notes };
-        }
-        notes.push(`解析端点失败（${endpointResult.error}），已降级内置 PDF 文本层提取`);
-      } else {
-        notes.push(`解析端点探活失败（${probeResult.detail ?? '未知原因'}），已降级内置 PDF 文本层提取`);
+      if (await isMineruEnvUnavailable(mineruRes.error)) {
+        return fallbackBuiltinPdf(input, '本地 MinerU 未就绪，已自动回退内置解析。');
       }
+      return mineruRes;
     }
 
-    // 2) Builtin tier — pdfjs text layer (+ scanned detection).
-    let extraction: PdfTextExtraction;
-    try {
-      extraction = await extractPdf(input.buffer);
-    } catch (err) {
+    const { readRetainedDocumentPdf } = await import('../../research/documentParseService');
+    const retained = await readRetainedDocumentPdf(projectDir, input.filePath, input.buffer);
+    if (retained) {
       return {
-        ok: false,
-        reason: 'parse-failed',
+        ok: true,
         kind: 'pdf',
-        error: `PDF 解析失败：${errMsg(err)}（文件可能已损坏或加密）`,
+        via: 'endpoint-mineru',
+        content: retained.content,
+        pages: retained.pages,
+        assertCurrent: retained.assertCurrent,
+        parserBasis: retained.parserBasis,
+        notes: [],
       };
+    }
+    const { readDocParserV2View } = await import('../../research/docParserConfigV2');
+    const selected = readDocParserV2View();
+    if (selected.mode === 'local') {
+      try {
+        const { documentParserLocalCapability, captureDocumentParserRuntime } = await import(
+          '../../research/documentParserRuntime'
+        );
+        const tier = selected.local?.tier ?? 'basic';
+        const cap = documentParserLocalCapability(tier);
+        if (cap.available === true) {
+          const parseEndpointFn = deps.parseEndpoint ?? parseViaEndpoint;
+          const localRes = await captureDocumentParserRuntime(tier).withEndpoint(
+            { signal: input.abort, tier },
+            (endpoint) =>
+              parseEndpointFn(
+                { type: 'mineru', baseUrl: endpoint },
+                input.fullPath,
+                path.basename(input.filePath),
+                'application/pdf',
+                { buffer: input.buffer, signal: input.abort },
+              ),
+          );
+          if (input.abort?.aborted)
+            return {
+              ok: false,
+              reason: 'parse-failed',
+              kind: 'pdf',
+              error: '已停止等待文档解析。',
+            };
+          if (localRes.ok && localRes.markdown.trim()) {
+            const pageMeta = await readPdfPageCount(input.buffer);
+            return {
+              ok: true,
+              kind: 'pdf',
+              via: localRes.via,
+              content: localRes.markdown,
+              ...('pageCount' in pageMeta ? { pages: pageMeta.pageCount } : {}),
+              notes: [],
+            };
+          }
+        }
+      } catch (err) {
+        if (input.abort?.aborted)
+          return { ok: false, reason: 'parse-failed', kind: 'pdf', error: '已停止等待文档解析。' };
+        getLogger().warn(
+          { err: errMsg(err), filePath: input.filePath },
+          'parse_document: local MinerU runtime fallback to builtin',
+        );
+      }
     }
 
-    if (extraction.kind === 'scanned') {
-      return {
-        ok: false,
-        reason: 'scanned',
-        pages: extraction.pages,
-        scannedPages: extraction.scannedPages,
-        avgCharsPerPage: extraction.avgCharsPerPage,
-        notes,
-        error: `该 PDF 疑似扫描件（共 ${extraction.pages} 页，文本层平均 ${Math.round(extraction.avgCharsPerPage)} 字符/页，低于 ${SCANNED_PAGE_CHAR_THRESHOLD} 的判定阈值）——内置文本层提取拿不到可用内容。`,
-      };
-    }
-    if (extraction.scannedPages.length > 0) {
-      notes.push(`第 ${extraction.scannedPages.join('、')} 页疑似扫描页（无文本层），这些页内容可能缺失。`);
-    }
-    return {
-      ok: true,
-      content: extraction.text,
-      via: 'builtin-pdfjs',
-      kind: 'pdf',
-      pages: extraction.pages,
-      scannedPages: extraction.scannedPages,
-      notes,
-    };
+    // Priority 3: Seamless offline fallback (never implicitly uploads to online/self-hosted MinerU).
+    const fallbackReasonNote =
+      selected.mode === 'online'
+        ? '当前在线 MinerU 尚无已保留解析产物（读取文档不会隐式上传文件），已自动回退内置本地解析。'
+        : selected.mode === 'self_hosted'
+          ? '当前自建 MinerU 尚无已保留解析产物（读取文档不会隐式上传文件），已自动回退内置本地解析。'
+          : '本地 MinerU 运行时未就绪，已自动回退内置解析。';
+    return fallbackBuiltinPdf(input, fallbackReasonNote);
   }
 
-  // Path safety: project-relative resolve + containment (throws on escape —
-  // mirror imageHandlers; an escaped path is an invariant violation, not a
-  // graceful-degrade case).
+  // Path safety: project-relative resolve + containment + internal metadata guard (lexical + realpath dual inbox check).
   const fullPath = path.resolve(projectDir, filePath);
   assertWithinProject(projectDir, fullPath);
+  const projectRoot = existsSync(projectDir)
+    ? realpathSync.native(path.resolve(projectDir))
+    : path.resolve(projectDir);
+  const resolvedFull = existsSync(fullPath) ? realpathSync.native(fullPath) : fullPath;
+  const kernelRel = normalizeComparableRelPath(path.relative(path.resolve(projectDir), fullPath));
+  const realKernelRel = normalizeComparableRelPath(path.relative(projectRoot, resolvedFull));
+  const isInboxRel = (r: string) =>
+    r.startsWith('.closure/inbox/') || r.startsWith('.orison/inbox/');
+  if (!isInboxRel(kernelRel) || !isInboxRel(realKernelRel)) {
+    assertNotInternalProjectMetadataPath(fullPath, projectDir);
+  }
 
   let fileSize: number;
   try {
@@ -389,7 +744,7 @@ export async function parseDocumentToMarkdown(
       reason: 'too-large-pdf',
       kind,
       bytes: fileSize,
-      error: `PDF 过大（${Math.round(fileSize / 1024 / 1024)}MB，超过 ${Math.round(PARSE_PDF_MAX_BYTES / 1024 / 1024)}MB 上限）。请拆分文档，或直接在 MinerU/docling 端点的界面中解析该文件。`,
+      error: `PDF 过大（${Math.round(fileSize / 1024 / 1024)}MB，超过 ${Math.round(PARSE_PDF_MAX_BYTES / 1024 / 1024)}MB 上限）。请拆分文档，或直接在 MinerU的界面中解析该文件。`,
     };
   }
 
@@ -399,11 +754,18 @@ export async function parseDocumentToMarkdown(
   } catch (err) {
     return { ok: false, reason: 'read-failed', error: `读取文件失败：${errMsg(err)}` };
   }
+  // task2（2026-10-22 channel fix，blind4/auditor3）：消费字节指纹在唯一读取 boundary 处计算——
+  // 之后所有分支（ok / parse-failed / scanned）拿到的都是同一 buffer 的证明。读取前失败路径不携带
+  // 指纹（当前盘上字节≠被消费字节，不得事后补哈希冒充）。
+  const sourceByteHash = `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
 
   try {
     switch (kind) {
       case 'pdf':
-        return await parsePdfBranch({ filePath, fullPath, buffer, abort: opts.abort });
+        return {
+          ...(await parsePdfBranch({ filePath, fullPath, buffer, abort: opts.abort })),
+          sourceByteHash,
+        };
       case 'docx':
         // Local-first BY DESIGN (module doc): mammoth quality is enough for
         // research text extraction and costs zero network — the endpoint
@@ -415,11 +777,30 @@ export async function parseDocumentToMarkdown(
           // 哈希相同，会误复用彼此的描述/派生身份。PDF 空文本层已有 scanned 判定
           // （<50 字/页），不动。
           if (!text.trim()) {
-            return { ok: false, reason: 'parse-failed', kind, error: '文档无可提取文本' };
+            return {
+              ok: false,
+              reason: 'parse-failed',
+              kind,
+              error: '文档无可提取文本',
+              sourceByteHash,
+            };
           }
-          return { ok: true, content: text, via: 'builtin-mammoth', kind, notes: [] };
+          return {
+            ok: true,
+            content: text,
+            via: 'builtin-mammoth',
+            kind,
+            notes: [],
+            sourceByteHash,
+          };
         } catch (err) {
-          return { ok: false, reason: 'parse-failed', kind, error: `DOCX 解析失败：${errMsg(err)}（文件可能已损坏）` };
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: `DOCX 解析失败：${errMsg(err)}（文件可能已损坏）`,
+            sourceByteHash,
+          };
         }
       case 'text': {
         // P20: heavy U+FFFD presence = the file is almost certainly not
@@ -428,7 +809,9 @@ export async function parseDocumentToMarkdown(
         const notes: string[] = [];
         const nonUtf8 = utf8ReplacementCharRatio(buffer) > NON_UTF8_SUSPECT_RATIO;
         if (nonUtf8) {
-          notes.push('疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。');
+          notes.push(
+            '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。',
+          );
         }
         return {
           ok: true,
@@ -436,6 +819,7 @@ export async function parseDocumentToMarkdown(
           via: 'direct-read',
           kind,
           notes,
+          sourceByteHash,
           ...(nonUtf8 ? { nonUtf8: true as const } : {}),
         };
       }
@@ -447,10 +831,22 @@ export async function parseDocumentToMarkdown(
         try {
           extraction = await extractEpub(buffer);
         } catch (err) {
-          return { ok: false, reason: 'parse-failed', kind, error: `EPUB 解析失败：${errMsg(err)}（文件可能已损坏或加密）` };
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: `EPUB 解析失败：${errMsg(err)}（文件可能已损坏或加密）`,
+            sourceByteHash,
+          };
         }
         if (!extraction.text.trim()) {
-          return { ok: false, reason: 'parse-failed', kind, error: 'EPUB 无可提取文本' };
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: 'EPUB 无可提取文本',
+            sourceByteHash,
+          };
         }
         const notes = [...extraction.notes];
         if (extraction.kind === 'scanned') {
@@ -464,46 +860,483 @@ export async function parseDocumentToMarkdown(
           via: 'builtin-epub',
           kind,
           notes,
+          sourceByteHash,
           ...(extraction.kind === 'scanned' ? { scanned: true as const } : {}),
         };
       }
+      case 'pptx': {
+        try {
+          const extraction = await extractPptx(buffer);
+          if (!extraction.text.trim()) {
+            return {
+              ok: false,
+              reason: 'parse-failed',
+              kind,
+              error: 'PPTX 无可提取文本',
+              sourceByteHash,
+            };
+          }
+          return {
+            ok: true,
+            content: extraction.text,
+            via: 'builtin-pptx',
+            kind,
+            pages: extraction.slides,
+            notes: extraction.notes,
+            sourceByteHash,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: `PPTX 解析失败：${errMsg(err)}（文件可能已损坏）`,
+            sourceByteHash,
+          };
+        }
+      }
+      case 'xlsx': {
+        try {
+          const extraction = await extractXlsx(buffer);
+          if (!extraction.text.trim()) {
+            return {
+              ok: false,
+              reason: 'parse-failed',
+              kind,
+              error: 'XLSX 无可提取文本',
+              sourceByteHash,
+            };
+          }
+          return {
+            ok: true,
+            content: extraction.text,
+            via: 'builtin-xlsx',
+            kind,
+            notes: extraction.notes,
+            sourceByteHash,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: `XLSX 解析失败：${errMsg(err)}（文件可能已损坏）`,
+            sourceByteHash,
+          };
+        }
+      }
+      case 'csv': {
+        const notes: string[] = [];
+        const nonUtf8 = utf8ReplacementCharRatio(buffer) > NON_UTF8_SUSPECT_RATIO;
+        if (nonUtf8) {
+          notes.push(
+            '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，表格可能出现乱码；建议先转存为 UTF-8 后重新解析。',
+          );
+        }
+        const content = extractCsv(buffer, { fileName: filePath });
+        if (!content.trim()) {
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: 'CSV/TSV 无可提取文本',
+            sourceByteHash,
+          };
+        }
+        return {
+          ok: true,
+          content,
+          via: 'builtin-csv',
+          kind,
+          notes,
+          sourceByteHash,
+          ...(nonUtf8 ? { nonUtf8: true as const } : {}),
+        };
+      }
+      case 'html': {
+        const notes: string[] = [];
+        const nonUtf8 = utf8ReplacementCharRatio(buffer) > NON_UTF8_SUSPECT_RATIO;
+        if (nonUtf8) {
+          notes.push(
+            '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。',
+          );
+        }
+        try {
+          const content = await extractHtml(buffer);
+          if (!content.trim()) {
+            return {
+              ok: false,
+              reason: 'parse-failed',
+              kind,
+              error: 'HTML 无可提取文本',
+              sourceByteHash,
+            };
+          }
+          return {
+            ok: true,
+            content,
+            via: 'builtin-html',
+            kind,
+            notes,
+            sourceByteHash,
+            ...(nonUtf8 ? { nonUtf8: true as const } : {}),
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: `HTML 解析失败：${errMsg(err)}`,
+            sourceByteHash,
+          };
+        }
+      }
+      case 'image': {
+        const recognized = await ocrImage(fullPath, {
+          signal: opts.abort,
+          platform: effectivePlatform,
+        });
+        if (!recognized || !recognized.trim()) {
+          return {
+            ok: false,
+            reason: 'parse-failed',
+            kind,
+            error: formatNativeOcrPdfMessages(effectivePlatform).emptyImageError,
+            sourceByteHash,
+          };
+        }
+        return {
+          ok: true,
+          content: recognized,
+          via: resolveNativeOcrVia(effectivePlatform),
+          kind,
+          notes: [],
+          sourceByteHash,
+        };
+      }
       default:
-        return { ok: false, reason: 'parse-failed', kind, error: `不支持的文档格式：${kind}` };
+        return {
+          ok: false,
+          reason: 'parse-failed',
+          kind,
+          error: `不支持的文档格式：${kind}`,
+          sourceByteHash,
+        };
     }
   } catch (err) {
     // Belt-and-suspenders (R8): branch helpers never throw, but an
     // unforeseen failure must still degrade to a friendly result.
     getLogger().warn({ err: errMsg(err), filePath }, 'parse_document: unexpected failure');
-    return { ok: false, reason: 'parse-failed', kind, error: `解析失败：${errMsg(err)}` };
+    return {
+      ok: false,
+      reason: 'parse-failed',
+      kind,
+      error: `解析失败：${errMsg(err)}`,
+      sourceByteHash,
+    };
   }
 }
 
-// ── Tool handler（共享内核的首个消费者；输出与 Story 3.6 逐字零漂移）──
+// ── Tool handler（共享内核的首个消费者；叠加双轨、防剧透与内部元数据门禁）──
+
+const PARSE_DOC_ACCESS_DENIED_OUTPUT =
+  '当前阅读范围或分级轨道不允许解析该文档。请确认阅读范围与权限后重试。';
+
+function buildAccessDeniedOutput(filePath: string): ToolExecuteResponse {
+  return {
+    title: `parse_document: ${filePath.slice(0, 40)}`,
+    output: PARSE_DOC_ACCESS_DENIED_OUTPUT,
+    metadata: {
+      ok: false,
+      reason: 'parse-document-access-denied',
+      error: 'parse-document-access-denied',
+      readContextStatus: 'unavailable',
+    },
+  };
+}
+
+async function evaluateParseDocScope(
+  projectDir: string,
+  fullPath: string,
+  readContext: NativeReadContext | undefined,
+) {
+  const projectRoot = existsSync(projectDir)
+    ? realpathSync.native(path.resolve(projectDir))
+    : path.resolve(projectDir);
+  const resolvedPath = existsSync(fullPath) ? realpathSync.native(fullPath) : fullPath;
+  const chapterId = chapterIdOfChapterFilePath(resolvedPath, projectRoot);
+  const managed = isManagedProjectDocumentPath(resolvedPath);
+  const lexicalRel = normalizeComparableRelPath(path.relative(path.resolve(projectDir), fullPath));
+  const realRel = normalizeComparableRelPath(path.relative(projectRoot, resolvedPath));
+  const trackDecision = resolveProjectEffectiveRatingTrack(projectDir, { readContext });
+  const allowAdult = trackDecision.allowAdult;
+  const isBounded = readContext?.h.kind === 'chapter-bounded';
+  let adultKeys: Set<string> | undefined;
+  let adultVisualKeys: Set<string> | undefined;
+  const getProjectFn = (() => {
+    try {
+      return typeof projectRepoMod.getProject === 'function'
+        ? projectRepoMod.getProject
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const listProjectsFn = (() => {
+    try {
+      return typeof projectRepoMod.listProjects === 'function'
+        ? projectRepoMod.listProjects
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const dbDeps = getProjectFn
+    ? {
+        getDb,
+        getProject: getProjectFn,
+        listProjects: listProjectsFn,
+        warn: (m: Record<string, unknown>, msg: string) => getLogger().warn(m, msg),
+      }
+    : undefined;
+  const isAdultRestricted = (): boolean => {
+    if (allowAdult) return false;
+    if (
+      chapterId &&
+      shouldExcludeChapterFromTrack(
+        buildProjectChapterTrackMap(projectDir).get(chapterId),
+        trackDecision.track,
+      )
+    )
+      return true;
+    return isProjectFileAdultRestricted({
+      projectDir,
+      projectRoot,
+      fullPath,
+      resolvedPath,
+      getAdultMaterialKeys: () =>
+        (adultKeys ??= dbDeps
+          ? collectProjectAdultMaterialRelKeys(projectDir, projectRoot, dbDeps)
+          : new Set()),
+      getAdultVisualKeys: () =>
+        (adultVisualKeys ??= dbDeps
+          ? collectProjectAdultVisualAssetRelKeys(projectDir, projectRoot, dbDeps)
+          : new Set()),
+    });
+  };
+  const isChapterInHorizon = async (chId: string): Promise<boolean> => {
+    const [
+      { computeChapterGateFromReadContext },
+      { enrichFactsWithEpisodeRefs },
+      { readReadContextProjectFacts },
+    ] = await Promise.all([
+      import('./closureHandlers'),
+      import('../../db/narrativeReadQualification'),
+      import('../../runtime/piDurable/readContextProjectFacts'),
+    ]);
+    const gate = computeChapterGateFromReadContext(
+      readContext!,
+      enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {
+        episodeOutlines: undefined,
+        novelChapters: undefined,
+      },
+      { projectDir },
+    );
+    return gate.allowedChapterIds === undefined || gate.allowedChapterIds.includes(chId);
+  };
+  // Static reference directories (`materials/`, `research/`, `references/`) carry
+  // external/author reference docs with zero future-chapter spoiler risk, so cold-start
+  // 0-chapter projects (`h.kind === 'unavailable'`) can read them (dual-track R18 still enforced).
+  const isStaticReferenceDir =
+    !chapterId &&
+    !managed &&
+    /^(?:materials|research|references)\//.test(lexicalRel) &&
+    /^(?:materials|research|references)\//.test(realRel);
+  if (readContext) {
+    if (readContext.pov.kind === 'character')
+      return { allowed: false, allowAdult, stripAuthorOnly: true, chapterId };
+    if (readContext.h.kind === 'unavailable') {
+      if (isStaticReferenceDir && readContext.pov.kind !== 'reader') {
+        return { allowed: !isAdultRestricted(), allowAdult, stripAuthorOnly: false, chapterId };
+      }
+      return { allowed: false, allowAdult, stripAuthorOnly: true, chapterId };
+    }
+    if (readContext.pov.kind === 'reader')
+      return {
+        allowed: Boolean(
+          isBounded && chapterId && !isAdultRestricted() && (await isChapterInHorizon(chapterId)),
+        ),
+        allowAdult,
+        stripAuthorOnly: true,
+        chapterId,
+      };
+    if (managed && (isBounded || !allowAdult))
+      return { allowed: false, allowAdult, stripAuthorOnly: false, chapterId };
+    if (chapterId)
+      return {
+        allowed: !isAdultRestricted() && (!isBounded || (await isChapterInHorizon(chapterId))),
+        allowAdult,
+        stripAuthorOnly: false,
+        chapterId,
+      };
+    if (
+      isBounded &&
+      !/^(?:materials|research|references|inbox)\//.test(realRel) &&
+      realRel !== 'settings/writing-rules.json'
+    )
+      return { allowed: false, allowAdult, stripAuthorOnly: false, chapterId };
+    return { allowed: !isAdultRestricted(), allowAdult, stripAuthorOnly: false, chapterId };
+  }
+  return {
+    allowed:
+      !chapterId &&
+      !managed &&
+      !lexicalRel.startsWith('settings/') &&
+      !realRel.startsWith('settings/') &&
+      !isAdultRestricted(),
+    allowAdult,
+    stripAuthorOnly: false,
+    chapterId,
+  };
+}
+
+/**
+ * Prefer already-derived Markdown under `materials/.derived/<stem>.md` (including
+ * nested subpaths and EPUB/PDF/DOCX derived Markdown) whenever the derived file
+ * exists and is at least as fresh as the source file.
+ */
+async function tryReadDerivedMaterialMarkdown(
+  projectDir: string,
+  filePath: string,
+  fullPath: string,
+): Promise<{ content: string; derivedRelPath: string; kind: DocumentKind } | null> {
+  const relPosix = normalizeComparableRelPath(path.relative(path.resolve(projectDir), fullPath));
+  if (!relPosix.startsWith('materials/') || relPosix.startsWith('materials/.derived/')) return null;
+
+  const relInMaterials = relPosix.slice('materials/'.length);
+  if (!relInMaterials) return null;
+  const dir = path.posix.dirname(relInMaterials);
+  const rawStem = path.posix.basename(relInMaterials, path.posix.extname(relInMaterials));
+  const sanitizedStem = sanitizeDiskName(rawStem) || 'untitled';
+  const candidates =
+    dir === '.'
+      ? [
+          `materials/.derived/${sanitizedStem}.md`,
+          ...(rawStem !== sanitizedStem ? [`materials/.derived/${rawStem}.md`] : []),
+        ]
+      : [
+          `materials/.derived/${dir}/${sanitizedStem}.md`,
+          `materials/.derived/${sanitizedStem}.md`,
+          ...(rawStem !== sanitizedStem
+            ? [`materials/.derived/${dir}/${rawStem}.md`, `materials/.derived/${rawStem}.md`]
+            : []),
+        ];
+
+  let sourceMtimeMs: number | undefined;
+  try {
+    sourceMtimeMs = (await stat(fullPath)).mtimeMs;
+  } catch {
+    return null;
+  }
+
+  for (const candidateRel of candidates) {
+    const derivedAbs = path.resolve(projectDir, candidateRel);
+    try {
+      assertWithinProject(projectDir, derivedAbs);
+      if (!existsSync(derivedAbs)) continue;
+      const derivedStat = await stat(derivedAbs);
+      if (!derivedStat.isFile() || derivedStat.size === 0) continue;
+      if (sourceMtimeMs !== undefined && derivedStat.mtimeMs + 1 < sourceMtimeMs) continue;
+      const content = await readFile(derivedAbs, 'utf-8');
+      if (!content.trim()) continue;
+      const kind = classifyDocumentKind(filePath);
+      return {
+        content,
+        derivedRelPath: candidateRel,
+        kind: kind === 'unsupported' ? 'text' : kind,
+      };
+    } catch {
+      // Ignore inaccessible candidate and continue checking.
+    }
+  }
+  return null;
+}
 
 export function createParseDocumentHandler(deps: ParseDocumentHandlerDeps = {}): ToolHandler {
-  return async ({ params, projectDir, abort }) => {
+  return async ({ params, projectDir, abort, readContext }) => {
     const coerced = coerceParseDocParams(params);
     if (!coerced.filePath) {
       return {
         title: 'parse_document',
-        output: '参数无效，请提供要解析的文档路径（filePath 字符串，项目内相对路径，如 research/设定集.pdf）。',
+        output:
+          '参数无效，请提供要解析的文档路径（filePath 字符串，项目内相对路径，如 research/设定集.pdf）。',
         metadata: { error: 'invalid-params' },
       };
     }
     const filePath = coerced.filePath;
     const maxChars = coerced.maxChars ?? PARSE_DOC_DEFAULT_MAX_CHARS;
+    const fullPath = path.resolve(projectDir, filePath);
+    assertWithinProject(projectDir, fullPath);
+    assertNotInternalProjectMetadataPath(fullPath, projectDir);
+    const scope = await evaluateParseDocScope(projectDir, fullPath, readContext);
+    if (!scope.allowed) return buildAccessDeniedOutput(filePath);
+
+    // Prefer fresh derived Markdown under `materials/.derived/` (incl. EPUB/DOCX/PDF)
+    const derived = await tryReadDerivedMaterialMarkdown(projectDir, filePath, fullPath);
+    if (derived) {
+      const sanitizeOpts = {
+        stripAuthorOnly: scope.stripAuthorOnly,
+        stripAdultOnly: !scope.allowAdult,
+      };
+      if (hasRestrictedFrontmatterDocument(derived.content, sanitizeOpts))
+        return buildAccessDeniedOutput(filePath);
+      const safeContent =
+        sanitizeOpts.stripAdultOnly || sanitizeOpts.stripAuthorOnly
+          ? stripRestrictedTextBlocks(derived.content, sanitizeOpts)
+          : derived.content;
+      return buildSuccess({
+        filePath,
+        via: 'direct-read',
+        content: safeContent,
+        maxChars,
+        kind: derived.kind,
+        notes: [`已优先直读派生 Markdown（${derived.derivedRelPath}），跳过重复二进制解析。`],
+        offset: coerced.offset,
+        focus: coerced.focus,
+        pageRange: coerced.pageRange,
+      });
+    }
 
     const result = await parseDocumentToMarkdown(projectDir, filePath, deps, { abort });
     if (result.ok) {
+      let effectiveAllowAdult = scope.allowAdult;
+      if (effectiveAllowAdult && scope.chapterId) {
+        effectiveAllowAdult = resolveProjectEffectiveRatingTrack(projectDir, {
+          targetChapterId: scope.chapterId,
+        }).allowAdult;
+      }
+      const sanitizeOpts = {
+        stripAuthorOnly: scope.stripAuthorOnly,
+        stripAdultOnly: !effectiveAllowAdult,
+      };
+      if (hasRestrictedFrontmatterDocument(result.content, sanitizeOpts))
+        return buildAccessDeniedOutput(filePath);
+      const safeContent =
+        sanitizeOpts.stripAdultOnly || sanitizeOpts.stripAuthorOnly
+          ? stripRestrictedTextBlocks(result.content, sanitizeOpts)
+          : result.content;
       return buildSuccess({
         filePath,
         via: result.via,
-        content: result.content,
+        content: safeContent,
         maxChars,
         kind: result.kind,
         pages: result.pages,
         scannedPages: result.scannedPages,
         notes: result.notes,
+        offset: coerced.offset,
+        focus: coerced.focus,
+        pageRange: coerced.pageRange,
       });
     }
     if (result.reason === 'scanned') {
@@ -513,6 +1346,7 @@ export function createParseDocumentHandler(deps: ParseDocumentHandlerDeps = {}):
         scannedPages: result.scannedPages,
         avgCharsPerPage: result.avgCharsPerPage,
         notes: result.notes,
+        platform: deps.platform,
       });
     }
     const extra: Record<string, unknown> | undefined =
@@ -573,7 +1407,9 @@ export interface ResolveInboxAttachmentOk {
   notes?: string[];
 }
 
-export type ResolveInboxAttachmentResult = ResolveInboxAttachmentOk | { ok: false; error: string; kind?: 'scanned' };
+export type ResolveInboxAttachmentResult =
+  | ResolveInboxAttachmentOk
+  | { ok: false; error: string; kind?: 'scanned' };
 
 export interface StoreAttachmentDescriptionInput {
   projectPath: string;
@@ -585,12 +1421,23 @@ export interface StoreAttachmentDescriptionInput {
   capturedMtime?: number;
 }
 
-export type StoreAttachmentDescriptionResult = { ok: true; contentHash: string } | { ok: false; error: string };
+export type StoreAttachmentDescriptionResult =
+  | { ok: true; contentHash: string }
+  | { ok: false; error: string };
 
 export interface InboxAttachmentIpcHandlers {
-  parseInboxDoc: (input: ParseInboxDocInput) => Promise<ParseInboxDocResult>;
-  resolveInboxAttachment: (input: ResolveInboxAttachmentInput) => Promise<ResolveInboxAttachmentResult>;
-  storeAttachmentDescription: (input: StoreAttachmentDescriptionInput) => Promise<StoreAttachmentDescriptionResult>;
+  parseInboxDoc: (
+    input: ParseInboxDocInput,
+    event?: IpcMainInvokeEvent,
+  ) => Promise<ParseInboxDocResult>;
+  resolveInboxAttachment: (
+    input: ResolveInboxAttachmentInput,
+    event?: IpcMainInvokeEvent,
+  ) => Promise<ResolveInboxAttachmentResult>;
+  storeAttachmentDescription: (
+    input: StoreAttachmentDescriptionInput,
+    event?: IpcMainInvokeEvent,
+  ) => Promise<StoreAttachmentDescriptionResult>;
 }
 
 export interface InboxAttachmentIpcDeps extends ParseDocumentHandlerDeps {
@@ -625,13 +1472,13 @@ function buildPreview(content: string, nonUtf8: boolean): string {
 type InboxMaterial =
   | {
       ok: true;
-      kind: 'pdf' | 'docx' | 'text';
+      kind: 'pdf' | 'docx' | 'text' | 'pptx' | 'xlsx' | 'csv' | 'html' | 'image';
       via: ParseDocVia | undefined;
       content: string;
       preview: string;
       notes: string[];
       mtimeMs: number;
-      /** 附件指针指向的材料路径（docx/pdf = 派生 .md；txt/md = 原件）。 */
+      /** 附件指针指向的材料路径（非直读格式 = 派生 .md；txt/md = 原件）。 */
       pointerRelPath: string;
       originalRelPath: string;
       derivedOf: string | null;
@@ -639,21 +1486,27 @@ type InboxMaterial =
   | { ok: false; error: string; kind?: 'scanned' };
 
 /** 把内核结果映射成 IPC 失败形态（scanned 续接 UI 指引文案）。 */
-function mapCoreFailure(result: Extract<ParseDocumentResult, { ok: false }>): { ok: false; error: string; kind?: 'scanned' } {
+function mapCoreFailure(
+  result: Extract<ParseDocumentResult, { ok: false }>,
+  platform: NodeJS.Platform = process.platform,
+): { ok: false; error: string; kind?: 'scanned' } {
   if (result.reason === 'scanned') {
+    const isWin32 = platform === 'win32';
     return {
       ok: false,
       kind: 'scanned',
-      error:
-        `${result.error}建议在设置「研究与视觉」配置文档解析端点（MinerU / docling，带 OCR 能力），` +
-        '或将 PDF 页面截图交给识图模型识别；原件已保留在项目中。',
+      error: isWin32
+        ? `${result.error}建议在「设置 → 联网研究」启用本地 MinerU 或配置在线 MinerU API，` +
+          '或将 PDF 页面截图交给识图模型识别；原件已保留在项目中。'
+        : `${result.error}建议在「设置 → 联网研究」配置在线 MinerU API，` +
+          '或配置视觉模型将 PDF 页面截图交给识图工具识别；原件已保留在项目中。',
     };
   }
   return { ok: false, error: result.error };
 }
 
 /**
- * 派生附件材料：txt/md = preview-only 直读原件（不写派生 .md）；docx/pdf =
+ * 派生附件材料：txt/md = preview-only 直读原件（不写派生 .md）；docx/pdf/pptx/xlsx/csv/html/image =
  * 解析全量文本写 `inbox 旁同名 .md`（atomicWrite）+ 写盘后 notifyUI
  * `file:changed`（复查 M4——树确定性刷新，不依赖平台 watcher 差异）。
  * 派生目标已存在时先过 CR-005 覆盖守卫（溯源在案 + 内容回声，见写盘段注释）。
@@ -666,16 +1519,26 @@ async function deriveInboxMaterial(
   projectDir: string,
   filePath: string,
   deps: ParseDocumentHandlerDeps,
-  opts: { reparseStaleOnly: boolean; notify: (event: { type: 'file:changed'; projectPath: string; path: string }) => void },
+  opts: {
+    reparseStaleOnly: boolean;
+    notify: (event: { type: 'file:changed'; projectPath: string; path: string }) => void;
+  },
 ): Promise<InboxMaterial> {
   const kind = classifyDocumentKind(filePath);
   if (kind === 'unsupported') {
-    return { ok: false, error: `不支持的附件格式：${path.extname(filePath) || '(无扩展名)'}（支持 TXT / MD / DOCX / PDF）` };
+    return {
+      ok: false,
+      error: `不支持的附件格式：${path.extname(filePath) || '(无扩展名)'}（支持 TXT / MD / DOCX / PDF / PPTX / XLSX / CSV / TSV / HTML）`,
+    };
   }
   if (kind === 'epub') {
     // Story 10.1 Wave B：解析内核已支持 epub，但 inbox 附件白名单维持 09-01 契约
-    // （txt/md/docx/pdf）——epub 的消费面是材料管线（materials/ 车道），不在对话框附件。
-    return { ok: false, error: '不支持的附件格式：.epub（支持 TXT / MD / DOCX / PDF；EPUB 请放入 materials/ 材料目录）' };
+    // ——epub 的消费面是材料管线（materials/ 车道），不在对话框附件。
+    return {
+      ok: false,
+      error:
+        '不支持的附件格式：.epub（支持 TXT / MD / DOCX / PDF / PPTX / XLSX / CSV / TSV / HTML；EPUB 请放入 materials/ 材料目录）',
+    };
   }
 
   const fullPath = path.resolve(projectDir, filePath);
@@ -693,7 +1556,7 @@ async function deriveInboxMaterial(
   if (kind === 'text') {
     // preview-only：直挂原件指针，不写派生 .md、不发事件。
     const result = await parseDocumentToMarkdown(projectDir, filePath, deps);
-    if (!result.ok) return mapCoreFailure(result);
+    if (!result.ok) return mapCoreFailure(result, deps.platform);
     return {
       ok: true,
       kind,
@@ -714,7 +1577,7 @@ async function deriveInboxMaterial(
   const derivedFull = path.resolve(projectDir, derivedRel);
   assertWithinProject(projectDir, derivedFull);
 
-  if (opts.reparseStaleOnly && existsSync(derivedFull)) {
+  if (opts.reparseStaleOnly && kind !== 'pdf' && existsSync(derivedFull)) {
     let derivedMtimeMs: number | undefined;
     try {
       derivedMtimeMs = (await stat(derivedFull)).mtimeMs;
@@ -745,44 +1608,42 @@ async function deriveInboxMaterial(
   }
 
   const result = await parseDocumentToMarkdown(projectDir, filePath, deps);
-  if (!result.ok) return mapCoreFailure(result);
+  if (!result.ok) return mapCoreFailure(result, deps.platform);
 
-  // CR-005（09-01 CR patch）：派生目标已存在 → 仅「可验证为本管线自本原件派生」才
-  // 允许覆盖（防 renderer 借三 IPC 覆盖用户既有 .md）。两因子验证：① sidecar 有
-  // derivedOf === originalRel 的条目（溯源在案）；② 该条目 contentHash 与盘上现有
-  // 内容一致（内容回声——落盘后未被手改）。缺一即视为非自派生拒写。唯一豁免：现有
-  // 内容与新解析逐字一致（覆盖为 no-op，无数据可损，直接复用不写盘不发事件）。
-  if (existsSync(derivedFull)) {
-    const existing = await readFile(derivedFull, 'utf-8').catch(() => null);
-    if (existing === result.content) {
-      return {
-        ok: true,
-        kind,
-        via: result.via,
-        content: result.content,
-        preview: buildPreview(result.content, false),
-        notes: result.notes,
-        mtimeMs,
-        pointerRelPath: derivedRel,
-        originalRelPath: originalRel,
-        derivedOf: originalRel,
-      };
-    }
-    const provenance = loadAttachmentMeta(projectDir).entries.find((e) => e.derivedOf === originalRel);
-    const verified =
-      existing !== null && provenance !== undefined && provenance.contentHash === sha256Content(existing);
-    if (!verified) {
-      return {
-        ok: false,
-        error:
-          `派生文件 ${derivedRel} 已存在，且无法确认它是本附件的解析产物` +
-          '（描述缓存无该原件的派生记录，或该文件内容已被手动修改）。为防止覆盖已有文件已拒绝写入——' +
-          '请先在文件树中删除或重命名该 .md 后重试。',
-      };
-    }
-  }
-  atomicWriteFileSync(derivedFull, result.content, 'utf-8');
-  opts.notify({ type: 'file:changed', projectPath: projectDir, path: `/${derivedRel}` });
+  // CR-005：派生目标已存在仅可验证为本原件派生才允许覆写；写盘段纳入 withProjectLock 串行化。
+  const writeOutcome = await withProjectLock(
+    projectDir,
+    async (): Promise<{ ok: true; written: boolean } | { ok: false; error: string }> => {
+      if (existsSync(derivedFull)) {
+        const existing = await readFile(derivedFull, 'utf-8').catch(() => null);
+        if (existing === result.content) {
+          result.assertCurrent?.();
+          return { ok: true, written: false };
+        }
+        const existingHash = existing !== null ? sha256Content(existing) : null;
+        const verified =
+          existingHash !== null &&
+          loadAttachmentMeta(projectDir).entries.some(
+            (e) => e.derivedOf === originalRel && e.contentHash === existingHash,
+          );
+        if (!verified) {
+          return {
+            ok: false,
+            error:
+              `派生文件 ${derivedRel} 已存在，且无法确认它是本附件的解析产物` +
+              '（描述缓存无该原件的派生记录，或该文件内容已被手动修改）。为防止覆盖已有文件已拒绝写入——' +
+              '请先在文件树中删除或重命名该 .md 后重试。',
+          };
+        }
+      }
+      result.assertCurrent?.();
+      atomicWriteFileSync(derivedFull, result.content, 'utf-8');
+      return { ok: true, written: true };
+    },
+  );
+  if (!writeOutcome.ok) return writeOutcome;
+  if (writeOutcome.written)
+    opts.notify({ type: 'file:changed', projectPath: projectDir, path: `/${derivedRel}` });
   return {
     ok: true,
     kind,
@@ -811,11 +1672,14 @@ function coerceInboxInput(input: unknown): {
     capturedMtime?: unknown;
   };
   return {
-    projectPath: typeof projectPath === 'string' && projectPath.trim() ? projectPath.trim() : undefined,
+    projectPath:
+      typeof projectPath === 'string' && projectPath.trim() ? projectPath.trim() : undefined,
     filePath: typeof filePath === 'string' && filePath.trim() ? filePath.trim() : undefined,
     description: typeof description === 'string' ? description.trim() : undefined,
     capturedMtime:
-      typeof capturedMtime === 'number' && Number.isFinite(capturedMtime) ? capturedMtime : undefined,
+      typeof capturedMtime === 'number' && Number.isFinite(capturedMtime)
+        ? capturedMtime
+        : undefined,
   };
 }
 
@@ -839,9 +1703,13 @@ function normalizeInboxFilePath(filePath: string): string | null {
 
 // ── IPC 工厂（deps 注入，零网络可测）──
 
-export function createInboxAttachmentIpc(deps: InboxAttachmentIpcDeps = {}): InboxAttachmentIpcHandlers {
+export function createInboxAttachmentIpc(
+  deps: InboxAttachmentIpcDeps = {},
+): InboxAttachmentIpcHandlers {
   const now = deps.now ?? (() => Date.now());
-  const notify = deps.notify ?? ((event: { type: 'file:changed'; projectPath: string; path: string }) => notifyUI(event));
+  const notify =
+    deps.notify ??
+    ((event: { type: 'file:changed'; projectPath: string; path: string }) => notifyUI(event));
 
   return {
     /**
@@ -850,12 +1718,22 @@ export function createInboxAttachmentIpc(deps: InboxAttachmentIpcDeps = {}): Inb
      * （落盘材料非上下文，read_file 侧自有限额；端点 8MB 响应闸仍兜）。
      * filePath 强制 inbox/ 前缀（CR-005——renderer 传错路径是预期失败，ok:false）。
      */
-    async parseInboxDoc(rawInput: ParseInboxDocInput): Promise<ParseInboxDocResult> {
+    async parseInboxDoc(
+      rawInput: ParseInboxDocInput,
+      event?: IpcMainInvokeEvent,
+    ): Promise<ParseInboxDocResult> {
       const input = coerceInboxInput(rawInput);
       if (!input.projectPath || !input.filePath) {
-        return { ok: false, error: '参数无效：需要 projectPath 与 filePath（inbox 内项目相对路径）。' };
+        return {
+          ok: false,
+          error: '参数无效：需要 projectPath 与 filePath（inbox 内项目相对路径）。',
+        };
       }
-      assertSafePath(input.projectPath);
+      assertSenderBoundToProject(event, {
+        projectDir: input.projectPath,
+        channel: 'project:parse-inbox-doc',
+      });
+      assertWritableSafePath(input.projectPath);
       const inboxPath = normalizeInboxFilePath(input.filePath);
       if (!inboxPath) return { ok: false, error: INBOX_ONLY_ERROR };
       const material = await deriveInboxMaterial(input.projectPath, inboxPath, deps, {
@@ -872,23 +1750,23 @@ export function createInboxAttachmentIpc(deps: InboxAttachmentIpcDeps = {}): Inb
       };
     },
 
-    /**
-     * `project:resolve-inbox-attachment`——挂附件协议（design §1.2c）：
-     * stat mtime → docx/pdf 原件晚于派生 .md 先重解析 → 内容哈希 →
-     * 精确命中（复用描述，更新 lastSeenPath）→ shingle ≥80% 相似命中
-     * （更新 hash/sample，**generatedAt 不动**）→ 双 miss 返 fresh
-     * （description 缺省，UI 生成后经 store-attachment-description 回写）。
-     *
-     * CR patch（09-01）：filePath 强制 inbox/ 前缀（CR-005）；sidecar 读-改-写
-     * 全程过锁（CR-008）；解析备注（非 UTF-8 转换提示等）透传 notes（CR-010）；
-     * 既有条目 derivedOf 不被 null 盲覆（CR-017——溯源字段防系统性丢失）。
-     */
-    async resolveInboxAttachment(rawInput: ResolveInboxAttachmentInput): Promise<ResolveInboxAttachmentResult> {
+    /** `project:resolve-inbox-attachment`——挂附件协议（mtime 重解析 + exact/similar/fresh，全程过锁）。 */
+    async resolveInboxAttachment(
+      rawInput: ResolveInboxAttachmentInput,
+      event?: IpcMainInvokeEvent,
+    ): Promise<ResolveInboxAttachmentResult> {
       const input = coerceInboxInput(rawInput);
       if (!input.projectPath || !input.filePath) {
-        return { ok: false, error: '参数无效：需要 projectPath 与 filePath（inbox 内项目相对路径）。' };
+        return {
+          ok: false,
+          error: '参数无效：需要 projectPath 与 filePath（inbox 内项目相对路径）。',
+        };
       }
-      assertSafePath(input.projectPath);
+      assertSenderBoundToProject(event, {
+        projectDir: input.projectPath,
+        channel: 'project:resolve-inbox-attachment',
+      });
+      assertWritableSafePath(input.projectPath);
       const inboxPath = normalizeInboxFilePath(input.filePath);
       if (!inboxPath) return { ok: false, error: INBOX_ONLY_ERROR };
       const projectPath = input.projectPath;
@@ -901,32 +1779,36 @@ export function createInboxAttachmentIpc(deps: InboxAttachmentIpcDeps = {}): Inb
       const contentHash = sha256Content(material.content);
       const sample = material.content.slice(0, ATTACHMENT_SAMPLE_MAX_CHARS);
 
-      // CR-008：load→mutate→save 全程持锁（per-project 串行，防并发 last-write-wins
-      // 丢条目——当前段内全同步，锁为结构保证）。
-      const hit = await withAttachmentMetaLock(projectPath, () => {
-        const meta = loadAttachmentMeta(projectPath);
-        const exact = findExactEntry(meta.entries, contentHash);
-        if (exact) {
-          exact.lastSeenPath = material.originalRelPath;
-          // CR-017：溯源字段只在「本附件确是 docx/pdf 原件」时刷新（改名重挂带新原件
-          // 路径）；挂派生 .md / txt（derivedOf = null）不盲覆——防在案溯源被清空。
-          if (material.derivedOf !== null) exact.derivedOf = material.derivedOf;
-          saveAttachmentMeta(projectPath, meta);
-          return { reused: 'exact' as const, description: exact.description, describedAt: exact.generatedAt };
-        }
-        const similar = findSimilarEntry(meta.entries, sample);
-        if (similar) {
-          // 相似命中：条目迁移到新内容身份（hash/sample/lastSeenPath），
-          // generatedAt 保持原值——描述仍算「生成于原时间」（R1.2c）。
-          similar.contentHash = contentHash;
-          similar.sample = sample;
-          similar.lastSeenPath = material.originalRelPath;
-          if (material.derivedOf !== null) similar.derivedOf = material.derivedOf;
-          saveAttachmentMeta(projectPath, meta);
-          return { reused: 'similar' as const, description: similar.description, describedAt: similar.generatedAt };
-        }
-        return { reused: false as const };
-      });
+      const hit = await withProjectLock(projectPath, () =>
+        withAttachmentMetaLock(projectPath, () => {
+          const meta = loadAttachmentMeta(projectPath);
+          const exact = findExactEntry(meta.entries, contentHash);
+          if (exact) {
+            exact.lastSeenPath = material.originalRelPath;
+            if (material.derivedOf !== null) exact.derivedOf = material.derivedOf;
+            saveAttachmentMeta(projectPath, meta);
+            return {
+              reused: 'exact' as const,
+              description: exact.description,
+              describedAt: exact.generatedAt,
+            };
+          }
+          const similar = findSimilarEntry(meta.entries, sample);
+          if (similar) {
+            similar.contentHash = contentHash;
+            similar.sample = sample;
+            similar.lastSeenPath = material.originalRelPath;
+            if (material.derivedOf !== null) similar.derivedOf = material.derivedOf;
+            saveAttachmentMeta(projectPath, meta);
+            return {
+              reused: 'similar' as const,
+              description: similar.description,
+              describedAt: similar.generatedAt,
+            };
+          }
+          return { reused: false as const };
+        }),
+      );
 
       return {
         ok: true,
@@ -937,30 +1819,24 @@ export function createInboxAttachmentIpc(deps: InboxAttachmentIpcDeps = {}): Inb
         ...(hit.reused !== false && hit.describedAt ? { describedAt: hit.describedAt } : {}),
         derivedPath: material.pointerRelPath,
         reused: hit.reused,
-        // CR-010：解析备注透传——preview 被编码检测抑制为空时，UI 靠它说明原因
-        //（非 UTF-8 转换引导可达）；无备注省略。
         ...(material.notes.length > 0 ? { notes: material.notes } : {}),
       };
     },
 
-    /**
-     * `project:store-attachment-description`——fresh 描述生成完毕的回写面。
-     * 哈希/sample 全部**现算**（不信任 renderer 传入的 hash——载荷不信任、
-     * 盘上内容权威，mirror settingMd accept 重放纪律）；同 hash 条目存在则
-     * 更新（描述重生成刷新 generatedAt），否则新建。
-     *
-     * CR patch（09-01）：filePath 强制 inbox/ 前缀（CR-005）；`capturedMtime`
-     * TOCTOU 守卫——描述生成期间原件 mtime 前进则拒绝回写（CR-013，防过期描述
-     * 挂到新内容哈希、staleness 判定恒假）；sidecar 读-改-写全程过锁（CR-008）；
-     * 既有条目 derivedOf 不盲写（CR-017——溯源字段仅新条目落，防「挂派生 .md 回写」
-     * 把在案原件溯源清空）。
-     */
-    async storeAttachmentDescription(rawInput: StoreAttachmentDescriptionInput): Promise<StoreAttachmentDescriptionResult> {
+    /** `project:store-attachment-description`——fresh 描述回写（现算 hash + capturedMtime 守卫 + 全程过锁）。 */
+    async storeAttachmentDescription(
+      rawInput: StoreAttachmentDescriptionInput,
+      event?: IpcMainInvokeEvent,
+    ): Promise<StoreAttachmentDescriptionResult> {
       const input = coerceInboxInput(rawInput);
       if (!input.projectPath || !input.filePath || !input.description) {
         return { ok: false, error: '参数无效：需要 projectPath、filePath 与非空 description。' };
       }
-      assertSafePath(input.projectPath);
+      assertSenderBoundToProject(event, {
+        projectDir: input.projectPath,
+        channel: 'project:store-attachment-description',
+      });
+      assertWritableSafePath(input.projectPath);
       const inboxPath = normalizeInboxFilePath(input.filePath);
       if (!inboxPath) return { ok: false, error: INBOX_ONLY_ERROR };
       const projectPath = input.projectPath;
@@ -971,57 +1847,55 @@ export function createInboxAttachmentIpc(deps: InboxAttachmentIpcDeps = {}): Inb
       });
       if (!material.ok) return { ok: false, error: material.error };
 
-      // CR-013：现盘 mtime 晚于描述生成时所见（capturedMtime = resolve 返回的
-      // mtime）→ 描述已过时，拒绝回写。缺省 = 守卫不启用（additive）。
       if (input.capturedMtime !== undefined && material.mtimeMs > input.capturedMtime) {
         return { ok: false, error: '文件已变更，描述已过时' };
       }
 
       const contentHash = sha256Content(material.content);
-      // CR-008：load→mutate→save 全程持锁。
-      const saved = await withAttachmentMetaLock(projectPath, () => {
-        const meta = loadAttachmentMeta(projectPath);
-        const existing = findExactEntry(meta.entries, contentHash);
-        if (existing) {
-          // CR-017：同哈希更新 description/generatedAt/sample/lastSeenPath；
-          // derivedOf **不盲写**（见上注）。
-          existing.description = description;
-          existing.generatedAt = now();
-          existing.lastSeenPath = material.originalRelPath;
-          existing.sample = material.content.slice(0, ATTACHMENT_SAMPLE_MAX_CHARS);
-        } else {
-          meta.entries.push({
-            contentHash,
-            lastSeenPath: material.originalRelPath,
-            derivedOf: material.derivedOf,
-            description,
-            generatedAt: now(),
-            sample: material.content.slice(0, ATTACHMENT_SAMPLE_MAX_CHARS),
-          });
-        }
-        return saveAttachmentMeta(projectPath, meta);
-      });
+      const saved = await withProjectLock(projectPath, () =>
+        withAttachmentMetaLock(projectPath, () => {
+          const meta = loadAttachmentMeta(projectPath);
+          const existing = findExactEntry(meta.entries, contentHash);
+          if (existing) {
+            existing.description = description;
+            existing.generatedAt = now();
+            existing.lastSeenPath = material.originalRelPath;
+            existing.sample = material.content.slice(0, ATTACHMENT_SAMPLE_MAX_CHARS);
+          } else {
+            meta.entries.push({
+              contentHash,
+              lastSeenPath: material.originalRelPath,
+              derivedOf: material.derivedOf,
+              description,
+              generatedAt: now(),
+              sample: material.content.slice(0, ATTACHMENT_SAMPLE_MAX_CHARS),
+            });
+          }
+          return saveAttachmentMeta(projectPath, meta);
+        }),
+      );
       if (!saved) {
-        return { ok: false, error: '附件描述缓存写入失败（缓存可再生，重新挂载附件时会重新生成描述）。' };
+        return {
+          ok: false,
+          error: '附件描述缓存写入失败（缓存可再生，重新挂载附件时会重新生成描述）。',
+        };
       }
       return { ok: true, contentHash };
     },
   };
 }
 
-/**
- * 注册三只 inbox 附件 IPC（registerAllIpc 恰调一次；同 channel 二次
- * ipcMain.handle 会抛错——spec/shell/ipc-handlers.md 注册纪律）。
- */
+/** 注册三只 inbox 附件 IPC（registerAllIpc 恰调一次）。 */
 export function registerInboxAttachmentIpc(): void {
   const handlers = createInboxAttachmentIpc();
-  ipcMain.handle('project:parse-inbox-doc', (_e, input: unknown) => handlers.parseInboxDoc(input as ParseInboxDocInput));
-  ipcMain.handle(
-    'project:resolve-inbox-attachment',
-    (_e, input: unknown) => handlers.resolveInboxAttachment(input as ResolveInboxAttachmentInput),
+  const domain = defineGuardedIpcDomain({ domain: 'project-files', idempotent: false });
+  domain.handle('project:parse-inbox-doc', (e, input: unknown) =>
+    handlers.parseInboxDoc(input as ParseInboxDocInput, e),
   );
-  ipcMain.handle(
-    'project:store-attachment-description',
-    (_e, input: unknown) => handlers.storeAttachmentDescription(input as StoreAttachmentDescriptionInput),
+  domain.handle('project:resolve-inbox-attachment', (e, input: unknown) =>
+    handlers.resolveInboxAttachment(input as ResolveInboxAttachmentInput, e),
+  );
+  domain.handle('project:store-attachment-description', (e, input: unknown) =>
+    handlers.storeAttachmentDescription(input as StoreAttachmentDescriptionInput, e),
   );
 }

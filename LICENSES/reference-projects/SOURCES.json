@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-11-15",
+  "purpose": "Reference-project acknowledgments; these entries do not claim installed runtime dependencies or copied source.",
+  "historicalPinPolicy": "Misaka-Agent, dagrejs/graphlib, and Azgaar/Fantasy-Map-Generator retain explicit reference versions/commits; remaining architectural pattern references leave displayVersion empty so current license capture commits are not mistaken for historical adoption pins.",
+  "projects": [
+    {
+      "id": "reference:graphlib",
+      "name": "dagrejs/graphlib",
+      "displayVersion": "d649cb3",
+      "license": "MIT",
+      "repositoryUrl": "https://github.com/dagrejs/graphlib",
+      "adoptedCommit": "d649cb32a827619da09959c89d8973aaf2370b4e",
+      "licenseCaptureCommit": "d649cb32a827619da09959c89d8973aaf2370b4e",
+      "adoptionKind": "Clean-Room TypeScript algorithm and directed-graph layout reference; no runtime graphlib dependency claim.",
+      "displayDescription": "人物关系图与叙事因果有向图分层布局算法参考 dagrejs/graphlib (d649cb3, MIT)，由 Closure 以 Clean-Room TypeScript 独立实现。",
+      "documents": [
+        {
+          "kind": "license",
+          "sourceUrl": "https://raw.githubusercontent.com/dagrejs/graphlib/d649cb32a827619da09959c89d8973aaf2370b4e/LICENSE",
+          "publishedPath": "LICENSES/reference-projects/graphlib-MIT.txt",
+          "bytes": 1062
+        }
+      ],
+      "evidence": [
+        {
+          "path": "apps/desktop/client/ui/src/shared/data/referenceCredits.ts",
+          "line": 13,
+          "claim": "Explicitly credits dagrejs/graphlib commit d649cb32a827619da09959c89d8973aaf2370b4e under References with preserved MIT license text."
+        }
+      ],
+      "notes": [
+        "Original MIT license preserved verbatim at LICENSES/reference-projects/graphlib-MIT.txt."
+      ]
+    },
+    {
+      "id": "reference:fantasy-map-generator",
+      "name": "Fantasy Map Generator",
+      "displayVersion": "4305a1a",
+      "license": "MIT",
+      "repositoryUrl": "https://github.com/Azgaar/Fantasy-Map-Generator",
+      "adoptedCommit": "4305a1ab74515872db28b00f2f4f9c0c09f2a98c",
+      "licenseCaptureCommit": "4305a1ab74515872db28b00f2f4f9c0c09f2a98c",
+      "adoptionKind": "Procedural cartography, Voronoi terrain, hydrology, and realm boundary modeling reference; Clean-Room TypeScript implementation.",
+      "displayDescription": "架空世界地图的泰森多边形地貌、水系汇流、政区疆域与比例尺量算参考 Azgaar/Fantasy-Map-Generator (4305a1a, MIT)。",
+      "documents": [
+        {
+          "kind": "license",
+          "sourceUrl": "https://raw.githubusercontent.com/Azgaar/Fantasy-Map-Generator/4305a1ab74515872db28b00f2f4f9c0c09f2a98c/LICENSE",
+          "publishedPath": "LICENSES/reference-projects/fantasy-map-generator-MIT.txt",
+          "bytes": 1353
+        }
+      ],
+      "evidence": [
+        {
+          "path": "apps/desktop/client/ui/src/shared/data/referenceCredits.ts",
+          "line": 19,
+          "claim": "Explicitly credits Azgaar/Fantasy-Map-Generator commit 4305a1ab74515872db28b00f2f4f9c0c09f2a98c under References with preserved MIT license text."
+        }
+      ],
+      "notes": [
+        "Original MIT license preserved verbatim at LICENSES/reference-projects/fantasy-map-generator-MIT.txt."
+      ]
+    },
+    {
+      "id": "reference:misaka-agent",
+      "name": "Misaka-Agent",
+      "displayVersion": "0.19.29",
+      "license": "Apache-2.0",
+      "repositoryUrl": "https://github.com/Luciole-Studio/Misaka-Agent",
+      "adoptedCommit": "a147716c",
+      "licenseCaptureCommit": "60a1437c6ed0a0c5da0dcda891a7dbda545281a8",
+      "adoptionKind": "Clean-Room TypeScript native reimplementation of research & deep-reading mechanisms; retained inventory excludes wholesale Python/TUI/CCB source adoption.",
+      "displayDescription": "深度创作推演图谱（InquiryGraph v20）、并行跑卡调度（CardOwner）、页码反幻觉核验（PageIndex）、深度共读（/read）与已完成卡只读追问（R40 Consultation）架构设计参考 Luciole-Studio/Misaka-Agent v0.19.29 (a147716c, Apache-2.0)，由 Closure 以 Clean-Room TypeScript 独立重写实现。",
+      "documents": [
+        {
+          "kind": "license",
+          "sourceUrl": "https://raw.githubusercontent.com/Luciole-Studio/Misaka-Agent/60a1437c6ed0a0c5da0dcda891a7dbda545281a8/LICENSE",
+          "reusePath": "LICENSES/misaka-0.18.5-Apache-2.0.txt",
+          "bytes": 11357
+        }
+      ],
+      "evidence": [
+        {
+          "path": "LICENSES/native-runtime.MANIFEST.json",
+          "line": 71,
+          "claim": "Explicit reference-only entry recording preserved Apache-2.0 license text without source porting."
+        },
+        {
+          "path": "apps/desktop/client/shell/main/runtime/researchMaterial/materialState.ts",
+          "line": 6,
+          "claim": "Current native material state cites Misaka 0.18.5/60a1437 adaptation; Stage 2 extends clean-room TS architectural reference to v0.19.29 (a147716c)."
+        },
+        {
+          "path": "apps/desktop/client/ui/src/shared/data/referenceCredits.ts",
+          "line": 25,
+          "claim": "Curated References UI entry recording Misaka-Agent v0.19.29 (a147716c) clean-room TypeScript reimplementation."
+        }
+      ],
+      "notes": [
+        "Stage 2 architectural reference upgraded to v0.19.29 (a147716c) while preserving the approved Apache-2.0 license text capture at LICENSES/misaka-0.18.5-Apache-2.0.txt.",
+        "Original Apache appendix retains unfilled copyright template; do not invent the copyright holder."
+      ]
+    },
+    {
+      "id": "reference:neurobook",
+      "name": "NeuroBook",
+      "displayVersion": "",
+      "license": "AGPL-3.0-only",
+      "repositoryUrl": "https://github.com/notnotype/neuro-book",
+      "adoptedCommit": null,
+      "licenseCaptureCommit": "6faecf8152c85e33116e1076ddb5892b818ef6d3",
+      "adoptionKind": "Design/reference contracts with explicit current-code attribution.",
+      "displayDescription": "参考其世界状态模型、Promise 目标与实际双态、写作 brief 结构及分层上下文设计。",
+      "documents": [
+        {
+          "kind": "license",
+          "sourceUrl": "https://raw.githubusercontent.com/notnotype/neuro-book/6faecf8152c85e33116e1076ddb5892b818ef6d3/LICENSE",
+          "reusePath": "LICENSES/AGPL-3.0.txt",
+          "bytes": 34523
+        }
+      ],
+      "licenseDeclarationUrl": "https://raw.githubusercontent.com/notnotype/neuro-book/6faecf8152c85e33116e1076ddb5892b818ef6d3/package.json",
+      "evidence": [
+        {
+          "path": "packages/shared-contracts/src/contracts/world-state.ts",
+          "line": 13,
+          "claim": "Explicitly attributes subject/slice/patch/ref/reduce state model to NeuroBook."
+        },
+        {
+          "path": "packages/shared-contracts/src/contracts/chapter-brief.ts",
+          "line": 8,
+          "claim": "Explicitly follows NeuroBook nine-section brief and adds Closure emotion section."
+        },
+        {
+          "path": "packages/shared-contracts/src/contracts/creative-fields.ts",
+          "line": 366,
+          "claim": "Explicit planned/factual PromiseBeat attribution."
+        },
+        {
+          "path": "apps/desktop/client/ui/src/shared/data/referenceCredits.ts",
+          "line": 39,
+          "claim": "Curated References UI acknowledgment for NeuroBook world-state, Promise, and brief design."
+        }
+      ],
+      "notes": [
+        "Retained 2026-07-25 reference copies lack a source commit/semver; current official license is captured as current evidence only.",
+        "Pinned official LICENSE is byte-for-byte identical to existing LICENSES/AGPL-3.0.txt."
+      ]
+    },
+    {
+      "id": "reference:langgraph",
+      "name": "LangGraph",
+      "displayVersion": "",
+      "license": "MIT",
+      "repositoryUrl": "https://github.com/langchain-ai/langgraph",
+      "adoptedCommit": null,
+      "licenseCaptureCommit": "b4991f1ba36a2449ab59c38ab71828ee865bff84",
+      "adoptionKind": "Explicitly selected architecture pattern; no LangGraph runtime dependency claim.",
+      "displayDescription": "参考其 checkpoint、暂停与恢复、人在环中断及子图编排模式。",
+      "documents": [
+        {
+          "kind": "license",
+          "sourceUrl": "https://raw.githubusercontent.com/langchain-ai/langgraph/b4991f1ba36a2449ab59c38ab71828ee865bff84/LICENSE",
+          "publishedPath": "LICENSES/reference-projects/langgraph-MIT.txt",
+          "bytes": 1072
+        }
+      ],
+      "evidence": [
+        {
+          "path": "apps/desktop/client/ui/src/shared/data/referenceCredits.ts",
+          "line": 45,
+          "claim": "Explicitly credits LangGraph checkpoint, pause/resume, human-in-the-loop interrupt, and subgraph orchestration patterns."
+        }
+      ],
+      "notes": [
+        "Historical adopted commit/semver not retained; current MIT capture is not a historical implementation pin."
+      ]
+    },
+    {
+      "id": "reference:strands-agents",
+      "name": "Strands Agents",
+      "displayVersion": "",
+      "license": "Apache-2.0",
+      "repositoryUrl": "https://github.com/strands-agents/harness-sdk",
+      "historicalRepositoryUrl": "https://github.com/strands-agents/sdk-python",
+      "adoptedCommit": null,
+      "licenseCaptureCommit": "38afb968e1f40aa47546ead09a22ec031bd345de",
+      "adoptionKind": "Explicitly selected agents-as-tools context-isolation pattern.",
+      "displayDescription": "参考其 agents-as-tools 上下文隔离模式，子任务向主控返回结果摘要。",
+      "documents": [
+        {
+          "kind": "license",
+          "sourceUrl": "https://raw.githubusercontent.com/strands-agents/harness-sdk/38afb968e1f40aa47546ead09a22ec031bd345de/LICENSE.APACHE",
+          "publishedPath": "LICENSES/reference-projects/strands-agents-Apache-2.0.txt",
+          "bytes": 10142
+        },
+        {
+          "kind": "notice",
+          "sourceUrl": "https://raw.githubusercontent.com/strands-agents/harness-sdk/38afb968e1f40aa47546ead09a22ec031bd345de/NOTICE",
+          "publishedPath": "LICENSES/reference-projects/strands-agents-NOTICE.txt",
+          "bytes": 66
+        }
+      ],
+      "evidence": [
+        {
+          "path": "apps/desktop/client/ui/src/shared/data/referenceCredits.ts",
+          "line": 51,
+          "claim": "Explicitly credits Strands Agents agents-as-tools context isolation pattern with preserved Apache-2.0 license and NOTICE."
+        }
+      ],
+      "notes": [
+        "GitHub API resolves former official sdk-python repository to strands-agents/harness-sdk.",
+        "Current root license filename is LICENSE.APACHE; NOTICE contains Amazon copyright and is preserved alongside license."
+      ]
+    },
+    {
+      "id": "reference:openai-agents-sdk",
+      "name": "OpenAI Agents SDK",
+      "displayVersion": "",
+      "license": "MIT",
+      "repositoryUrl": "https://github.com/openai/openai-agents-python",
+      "adoptedCommit": null,
+      "licenseCaptureCommit": "125efa029b4bfd84238bd2c4fd69c3406f802663",
+      "adoptionKind": "Explicitly selected per-node approval and state-serialization design reference.",
+      "displayDescription": "参考其节点审批、风险判定及运行状态序列化设计。",
+      "documents": [
+        {
+          "kind": "license",
+          "sourceUrl": "https://raw.githubusercontent.com/openai/openai-agents-python/125efa029b4bfd84238bd2c4fd69c3406f802663/LICENSE",
+          "publishedPath": "LICENSES/reference-projects/openai-agents-sdk-MIT.txt",
+          "bytes": 1063
+        }
+      ],
+      "evidence": [
+        {
+          "path": "apps/desktop/client/ui/src/shared/data/referenceCredits.ts",
+          "line": 57,
+          "claim": "Explicitly credits OpenAI Agents SDK per-node approval, risk gating, and RunState serialization design reference."
+        }
+      ],
+      "notes": [
+        "Current official Python SDK license capture; historical reference commit/version not retained.",
+        "This is a design reference, not a claim that the SDK was installed or its code ported."
+      ]
+    }
+  ]
+}

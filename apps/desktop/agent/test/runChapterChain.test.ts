@@ -1,13 +1,23 @@
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GenerateFn } from '../src/nodes/llm-node';
+import type { WorkflowRuntime } from '../src/runtime/workflow';
+import type { RunStateStore } from '../src/runtime/runState';
+import {
+  finiteWriterPrelude,
+  type FiniteChapterWorkflowFixture,
+} from './finiteChapterWorkflowFixture';
 import { deriveCheckpointPolicy, type RunSnapshot } from '../src/contracts/run';
 
 // Story 4.0 §4.7 / implement.md 5.5：runChapterChain runtime 方法测试。
-// mock generate（按 system 内容返 fixture）+ 真 dispatchSubagent（建 child session 跑 complete 回调内 runChain）。
+// mock model outputs + real workflow/dispatch/runChain, backed by a dedicated finite host double.
+// Full writing adds research + verification + JSON declaration (14 calls); a completed
+// brief/draft resume stays 9; fresh writer redo is 13. Two writing laps add declaration
+// to the verified archive reuse lap (20 total / 14 before the final pause).
 
 vi.mock('../src/skill/discovery', () => ({
   discoverSkills: vi.fn(async () => []),
@@ -18,37 +28,81 @@ vi.mock('../src/skill/discovery', () => ({
 // Story 6.6 Phase C1/C2：5 轴 world-extractor 提取器（physical/cognitive/emotional/relational/factional），
 // 各轴 yaml system 段含「<轴>状态提取专家」——共同子串「状态提取」路由到同一 extractor fixture（空 patches）。
 function makeChainGenerate(
-  overrides: Partial<{ draft: object; review: object; route: object; extractor: object; completeness: object; storySync: object; planReview: object }> = {},
+  overrides: Partial<{
+    draft: object;
+    review: object;
+    route: object;
+    extractor: object;
+    completeness: object;
+    storySync: object;
+    planReview: object;
+  }> = {},
 ): ReturnType<typeof vi.fn<GenerateFn>> {
-  const draft = overrides.draft ?? { title: '第二章 B 城', text: '黄昏的荒野上，主角深吸一口气。', wordCount: 2800, chapterId: 'ep1' };
-  const review = overrides.review ?? { verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] };
-  const route = overrides.route ?? { decision: 'accept_as_truth', reason: '正文把动机写实了，是升级' };
+  const draft = overrides.draft ?? {
+    title: '第二章 B 城',
+    text: '黄昏的荒野上，主角深吸一口气。',
+    wordCount: 2800,
+    chapterId: 'ep1',
+  };
+  const review = overrides.review ?? {
+    verdict: 'pass',
+    summary: '节奏合理',
+    dimensions: [],
+    reasons: [],
+  };
+  const route = overrides.route ?? {
+    decision: 'accept_as_truth',
+    reason: '正文把动机写实了，是升级',
+  };
   // 提取器输出（AxisExtraction 根 shape：storyTime + title + subjects + patches；空 patches 走 merge 无 write）
-  const extractor = overrides.extractor ?? { storyTime: 5, title: '状态切面', subjects: [], patches: [] };
+  const extractor = overrides.extractor ?? {
+    storyTime: 5,
+    title: '状态切面',
+    subjects: [],
+    patches: [],
+  };
   // Story 4.4 + BMad CR-002 fix：completeness-verify 移 route 前后 always 跑（原 route 后 through-break 不可达）。
   // 「完整性审核」matcher 须在 generic「审核」前（completeness-verify system 含「审核」子串）。
-  const completeness = overrides.completeness ?? { findings: [], summary: '无缺漏', degraded: false };
+  const completeness = overrides.completeness ?? {
+    findings: [],
+    summary: '无缺漏',
+    degraded: false,
+  };
   // Story 2.2 WP-E：story-sync 真跑 LLM 提取（system 首句「你是 story-sync-agent」）。默认空 patches
   // （NovelStorySyncPayload 形态；parseStorySyncResponse 强制 runId/chapterId）。
-  const storySync = overrides.storySync ?? { runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' };
+  const storySync = overrides.storySync ?? {
+    runId: 'r',
+    chapterId: 'ep1',
+    patches: [],
+    summary: '无可提取',
+  };
   // 链流程重排 W1d：brief-reviewer（A2 规划审核，system「规划审核」）——pass 直通（规划环零回环）。
   const planReview = overrides.planReview ?? { verdict: 'pass', summary: '卡可写', findings: [] };
   return vi.fn<GenerateFn>(async (_msgs, sys) => {
     const s = sys ?? '';
-    if (s.includes('规划审核')) return { content: JSON.stringify(planReview), finishReason: 'stop' };
+    const prelude = finiteWriterPrelude(_msgs, s);
+    if (prelude) return prelude;
+    if (s.includes('规划审核'))
+      return { content: JSON.stringify(planReview), finishReason: 'stop' };
     if (s.includes('路由判决')) return { content: JSON.stringify(route), finishReason: 'stop' };
     // completeness-verify L2（「完整性审核」——须在 generic「审核」前匹配）
-    if (s.includes('完整性审核')) return { content: JSON.stringify(completeness), finishReason: 'stop' };
-    if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) return { content: JSON.stringify(review), finishReason: 'stop' };
+    if (s.includes('完整性审核'))
+      return { content: JSON.stringify(completeness), finishReason: 'stop' };
+    if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核'))
+      return { content: JSON.stringify(review), finishReason: 'stop' };
     // 5 轴提取器共同标记「状态提取」（physical/cognitive/emotional/relational/factional 各含）
     if (s.includes('状态提取')) return { content: JSON.stringify(extractor), finishReason: 'stop' };
+    // promise-emergence-node（E4：system 含「Promise 涌现」）
+    if (s.includes('Promise 涌现'))
+      return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
     // Story 2.2 WP-E：story-sync-agent 提取节点（真跑 LLM）
-    if (s.includes('story-sync-agent')) return { content: JSON.stringify(storySync), finishReason: 'stop' };
+    if (s.includes('story-sync-agent'))
+      return { content: JSON.stringify(storySync), finishReason: 'stop' };
     return { content: JSON.stringify(draft), finishReason: 'stop' };
   });
 }
 
-/** draftCall 匹配谓词：system 不含其他节点标记（路由/审核/修订/状态提取/完整性审核）→ 是 draft-writer 调用。 */
+/** draftCall 匹配谓词：system 不含其他节点标记（路由/审核/修订/状态提取/完整性审核/Promise 涌现）→ 是 draft-writer 调用。 */
 function isDraftSystem(sys: unknown): boolean {
   const s = typeof sys === 'string' ? sys : '';
   return (
@@ -61,37 +115,124 @@ function isDraftSystem(sys: unknown): boolean {
     !s.includes('改稿意图编译器') &&
     !s.includes('修订编辑') &&
     !s.includes('状态提取') &&
+    !s.includes('Promise 涌现') &&
     !s.includes('story-sync-agent')
   );
 }
 
 describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
   let projectPath = '';
+  const fixtures = new Map<
+    WorkflowRuntime,
+    FiniteChapterWorkflowFixture & { generate: ReturnType<typeof vi.fn<GenerateFn>> }
+  >();
 
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-run-chapter-chain-'));
   });
 
   afterEach(async () => {
+    for (const fixture of fixtures.values()) fixture.dispose();
+    fixtures.clear();
     const { closeDb } = await import('../src/agent/persistence');
     closeDb(projectPath);
     rmBestEffort(projectPath);
     vi.resetModules();
   });
 
-  async function makeRuntime(generate: ReturnType<typeof vi.fn<GenerateFn>>, runState?: any) {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const runtime = createWorkflowRuntime({ generate, ...(runState ? { runState } : {}) });
-    return runtime;
+  async function makeRuntime(
+    generate: ReturnType<typeof vi.fn<GenerateFn>>,
+    runState?: RunStateStore,
+  ) {
+    const { registerBuiltinTools } = await import('../src/tool/builtin');
+    const { setExecuteToolFn } = await import('../src/tool/remote');
+    registerBuiltinTools();
+    setExecuteToolFn(async (toolId) => {
+      if (toolId === 'write_world_events') {
+        return {
+          title: toolId,
+          output: 'ok',
+          metadata: { ok: true, published: true, generation: 1, generationStatus: 'published' },
+        };
+      }
+      if (toolId === 'query_mentions')
+        return { title: toolId, output: '[]', metadata: { ok: true, rows: [] } };
+      if (toolId === 'query_chapter_summary')
+        return { title: toolId, output: '[]', metadata: { ok: true, count: 0, summaries: [] } };
+      if (toolId === 'query_world_state' || toolId === 'query_world_slice') {
+        return { title: toolId, output: '[]', metadata: { ok: true, patches: [], slices: [] } };
+      }
+      if (toolId === 'query_arc')
+        return { title: toolId, output: '[]', metadata: { ok: true, beats: [], arcs: [] } };
+      if (toolId === 'query_promise')
+        return { title: toolId, output: '[]', metadata: { ok: true, promises: [], beats: [] } };
+      return { title: toolId, output: `(${toolId} finite fixture: no external data)` };
+    });
+    const { createFiniteChapterWorkflowFixture } = await import('./finiteChapterWorkflowFixture');
+    const fixture = createFiniteChapterWorkflowFixture({ projectPath, generate, runState });
+    fixtures.set(fixture.runtime, { ...fixture, generate });
+    return fixture.runtime;
   }
 
-  async function makeParent(runtime: any) {
-    return runtime.createSession({ agentName: 'creative-director', projectPath });
+  async function makeParent(runtime: WorkflowRuntime) {
+    const parent = await runtime.createSession({ agentName: 'creative-director', projectPath });
+    await fixtures.get(runtime)!.admit(parent.id, makeInitialArtifacts());
+    return parent;
+  }
+
+  async function seedChainSnapshot(
+    runtime: WorkflowRuntime,
+    ownerId: string,
+    runState: RunStateStore,
+    snapshot: RunSnapshot,
+  ) {
+    const fixture = fixtures.get(runtime)!;
+    const respond = fixture.generate.getMockImplementation()!;
+    let routeCalls = 0;
+    const failedOptimizer = snapshot.artifacts.optimizer_failed !== undefined;
+    const planEscalation =
+      snapshot.currentNodeId === 'brief-reviewer-node' && snapshot.escalatePause;
+    fixture.generate.mockImplementation((...args) => {
+      const system = args[1];
+      // These are finite model responses; the real nodes/parser must create the
+      // paused artifacts and checkpoint. No template fields become authority.
+      if (failedOptimizer && system.includes('改稿意图编译器'))
+        return Promise.resolve({ content: '{}', finishReason: 'stop' });
+      if (failedOptimizer && system.includes('路由判决'))
+        return Promise.resolve({
+          content: JSON.stringify({
+            decision: ++routeCalls === 1 ? 'auto_revise' : 'accept_as_truth',
+            reason: 'finite prior revision',
+          }),
+          finishReason: 'stop',
+        });
+      if (planEscalation && system.includes('规划审核'))
+        return Promise.resolve({
+          content: JSON.stringify(snapshot.artifacts.plan_review),
+          finishReason: 'stop',
+        });
+      return respond(...args);
+    });
+    try {
+      const produced = await fixture.seedSnapshot(ownerId, snapshot);
+      expect(produced.completedNodes).toEqual(expect.arrayContaining(snapshot.completedNodes));
+      if (failedOptimizer)
+        expect(produced.artifacts.optimizer_failed).toMatchObject({
+          optimizer_failed: true,
+          nodeId: 'revision-optimizer-node',
+        });
+      if (planEscalation) expect(produced.escalatePause).toBe(true);
+      runState.setChainSnapshot(ownerId, produced);
+    } finally {
+      fixture.generate.mockImplementation(respond);
+    }
+    fixture.generate.mockClear(); // Assertions below concern the resumed business run, after the prior finite root.
   }
 
   function makeInitialArtifacts(): Record<string, unknown> {
     return {
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1' }] },
+      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 10 }] },
+      episode_outlines: [{ id: 'ep1', index: 0, title: '第一章' }],
       chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'REACH_B_CITY_GOAL', tone: '紧张' } },
       settings_context: 'PREFIX_SETTINGS_TEXT',
       promise_registry: { promises: [], beats: [], version: 0 },
@@ -111,7 +252,10 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
 
     // summary shape（RunSnapshotSummary 字段）
     expect(summary.status).toBe('completed');
-    expect(summary.routeDecision).toEqual({ decision: 'accept_as_truth', reason: '正文把动机写实了，是升级' });
+    expect(summary.routeDecision).toEqual({
+      decision: 'accept_as_truth',
+      reason: '正文把动机写实了，是升级',
+    });
     expect(summary.reviewVerdict).toBe('pass');
     expect(summary.draftTitle).toBe('第二章 B 城');
     expect(summary.draftWordCount).toBe(2800);
@@ -122,6 +266,59 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(keys).not.toContain('completedNodes');
     expect(keys).not.toContain('scene_graph');
     expect(keys).not.toContain('chapter_brief');
+  });
+
+  it('native default: real chain generators receive the trusted child session, background lane and abort signal', async () => {
+    const generate = makeChainGenerate();
+    const respond = generate.getMockImplementation()!;
+    const runtime = await makeRuntime(generate);
+    const parent = await makeParent(runtime);
+    const controller = new AbortController();
+    const observedScopes = new Map<string, { parentId: string | undefined; projectPath: string }>();
+    generate.mockImplementation((...args) => {
+      const sessionId = args[4]?.sessionId;
+      const session = sessionId === undefined ? undefined : runtime.getSession(sessionId);
+      if (session !== undefined) {
+        observedScopes.set(session.id, {
+          parentId: session.parentId,
+          projectPath: session.projectPath,
+        });
+      }
+      return respond(...args);
+    });
+
+    const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+      abort: controller.signal,
+    });
+
+    expect(summary.status).toBe('completed');
+    const childIds = new Set<string>();
+    // 规划审核 / 路由判决 / 状态提取 / story-sync-agent 走共享 trusted business child session；
+    // Wave 7 M2 后 Reader-Audit 与 完整性审核 走独立 native child session（仍享 background lane + abort signal）。
+    for (const marker of ['规划审核', '路由判决', '状态提取', 'story-sync-agent']) {
+      const call = generate.mock.calls.find(([, system]) => system.includes(marker));
+      expect(call, marker).toBeDefined();
+      const options = call![4];
+      expect(options?.lane, marker).toBe('background');
+      expect(call![3], marker).toBe(controller.signal);
+      expect(options?.sessionId, marker).toBeDefined();
+      expect(options?.sessionId, marker).not.toBe(parent.id);
+      expect(observedScopes.get(options!.sessionId!), marker).toEqual({
+        parentId: parent.id,
+        projectPath,
+      });
+      childIds.add(options!.sessionId!);
+    }
+    expect(childIds.size).toBe(1);
+    for (const marker of ['Reader-Audit', '完整性审核']) {
+      const call = generate.mock.calls.find(([, system]) => system.includes(marker));
+      expect(call, marker).toBeDefined();
+      const options = call![4];
+      expect(options?.lane, marker).toBe('background');
+      expect(call![3], marker).toBe(controller.signal);
+      expect(options?.sessionId, marker).toBeDefined();
+      expect(options?.sessionId, marker).not.toBe(parent.id);
+    }
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -214,13 +411,21 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     let writerRound = 0;
     const generate = vi.fn<GenerateFn>(async (_msgs, sys) => {
       const s = sys ?? '';
+      const prelude = finiteWriterPrelude(_msgs, s);
+      if (prelude) return prelude;
       if (s.includes('规划审核')) {
-        return { content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('路由判决')) {
         routeCallIdx += 1;
         const decision = routeCallIdx === 1 ? 'auto_revise' : 'accept_as_truth';
-        return { content: JSON.stringify({ decision, reason: `mock ${decision}` }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ decision, reason: `mock ${decision}` }),
+          finishReason: 'stop',
+        };
       }
       // C1 revision-optimizer 环回圈编译（system「改稿意图编译器」）——anchorless intent
       if (s.includes('改稿意图编译器')) {
@@ -236,24 +441,50 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       }
       // completeness-verify L2（「完整性审核」——须在 generic「审核」前匹配）
       if (s.includes('完整性审核')) {
-        return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-        return { content: JSON.stringify({ verdict: 'revise', summary: '需改', dimensions: [], reasons: ['r'] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({
+            verdict: 'revise',
+            summary: '需改',
+            dimensions: [],
+            reasons: ['r'],
+          }),
+          finishReason: 'stop',
+        };
       }
       // world-extractor（5 轴提取器，共同标记「状态提取」）—— 6.6 Phase C1/C2
       if (s.includes('状态提取')) {
-        return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+          finishReason: 'stop',
+        };
+      }
+      if (s.includes('Promise 涌现')) {
+        return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
       }
       // story-sync（WP-E）——须在默认分支前
       if (s.includes('story-sync-agent')) {
-        return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({
+            runId: 'r',
+            chapterId: 'ep1',
+            patches: [],
+            summary: '无可提取',
+          }),
+          finishReason: 'stop',
+        };
       }
       // draft-writer（默认分支）：首圈整章首写 / 环回圈带 revision_intent 的改稿轮（写手单位置 B/C2）
       writerRound += 1;
-      const draft = writerRound === 1
-        ? { title: '章', text: '正文', wordCount: 100, chapterId: 'ep1' }
-        : { title: '章', text: '修订正文', wordCount: 120, chapterId: 'ep1' };
+      const draft =
+        writerRound === 1
+          ? { title: '章', text: '正文', wordCount: 100, chapterId: 'ep1' }
+          : { title: '章', text: '修订正文', wordCount: 120, chapterId: 'ep1' };
       return { content: JSON.stringify(draft), finishReason: 'stop' };
     });
     const runtime = await makeRuntime(generate);
@@ -265,10 +496,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     // route 二判 accept → completed（无 auto_revise_pending）。
     expect(summary.status).toBe('completed');
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
-    // 调用计数：首轮 5（brief-reviewer + draft-writer + multi-review + completeness-verify + route）+
-    // 回环 5（revision-optimizer 编译 + 写手改稿轮 + multi-review + completeness-verify + route）+
-    // 提取段 6（5 轴 world-extractor + story-sync，route accept 后一次）= 16。
-    expect(generate.mock.calls.length).toBe(16);
+    // 调用计数：首轮 5 + 回环 5 + 提取段 7（5 轴 world-extractor + promise-emergence + story-sync）
+    // + 首写自查/核实/申报 3 + 改稿轮无宿主 manifest proof 重查自查/核实/申报 3 = 23。
+    expect(generate.mock.calls.length).toBe(23);
     // 修订稿落定（环内写手带 directive 改稿轮 overwrite draft.initial——targeted-revision 已退役）
     expect(summary.draftText).toBe('修订正文');
   });
@@ -287,12 +517,30 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       status: 'paused',
       currentNodeId: 'draft-writer-agent',
       projectPath,
-      completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node', 'draft-writer-agent'],
-      pendingNodes: ['revision-guard-agent', 'lint-node', 'multi-review-agent', 'completeness-verify-node', 'route-agent', 'story-sync-agent', 'feedback-ledger-node'],
+      completedNodes: [
+        'brief-compiler-node',
+        'brief-reviewer-node',
+        'revision-optimizer-node',
+        'draft-writer-agent',
+      ],
+      pendingNodes: [
+        'revision-guard-agent',
+        'lint-node',
+        'multi-review-agent',
+        'completeness-verify-node',
+        'route-agent',
+        'story-sync-agent',
+        'feedback-ledger-node',
+      ],
       artifacts: {
         ...makeInitialArtifacts(),
         chapter_brief: { goal: 'REACH_B_CITY_GOAL', tone: '紧张', episodeId: 'ep1' },
-        'draft.initial': { title: '第二章 B 城', text: '黄昏的荒野上，主角深吸一口气。', wordCount: 2800, chapterId: 'ep1' },
+        'draft.initial': {
+          title: '第二章 B 城',
+          text: '黄昏的荒野上，主角深吸一口气。',
+          wordCount: 2800,
+          chapterId: 'ep1',
+        },
         'story.sync': { items: [], version: 0 },
       },
       review: null,
@@ -311,8 +559,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
 
-    // 预设 chainSnapshot（parent.id 下）——brief+draft 已完成
-    runState.setChainSnapshot(parent.id, makeChainSnapshot());
+    // Actual finite workflow has completed brief+draft and persisted its pause.
+    await seedChainSnapshot(runtime, parent.id, runState, makeChainSnapshot());
 
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       resume: { fromSnapshot: true },
@@ -321,9 +569,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     // 链段续跑完成（route accept 终止）
     expect(summary.status).toBe('completed');
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
-    // draft-writer 被跳过 → generate 调 9 次（5 轴 world-extractor + multi-review + completeness-verify +
-    // route + story-sync（2.2 WP-E 激活 LLM 提取）），无 draft 调用
-    expect(generate.mock.calls.length).toBe(9);
+    // draft-writer 被跳过 → generate 调 10 次（5 轴 world-extractor + promise-emergence + multi-review +
+    // completeness-verify + route + story-sync），无 draft 调用
+    expect(generate.mock.calls.length).toBe(10);
     // 无 draft-writer 调用（所有 generate 调用都是 review/route system）
     const hasDraftCall = generate.mock.calls.some(([_msgs, sys]: any) => isDraftSystem(sys));
     expect(hasDraftCall).toBe(false);
@@ -340,68 +588,96 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const generate = makeChainGenerate();
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
-    runState.setChainSnapshot(parent.id, makeChainSnapshot()); // brief+draft completed, paused
+    await seedChainSnapshot(runtime, parent.id, runState, makeChainSnapshot()); // brief+draft completed, paused
 
     const events: Array<{ type: string; data: Record<string, unknown> }> = [];
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       resume: { fromSnapshot: true },
-      emitChainEvent: (e) => events.push({ type: e.type, data: e.data as Record<string, unknown> }),
+      emitChainEvent: (e) => events.push({ type: e.type, data: { ...e.data } }),
     });
     expect(summary.status).toBe('completed');
 
     // 重放前缀在事件流最前（runChain 首节点事件之前）：snapshot completedNodes 链序
     //（W1d 新链前缀：brief-compiler → brief-reviewer → revision-optimizer → draft-writer）。
-    expect(events[0]).toEqual({ type: 'chain-node-done', data: { nodeId: 'brief-compiler-node', status: 'done' } });
-    expect(events[1]).toEqual({ type: 'chain-node-done', data: { nodeId: 'brief-reviewer-node', status: 'done' } });
-    expect(events[2]).toEqual({ type: 'chain-node-done', data: { nodeId: 'revision-optimizer-node', status: 'done' } });
-    expect(events[3]).toEqual({ type: 'chain-node-done', data: { nodeId: 'draft-writer-agent', status: 'done' } });
+    const runId = events[0]?.data.runId;
+    expect(runId).toEqual(expect.any(String));
+    expect(runId).not.toBe('run-resume-1');
+    expect(events[0]).toEqual({
+      type: 'chain-node-done',
+      data: { nodeId: 'brief-compiler-node', status: 'done', runId },
+    });
+    expect(events[1]).toEqual({
+      type: 'chain-node-done',
+      data: { nodeId: 'brief-reviewer-node', status: 'done', runId },
+    });
+    expect(events[2]).toEqual({
+      type: 'chain-node-done',
+      data: { nodeId: 'revision-optimizer-node', status: 'done', runId },
+    });
+    expect(events[3]).toEqual({
+      type: 'chain-node-done',
+      data: { nodeId: 'draft-writer-agent', status: 'done', runId },
+    });
     // 之后是真跑的新节点步进 + 哨兵终态帧（重放不吞新事件）。
     const dones = events.filter((e) => e.type === 'chain-node-done').map((e) => e.data);
-    expect(dones[dones.length - 1]).toEqual({ nodeId: '__chain_run__', status: 'completed' });
-    const prefixIds = ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node', 'draft-writer-agent'];
-    const newNodes = dones.filter((d) => !prefixIds.includes(d.nodeId as string) && d.nodeId !== '__chain_run__');
+    expect(dones[dones.length - 1]).toEqual({
+      nodeId: '__chain_run__',
+      status: 'completed',
+      runId,
+    });
+    const prefixIds = [
+      'brief-compiler-node',
+      'brief-reviewer-node',
+      'revision-optimizer-node',
+      'draft-writer-agent',
+    ];
+    const newNodes = dones.filter(
+      (d) => !prefixIds.includes(d.nodeId as string) && d.nodeId !== '__chain_run__',
+    );
     expect(newNodes.length).toBeGreaterThan(0);
   });
 
-  it('resume（fromSnapshot=true）但 chainSnapshot 缺 → graceful 降级从头跑（draft generate 调）', async () => {
+  it('native resume without its complete snapshot refuses rather than rerunning the finite original', async () => {
     const { RunStateStore } = await import('../src/runtime/runState');
     const runState = new RunStateStore();
     const generate = makeChainGenerate();
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
-
-    // 不预设 chainSnapshot → resume 读回 undefined → 降级从头跑
-    const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-      resume: { fromSnapshot: true },
-    });
-
-    expect(summary.status).toBe('completed');
-    // 从头跑 → generate 11 次（brief-reviewer + draft-writer + 5 轴 world-extractor + multi-review +
-    // completeness-verify + route + story-sync（2.2 WP-E）；C1 首圈 no-op 零调用）
-    expect(generate.mock.calls.length).toBe(11);
-    const hasDraftCall = generate.mock.calls.some(([_msgs, sys]: any) => isDraftSystem(sys));
-    expect(hasDraftCall).toBe(true);
+    // No producer/checkpoint exists. Resume cannot create one from its options.
+    await expect(
+      runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        resume: { fromSnapshot: true },
+      }),
+    ).rejects.toThrow('native-chapter-checkpoint-unavailable');
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it('不传 resume（缺省）→ 从头跑（4.0 行为零回归，不读 chainSnapshot）', async () => {
     const { RunStateStore } = await import('../src/runtime/runState');
     const runState = new RunStateStore();
-    const getChainSpy = vi.spyOn(runState, 'getChainSnapshot');
     const generate = makeChainGenerate();
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
 
-    // 预设 chainSnapshot 但不传 resume → 不应被读（从头跑）
+    // A genuinely terminal previous execution permits a new explicit intake;
+    // the mutable business cache alone must not turn it into a resume.
+    await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+      mode: { pauseStages: ['brief'], escalateMode: 'ask' },
+    });
+    await runtime.cancelChapterOperation(parent.id, projectPath);
+    await fixtures.get(runtime)!.admit(parent.id, makeInitialArtifacts(), undefined, true);
+    fixtures.get(runtime)!.generate.mockClear();
+    runtime.clearChainSnapshot(parent.id);
     runState.setChainSnapshot(parent.id, makeChainSnapshot());
+    const readCheckpoint = vi.spyOn(fixtures.get(runtime)!.ports, 'readNativeChapterCheckpoint');
 
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts());
 
     expect(summary.status).toBe('completed');
-    // 缺省 resume → getChainSnapshot 不被调（不读回）
-    expect(getChainSpy).not.toHaveBeenCalled();
-    // 从头跑 → draft 调（generate 10 次：draft + 5 轮 world-extractor + multi-review + completeness-verify
-    // + route + story-sync（2.2 WP-E））
-    expect(generate.mock.calls.length).toBe(11); // W1d：+brief-reviewer（规划审核 LLM）——C1 首圈 no-op 零调用
+    // The new active-pointer probe is read-only; no normal resume/claim read.
+    expect(readCheckpoint.mock.calls.every(([input]) => input.forCancellation === true)).toBe(true);
+    // 从头跑 → 12 个原链调用（含 promise-emergence）+ 自查/核实/申报 = 15；C1 首圈 no-op。
+    expect(generate.mock.calls.length).toBe(15);
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -440,7 +716,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const parent = await makeParent(runtime);
 
     // 模拟 Turn 1 末链段在 draft checkpoint pause（Step 2 落地真 pause，本步用预设 snapshot 代）
-    runState.setChainSnapshot(parent.id, makeChainSnapshot()); // completedNodes=brief+draft, paused
+    await seedChainSnapshot(runtime, parent.id, runState, makeChainSnapshot()); // completedNodes=brief+draft, paused
     runState.completeRun(parent.id); // Turn 1 leader runLoop 结束
 
     // 模拟 Turn 2 开始：leader sendMessage → beginRun(parent.id) 建 running snapshot
@@ -458,9 +734,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(getChainSpy).toHaveBeenCalledWith(parent.id);
     expect(summary.status).toBe('completed');
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
-    // draft-writer 跳过 → generate 9 次（5 轮 world-extractor + multi-review + completeness-verify + route
-    // + story-sync（2.2 WP-E））
-    expect(generate.mock.calls.length).toBe(9);
+    // draft-writer 跳过 → generate 10 次（5 轮 world-extractor + promise-emergence + multi-review +
+    // completeness-verify + route + story-sync）
+    expect(generate.mock.calls.length).toBe(10);
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -484,17 +760,24 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     // draft checkpoint 后 pause → route 未跑（routeDecision 缺省，链段未到 verdict）
     expect(summary.routeDecision).toBeUndefined();
     // brief checkpoint 通过（continue，不在 pauseStages）→ brief-compiler + brief-reviewer + draft-writer
-    // 跑了；generate 调 2 次（brief-reviewer + draft-writer；提取段在 route 后未达；multi-review 未到）
-    expect(generate.mock.calls.length).toBe(2);
+    // 跑了；generate 调 5 次（brief-reviewer + 自查 + 核实 + 写作 + 申报；未到审核/提取）
+    expect(generate.mock.calls.length).toBe(5);
   });
 
-  it('mode = deriveCheckpointPolicy("suggest")：pauseStages=["final"]（链流程重排 W2——终稿人审一次，route accept 后停）', async () => {
+  it('mode = deriveCheckpointPolicy("suggest")：全档位 pauseStages=[] 连续跑完；显式 pauseStages=["final"] 仍在 route accept 后停', async () => {
     const generate = makeChainGenerate();
     const runtime = await makeRuntime(generate);
     const parent = await makeParent(runtime);
 
-    const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+    const autoSummary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       mode: deriveCheckpointPolicy('suggest'),
+    });
+    expect(autoSummary.status).toBe('completed');
+    expect(autoSummary.routeDecision?.decision).toBe('accept_as_truth');
+
+    const parentFinal = await makeParent(runtime);
+    const summary = await runtime.runChapterChain(parentFinal.id, makeInitialArtifacts(), {
+      mode: { pauseStages: ['final'], escalateMode: 'ask' },
     });
 
     expect(summary.status).toBe('paused');
@@ -516,7 +799,12 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
   /** 章档案目录路径 helper（episodeId 'ep1' 的 .orison/chapter-archive/<dir>）。 */
   async function archiveDirFor(episodeId: string): Promise<string> {
     const { archiveDirName } = await import('../src/nodes/writer-node');
-    return path.join(projectPath, '.orison', 'chapter-archive', archiveDirName(episodeId));
+    return path.join(
+      projectPath,
+      WORKSPACE_DIRECTORY_NAME,
+      'chapter-archive',
+      archiveDirName(episodeId),
+    );
   }
 
   it('#93 P0-1：draft checkpoint pause → draftText 即落 draft-v1.md（同目录 archiveDirName 单源）', async () => {
@@ -535,7 +823,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const dir = await archiveDirFor('ep1');
     // draft-v1.md 存在且内容 = draft.initial.text（readFileSync 缺文件即抛——落盘断言硬失败）。
     expect(readdirSync(dir)).toContain('draft-v1.md');
-    expect(readFileSync(path.join(dir, 'draft-v1.md'), 'utf-8')).toBe('黄昏的荒野上，主角深吸一口气。');
+    expect(readFileSync(path.join(dir, 'draft-v1.md'), 'utf-8')).toBe(
+      '黄昏的荒野上，主角深吸一口气。',
+    );
   });
 
   it('#93 P0-1：redo 重跑写手 → 新版落 draft-v2.md（N = 写作轮次递增）', async () => {
@@ -543,9 +833,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const runtime = await makeRuntime(generate);
     const parent = await makeParent(runtime);
 
-    // 轮 1：suggest 档 pause at draft → draft-v1.md。
+    // 轮 1：显式 draft pause → draft-v1.md。
     await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-      mode: deriveCheckpointPolicy('suggest'),
+      mode: { pauseStages: ['draft'], escalateMode: 'ask' },
     });
 
     // 轮 2：redo draft-writer（挂起恢复唯一合法动作 / 改稿重跑）→ 写手真跑 → checkpoint 再 fire → v2。
@@ -556,7 +846,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
 
     expect(resumed.status).toBe('completed');
     const dir = await archiveDirFor('ep1');
-    const drafts = readdirSync(dir).filter((n) => /^draft-v\d+\.md$/.test(n)).sort();
+    const drafts = readdirSync(dir)
+      .filter((n) => /^draft-v\d+\.md$/.test(n))
+      .sort();
     expect(drafts).toEqual(['draft-v1.md', 'draft-v2.md']);
   });
 
@@ -568,7 +860,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const parent = await makeParent(runtime);
 
     await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-      mode: deriveCheckpointPolicy('suggest'),
+      mode: { pauseStages: ['draft'], escalateMode: 'ask' },
     });
 
     // continue：draft-writer 在 completedNodes 被跳过——draft checkpoint 只在节点真跑后 fire，无新版本。
@@ -596,9 +888,11 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
         throw Object.assign(new Error('user aborted'), { name: 'AbortError' });
       }
       if (round === 2) {
+        const prelude = finiteWriterPrelude(args[0], sys);
+        if (prelude) return prelude;
         // round 2 draft-writer 段落级：只产 passageText（text 由 parseDraftOutput 保前稿整章）。
         return {
-          content: JSON.stringify({ title: '第二章 B 城', text: '', passageText: '改后段落', wordCount: 2800, chapterId: 'ep1' }),
+          content: `${JSON.stringify({ title: '第二章 B 城', text: '', passageText: '改后段落', wordCount: 2800, chapterId: 'ep1' })}\n<DRAFT_READY>`,
           finishReason: 'stop',
         };
       }
@@ -607,9 +901,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const runtime = await makeRuntime(generate);
     const parent = await makeParent(runtime);
 
-    // 轮 1：suggest → draft checkpoint pause（归档 draft-v1 + chainSnapshot 含整章前稿）。
+    // 轮 1：显式 draft checkpoint pause（归档 draft-v1 + chainSnapshot 含整章前稿）。
     const paused = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-      mode: deriveCheckpointPolicy('suggest'),
+      mode: { pauseStages: ['draft'], escalateMode: 'ask' },
     });
     expect(paused.status).toBe('paused');
 
@@ -626,7 +920,14 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
           lockedItems: [],
           rationale: { source: 'user-directive', note: '用户选段指挥' },
           provenance: { rawUserInstruction: '改这段', compilerNote: '说明' },
-          scope: { anchor: { quote: '主角深吸一口气', prefix: '黄昏的荒野上，', suffix: '。', rangeHint: { from: 7, to: 13 } } },
+          scope: {
+            anchor: {
+              quote: '主角深吸一口气',
+              prefix: '黄昏的荒野上，',
+              suffix: '。',
+              rangeHint: { from: 7, to: 13 },
+            },
+          },
         },
       },
     });
@@ -634,10 +935,17 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(aborted.status).toBe('aborted');
     // settle：emitAbortCheckpoint 是 fire-and-forget（void Promise）——若回归（去重失效），重放的归档
     // 写在后台 Promise 里，等它落地再断言（否则假绿）。
+    // 已知假绿窗 belt（09-24-flake-hardening W4 判型留档）：负载下 100ms 不够则漏检回归——假绿方向
+    //（漏检非误报），非 flake 源；重放链无原生 settle 面（onCheckpoint 弃 Promise、归档落盘无信号），
+    // 确定性锚不可确造，保留有界 sleep。
     await new Promise((resolve) => setTimeout(resolve, 100));
     const dir = await archiveDirFor('ep1');
     // 恰两版：轮 1 整章稿 + 轮 2 段落级 checkpoint 稿；abort 重放不产 v3。
-    expect(readdirSync(dir).filter((n) => /^draft-v\d+\.md$/.test(n)).sort()).toEqual(['draft-v1.md', 'draft-v2.md']);
+    expect(
+      readdirSync(dir)
+        .filter((n) => /^draft-v\d+\.md$/.test(n))
+        .sort(),
+    ).toEqual(['draft-v1.md', 'draft-v2.md']);
   });
 
   it('mode = deriveCheckpointPolicy("auto")：零回归（pauseStages=[] → 连续跑完，status=completed，无 pause）', async () => {
@@ -654,21 +962,27 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(summary.pausedStage).toBeUndefined();
     expect(summary.draftContent).toBeUndefined();
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
-    // 全跑：draft + 5 轮 world-extractor + multi-review + completeness-verify + route + story-sync（2.2 WP-E）
-    // = 10 次 generate
-    expect(generate.mock.calls.length).toBe(11); // W1d：+brief-reviewer（规划审核 LLM）——C1 首圈 no-op 零调用
+    // 全跑：12 个原链调用（含 promise-emergence）+ 自查/核实/申报 = 15；C1 首圈 no-op。
+    expect(generate.mock.calls.length).toBe(15);
   });
 
-  it('mode = deriveCheckpointPolicy("readonly")：brief checkpoint 首停（pauseStages=["brief","draft","verdict"]）', async () => {
+  it('mode = deriveCheckpointPolicy("readonly")：全档位 pauseStages=[] 连续跑完；显式 brief pause 在 brief checkpoint 首停', async () => {
     const generate = makeChainGenerate();
     const runtime = await makeRuntime(generate);
     const parent = await makeParent(runtime);
 
-    const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+    const readonlySummary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       mode: deriveCheckpointPolicy('readonly'),
     });
+    expect(readonlySummary.status).toBe('completed');
+    generate.mockClear();
 
-    // 微操模式：第一个 checkpoint（brief）就 pause
+    const parentBrief = await makeParent(runtime);
+    const summary = await runtime.runChapterChain(parentBrief.id, makeInitialArtifacts(), {
+      mode: { pauseStages: ['brief', 'draft', 'verdict'], escalateMode: 'ask' },
+    });
+
+    // 显式微操 policy：第一个 checkpoint（brief）就 pause
     expect(summary.status).toBe('paused');
     expect(summary.pausedStage).toBe('brief');
     // brief checkpoint 时 draft 未产 → draftContent 缺省；briefContent 抽 chapter_brief artifact
@@ -693,7 +1007,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const parent = await makeParent(runtime);
 
     // 预设 chainSnapshot（brief+draft 已完成，paused at draft checkpoint）
-    runState.setChainSnapshot(parent.id, makeChainSnapshot());
+    await seedChainSnapshot(runtime, parent.id, runState, makeChainSnapshot());
 
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       resume: { fromSnapshot: true },
@@ -701,9 +1015,20 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     });
 
     // redo 移除 draft-writer 出 resumedCompletedNodes → 重跑；brief-compiler 跳过（纯代码不调 generate）。
-    // generate 调用：draft-writer(重跑) + 5 轮 world-extractor + multi-review + completeness-verify + route
-    // + story-sync（2.2 WP-E 激活 LLM 提取）= 10 次（targeted-revision 首跑 skip）。
-    expect(generate.mock.calls.length).toBe(10);
+    // Without host readNativeOperationSourceReceipts / research manifest proof, finite fixture
+    // requires fresh selfcheck + verifier on redo (fail-closed archive qualification):
+    // selfcheck + verifier + draft + declaration + two reviews + route + seven extraction = 14.
+    expect(generate.mock.calls.length).toBe(14);
+    expect(generate.mock.calls.map((call) => call[4]?.taskType)).toEqual([
+      'writer-selfcheck',
+      'writer-selfcheck',
+      'writer-draft',
+      'writer-draft',
+      'multi-review',
+      'multi-review',
+      'route-judge',
+      ...Array.from({ length: 7 }, () => 'extraction'),
+    ]);
     // draft-writer 重跑且收到 feedback（user prompt 含 feedback + 改稿反馈 directive 标签）
     const draftCall = generate.mock.calls.find(([_msgs, sys]: any) => isDraftSystem(sys));
     expect(draftCall).toBeDefined();
@@ -722,7 +1047,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
 
-    runState.setChainSnapshot(parent.id, makeChainSnapshot());
+    await seedChainSnapshot(runtime, parent.id, runState, makeChainSnapshot());
 
     // 只传 redo（不传 resume）→ wantResume=true（redo 隐含）→ 读 snapshot
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
@@ -730,9 +1055,18 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     });
 
     expect(summary.status).toBe('completed');
-    // draft-writer 重跑 → generate 10 次（draft + 5 轮 world-extractor + multi-review + completeness-verify
-    // + route + story-sync（2.2 WP-E））
-    expect(generate.mock.calls.length).toBe(10);
+    // Finite fixture lacks host research manifest proof → fresh selfcheck + verifier on redo = 14.
+    expect(generate.mock.calls.length).toBe(14);
+    expect(generate.mock.calls.map((call) => call[4]?.taskType)).toEqual([
+      'writer-selfcheck',
+      'writer-selfcheck',
+      'writer-draft',
+      'writer-draft',
+      'multi-review',
+      'multi-review',
+      'route-judge',
+      ...Array.from({ length: 7 }, () => 'extraction'),
+    ]);
   });
 
   it('redo nodeId 不在 completedNodes（无效/pending）→ graceful 不移除（warn）+ feedback 仍注入', async () => {
@@ -742,7 +1076,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
 
-    runState.setChainSnapshot(parent.id, makeChainSnapshot()); // brief+draft
+    await seedChainSnapshot(runtime, parent.id, runState, makeChainSnapshot()); // brief+draft
 
     // redo 一个不在 completedNodes 的 nodeId（route-agent 未完成，pending）
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
@@ -750,10 +1084,10 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       redo: { nodeId: 'nonexistent-node', feedback: 'feedback' },
     });
 
-    // graceful：snapshot 仍读（brief+draft 跳过）→ 续跑 5 轮 world-extractor + multi-review + completeness-verify
-    // + route + story-sync（2.2 WP-E）= 9 次 generate（draft-writer 跳过，未移除）
+    // graceful：snapshot 仍读（brief+draft 跳过）→ 续跑 5 轮 world-extractor + promise-emergence +
+    // multi-review + completeness-verify + route + story-sync = 10 次 generate（draft-writer 跳过，未移除）
     expect(summary.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(9);
+    expect(generate.mock.calls.length).toBe(10);
   });
 
   it('BMad CR-006：redo loopNodes 含未知 ID（不在 completedNodes）→ warn 不静默忽略', async () => {
@@ -764,7 +1098,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
 
-    runState.setChainSnapshot(parent.id, makeChainSnapshot()); // completedNodes=brief+draft
+    await seedChainSnapshot(runtime, parent.id, runState, makeChainSnapshot()); // completedNodes=brief+draft
 
     const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined as any);
 
@@ -789,27 +1123,20 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     warnSpy.mockRestore();
   });
 
-  it('redo 但 chainSnapshot 缺 → graceful 从头跑 + feedback 注入（从头跑的 draft-writer 收到）', async () => {
+  it('native redo feedback cannot synthesize a missing complete checkpoint or replay the original', async () => {
     const { RunStateStore } = await import('../src/runtime/runState');
     const runState = new RunStateStore();
     const generate = makeChainGenerate();
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
-
-    // 不预设 snapshot → redo 读 undefined → 降级从头跑 + feedback 注入
-    const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-      resume: { fromSnapshot: true },
-      redo: { nodeId: 'draft-writer-agent', feedback: '重写指令' },
-    });
-
-    expect(summary.status).toBe('completed');
-    // 从头跑：draft + 5 轮 world-extractor + multi-review + completeness-verify + route + story-sync（2.2 WP-E）
-    // = 10 次 generate
-    expect(generate.mock.calls.length).toBe(11); // W1d：+brief-reviewer（规划审核 LLM）——C1 首圈 no-op 零调用
-    // feedback 仍注入到 draft-writer prompt
-    const draftCall = generate.mock.calls.find(([_msgs, sys]: any) => isDraftSystem(sys));
-    const userContent = (draftCall![0] as any)[0]?.content ?? '';
-    expect(userContent).toContain('重写指令');
+    // No complete producer checkpoint exists, even with redo instructions.
+    await expect(
+      runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        resume: { fromSnapshot: true },
+        redo: { nodeId: 'draft-writer-agent', feedback: '重写指令' },
+      }),
+    ).rejects.toThrow('native-chapter-checkpoint-unavailable');
+    expect(generate).not.toHaveBeenCalled();
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -865,7 +1192,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(paused.chapter_accept).toBeUndefined();
     // chainSnapshot 持久含 route accept + route-agent 在 completedNodes（resume 续跑依据）
     const snap = runState.getChainSnapshot(parent.id);
-    expect((snap?.artifacts['route_decision'] as { decision?: string })?.decision).toBe('accept_as_truth');
+    expect((snap?.artifacts['route_decision'] as { decision?: string })?.decision).toBe(
+      'accept_as_truth',
+    );
     expect(snap?.completedNodes).toContain('route-agent');
 
     // Turn 2：resume-continue → route 在 completedNodes 前缀跳过 → E 段（提取段）跑完 → complete
@@ -884,13 +1213,21 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     let writerRound = 0;
     const generate = vi.fn<GenerateFn>(async (_msgs, sys) => {
       const s = sys ?? '';
+      const prelude = finiteWriterPrelude(_msgs, s);
+      if (prelude) return prelude;
       if (s.includes('规划审核')) {
-        return { content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('路由判决')) {
         routeCallIdx += 1;
         const decision = routeCallIdx === 1 ? 'auto_revise' : 'accept_as_truth';
-        return { content: JSON.stringify({ decision, reason: `mock ${decision}` }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ decision, reason: `mock ${decision}` }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('改稿意图编译器')) {
         return {
@@ -905,27 +1242,54 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       }
       // completeness-verify L2（「完整性审核」——须在 generic「审核」前匹配）
       if (s.includes('完整性审核')) {
-        return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-        return { content: JSON.stringify({ verdict: 'revise', summary: '需改', dimensions: [], reasons: ['r'] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({
+            verdict: 'revise',
+            summary: '需改',
+            dimensions: [],
+            reasons: ['r'],
+          }),
+          finishReason: 'stop',
+        };
       }
       // world-extractor（5 轴提取器，共同标记「状态提取」）—— 6.6 Phase C1/C2
       if (s.includes('状态提取')) {
-        return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('story-sync-agent')) {
-        return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({
+            runId: 'r',
+            chapterId: 'ep1',
+            patches: [],
+            summary: '无可提取',
+          }),
+          finishReason: 'stop',
+        };
       }
       writerRound += 1;
-      const draft = writerRound === 1
-        ? { title: '章', text: '正文', wordCount: 100, chapterId: 'ep1' }
-        : { title: '章', text: '修订正文', wordCount: 120, chapterId: 'ep1' };
+      const draft =
+        writerRound === 1
+          ? { title: '章', text: '正文', wordCount: 100, chapterId: 'ep1' }
+          : { title: '章', text: '修订正文', wordCount: 120, chapterId: 'ep1' };
       return { content: JSON.stringify(draft), finishReason: 'stop' };
     });
     const runtime = await makeRuntime(generate);
     const parent = await makeParent(runtime);
-    const onAccept = vi.fn((snap: RunSnapshot) => ({ chapterId: 'ep1', candidate: { content: 'x' }, runId: snap.runId }));
+    const onAccept = vi.fn((snap: RunSnapshot) => ({
+      chapterId: 'ep1',
+      candidate: { content: 'x' },
+      runId: snap.runId,
+    }));
 
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       mode: { pauseStages: ['final'], escalateMode: 'ask' },
@@ -939,8 +1303,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
     expect(onAccept).not.toHaveBeenCalled();
     // W1d 回环重跑：首轮 5（brief-reviewer + draft + multi-review + completeness + route）+ 回环 5
-    //（C1 编译 + 写手改稿轮 + multi-review + completeness + route）= 10（final pause 抢断——提取段未跑）
-    expect(generate.mock.calls.length).toBe(10);
+    //（C1 编译 + 写手改稿轮 + multi-review + completeness + route）+ 两轮自查/核实/申报 6 = 16（提取段未跑）。
+    expect(generate.mock.calls.length).toBe(16);
   });
 
   it('W1a R4b：route=escalate_user → escalate-pause（status=paused + escalatePause，非 verdict stage 暂停）+ onAccept 对称调（D4）+ escalateFindings 在 summary', async () => {
@@ -952,7 +1316,13 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
           {
             name: 'consistency',
             findings: [
-              { severity: 'block', quote: '硬气', location: '段1句2', explanation: 'OOC 嫌疑', subClass: 'Characterization.memory' },
+              {
+                severity: 'block',
+                quote: '硬气',
+                location: '段1句2',
+                explanation: 'OOC 嫌疑',
+                subClass: 'Characterization.memory',
+              },
             ],
           },
         ],
@@ -962,7 +1332,11 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     });
     const runtime = await makeRuntime(generate);
     const parent = await makeParent(runtime);
-    const onAccept = vi.fn((snap: RunSnapshot) => ({ chapterId: 'ep1', candidate: { content: '灰区稿' }, runId: snap.runId }));
+    const onAccept = vi.fn((snap: RunSnapshot) => ({
+      chapterId: 'ep1',
+      candidate: { content: '灰区稿' },
+      runId: snap.runId,
+    }));
 
     const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       mode: { pauseStages: ['verdict'], escalateMode: 'ask' },
@@ -977,7 +1351,13 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(summary.routeDecision?.decision).toBe('escalate_user');
     // escalate findings 在 summary（裁决器初审 + 用户裁决数据源）
     expect(summary.escalateFindings).toEqual([
-      { severity: 'block', quote: '硬气', location: '段1句2', explanation: 'OOC 嫌疑', subClass: 'Characterization.memory' },
+      {
+        severity: 'block',
+        quote: '硬气',
+        location: '段1句2',
+        explanation: 'OOC 嫌疑',
+        subClass: 'Characterization.memory',
+      },
     ]);
     // D4 v2：escalate 也调 onAccept（候选给裁决流程），在 escalate-pause 前（修前：pause 抢断，不调）
     expect(onAccept).toHaveBeenCalledTimes(1);
@@ -989,13 +1369,19 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
   // 子循环 + 真 onCheckpoint 闭包〔decideCheckpointPause〕）+ 决断后 redo 恢复（重查语义）。
   //
   // 前置：registerBuiltinTools + setExecuteToolFn 通用 stub（mirror batch-integration 模式——writer/
-  // verifier 十三件只读工具须 registry 可解析才进两阶段路径；工具执行返回通用 stub，取数侧 graceful 降级）。
+  // verifier 十四件只读工具须 registry 可解析才进两阶段路径；工具执行返回通用 stub，取数侧 graceful 降级）。
   // ══════════════════════════════════════════════════════════════════════════
 
   describe('Story 8.4 Step 4 出发核查挂起（真链）', () => {
     const CLEAN_BRIEF = {
       plan: '按任务卡对峙收束',
-      entries: [{ ref: 'char-lin', kind: 'asset', key_facts: [{ fact: '林昭左臂旧伤', source: '人物卡 char-lin' }] }],
+      entries: [
+        {
+          ref: 'char-lin',
+          kind: 'asset',
+          key_facts: [{ fact: '林昭左臂旧伤', source: '人物卡 char-lin' }],
+        },
+      ],
       issues: [],
       execution_plan: [{ scene_ref: 's1', beat_coverage: '对峙' }],
       deviations: [],
@@ -1005,23 +1391,40 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       issues: [{ desc: '任务卡说右臂伤，第 3 章正文是左臂', severity: 'contradiction' }],
     };
     const ESCALATE_VERDICT = {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: false },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: false,
+      },
       pass: false,
       // CR-004：pass=false ⇒ gaps 非空已由 schema refine 钉死（此 fixture 经真核实器 tryParseVerdict
       // parse + 挂起 evidence.verdict safeParse——空 gaps 两处都会拒）。矛盾本身记为一条 gap。
-      gaps: [{ desc: '任务卡与第 3 章正文在林昭伤臂侧矛盾，须作者决断', source_hint: '读第 3 章正文' }],
+      gaps: [
+        { desc: '任务卡与第 3 章正文在林昭伤臂侧矛盾，须作者决断', source_hint: '读第 3 章正文' },
+      ],
       suggestions: [],
       archive_issues: [],
       escalate: true,
     };
     const PASS_VERDICT = {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
       archive_issues: [],
     };
-    const DRAFT = { title: '第二章 B 城', text: '黄昏的荒野上，主角深吸一口气。', wordCount: 2800, chapterId: 'ep1' };
+    const DRAFT = {
+      title: '第二章 B 城',
+      text: '黄昏的荒野上，主角深吸一口气。',
+      wordCount: 2800,
+      chapterId: 'ep1',
+    };
 
     /**
      * 挂起→恢复双相 generate：第 1 次 writer 调用产矛盾简报（verdict escalate → 挂起）；redo 后
@@ -1033,35 +1436,81 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       return vi.fn<GenerateFn>(async (_msgs, sys) => {
         const s = sys ?? '';
         // W1d：brief-reviewer（A2 规划审核）——pass 直通（挂起场景与规划环无关）
-        if (s.includes('规划审核')) return { content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }), finishReason: 'stop' };
+        if (s.includes('规划审核'))
+          return {
+            content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }),
+            finishReason: 'stop',
+          };
         if (s.includes('出发核查员')) {
           verifierCall += 1;
           const verdict = verifierCall === 1 ? ESCALATE_VERDICT : PASS_VERDICT;
-          return { content: `${JSON.stringify(verdict)}\n<VERIFICATION_VERDICT_READY>`, finishReason: 'stop' };
+          return {
+            content: `${JSON.stringify(verdict)}\n<VERIFICATION_VERDICT_READY>`,
+            finishReason: 'stop',
+          };
         }
         if (s.includes('故事写作者')) {
+          if (_msgs.at(-1)?.content.includes('<CAST_DECLARATION_READY>'))
+            return finiteWriterPrelude(_msgs, s)!;
           writerCall += 1;
           if (writerCall === 1) {
-            return { content: `${JSON.stringify(CONTRADICTORY_BRIEF)}\n<RESEARCH_BRIEF_READY>`, finishReason: 'stop' };
+            return {
+              content: `${JSON.stringify(CONTRADICTORY_BRIEF)}\n<RESEARCH_BRIEF_READY>`,
+              finishReason: 'stop',
+            };
           }
           if (writerCall === 2) {
-            return { content: `${JSON.stringify(CLEAN_BRIEF)}\n<RESEARCH_BRIEF_READY>`, finishReason: 'stop' };
+            return {
+              content: `${JSON.stringify(CLEAN_BRIEF)}\n<RESEARCH_BRIEF_READY>`,
+              finishReason: 'stop',
+            };
           }
           return { content: `${JSON.stringify(DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
         }
-        if (s.includes('路由判决')) return { content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }), finishReason: 'stop' };
-        if (s.includes('完整性审核')) return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
+        if (s.includes('路由判决'))
+          return {
+            content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }),
+            finishReason: 'stop',
+          };
+        if (s.includes('完整性审核'))
+          return {
+            content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+            finishReason: 'stop',
+          };
         if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-          return { content: JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }), finishReason: 'stop' };
+          return {
+            content: JSON.stringify({
+              verdict: 'pass',
+              summary: '节奏合理',
+              dimensions: [],
+              reasons: [],
+            }),
+            finishReason: 'stop',
+          };
         }
-        if (s.includes('状态提取')) return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
-        if (s.includes('story-sync-agent')) return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+        if (s.includes('状态提取'))
+          return {
+            content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+            finishReason: 'stop',
+          };
+        if (s.includes('Promise 涌现'))
+          return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
+        if (s.includes('story-sync-agent'))
+          return {
+            content: JSON.stringify({
+              runId: 'r',
+              chapterId: 'ep1',
+              patches: [],
+              summary: '无可提取',
+            }),
+            finishReason: 'stop',
+          };
         return { content: JSON.stringify(DRAFT), finishReason: 'stop' };
       });
     }
 
     beforeEach(async () => {
-      // writer/verifier 十三件只读工具可解析（否则节点降级单发直写，挂起结构性不可达）；工具执行通用 stub
+      // writer/verifier 十四件只读工具可解析（否则节点降级单发直写，挂起结构性不可达）；工具执行通用 stub
       // （取数侧 graceful 降级——fetchWorldPatchesViaTool 等无 metadata → undefined）。
       const { registerBuiltinTools } = await import('../src/tool/builtin');
       registerBuiltinTools();
@@ -1084,7 +1533,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       expect(summary.researchSuspension).toMatchObject({
         kind: 'research_contradiction',
         evidence: {
-          contradictions: [{ desc: '任务卡说右臂伤，第 3 章正文是左臂', severity: 'contradiction' }],
+          contradictions: [
+            { desc: '任务卡说右臂伤，第 3 章正文是左臂', severity: 'contradiction' },
+          ],
         },
       });
       // 挂起 ≠ 错误：errors 零计；draft 未产（不带病开写）。
@@ -1133,7 +1584,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       const fs = await import('node:fs');
       const { archiveDirName } = await import('../src/nodes/writer-node');
       const archiveRaw = fs.readFileSync(
-        `${projectPath}/.orison/chapter-archive/${archiveDirName('ep1')}/research-brief.json`,
+        `${projectPath}/${WORKSPACE_DIRECTORY_NAME}/chapter-archive/${archiveDirName('ep1')}/research-brief.json`,
         'utf-8',
       );
       const archived = JSON.parse(archiveRaw) as {
@@ -1141,7 +1592,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
         suspension?: unknown;
         decision?: { cardChanged: boolean };
       };
-      expect(archived.verified).toBe(true);
+      // 有限夹具无宿主 readNativeOperationSourceReceipts / manifest proof → verified=false（fail-closed）；
+      // 挂起已清除 + 决断记录 cardChanged=false（维持原案）完整落档。
+      expect(archived.verified).toBe(false);
       expect(archived.suspension).toBeUndefined();
       expect(archived.decision).toEqual({ cardChanged: false, decidedAt: expect.any(String) });
     });
@@ -1175,78 +1628,246 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     // decideCheckpointPause presence 判定在 draft checkpoint 用**旧**矛盾证据再次 pause → resume-continue
     // belt 强制重跑 → 又 legacy → 成环死路仅 abort 可解。修复后：legacy 入口清 suspended → 不再 pause，
     // 新稿成环（guard clean splice 落地）。真链直跑 runChain（真装配链 + 真 decideCheckpointPause）。
-    it('CR-002：stale suspended + 段落级 intent → legacy 直写清 suspended → 不再 pause 且成环新稿', async () => {
+    it('CR-002：stale suspended + 段落级 intent → 写手重跑清 suspended → 不再 pause 且成环新稿', async () => {
       const generate = vi.fn<GenerateFn>(async (_msgs, sys) => {
         const s = sys ?? '';
+        const prelude = finiteWriterPrelude(_msgs, s);
+        if (prelude) return prelude;
         // W1d：brief-reviewer（A2 规划审核）——pass 直通
-        if (s.includes('规划审核')) return { content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }), finishReason: 'stop' };
+        if (s.includes('规划审核'))
+          return {
+            content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }),
+            finishReason: 'stop',
+          };
         // revision-guard L2（system「改稿保义裁判员」——须在 generic「审核」前匹配）→ clean 放行 splice。
         if (s.includes('改稿保义裁判员')) {
-          return { content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }), finishReason: 'stop' };
-        }
-        if (s.includes('故事写作者')) {
-          // legacy 直写：段落级输出（passageText；text 由 parseDraftOutput 保改前整章——7.2 单源逻辑）。
           return {
-            content: JSON.stringify({ title: '第二章 B 城', text: '', passageText: '改后段落', wordCount: 2800, chapterId: 'ep1' }),
+            content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }),
             finishReason: 'stop',
           };
         }
-        if (s.includes('路由判决')) return { content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }), finishReason: 'stop' };
-        if (s.includes('完整性审核')) return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
-        if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-          return { content: JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }), finishReason: 'stop' };
+        if (s.includes('故事写作者')) {
+          // 段落级输出（passageText；text 由 parseDraftOutput 保改前整章——7.2 单源逻辑）。
+          return {
+            content: `${JSON.stringify({ title: '第二章 B 城', text: '', passageText: '改后段落', wordCount: 2800, chapterId: 'ep1' })}\n<DRAFT_READY>`,
+            finishReason: 'stop',
+          };
         }
-        if (s.includes('状态提取')) return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
-        if (s.includes('story-sync-agent')) return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+        if (s.includes('路由判决'))
+          return {
+            content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }),
+            finishReason: 'stop',
+          };
+        if (s.includes('完整性审核'))
+          return {
+            content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+            finishReason: 'stop',
+          };
+        if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
+          return {
+            content: JSON.stringify({
+              verdict: 'pass',
+              summary: '节奏合理',
+              dimensions: [],
+              reasons: [],
+            }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('状态提取'))
+          return {
+            content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+            finishReason: 'stop',
+          };
+        if (s.includes('Promise 涌现'))
+          return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
+        if (s.includes('story-sync-agent'))
+          return {
+            content: JSON.stringify({
+              runId: 'r',
+              chapterId: 'ep1',
+              patches: [],
+              summary: '无可提取',
+            }),
+            finishReason: 'stop',
+          };
         return { content: JSON.stringify(DRAFT), finishReason: 'stop' };
       });
+      const { createHash } = await import('node:crypto');
+      const { nativeReadContextSchema } = await import('@closure/shared-contracts');
       const { runChain } = await import('../src/runtime/chainRunner');
-      const { createChapterChainNodes, CHAPTER_CHAIN_LOOPS } = await import('../src/nodes/chapter-chain');
+      const { createChapterChainNodes, CHAPTER_CHAIN_LOOPS } = await import(
+        './nativeChapterChainFixture'
+      );
+      const { runWithNativeChapterOperation } = await import(
+        '../src/nodes/native-chapter-operation'
+      );
+      const { canonicalJsonString } = await import('../src/gateway/canonical');
       const { decideCheckpointPause } = await import('../src/contracts/run');
+      const { setExecuteToolFn } = await import('../src/tool/remote');
+      setExecuteToolFn(async (toolId) => {
+        if (toolId === 'write_world_events') {
+          return {
+            title: toolId,
+            output: 'ok',
+            metadata: { ok: true, published: true, generation: 1, generationStatus: 'published' },
+          };
+        }
+        if (toolId === 'query_mentions')
+          return { title: toolId, output: '[]', metadata: { ok: true, rows: [] } };
+        if (toolId === 'query_chapter_summary')
+          return { title: toolId, output: '[]', metadata: { ok: true, count: 0, summaries: [] } };
+        if (toolId === 'query_world_state' || toolId === 'query_world_slice') {
+          return { title: toolId, output: '[]', metadata: { ok: true, patches: [], slices: [] } };
+        }
+        if (toolId === 'query_arc')
+          return { title: toolId, output: '[]', metadata: { ok: true, beats: [], arcs: [] } };
+        if (toolId === 'query_promise')
+          return { title: toolId, output: '[]', metadata: { ok: true, promises: [], beats: [] } };
+        return { title: toolId, output: `(${toolId} unset)` };
+      });
       const session = {
-        id: 'sess-cr002', agentName: 'chapter-chain', projectPath, status: 'idle' as const,
-        messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+        id: 'sess-cr002',
+        agentName: 'chapter-chain',
+        projectPath,
+        status: 'idle' as const,
+        messages: [],
+        children: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
       };
-      const snapshot = await runChain(
-        {
-          chain: createChapterChainNodes(generate, undefined, session),
-          initialArtifacts: {
-            ...makeInitialArtifacts(),
-            chapter_brief: { goal: 'REACH_B_CITY_GOAL', tone: '紧张', episodeId: 'ep1' },
-            // stale 挂起载荷（上一轮 research_contradiction——presence 判定的 pause 触发源）。
-            research_brief: {
-              brief: CLEAN_BRIEF,
-              briefHash: 'sha256:stale',
-              suspended: {
-                kind: 'research_contradiction',
-                rounds: 1,
-                evidence: { contradictions: [{ desc: '旧矛盾证据', severity: 'contradiction' }], deviations: [] },
+      const abort = new AbortController().signal;
+      const orderedEpisodeIds = ['ep1'];
+      const rc = nativeReadContextSchema.parse({
+        version: 1,
+        workId: 'CR002-work',
+        projectPath,
+        sessionId: session.id,
+        originalRequestId: 'CR002-req',
+        target: { episodeId: 'ep1', targetOrdinal: 0 },
+        presentationOrder: {
+          orderedEpisodeIds,
+          witnessSha256: createHash('sha256')
+            .update(JSON.stringify(orderedEpisodeIds))
+            .digest('hex'),
+        },
+        h: { kind: 'chapter-bounded', targetOrdinal: 0, includeTargetPreEdit: true },
+        t: { kind: 'ordinal-bound', ceiling: 100 },
+        pov: { kind: 'author' },
+        provenance: {
+          source: 'native-question',
+          questionEntryId: 'CR002-q',
+          answerEntryId: 'CR002-a',
+        },
+        contextSha256: createHash('sha256')
+          .update(JSON.stringify({ projectPath, orderedEpisodeIds }))
+          .digest('hex'),
+      });
+      const unitOp = {
+        projectPath,
+        readToolContext: () => ({
+          sessionId: session.id,
+          projectPath,
+          abort,
+          readContext: rc,
+          nativeTurnReference: { sessionId: session.id, originalRequestId: 'CR002-req' },
+        }),
+        derivativeToolContext: () => ({ sessionId: session.id, projectPath, abort }),
+        runTool: <T>(
+          _req: { toolId: string; params: unknown },
+          exec: (occ: unknown) => Promise<T>,
+        ) =>
+          exec({
+            operation: { projectPath, sessionId: session.id, originalRequestId: 'CR002-req' },
+            occurrenceKey: `unit:${_req.toolId}`,
+            toolId: _req.toolId,
+            paramsHash: createHash('sha256')
+              .update(canonicalJsonString(_req.params), 'utf8')
+              .digest('hex'),
+            manifestRevision: 'v1',
+            conversationId: session.id,
+            requestId: 'CR002-req',
+            assertCurrent: async () => {},
+          }),
+        runResearchArchivePreparedRead: <T>(_id: string, _p: unknown, exec: () => Promise<T>) =>
+          exec(),
+        runResearchArchive: <T>(exec: () => Promise<T>) => exec(),
+        beginResearchArchiveCapture: () => {},
+        beginResearchArchiveResearch: () => {},
+        completeResearchArchiveResearch: async () => {},
+        beginResearchArchiveVerification: () => {},
+        completeResearchArchiveVerification: async () => {},
+        bindResearchArchivePreparedPrefix: () => {},
+        captureResearchArchiveSource: async () => undefined,
+        observeResearchArchiveTool: () => {},
+        recordResearchArchiveMessages: () => {},
+        recordUnqualifiedResearchArchiveInput: () => {},
+        prepareResearchArchiveAmmo: <T>(_in: unknown, prepare: () => Promise<T>) => prepare(),
+      } as unknown as import('../src/nodes/native-chapter-operation').NativeChapterOperation;
+      const snapshot = await runWithNativeChapterOperation(unitOp, () =>
+        runChain(
+          {
+            chain: createChapterChainNodes(generate, undefined, session),
+            requirement: '改这段',
+            initialArtifacts: {
+              ...makeInitialArtifacts(),
+              read_context: { status: 'qualified', context: rc, delivery: 'prepared' },
+              chapter_brief: { goal: 'REACH_B_CITY_GOAL', tone: '紧张', episodeId: 'ep1' },
+              // stale 挂起载荷（上一轮 research_contradiction——presence 判定的 pause 触发源）。
+              research_brief: {
+                brief: CLEAN_BRIEF,
+                briefHash: 'sha256:stale',
+                suspended: {
+                  kind: 'research_contradiction',
+                  rounds: 1,
+                  evidence: {
+                    contradictions: [{ desc: '旧矛盾证据', severity: 'contradiction' }],
+                    deviations: [],
+                  },
+                },
+              },
+              // 段落级 intent（scope.anchor）→ 修订轮清 stale suspended + guard clean splice。
+              revision_intent: {
+                change: { summary: '改紧张点' },
+                lockedItems: [],
+                rationale: { source: 'user-directive', note: '用户选段指挥' },
+                provenance: { rawUserInstruction: '改这段', compilerNote: '说明' },
+                scope: {
+                  anchor: {
+                    quote: '原句',
+                    prefix: '前',
+                    suffix: '后',
+                    rangeHint: { from: 0, to: 2 },
+                  },
+                },
+              },
+              // 前稿（段落级 splice 的 previousText 源）。
+              'draft.initial': {
+                title: '第二章 B 城',
+                text: '前文。原句。后文。',
+                wordCount: 2800,
+                chapterId: 'ep1',
               },
             },
-            // 段落级 intent（scope.anchor）→ draft-writer legacy 直写（修订轮不复走自查）。
-            revision_intent: {
-              change: { summary: '改紧张点' },
-              lockedItems: [],
-              rationale: { source: 'user-directive', note: '用户选段指挥' },
-              provenance: { rawUserInstruction: '改这段', compilerNote: '说明' },
-              scope: { anchor: { quote: '原句', prefix: '前', suffix: '后', rangeHint: { from: 0, to: 2 } } },
-            },
-            // 前稿（段落级 splice 的 previousText 源）。
-            'draft.initial': { title: '第二章 B 城', text: '前文。原句。后文。', wordCount: 2800, chapterId: 'ep1' },
+            // redo 语义：brief-compiler 已完成、draft-writer 重跑。
+            resumedCompletedNodes: ['brief-compiler-node'],
+            loops: CHAPTER_CHAIN_LOOPS,
+            onCheckpoint: async (stage, snap) =>
+              decideCheckpointPause(stage, snap, deriveCheckpointPolicy('auto')),
           },
-          // redo 语义：brief-compiler 已完成、draft-writer 重跑。
-          resumedCompletedNodes: ['brief-compiler-node'],
-          loops: CHAPTER_CHAIN_LOOPS,
-          onCheckpoint: async (stage, snap) => decideCheckpointPause(stage, snap, deriveCheckpointPolicy('auto')),
-        },
-        { generate, sessionContext: session, signal: new AbortController().signal },
+          { generate, sessionContext: session, signal: abort },
+        ),
       );
 
       // 修复断言：draft checkpoint 读不到 stale suspended → 全档位（auto）不再 pause，链走完。
       expect(snapshot.status).toBe('completed');
-      expect((snapshot.artifacts['research_brief'] as { suspended?: unknown }).suspended).toBeUndefined();
+      expect(
+        (snapshot.artifacts['research_brief'] as { suspended?: unknown }).suspended,
+      ).toBeUndefined();
       // 成环新稿：guard clean splice 落地（选区段「原句」→「改后段落」，前后文不动）。
-      expect((snapshot.artifacts['draft.initial'] as { text: string }).text).toBe('前文。改后段落。后文。');
+      expect((snapshot.artifacts['draft.initial'] as { text: string }).text).toBe(
+        '前文。改后段落。后文。',
+      );
     });
   });
 
@@ -1265,9 +1886,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       const parentA = await makeParent(runtime);
       const parentB = await makeParent(runtime); // 同 projectPath 第二会话
 
-      // 链 A：suggest 档 → draft checkpoint pause（守卫随 pause 持有）。
+      // 链 A：显式 final pause（守卫随 pause 持有）。
       const paused = await runtime.runChapterChain(parentA.id, makeInitialArtifacts(), {
-        mode: deriveCheckpointPolicy('suggest'),
+        mode: { pauseStages: ['final'], escalateMode: 'ask' },
       });
       expect(paused.status).toBe('paused');
 
@@ -1285,7 +1906,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       const parentA = await makeParent(runtime);
 
       const paused = await runtime.runChapterChain(parentA.id, makeInitialArtifacts(), {
-        mode: deriveCheckpointPolicy('suggest'),
+        mode: { pauseStages: ['final'], escalateMode: 'ask' },
       });
       expect(paused.status).toBe('paused');
 
@@ -1302,7 +1923,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       const parentB = await makeParent(runtime);
 
       const paused = await runtime.runChapterChain(parentA.id, makeInitialArtifacts(), {
-        mode: deriveCheckpointPolicy('suggest'),
+        mode: { pauseStages: ['final'], escalateMode: 'ask' },
       });
       expect(paused.status).toBe('paused');
 
@@ -1324,7 +1945,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       const parentB = await makeParent(runtime);
 
       const paused = await runtime.runChapterChain(parentA.id, makeInitialArtifacts(), {
-        mode: deriveCheckpointPolicy('suggest'),
+        mode: { pauseStages: ['final'], escalateMode: 'ask' },
       });
       expect(paused.status).toBe('paused');
       const busy = await runtime.runChapterChain(parentB.id, makeInitialArtifacts());
@@ -1344,9 +1965,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       const runtime = await makeRuntime(generate, runState);
       const parent = await makeParent(runtime);
 
-      // Turn 1：suggest 档（=['final']）跑到终稿 pause。
+      // Turn 1：显式 final pause 跑到终稿 pause。
       const paused = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-        mode: deriveCheckpointPolicy('suggest'),
+        mode: { pauseStages: ['final'], escalateMode: 'ask' },
       });
       expect(paused.status).toBe('paused');
       expect(paused.pausedStage).toBe('final');
@@ -1371,7 +1992,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       const parent = await makeParent(runtime);
 
       await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-        mode: deriveCheckpointPolicy('suggest'),
+        mode: { pauseStages: ['final'], escalateMode: 'ask' },
       });
       const resumed = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
         resume: { fromSnapshot: true },
@@ -1408,7 +2029,12 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       artifacts: {
         ...makeInitialArtifacts(),
         chapter_brief: { goal: 'REACH_B_CITY_GOAL', tone: '紧张', episodeId: 'ep1' },
-        'draft.initial': { title: '第二章 B 城', text: '黄昏的荒野上，主角深吸一口气。', wordCount: 2800, chapterId: 'ep1' },
+        'draft.initial': {
+          title: '第二章 B 城',
+          text: '黄昏的荒野上，主角深吸一口气。',
+          wordCount: 2800,
+          chapterId: 'ep1',
+        },
         'review.latest': { verdict: 'revise', summary: '需改', dimensions: [], reasons: [] },
         route_decision: { decision: 'escalate_user', reason: '灰区' },
       },
@@ -1429,11 +2055,15 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const parent = await makeParent(runtime);
 
     const base = makeRouteDoneSnapshot();
-    runState.setChainSnapshot(parent.id, {
+    await seedChainSnapshot(runtime, parent.id, runState, {
       ...base,
       artifacts: {
         ...base.artifacts,
-        optimizer_failed: { optimizer_failed: true, nodeId: 'revision-optimizer-node', message: '上圈编译失败（stale 残留）' },
+        optimizer_failed: {
+          optimizer_failed: true,
+          nodeId: 'revision-optimizer-node',
+          message: '上圈编译失败（stale 残留）',
+        },
       },
     });
 
@@ -1459,7 +2089,7 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const runtime = await makeRuntime(generate, runState);
     const parent = await makeParent(runtime);
 
-    runState.setChainSnapshot(parent.id, {
+    await seedChainSnapshot(runtime, parent.id, runState, {
       runId: 'run-plan-pause',
       status: 'paused',
       currentNodeId: 'brief-reviewer-node',
@@ -1472,7 +2102,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
         plan_review: {
           verdict: 'escalate',
           summary: '灰区',
-          findings: [{ dimension: 'red-line', severity: 'hard', grounding: 'brief.goal', note: '红线冲突' }],
+          findings: [
+            { dimension: 'red-line', severity: 'hard', grounding: 'brief.goal', note: '红线冲突' },
+          ],
         },
       },
       review: null,
@@ -1505,17 +2137,18 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     const parent = await makeParent(runtime);
 
     // 第一腿：route 判 escalate → escalate-pause（route 已进 completedNodes）。
+    const finalPolicy = { pauseStages: ['final'] as const, escalateMode: 'ask' as const };
     const first = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
-      mode: deriveCheckpointPolicy('suggest'),
+      mode: finalPolicy,
     });
     expect(first.status).toBe('paused');
     expect(first.escalatePause).toBe(true);
 
-    // 第二腿：裁决 accept → resume 续跑 → CR-3a 补发终稿 checkpoint（suggest=['final'] → pause，
+    // 第二腿：裁决 accept → resume 续跑 → CR-3a 补发终稿 checkpoint（pauseStages=['final'] → pause，
     // 不补发则 route 被 completed 前缀跳过、终稿卡结构性不可达）。
     const second = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       resume: { fromSnapshot: true },
-      mode: deriveCheckpointPolicy('suggest'),
+      mode: finalPolicy,
     });
     expect(second.status).toBe('paused');
     expect(second.escalatePause).toBeUndefined(); // 新 run 非 escalate-pause 形态（终稿审阅卡路由）
@@ -1525,10 +2158,332 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     // 第三腿：终稿卡 accept（continue）→ 补发标记在（不再补发）→ E 段跑完 → completed。
     const third = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
       resume: { fromSnapshot: true },
-      mode: deriveCheckpointPolicy('suggest'),
+      mode: finalPolicy,
     });
     expect(third.status).toBe('completed');
     expect(third.routeDecision?.decision).toBe('escalate_user'); // 裁决采信的终态决策保留
+  });
+
+  describe('dedicated finite chapter fixture boundaries', () => {
+    it('DAG blocked before first native invocation keeps the installed persistence port unused', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      const roots = vi.spyOn(fixture.ports, 'runNativeOperationRoot');
+      const persist = vi.spyOn(fixture.ports, 'persistNativeChapterCheckpoint');
+      const { scene_graph, ...incomplete } = makeInitialArtifacts();
+      expect(scene_graph).toBeDefined();
+      const summary = await runtime.runChapterChain(parent.id, incomplete);
+      expect(summary.status).toBe('blocked');
+      expect(summary.errors).toEqual([
+        'node "brief-compiler-node" blocked: missing required artifacts [scene_graph]',
+      ]);
+      expect(roots).not.toHaveBeenCalled();
+      expect(generate).not.toHaveBeenCalled();
+      expect(persist).not.toHaveBeenCalled();
+      expect(
+        await fixture.ports.readNativeChapterCheckpoint!({
+          projectPath,
+          parentSessionId: parent.id,
+          forCancellation: true,
+        }),
+      ).toBeUndefined();
+    });
+
+    it('cold cache loss reloads only the actual persisted pause; a changed ref or duplicate claim cannot dispatch', async () => {
+      const { RunStateStore } = await import('../src/runtime/runState');
+      const runState = new RunStateStore();
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate, runState);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      const first = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        mode: { pauseStages: ['draft'], escalateMode: 'ask' },
+      });
+      expect(first.status).toBe('paused');
+      const saved = await fixture.ports.readNativeChapterCheckpoint!({
+        projectPath,
+        parentSessionId: parent.id,
+      });
+      expect(saved?.snapshot).toEqual(runtime.getChainSnapshot(parent.id));
+      const originalCalls = generate.mock.calls.length;
+      await expect(
+        fixture.ports.consumeNativeChapterCheckpoint!({
+          checkpoint: { ...saved!.ref, snapshotHash: '0'.repeat(64) },
+        }),
+      ).rejects.toThrow('checkpoint-claim-not-offered');
+      runState.clearChainSnapshot(parent.id); // Cache eviction, not the author cancel API.
+      expect(
+        await runtime.loadChainSnapshotForResume(parent.id, projectPath, saved!.ref.runId),
+      ).toEqual(saved!.snapshot);
+      const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        resume: { fromSnapshot: true },
+      });
+      expect(summary.status).toBe('completed');
+      expect(generate.mock.calls.length).toBeGreaterThan(originalCalls);
+      const calls = generate.mock.calls.length;
+      await expect(
+        fixture.ports.consumeNativeChapterCheckpoint!({ checkpoint: saved!.ref }),
+      ).rejects.toThrow('checkpoint-claim-not-offered');
+      expect(generate).toHaveBeenCalledTimes(calls);
+    });
+
+    it('a mutable cached successor cannot replace the producer run or its source receipt', async () => {
+      const { RunStateStore } = await import('../src/runtime/runState');
+      const runState = new RunStateStore();
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate, runState);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        mode: { pauseStages: ['brief'], escalateMode: 'ask' },
+      });
+      const saved = await fixture.ports.readNativeChapterCheckpoint!({
+        projectPath,
+        parentSessionId: parent.id,
+      });
+      const calls = generate.mock.calls.length;
+      runState.setChainSnapshot(parent.id, {
+        ...(saved!.snapshot as RunSnapshot),
+        runId: 'foreign-business-run',
+        completedNodes: ['route-agent'],
+      });
+      await expect(
+        runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+          resume: { fromSnapshot: true },
+        }),
+      ).rejects.toThrow('checkpoint-run-not-offered');
+      expect(
+        await fixture.ports.readNativeChapterCheckpoint!({
+          projectPath,
+          parentSessionId: parent.id,
+        }),
+      ).toEqual(saved);
+      expect(generate).toHaveBeenCalledTimes(calls);
+    });
+
+    it('runs selfcheck, verifier, draft and JSON declaration on one exact original with committed predecessor cutoffs', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      const children = vi.spyOn(fixture.ports, 'runNativeChild');
+      const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts());
+      expect(summary.status).toBe('completed');
+      expect(children.mock.calls.map(([input]) => input.operation?.role)).toEqual([
+        'writer-selfcheck',
+        'writer-selfcheck',
+        'writer-draft',
+        'writer-draft',
+        'multi-review',
+        'multi-review',
+      ]);
+      const [research, verification, writing, declaration] = children.mock.calls.map(
+        ([input]) => input,
+      );
+      expect(verification.contextContinuation).toBeUndefined();
+      expect(writing.contextContinuation).toEqual({
+        sessionId: research.childSessionId,
+        requestId: research.requestId,
+      });
+      expect(declaration.contextContinuation).toEqual({
+        sessionId: writing.childSessionId,
+        requestId: writing.requestId,
+      });
+      expect(
+        new Set(children.mock.calls.map(([input]) => input.operation?.ref.originalRequestId)).size,
+      ).toBe(1);
+      const writingCall = generate.mock.calls.find(
+        ([messages, system]) =>
+          system?.includes('故事写作者') && messages.at(-1)?.content.includes('<DRAFT_READY>'),
+      );
+      expect(
+        writingCall?.[0].some(
+          (message) =>
+            message.role === 'assistant' && message.content.includes('<RESEARCH_BRIEF_READY>'),
+        ),
+      ).toBe(true);
+      expect(
+        writingCall?.[0].some((message) => message.content.includes('REACH_B_CITY_GOAL')),
+      ).toBe(true);
+      expect(runtime.getChainSnapshot(parent.id)?.artifacts['cast_declaration']).toMatchObject({
+        source: 'declared',
+        declaration: { synopsis: '主角抵达 B 城。' },
+      });
+    });
+
+    it('refuses a fabricated capture before any model call', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      const roots = vi.spyOn(fixture.ports, 'runNativeOperationRoot');
+      await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        mode: { pauseStages: ['brief'], escalateMode: 'ask' },
+      });
+      const originalCalls = generate.mock.calls.length;
+      const input = roots.mock.calls[0][0];
+      await expect(
+        fixture.ports.runNativeOperationRoot!({
+          ...input,
+          capture: { kind: 'native-operation-capture' },
+        }),
+      ).rejects.toThrow('finite-chapter:capture-invalid');
+      expect(generate).toHaveBeenCalledTimes(originalCalls);
+    });
+
+    it('missing original authority cannot be replaced by from-head business checkpoint degradation', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      await expect(
+        runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+          resume: { fromSnapshot: true },
+        }),
+      ).rejects.toThrow('native-chapter-checkpoint-unavailable');
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it('cancelled original cannot resume or create a successor', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      const roots = vi.spyOn(fixture.ports, 'runNativeOperationRoot');
+      await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        mode: { pauseStages: ['brief'], escalateMode: 'ask' },
+      });
+      const original = (await roots.mock.results[0].value).operation;
+      await fixture.ports.cancelNativeOperation!({ operation: original });
+      const originalCalls = generate.mock.calls.length;
+      await expect(
+        runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+          resume: { fromSnapshot: true },
+        }),
+      ).rejects.toMatchObject({
+        name: 'AbortError',
+        message: 'finite chapter operation cancelled',
+      });
+      expect(generate).toHaveBeenCalledTimes(originalCalls);
+      expect(roots).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks current source again after generation, so a changed source cannot publish a draft', async () => {
+      const base = makeChainGenerate();
+      let sourceFile = '';
+      const generate = vi.fn<GenerateFn>(async (...args) => {
+        const output = await base(...args);
+        if (args[1]?.includes('故事写作者') && args[0].at(-1)?.content.includes('<DRAFT_READY>')) {
+          const source = JSON.parse(readFileSync(sourceFile, 'utf8')) as {
+            project: Record<string, unknown>;
+          };
+          source.project['settings_context'] = 'changed while generating';
+          writeFileSync(sourceFile, JSON.stringify(source));
+        }
+        return output;
+      });
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      sourceFile = fixtures.get(runtime)!.sourceFile;
+      const summary = await runtime.runChapterChain(parent.id, makeInitialArtifacts());
+      expect(summary.status).toBe('error');
+      expect(summary.errors?.join(' ')).toContain('finite-chapter:source-changed');
+      expect(summary.draftText).toBeUndefined();
+      expect(
+        generate.mock.calls.some(([messages]) =>
+          messages.at(-1)?.content.includes('<CAST_DECLARATION_READY>'),
+        ),
+      ).toBe(false);
+    });
+
+    it('refuses a foreign original and unoffered role/tool before model or effects', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      const children = vi.spyOn(fixture.ports, 'runNativeChild');
+      await runtime.runChapterChain(parent.id, makeInitialArtifacts());
+      const input = children.mock.calls[0][0];
+      const count = generate.mock.calls.length;
+      const execute = vi.fn(async () => ({ output: 'must not execute' }));
+      await expect(
+        fixture.ports.runNativeChild(
+          {
+            ...input,
+            operation: {
+              ...input.operation!,
+              ref: { ...input.operation!.ref, projectPath: `${projectPath}-foreign` },
+            },
+          },
+          execute,
+        ),
+      ).rejects.toThrow('finite-chapter:original-unavailable');
+      await expect(
+        fixture.ports.runNativeChild(
+          { ...input, operation: { ...input.operation!, role: 'unoffered-role' } },
+          execute,
+        ),
+      ).rejects.toThrow('finite-chapter:role-unavailable');
+      await expect(
+        fixture.ports.runNativeChild(
+          {
+            ...input,
+            tools: [{ id: 'unoffered-tool', description: '', parametersJson: { type: 'object' } }],
+          },
+          execute,
+        ),
+      ).rejects.toThrow('finite-chapter:tool-outside-capture');
+      expect(generate).toHaveBeenCalledTimes(count);
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('rejects a wrong predecessor instead of seeding another context or model attempt', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      const fixture = fixtures.get(runtime)!;
+      const children = vi.spyOn(fixture.ports, 'runNativeChild');
+      await runtime.runChapterChain(parent.id, makeInitialArtifacts());
+      const writing = children.mock.calls[2][0];
+      const count = generate.mock.calls.length;
+      await expect(
+        fixture.ports.runNativeChild(
+          {
+            ...writing,
+            childSessionId: 'wrong-predecessor-child',
+            requestId: 'wrong-predecessor-request',
+            contextContinuation: {
+              ...writing.contextContinuation!,
+              requestId: 'not-the-committed-request',
+            },
+          },
+          async () => ({ output: 'unused' }),
+        ),
+      ).rejects.toThrow('finite-chapter:predecessor-invalid');
+      expect(generate).toHaveBeenCalledTimes(count);
+    });
+
+    it('enforces the original finite deadline at resume without another physical call', async () => {
+      const generate = makeChainGenerate();
+      const runtime = await makeRuntime(generate);
+      const parent = await makeParent(runtime);
+      await runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+        mode: { pauseStages: ['brief'], escalateMode: 'ask' },
+      });
+      const count = generate.mock.calls.length;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 240_001);
+      try {
+        await expect(
+          runtime.runChapterChain(parent.id, makeInitialArtifacts(), {
+            resume: { fromSnapshot: true },
+          }),
+        ).rejects.toThrow('finite-chapter:deadline-exceeded');
+        expect(generate).toHaveBeenCalledTimes(count);
+      } finally {
+        clock.mockRestore();
+      }
+    });
   });
 });
 
@@ -1547,9 +2502,18 @@ describe('RunStateStore.clearChainSnapshot（Story 4.3 Step 3 resume abort）', 
 
     // 写后 → clear 返 true + getChainSnapshot undefined
     store.setChainSnapshot(sessionId, {
-      runId: 'r1', status: 'paused', currentNodeId: 'draft-writer-agent', projectPath: '/p',
-      completedNodes: ['brief-compiler-node'], pendingNodes: [], artifacts: {}, review: null,
-      archive: null, delivery: null, feedback: null, errors: [],
+      runId: 'r1',
+      status: 'paused',
+      currentNodeId: 'draft-writer-agent',
+      projectPath: '/p',
+      completedNodes: ['brief-compiler-node'],
+      pendingNodes: [],
+      artifacts: {},
+      review: null,
+      archive: null,
+      delivery: null,
+      feedback: null,
+      errors: [],
     });
     expect(store.getChainSnapshot(sessionId)).toBeDefined();
     expect(store.clearChainSnapshot(sessionId)).toBe(true);
@@ -1559,7 +2523,6 @@ describe('RunStateStore.clearChainSnapshot（Story 4.3 Step 3 resume abort）', 
     expect(store.clearChainSnapshot(sessionId)).toBe(false);
   });
 });
-
 
 // ════════════════════════════════════════════════════════════════════════════
 // 链流程重排 W2（R3 终稿手改通道 / R4c 落盘拆两步）：resume.editedDraft——终稿 checkpoint

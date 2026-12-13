@@ -65,19 +65,39 @@ describe('tagChinese — 分词 + POS 标注（@node-rs/jieba native binding）'
 
     // 收集到的 POS 标签集合应在 ICTCLAS tagset 内（验 tagset 合理性）
     const knownTags = new Set([
-      'n', 'nr', 'ns', 'nt', 'nz',        // 名词族
-      'v', 'vd', 'vn',                     // 动词族
-      'a', 'ad', 'an',                     // 形容词族
-      'd',                                  // 副词
-      'r',                                  // 代词
-      'p',                                  // 介词
-      'u', 'uj', 'ul', 'ug', 'ud', 'uz',   // 助词族
-      'c',                                  // 连词
-      'm', 'q',                             // 数量词
-      'f', 's', 't',                        // 方位/处所/时间
-      'z',                                  // 状态词
-      'x',                                  // 非语素/标点
-      'i', 'l', 'g', 'eng', 'o',
+      'n',
+      'nr',
+      'ns',
+      'nt',
+      'nz', // 名词族
+      'v',
+      'vd',
+      'vn', // 动词族
+      'a',
+      'ad',
+      'an', // 形容词族
+      'd', // 副词
+      'r', // 代词
+      'p', // 介词
+      'u',
+      'uj',
+      'ul',
+      'ug',
+      'ud',
+      'uz', // 助词族
+      'c', // 连词
+      'm',
+      'q', // 数量词
+      'f',
+      's',
+      't', // 方位/处所/时间
+      'z', // 状态词
+      'x', // 非语素/标点
+      'i',
+      'l',
+      'g',
+      'eng',
+      'o',
     ]);
     for (const t of r) {
       expect(knownTags.has(t.pos)).toBe(true);
@@ -125,13 +145,14 @@ describe('tagChinese — 边界 / 退化', () => {
   });
 
   it('混合长句（模拟正文片段）—— 不崩 + 多词性覆盖', () => {
-    const prose = '突然，他想起了那个被遗忘的承诺，不由得开始犹豫。月光洒在城市的屋顶上，像一层薄薄的霜。';
+    const prose =
+      '突然，他想起了那个被遗忘的承诺，不由得开始犹豫。月光洒在城市的屋顶上，像一层薄薄的霜。';
     const r = tagChinese(prose);
     expect(r.length).toBeGreaterThan(10);
     const poses = new Set(r.map((t) => t.pos));
     // 多词性命中（至少动词 + 名词 + 助词 + 标点）
     expect(poses.size).toBeGreaterThan(3);
-    expect(poses.has('v')).toBe(true);  // 动词
-    expect(poses.has('x')).toBe(true);  // 标点
+    expect(poses.has('v')).toBe(true); // 动词
+    expect(poses.has('x')).toBe(true); // 标点
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ApiKeyEntry, DiscoveredModel } from '@orison/shared-contracts';
-import { MODEL_DEFAULT_RANGES } from '@orison/shared-contracts';
+import type { ApiKeyEntry, DiscoveredModel } from '@closure/shared-contracts';
+import { MODEL_DEFAULT_RANGES } from '@closure/shared-contracts';
 import {
   draftCustomHeadersRecord,
   draftToKey,
@@ -49,6 +49,39 @@ const FULL_KEY: ApiKeyEntry = {
 const fullDraft = () => keyToDraft(FULL_KEY);
 
 describe('model-settings utils 子3 projections', () => {
+  it.each(['openai-compatible', 'claude-code-cli'] as const)(
+    'round-trips vision and automatic clearing through the real %s draft',
+    (protocol) => {
+      for (const vision of [true, false, undefined]) {
+        const key: ApiKeyEntry = {
+          ...FULL_KEY,
+          protocol,
+          ...(protocol === 'claude-code-cli' ? { cliExecutable: 'owned-fixture' } : {}),
+          models: [
+            {
+              id: 'unknown-author-model',
+              alias: 'Custom',
+              capability: 'text',
+              enabled: true,
+              ...(vision === undefined ? {} : { defaults: { vision } }),
+            },
+          ],
+        };
+        const draft = keyToDraft(key);
+        expect(draft.models[0].defaults.vision ?? '').toBe(
+          vision === undefined ? '' : String(vision),
+        );
+        expect(findKeyDraftIssue(draft)).toBeNull();
+        expect(draftToKey(draft, key.id).models[0].defaults).toEqual(
+          vision === undefined ? undefined : { vision },
+        );
+        expect(isKeyDirty(draft, key)).toBe(false);
+        draft.models[0].defaults.vision = '';
+        expect(draftToKey(draft, key.id).models[0]).not.toHaveProperty('defaults');
+        expect(isKeyDirty(draft, key)).toBe(vision !== undefined);
+      }
+    },
+  );
   it('keyToDraft → draftToKey 全字段往返（headers record↔数组、数值 string 中间态、extraBody JSON 文本）', () => {
     const key = draftToKey(fullDraft(), 'key_001');
     expect(key.customHeaders).toEqual({ 'X-Route-Tag': 'closure', 'X-Num': '12345' });
@@ -72,7 +105,15 @@ describe('model-settings utils 子3 projections', () => {
     draft.apiKey = 'sk';
     draft.baseUrl = 'https://relay.example.com/v1';
     draft.models = [
-      { id: 'm', alias: 'm', capability: 'text', enabled: true, defaults: emptyModelDefaults(), extraBody: '', pricing: emptyModelPricing() },
+      {
+        id: 'm',
+        alias: 'm',
+        capability: 'text',
+        enabled: true,
+        defaults: emptyModelDefaults(),
+        extraBody: '',
+        pricing: emptyModelPricing(),
+      },
     ];
     const key = draftToKey(draft, 'key_x');
     expect(key.customHeaders).toBeUndefined();
@@ -123,7 +164,7 @@ describe('model-settings utils 子3 projections', () => {
     expect(isKeyDirty(changedExtra, FULL_KEY)).toBe(true);
   });
 
-  it('CLI 形态投影：采样族/上限/extraBody/传输面三件套剥除，contextWindow 与 verifySsl 保留', () => {
+  it('CLI 形态投影：采样族/extraBody/传输面剥除，显式上下文和输出默认值保留供能力验证', () => {
     const draft = fullDraft();
     draft.protocol = 'antigravity-cli';
     draft.cliExecutable = 'C:/agy/bin/agy.exe';
@@ -134,8 +175,8 @@ describe('model-settings utils 子3 projections', () => {
     expect(key.timeoutSeconds).toBeUndefined();
     expect(key.streamingDisabled).toBeUndefined();
     expect(key.verifySsl).toBe(true); // CLI 容忍（refine 放行）
-    // 模型面：仅 contextWindow 存活（refine 拒其余——协议切换后草稿残留防泄漏）。
-    expect(key.models[0]?.defaults).toEqual({ contextWindow: 131_072 });
+    // 输出默认值须由设置保存和实际派发的当前 CLI 能力验证，不能被投影静默丢弃。
+    expect(key.models[0]?.defaults).toEqual({ contextWindow: 131_072, maxOutputTokens: 16_384 });
     expect(key.models[0]?.extraBody).toBeUndefined();
     expect(key.models[0]?.pricing).toEqual(FULL_MODEL.pricing); // 元数据放行
   });
@@ -168,7 +209,10 @@ describe('model-settings utils 子3 projections', () => {
 
     const badJson = fullDraft();
     badJson.models[0]!.extraBody = '{"broken":';
-    expect(findKeyDraftIssue(badJson)).toEqual({ key: 'settings.extraBodyInvalid', vars: { model: 'm-full' } });
+    expect(findKeyDraftIssue(badJson)).toEqual({
+      key: 'settings.extraBodyInvalid',
+      vars: { model: 'm-full' },
+    });
 
     const nonObject = fullDraft();
     nonObject.models[0]!.extraBody = '[1, 2]';

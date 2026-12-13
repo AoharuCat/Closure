@@ -1,48 +1,55 @@
 import {
+  closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
+  readSync,
   rmSync,
+  rmdirSync,
   statSync,
-  writeFileSync,
   type Dirent,
 } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
-import type { AgyTextAgentFileState, AgyTextAgentStatusView } from '@orison/shared-contracts';
+import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import type { AgyTextAgentStatusView } from '@closure/shared-contracts';
 import {
   AGY_GLOBAL_AGENTS_ROOT_SEGMENTS,
   CLOSURE_BRIDGE_AGENT_LAYOUT,
   CLOSURE_TEXT_AGENT,
   CLOSURE_TEXT_AGENT_LAYOUT,
-  closureAgentContentHash,
   isClosureAgentFile,
   renderAgentMarkdown,
-} from '@orison/model-protocols';
+} from '@closure/model-protocols';
 import { getLogger } from '../logger';
 
-// ── Closure 文本 Agent α 生命周期（09-19 CLI 白名单 W3，design §1.2）──
+// ── Closure 文本 Agent 同意存储 + 遗留清理（09-19 CLI 白名单 W3；09-25 工作区通道切换）──
 //
-// 纯文本车道零工具 agent 的同意存储 + 真实全局文件生命周期原语。与 agyBridgeConsent
-// 同形态 mirror（bridge 只读不改——桥同意独立红线），语义独立：本模块写**用户真实全局**
-// `~/.gemini/config/agents/<布局>/agent.md` 一个文件（α 拍板的固有成本），桥零全局写入。
+// 通道切换后职责面收缩为三块：纯文本车道 agent 注入已切**工作区通道**（resolver
+// prepareCwd 每 spawn 现写 `<临时 cwd>/.agents/agents/<布局段>/agent.md`，agyTextAgentIpc
+// ——零全局写入），本模块 owns：
+//   1. 同意存储（默认开启 opt-out，仅记显式 declined——语义与注入通道正交，原样保留）；
+//   2. 一次性迁移（migrateLegacyGlobalTextAgent——α 时代写进用户真实全局的遗留
+//      `~/.gemini/config/agents/closure-text/agent.md` 启动清理，验 Closure 尾标记才删）；
+//   3. frontmatter name 遮蔽扫描（detectAgentNameShadowing 泛化版——桥 prepareBridgeHome
+//      消费；text 侧薄封装已随 W0-P3「workspace 胜」定谳退役）。
 //
 // 🔑 默认开启（opt-out，用户拍板 2026-09-19）：store 仅记显式 declined——无记录 = 默认
-// 开启；版本同步 = 启动对账（reconcileTextAgentAtStartup，每次应用启动 missing/stale →
-// 写最新）；自有认定 + 版本检测单源 = 内容尾标记（W1 renderAgentMarkdown，协议层）。
+// 开启；内容单源 = 协议层 renderAgentMarkdown（textAgentMarkdownCached 进程级 memo，
+// resolver prepareCwd 消费——每 spawn 现写即最新，无陈旧/外来/对账面）。
 //
-// fs 纪律（implement.md 红线）：只写/只删本布局一个 agent.md；写前 foreign 检测（无
-// Closure 尾标记 = 外来文件，绝不覆盖）；删前验自有标记（外来绝不误删）；目录拼接一律
-// 经 AGY_GLOBAL_AGENTS_ROOT_SEGMENTS + CLOSURE_TEXT_AGENT_LAYOUT.dirSegments（禁字面量
-// 散落）。全部原语路径注入（默认真实 home，测试传 temp 根）——纯逻辑可测，零真实
-// ~/.gemini 触碰。
+// fs 纪律（implement.md 红线）：对用户真实全局只剩**一次性删除我方标记文件**（迁移）；
+// 删前验自有标记（外来绝不误删）；目录拼接一律经 AGY_GLOBAL_AGENTS_ROOT_SEGMENTS +
+// 布局常量（禁字面量散落）。全部原语路径注入（默认真实 home，测试传 temp 根）——纯逻辑
+// 可测，零真实 ~/.gemini 触碰。
 //
-// CR 硬化批（09-19 三层 CR）：CR-2 遮蔽检测泛化（text/bridge 双名 + symlink 目录跟进 +
-// 大小帽；桥车道假宿检测复用本模块 detectAgentNameShadowing）；CR-5 坏 consent 文件
-// 类型化 corrupt 视同 declined（+ warn 一次）；CR-6 写入 'wx' 独占创建（TOCTOU）；CR-7
-// 渲染/hash 进程级 memo + agent.md 大小帽（>1MB 不读即判 foreign）。
+// CR 硬化批存续（09-19 三层 CR，随通道切换转职）：CR-2 遮蔽检测泛化（text/bridge 双名 +
+// symlink 目录跟进 + 大小帽；桥车道假宿检测复用本模块 detectAgentNameShadowing）；CR-5
+// 坏 consent 文件类型化 corrupt 视同 declined（+ warn 一次）；CR-7 渲染进程级 memo +
+// agent.md 大小帽（>1MB 不读即判非我方——迁移保守不动 / 遮蔽扫描跳过）。
 
 // ── 同意存储（自包含状态文件；mirror createAgyBridgeConsentStore 形态）──
 
@@ -90,8 +97,12 @@ function warnConsentCorruptOnce(file: string): void {
   );
 }
 
-export function defaultTextAgentConsentFilePath(home: string = os.homedir()): string {
-  return path.join(home, '.orison', 'agy-text-agent', 'consent.json');
+export function defaultTextAgentConsentFilePath(home?: string): string {
+  return path.join(
+    resolveClosureConfigDir(home !== undefined ? { homedir: home } : undefined),
+    'agy-text-agent',
+    'consent.json',
+  );
 }
 
 export function createAgyTextAgentConsentStore(
@@ -116,7 +127,8 @@ export function createAgyTextAgentConsentStore(
           const consent = (parsed as { consent?: unknown }).consent;
           // 合法形态仅两种：consent 缺席（clearDeclined 写入的 `{version:1}` = 默认开启）
           // 与 consent === 'declined'。其余值（'hacked'/错型）= 损坏，不赌。
-          value = consent === undefined ? undefined : consent === 'declined' ? 'declined' : 'corrupt';
+          value =
+            consent === undefined ? undefined : consent === 'declined' ? 'declined' : 'corrupt';
         }
       } catch {
         value = 'corrupt'; // 坏 JSON——CR-5：不再静默当「默认开启」，宁少写不误写全局
@@ -144,23 +156,18 @@ export function getProductionAgyTextAgentConsentStore(): AgyTextAgentConsentStor
   return productionTextAgentConsentStore;
 }
 
-// ── 真实全局文件生命周期原语（路径注入；布局拼接经布局常量，禁硬编码）──
-
-/** 我方 agent.md 绝对路径：`<realHome>/.gemini/config/agents/<布局段>/agent.md`。 */
-export function textAgentFilePath(realHome: string): string {
-  return path.join(realHome, ...AGY_GLOBAL_AGENTS_ROOT_SEGMENTS, ...CLOSURE_TEXT_AGENT_LAYOUT.dirSegments, 'agent.md');
-}
+// ── agent 内容单源 + 一次性迁移（工作区通道切换后本模块的全部全局面）──
 
 // CR-7（shell 热路径）：agent.md 大小帽——本 task 生成的文件约 1KB，>1MB 的「agent.md」
-// 不可能是 Closure 产物；同步 readFileSync 直读巨物会卡主进程 → 不读即分类（file state
-// 判 foreign 保守 / 遮蔽扫描跳过）。
+// 不可能是 Closure 产物；同步 readFileSync 直读巨物会卡主进程 → 不读即保守处置（迁移
+// 不动呈报 / 遮蔽扫描跳过）。
 const MAX_AGENT_MD_BYTES = 1024 * 1024;
 
 let cachedTextAgentMarkdown: string | undefined;
 
 /**
  * 生产文本 agent.md 全文（CR-7 进程级 memo）：内容 = 协议层常量单源（进程内不变）——
- * sha256 + 渲染只算一次，resolver 每 spawn / 状态读 / 对账 / enable 不再重复重算。
+ * sha256 + 渲染只算一次，resolver prepareCwd 每 spawn 写工作区文件不再重复重算。
  */
 export function textAgentMarkdownCached(): string {
   if (cachedTextAgentMarkdown === undefined) {
@@ -170,141 +177,85 @@ export function textAgentMarkdownCached(): string {
 }
 
 /**
- * 文件四态（design §1.2）：current（Closure 尾标记 + hash 与当前生成器输出一致）/
- * stale（有标记但 hash 失配——上一版本，启动对账即修）/ foreign（存在但无标记——外来
- * 文件，绝不覆盖/误删）/ missing。读失败视作 missing（resolver/对账降级方向——宁走
- * γ 兜底不赌不可读文件）。
+ * α 时代全局注入文件的遗留落点（只读路径推导单源——join 布局常量，零字面量散落；CR P7）：
+ * `<home>/<AGY_GLOBAL_AGENTS_ROOT_SEGMENTS>/<CLOSURE_TEXT_AGENT_LAYOUT.dirSegments>/agent.md`。
+ * 消费方 = 迁移函数（migrateLegacyGlobalTextAgent）+ 桥遮蔽扫描 ownFiles 排除行
+ * （detectAgentNameShadowing）+ 测试侧布景/断言——此前同构 join 四处散落，收敛到本
+ * helper（不复活 textAgentFilePath——其「写入目标」职责已随全局通道退役，此处只剩只读）。
  */
-export function resolveTextAgentFileState(input: {
+export function legacyGlobalTextAgentFilePath(home: string): string {
+  return path.join(
+    home,
+    ...AGY_GLOBAL_AGENTS_ROOT_SEGMENTS,
+    ...CLOSURE_TEXT_AGENT_LAYOUT.dirSegments,
+    'agent.md',
+  );
+}
+
+/**
+ * 一次性迁移（prd R6/AC5，09-25 工作区通道切换）：清理 α 时代写进用户真实全局的遗留
+ * 注入文件 `~/.gemini/config/agents/<布局段>/agent.md`（旧通道产物——W0-P3 已实证真机
+ * 在位）。启动时调用一次：
+ * - 缺失 → 静默返回（幂等：二次启动零动作零刷屏）；
+ * - 存在且验 Closure 尾标记 → 删除（空 `<布局段>/` 目录一并 rmdir 回收——我方旧写入
+ *   布局创建的目录、空才删，兑 PRD User-visible「目录删除」）+ info 一行（运行阶段
+ *   可见性）；
+ * - 外来同名（无标记）/ 超大小帽 / 读取失败 → 绝不动 + 每次启动一行 warn（持续呈报
+ *   直到用户处置——设计行为，非幂等缺陷）。
+ *
+ * 删除语义 inline 自旧 removeTextAgentFileIfOurs（随全局通道退役删）：读文件验标记后
+ * 才删——外来文件绝不误删；**读-验-删亚秒窗口（承继 CR-6 评估，接受）**：验 Closure
+ * 尾标记后才删、误删面要求「此刻内容恰好带我方标记」、最坏删面为零；触发频次 = 每次
+ * 启动一次（旧函数语境是用户 disable 动作驱动、更低频——窗口极窄 + 后果单向保守，
+ * 接受不锁）。与 consent 无关（declined 也清——遗留文件是我方旧通道写的，新通道永不
+ * 写全局）。
+ */
+export function migrateLegacyGlobalTextAgent(input: {
   realHome: string;
-  expectedMarkdown: string;
-}): AgyTextAgentFileState {
-  const file = textAgentFilePath(input.realHome);
-  if (!existsSync(file)) return 'missing';
-  // CR-7 大小帽：>1MB 绝不可能是本 task 产物——不读即判 foreign（保守：不覆盖/不误删），
-  // 巨型文件零同步读面。
-  try {
-    if (statSync(file).size > MAX_AGENT_MD_BYTES) return 'foreign';
-  } catch {
-    return 'missing'; // stat 不可达 ≈ 读不可达——mirror 读失败降级方向（宁走 γ 兜底）
-  }
+  info: (message: string) => void;
+  warn: (message: string) => void;
+}): void {
+  const file = legacyGlobalTextAgentFilePath(input.realHome);
+  if (!existsSync(file)) return;
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
-  } catch {
-    return 'missing';
-  }
-  if (!isClosureAgentFile(text)) return 'foreign';
-  // 陈旧判定 = 标记 hash ≠ 当前 renderAgentMarkdown 输出的 hash（W1 内容版本身份比对）。
-  return closureAgentContentHash(text) === closureAgentContentHash(input.expectedMarkdown)
-    ? 'current'
-    : 'stale';
-}
-
-export type TextAgentWriteResult =
-  | { ok: true }
-  | { ok: false; error: 'foreign-conflict' | 'operation-failed'; message?: string };
-
-/**
- * 写入/更新我方 agent.md（CR-6 TOCTOU 硬化）：主体走 `flag:'wx'` 独占创建——预检与写入
- * 之间路径上若出现文件（哪怕 foreign 抢注），'wx' 即失败回到**重读重分类**，绝不经原子
- * 写的 rename 通道静默顶替。EEXIST 重分类：外来 → foreign-conflict 拒写如实；我方
- *（current/stale）→ 允许覆写走原子写通道（版本更新语义，design §4）。目录不存在即建
- *（recursive mkdir）。
- */
-export function writeTextAgentFile(input: { realHome: string; markdown: string }): TextAgentWriteResult {
-  const file = textAgentFilePath(input.realHome);
-  try {
-    mkdirSync(path.dirname(file), { recursive: true });
+    // fd 稳定读（CR stat-read 竞态）：大小帽判定与内容读取同源一个 fd（open 时点快照）
+    // ——旧形态 statSync 与 readFileSync 两跳之间文件被替换/增长会无上限同步读卡启动；
+    // 现从同一 fd 只读「fstat 长度（帽内）」，读量恒以 open 时点大小为上界。
+    const fd = openSync(file, 'r');
     try {
-      writeFileSync(file, input.markdown, { encoding: 'utf8', flag: 'wx' });
-      return { ok: true };
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-      // EEXIST → 读盘上此刻真相重分类：无 Closure 尾标记 = 外来，拒写（绝不覆盖）。
-      if (!isClosureAgentFile(readFileSync(file, 'utf8'))) {
-        return { ok: false, error: 'foreign-conflict' };
+      // CR-7 大小帽：>1MB 绝非我方产物——不读即按外来处置（保守不动）。
+      const size = fstatSync(fd).size;
+      if (size > MAX_AGENT_MD_BYTES) {
+        input.warn(`全局 agent 落点存在超大文件（非 Closure 产物，不触碰）：${file}`);
+        return;
       }
+      const buf = Buffer.alloc(size);
+      const bytesRead = readSync(fd, buf, 0, size, 0);
+      text = buf.subarray(0, bytesRead).toString('utf8');
+    } finally {
+      closeSync(fd);
     }
-    // 我方文件（current/stale）→ 覆写更新（原子写）。
-    atomicWriteFileSync(file, input.markdown, 'utf8');
-    return { ok: true };
   } catch (err) {
-    return {
-      ok: false,
-      error: 'operation-failed',
-      message: err instanceof Error ? err.message : String(err),
-    };
+    input.warn(
+      `旧版全局注入文件读取失败（不触碰）：${file}（${err instanceof Error ? err.message : String(err)}）`,
+    );
+    return;
   }
-}
-
-/**
- * 删除自有 agent 文件（卡片关闭动作）：读文件验 Closure 尾标记后才删——外来文件/缺失
- * 绝不动（返回 false）。IO 错误上抛调用方（IPC catch → operation-failed 如实呈报）。
- * 只删 agent.md 一个文件，不递归清目录（最小写入面红线——空目录无害）。
- *
- * CR-6 读-删窗口固化：readFileSync（验标记）与 rmSync 之间存在亚秒级窗口，窗口内文件
- * 被外部替换成外来内容的形态在「删除」动作下威胁有限——unlink 前已验标记，被误删的
- * 至多是「标记验证时仍为我方」的文件；且本删除只发生在用户显式关闭（文件本就该消失）。
- * 威胁模型评估后接受残余窗口，不引入锁文件/重读二验（复杂度 > 收益）。
- */
-export function removeTextAgentFileIfOurs(realHome: string): boolean {
-  const file = textAgentFilePath(realHome);
-  if (!existsSync(file)) return false;
-  const text = readFileSync(file, 'utf8');
-  if (!isClosureAgentFile(text)) return false;
+  if (!isClosureAgentFile(text)) {
+    input.warn(`检测到外来同名 agent 文件（无 Closure 尾标记，不覆盖不删除）：${file}`);
+    return;
+  }
   rmSync(file, { force: true });
-  return true;
-}
-
-/**
- * 启动对账（prd R4，每次应用启动）：enabled 且 missing/stale → 写/重写最新 + 日志行
- *（注入/更新各一行——运行阶段可见性）；current → 版本一致一行；foreign → 不动 +
- * 呈报一行；disabled（declined 或无 agy CLI key）→ 不写不刷屏。返回对账后的文件态
- *（写失败保持原态——调用方 best-effort，γ 兜底恒在）。name 遮蔽（detectTextAgentNameShadowing）
- * **不阻断**本对账——我方文件照常维护，警示由状态面呈现。
- */
-export function reconcileTextAgentAtStartup(input: {
-  realHome: string;
-  markdown: string;
-  enabled: boolean;
-  log: (message: string) => void;
-}): AgyTextAgentFileState {
-  const file = textAgentFilePath(input.realHome);
-  const state = resolveTextAgentFileState({ realHome: input.realHome, expectedMarkdown: input.markdown });
-  if (!input.enabled) return state;
-  switch (state) {
-    case 'current':
-      input.log(`文本 Agent 版本一致：${file}`);
-      return state;
-    case 'foreign':
-      // 外来文件压住我方路径 → 不动（绝不覆盖），状态供卡片呈报（宁误报不漏报语义，
-      // mirror 桥 conflict）。
-      input.log(`检测到外来同名 agent 文件，已跳过注入：${file}`);
-      return state;
-    case 'missing': {
-      const written = writeTextAgentFile({ realHome: input.realHome, markdown: input.markdown });
-      if (written.ok) {
-        input.log(`文本 Agent 已注入：${file}`);
-        return 'current';
-      }
-      input.log(
-        `文本 Agent 注入失败（${written.error}${written.message !== undefined ? `：${written.message}` : ''}）——纯文本车道暂走无 agent 兜底，下次启动重试`,
-      );
-      return state;
-    }
-    case 'stale': {
-      const written = writeTextAgentFile({ realHome: input.realHome, markdown: input.markdown });
-      if (written.ok) {
-        input.log(`文本 Agent 已更新至当前版本：${file}`);
-        return 'current';
-      }
-      input.log(
-        `文本 Agent 更新失败（${written.error}${written.message !== undefined ? `：${written.message}` : ''}）——纯文本车道暂走无 agent 兜底，下次启动重试`,
-      );
-      return state;
-    }
+  // 删后回收空目录（CR P5）：`<布局段>/` 是我方旧写入布局创建的目录——agent.md 删后
+  // 已空则 rmdir（兑 PRD「目录删除」）；ENOTEMPTY（外来文件在内）静默留下，绝不递归
+  // 清目录（最小写入面红线不变）。
+  try {
+    rmdirSync(path.dirname(file));
+  } catch {
+    // 非空（ENOTEMPTY）或其他失败：静默保留（空目录无害，外来文件绝不动）。
   }
+  input.info(`已清理旧版全局注入文件：${file}`);
 }
 
 // ── frontmatter name 遮蔽扫描（装机探针定谳③）──
@@ -322,8 +273,9 @@ export function parseAgentFrontmatterName(text: string): string | undefined {
     if (m === null) continue;
     let value = m[1];
     if (
-      value.length >= 2
-      && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
     ) {
       value = value.slice(1, -1);
     }
@@ -351,8 +303,19 @@ export function detectAgentNameShadowing(home: string, names: readonly string[])
   const agentsRoot = path.join(home, ...AGY_GLOBAL_AGENTS_ROOT_SEGMENTS);
   if (!existsSync(agentsRoot)) return [];
   const ownFiles = new Set([
-    textAgentFilePath(home),
-    path.join(home, ...AGY_GLOBAL_AGENTS_ROOT_SEGMENTS, ...CLOSURE_BRIDGE_AGENT_LAYOUT.dirSegments, 'agent.md'),
+    // F-01（09-25 通道切换）：text 遗留落点经 legacyGlobalTextAgentFilePath 单源推导
+    //（CR P7——textAgentFilePath 已随全局通道退役删除，但排除行必须保留：迁移清理前
+    // 用户 home 仍可能有我方遗留（或备份恢复的）closure-text/agent.md，而桥扫描名单含
+    // text 名（agyBridge prepareBridgeHome）——不排除 ⇒ 桥遮蔽闸误判我方遗留文件为
+    // 遮蔽 ⇒ 桥会话 typed 阻断。P3=workspace 胜定谳：全局同名对加载无威胁，排除仅为
+    // 防桥误判。）
+    legacyGlobalTextAgentFilePath(home),
+    path.join(
+      home,
+      ...AGY_GLOBAL_AGENTS_ROOT_SEGMENTS,
+      ...CLOSURE_BRIDGE_AGENT_LAYOUT.dirSegments,
+      'agent.md',
+    ),
   ]);
   let entries: Dirent[];
   try {
@@ -390,29 +353,23 @@ function isDirectoryLike(entry: Dirent, fullPath: string): boolean {
   }
 }
 
-/** 纯文本车道遮蔽检测（状态面入口；text 名单单参薄封装——CR-2 泛化前原语义）。 */
-export function detectTextAgentNameShadowing(realHome: string): string[] {
-  return detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName]);
-}
+// （text 侧薄封装 detectTextAgentNameShadowing 已随 09-25 工作区通道切换退役——W0-P3
+// 定谳 workspace 胜：全局同名对加载无威胁，text 面无扫描义务；泛化版由桥车道继续消费。）
 
 // ── 状态读面（IPC 形状单源 = shared-contracts AgyTextAgentStatusView）──
 
-/** 组装状态视图（每次现读——文件被手删/外来覆盖/降级翻转即时反映，不信缓存）。 */
+/**
+ * 组装状态视图（每次现读——同意态即时反映，不信缓存）。工作区通道切换后瘦身：注入
+ * 构造上恒 current（resolver 每 spawn 现写），无文件态/遮蔽/agent 路径面。
+ */
 export function buildTextAgentStatusView(input: {
   declined: boolean;
   cliKeyPresent: boolean;
-  realHome: string;
   consentFilePath: string;
 }): AgyTextAgentStatusView {
   return {
     enabled: !input.declined,
     cliKeyPresent: input.cliKeyPresent,
-    fileState: resolveTextAgentFileState({
-      realHome: input.realHome,
-      expectedMarkdown: textAgentMarkdownCached(),
-    }),
-    shadowedBy: detectTextAgentNameShadowing(input.realHome),
-    agentFilePath: textAgentFilePath(input.realHome),
     consentFilePath: input.consentFilePath,
   };
 }

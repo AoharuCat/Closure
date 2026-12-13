@@ -1,0 +1,400 @@
+/* Motion — shared keyframes, stream-text effects, reduced-motion switch (hand-authored).
+ *
+ * Tokens live in scales.css (--duration-* / --curve-*). Keyframe names are the
+ * W1 seam contract (research/w1-seams.md §4); component CSS picks them up.
+ * Switch: html[data-motion="reduced"] (user "animation effects" off, or the OS
+ * "reduce motion" preference) — everything added here becomes instant. */
+
+/* ── Generic enter / emphasis keyframes ── */
+
+@keyframes closure-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes closure-fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes closure-scale-fade {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes closure-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* One ✦ particle: callers set --sparkle-dx / --sparkle-dy / --sparkle-rot per particle. */
+@keyframes closure-sparkle-burst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.3) rotate(0deg);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sparkle-dx, 0px), var(--sparkle-dy, -18px))
+      scale(var(--sparkle-scale, 1)) rotate(var(--sparkle-rotate, 90deg));
+  }
+}
+
+/* Assistant halo "thinking" pulse (loop; ≥0.8s loops are exempt from duration tokens). */
+@keyframes closure-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* Text / skeleton sweep: pair with background-size: 200% 100%. */
+@keyframes closure-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* Streaming caret: soft blink (opacity only — no layout). */
+@keyframes closure-caret-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* Streaming caret glow (glow / stardust effects). */
+@keyframes closure-caret-glow {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 0 transparent;
+  }
+}
+
+/* ── Stream text effects (design §10.3) ──
+ * DOM contract (design §10.2): <span class="agent-stream-tail" data-effect="glow|ink|stardust|none">
+ * containing settled text and <span class="stream-chunk is-fresh">. Only
+ * opacity / transform / filter (≤2px blur) / color / text-shadow animate.
+ * Chunks stay display:inline on purpose: an inline-block chunk cannot wrap and
+ * would jump lines, then reflow back when it settles (layout jitter, R3.4). The
+ * translateY in the keyframes is therefore a no-op on inline chunks; opacity +
+ * blur carry the effect. */
+
+/* 柔光渐显: fade + 2px blur focus + 2px rise. */
+/* 浮层纯淡入（Tooltip / Toast 等定位写在 transform 上的元素只能动 opacity）。 */
+@keyframes closure-overlay-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 并行流式 > 3 路后开始的消息退为纯淡入（R7.5，data-effect="fade"）。 */
+@keyframes closure-stream-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* True left-to-right soft feathered wipe (zero line-height / wrap jitter).
+ * Mask image uses var(--on-surface) (opaque token, zero raw color) and transparent
+ * across a 250% horizontal span so mask-position 100% -> 0% sweeps a soft feather
+ * edge cleanly from left to right across inline wrapped fragments. */
+@keyframes closure-stream-wipe-ltr {
+  0% {
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+    opacity: 0.25;
+  }
+  100% {
+    -webkit-mask-position: 0% 0;
+    mask-position: 0% 0;
+    opacity: 1;
+  }
+}
+
+/* Shared L->R reveal primitive for AI streaming chunks, GlidingTextareaOverlay, and Tiptap. */
+.closure-stream-reveal {
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    var(--on-surface) 0%,
+    var(--on-surface) 40%,
+    transparent 60%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    var(--on-surface) 0%,
+    var(--on-surface) 40%,
+    transparent 60%,
+    transparent 100%
+  );
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: closure-stream-wipe-ltr 220ms var(--curve-decelerate-mid)
+    var(--closure-reveal-delay, 20ms) both;
+}
+
+/* Unmasked rising stardust sparkle sibling so mask-image on .closure-stream-reveal never clips it. */
+.closure-stream-spark {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+  pointer-events: none;
+}
+
+.closure-stream-spark::after {
+  content: "\2726" / "";
+  position: absolute;
+  left: -0.25em;
+  top: -0.85em;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--accent-2);
+  pointer-events: none;
+  animation: closure-stream-stardust-star 450ms var(--curve-decelerate-mid)
+    var(--closure-reveal-delay, 20ms) both;
+}
+
+@keyframes closure-stream-glow {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+/* 墨迹晕染: accent-strong → body colour, glow dissipates. No `to` frame — the
+ * element's own colour / text-shadow is the end state. */
+@keyframes closure-stream-ink {
+  from {
+    color: var(--accent-strong);
+    text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+}
+
+/* 星尘: glow-style reveal for the chunk… */
+@keyframes closure-stream-stardust {
+  from {
+    opacity: 0;
+    filter: blur(1.5px);
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+/* …plus one ✦ per recent chunk rising and fading behind the caret. */
+@keyframes closure-stream-stardust-star {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0.35em, -0.9em) scale(1);
+  }
+}
+
+.agent-stream-tail[data-effect="glow"] .stream-chunk.is-fresh {
+  animation: closure-stream-wipe-ltr 220ms var(--curve-decelerate-mid)
+    var(--closure-reveal-delay, 0ms) both;
+}
+
+.agent-stream-tail[data-effect="ink"] .stream-chunk.is-fresh {
+  animation:
+    closure-stream-wipe-ltr 220ms var(--curve-decelerate-mid) var(--closure-reveal-delay, 0ms) both,
+    closure-stream-ink 440ms var(--curve-decelerate-mid) var(--closure-reveal-delay, 0ms) both;
+}
+
+.agent-stream-tail[data-effect="stardust"] .stream-chunk.is-fresh {
+  position: relative;
+  animation: closure-stream-wipe-ltr 220ms var(--curve-decelerate-mid)
+    var(--closure-reveal-delay, 0ms) both;
+}
+
+.agent-stream-tail[data-effect="none"] .stream-chunk.is-fresh {
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
+}
+
+/* Legacy fallback star when a chunk inside .agent-stream-tail does not use .closure-stream-reveal mask. */
+.agent-stream-tail[data-effect="stardust"]
+  .stream-chunk.is-fresh:not(.closure-stream-reveal):nth-last-of-type(-n + 2)::after {
+  content: "\2726" / "";
+  position: absolute;
+  right: -0.2em;
+  top: -0.1em;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--accent-2);
+  pointer-events: none;
+  animation: closure-stream-stardust-star 450ms var(--curve-decelerate-mid) both;
+}
+
+/* Weakened variant for the reasoning fold: gentle L->R wipe without extra flourish. */
+.agent-stream-tail[data-effect="glow-soft"] .stream-chunk.is-fresh {
+  animation: closure-stream-glow 280ms var(--curve-decelerate-mid) both;
+}
+
+/* ── Reduced motion (user switch) ──
+ * Zero every duration token (including legacy --duration-fast/base/slow) and
+ * force instant end states across html[data-motion="reduced"] *. */
+html[data-motion="reduced"] {
+  --duration-fast: 0ms;
+  --duration-base: 0ms;
+  --duration-slow: 0ms;
+  --duration-ultra-fast: 0.01ms;
+  --duration-faster: 0.01ms;
+  --duration-normal: 0.01ms;
+  --duration-gentle: 0.01ms;
+  --duration-slower: 0.01ms;
+  --duration-ultra-slow: 0.01ms;
+}
+
+html[data-motion="reduced"]
+  :is(
+    [class*="closure-"],
+    .stream-chunk,
+    .app-material-sim,
+    .workspace-sidebar--opening,
+    .workspace-agent-pane--opening,
+    .workspace-agent-pane--closing,
+    .workspace-agent-pane--expanding,
+    .workspace-agent-pane--unexpanding,
+    .workspace-main--unexpanding
+  ),
+html[data-motion="reduced"]
+  :is(
+    [class*="closure-"],
+    .stream-chunk,
+    .app-material-sim,
+    .workspace-sidebar--opening,
+    .workspace-agent-pane--opening,
+    .workspace-agent-pane--closing,
+    .workspace-agent-pane--expanding,
+    .workspace-agent-pane--unexpanding,
+    .workspace-main--unexpanding
+  )::before,
+html[data-motion="reduced"]
+  :is(
+    [class*="closure-"],
+    .stream-chunk,
+    .app-material-sim,
+    .workspace-sidebar--opening,
+    .workspace-agent-pane--opening,
+    .workspace-agent-pane--closing,
+    .workspace-agent-pane--expanding,
+    .workspace-agent-pane--unexpanding,
+    .workspace-main--unexpanding
+  )::after,
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/* Stream effects & typing reveal fall back to instant plain text; stardust stars never appear. */
+html[data-motion="reduced"] .closure-stream-reveal,
+html[data-motion="reduced"] .agent-stream-tail .stream-chunk.is-fresh {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+html[data-motion="reduced"] .closure-stream-spark,
+html[data-motion="reduced"] .agent-stream-tail .stream-chunk.is-fresh::after {
+  content: none;
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .closure-stream-reveal {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .closure-stream-spark {
+    display: none !important;
+  }
+}
+
+/* Fluent Tab animated indicator only honours OS prefers-reduced-motion;
+ * disable its transform slide under the app's reduced-motion switch too. */
+html[data-motion="reduced"] .fui-Tab.fui-Tab::after {
+  transform: none;
+  transition: none;
+}

@@ -42,11 +42,11 @@ describe('registerBuiltinTools — Story 3.6 WP6 parse_document builtin', () => 
     expect(tool.description).toContain('DOCX');
     expect(tool.description).toContain('TXT');
     expect(tool.description).toContain('MD');
-    expect(tool.description).toContain('端点');
-    expect(tool.description).toContain('降级');
-    expect(tool.description).toContain('扫描件');
+    expect(tool.description).toContain('endpoint');
+    expect(tool.description).toContain('fall back');
+    expect(tool.description).toContain('scanned');
     expect(tool.description).toContain('analyze_image');
-    expect(tool.description).toContain('项目内相对路径');
+    expect(tool.description).toContain('project-relative');
     expect(tool.description).toContain('32000');
   });
 

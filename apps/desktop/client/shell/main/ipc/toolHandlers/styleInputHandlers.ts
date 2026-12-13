@@ -17,9 +17,10 @@ const PROMPT_MAX_CHARS = 300;
 
 export const requestStyleInputHandler: ToolHandler = async ({ projectDir, params }) => {
   const rawPrompt = (params as { prompt?: unknown }).prompt;
-  const prompt = typeof rawPrompt === 'string' && rawPrompt.trim().length > 0
-    ? rawPrompt.trim().slice(0, PROMPT_MAX_CHARS)
-    : undefined;
+  const prompt =
+    typeof rawPrompt === 'string' && rawPrompt.trim().length > 0
+      ? rawPrompt.trim().slice(0, PROMPT_MAX_CHARS)
+      : undefined;
   notifyUI({ type: 'style_input_requested', projectPath: projectDir, prompt });
   return {
     title: 'request_style_input',
@@ -27,10 +28,10 @@ export const requestStyleInputHandler: ToolHandler = async ({ projectDir, params
     // 真看到弹窗（可能已切换项目/窗口失焦）。措辞如实：「已请求」而非「已弹出」，并给
     // leader 兜底路径（未见弹窗 → 对话里直接请作者粘贴片段）。
     output:
-      '已请求界面弹出风格片段对话框，请作者粘贴想模仿的小说原文（至少 300 字，可附备注）。'
-      + '若作者没有看到弹窗（例如刚好切换了项目），就改为在对话里直接请作者粘贴片段。'
-      + '作者提交后，内容会作为一条新消息进入对话，到时再继续；等待期间不要自行编造片段内容，'
-      + '作者也可能取消或跳过——那时同样改用对话直接询问。',
+      '已请求界面弹出风格片段对话框，请作者粘贴想模仿的小说原文（至少 300 字，可附备注）。' +
+      '若作者没有看到弹窗（例如刚好切换了项目），就改为在对话里直接请作者粘贴片段。' +
+      '作者提交后，内容会作为一条新消息进入对话，到时再继续；等待期间不要自行编造片段内容，' +
+      '作者也可能取消或跳过——那时同样改用对话直接询问。',
     metadata: { ok: true },
   };
 };

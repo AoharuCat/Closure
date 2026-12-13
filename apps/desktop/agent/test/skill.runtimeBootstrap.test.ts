@@ -29,16 +29,24 @@ describe('skill runtime bootstrap', () => {
     const skillDir = path.join(skillsDir, 'story-setup');
     mkdirSync(skillDir, { recursive: true });
 
-    writeFileSync(path.join(skillDir, 'skill.json'), JSON.stringify({
-      name: 'story-setup',
-      description: 'Prepare story context',
-      prompt: 'Prepare the story context.',
-      workflowMode: 'workflow',
-      references: [],
-      scripts: [],
-    }, null, 2), 'utf-8');
+    writeFileSync(
+      path.join(skillDir, 'skill.json'),
+      JSON.stringify(
+        {
+          name: 'story-setup',
+          description: 'Prepare story context',
+          prompt: 'Prepare the story context.',
+          workflowMode: 'workflow',
+          references: [],
+          scripts: [],
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => ({
       content: 'generated: project story context',
       finishReason: 'stop',
@@ -69,16 +77,24 @@ describe('skill runtime bootstrap', () => {
     const externalSkillDir = path.join(externalSkillsRoot, 'scene-expander');
     mkdirSync(externalSkillDir, { recursive: true });
 
-    writeFileSync(path.join(externalSkillDir, 'skill.json'), JSON.stringify({
-      name: 'scene-expander',
-      description: 'Expand scenes from external pack',
-      prompt: 'Expand the external scene.',
-      workflowMode: 'workflow',
-      references: [],
-      scripts: [],
-    }, null, 2), 'utf-8');
+    writeFileSync(
+      path.join(externalSkillDir, 'skill.json'),
+      JSON.stringify(
+        {
+          name: 'scene-expander',
+          description: 'Expand scenes from external pack',
+          prompt: 'Expand the external scene.',
+          workflowMode: 'workflow',
+          references: [],
+          scripts: [],
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => ({
       content: 'generated: external scene expansion',
       finishReason: 'stop',
@@ -111,16 +127,24 @@ describe('skill runtime bootstrap', () => {
     const skillDir = path.join(skillsDir, 'story-setup');
     mkdirSync(skillDir, { recursive: true });
 
-    writeFileSync(path.join(skillDir, 'skill.json'), JSON.stringify({
-      name: 'story-setup',
-      description: 'Prepare story context',
-      prompt: 'Prepare the story context.',
-      workflowMode: 'workflow',
-      references: [],
-      scripts: [],
-    }, null, 2), 'utf-8');
+    writeFileSync(
+      path.join(skillDir, 'skill.json'),
+      JSON.stringify(
+        {
+          name: 'story-setup',
+          description: 'Prepare story context',
+          prompt: 'Prepare the story context.',
+          workflowMode: 'workflow',
+          references: [],
+          scripts: [],
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async () => ({
         content: 'generated: story setup result',
@@ -145,7 +169,9 @@ describe('skill runtime bootstrap', () => {
   it('exposes authored story skill names without hardcoded wrapper routing', async () => {
     const storyDir = path.join(externalSkillsRoot, 'story');
     mkdirSync(storyDir, { recursive: true });
-    writeFileSync(path.join(storyDir, 'SKILL.md'), `---
+    writeFileSync(
+      path.join(storyDir, 'SKILL.md'),
+      `---
 name: story
 description: 网文工具箱主入口
 ---
@@ -153,11 +179,15 @@ description: 网文工具箱主入口
 # story
 
 根据用户需求自动路由到对应 skill。
-`, 'utf-8');
+`,
+      'utf-8',
+    );
 
     const writeDir = path.join(externalSkillsRoot, 'story-write');
     mkdirSync(writeDir, { recursive: true });
-    writeFileSync(path.join(writeDir, 'SKILL.md'), `---
+    writeFileSync(
+      path.join(writeDir, 'SKILL.md'),
+      `---
 name: story-write
 description: 长篇网文写作
 ---
@@ -165,11 +195,15 @@ description: 长篇网文写作
 # story-write
 
 用于长篇小说写作。
-`, 'utf-8');
+`,
+      'utf-8',
+    );
 
     const shortAnalyzeDir = path.join(externalSkillsRoot, 'story-analyze');
     mkdirSync(shortAnalyzeDir, { recursive: true });
-    writeFileSync(path.join(shortAnalyzeDir, 'SKILL.md'), `---
+    writeFileSync(
+      path.join(shortAnalyzeDir, 'SKILL.md'),
+      `---
 name: story-analyze
 description: 短篇拆文
 ---
@@ -177,9 +211,11 @@ description: 短篇拆文
 # story-analyze
 
 用于短篇故事分析。
-`, 'utf-8');
+`,
+      'utf-8',
+    );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: Array<{ content: string }>) => {
       const content = messages[0]?.content ?? '';
       if (content.includes('story-analyze')) {
@@ -236,24 +272,40 @@ description: 短篇拆文
     mkdirSync(setupDir, { recursive: true });
     mkdirSync(reviewDir, { recursive: true });
 
-    writeFileSync(path.join(setupDir, 'skill.json'), JSON.stringify({
-      name: 'story-setup',
-      description: 'Prepare story context',
-      prompt: 'Prepare the story context.',
-      workflowMode: 'workflow',
-      references: [],
-      scripts: [],
-    }, null, 2), 'utf-8');
-    writeFileSync(path.join(reviewDir, 'skill.json'), JSON.stringify({
-      name: 'story-review',
-      description: 'Review story context',
-      prompt: 'Review the story context.',
-      workflowMode: 'workflow',
-      references: [],
-      scripts: [],
-    }, null, 2), 'utf-8');
+    writeFileSync(
+      path.join(setupDir, 'skill.json'),
+      JSON.stringify(
+        {
+          name: 'story-setup',
+          description: 'Prepare story context',
+          prompt: 'Prepare the story context.',
+          workflowMode: 'workflow',
+          references: [],
+          scripts: [],
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
+    writeFileSync(
+      path.join(reviewDir, 'skill.json'),
+      JSON.stringify(
+        {
+          name: 'story-review',
+          description: 'Review story context',
+          prompt: 'Review the story context.',
+          workflowMode: 'workflow',
+          references: [],
+          scripts: [],
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async () => ({
         content: 'generated',

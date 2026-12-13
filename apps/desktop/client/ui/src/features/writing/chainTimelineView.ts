@@ -17,12 +17,17 @@
 //   章名 fallback「写章链」（链→章映射弱承诺，pausedReview.chapterId 仅 leader 路径可判）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { ModelConfig } from '@orison/shared-contracts';
-import { CHAIN_NODE_ORDER, chainNodeLabel, type ChainNodeArtifactSummary, type ChainRunState } from '../../shared/store/chainStreamBuffer';
+import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
+import {
+  chainNodeLabel,
+  resolveChainNodeOrder,
+  type ChainNodeArtifactSummary,
+  type ChainRunState,
+} from '../../shared/store/chainStreamBuffer';
 import type { TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import type { PendingPatchEntry } from '../../shared/store/creativeFieldsSlice';
-import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
+import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { CHAIN_NODE_SEGMENTS, nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
 
 /** 译者形态（useI18n 的 t / 测试 identity mock 同构）。 */
@@ -42,13 +47,22 @@ export type TimelineLap = {
 
 /** feed 块：plan/extract 段是平铺块；loop 段是圈列表。 */
 export type TimelineFeedBlock =
-  | { kind: 'plain'; segment: ChainNodeSegment; entries: TimelineNodeEntry[]; pendingNodeIds: string[] }
+  | {
+      kind: 'plain';
+      segment: ChainNodeSegment;
+      entries: TimelineNodeEntry[];
+      pendingNodeIds: string[];
+    }
   | { kind: 'loop'; laps: TimelineLap[]; pendingNodeIds: string[] };
 
 /** route-agent 的 route-decision 帧判定（圈边界唯一判据——error/line 降级帧不闭圈）。 */
-function routeDecisionOf(entry: TimelineNodeEntry): { decision: string; reason: string } | undefined {
+function routeDecisionOf(
+  entry: TimelineNodeEntry,
+): { decision: string; reason: string } | undefined {
   if (entry.nodeId !== 'route-agent') return undefined;
-  return entry.summary?.kind === 'route-decision' ? { decision: entry.summary.decision, reason: entry.summary.reason } : undefined;
+  return entry.summary?.kind === 'route-decision'
+    ? { decision: entry.summary.decision, reason: entry.summary.reason }
+    : undefined;
 }
 
 /**
@@ -56,8 +70,15 @@ function routeDecisionOf(entry: TimelineNodeEntry): { decision: string; reason: 
  * 未达段以空 entries + 全量灰预览呈现（「跑到哪亮到哪」的全貌，mockup S1 提取段标题 +
  * 灰预览在环内运行时已可见）。未知 nodeId（未来节点/mock）继承前游标段——不丢步。
  */
-export function projectTimelineFeed(entries: TimelineNodeEntry[]): TimelineFeedBlock[] {
-  const bySegment: Record<ChainNodeSegment, TimelineNodeEntry[]> = { plan: [], loop: [], extract: [] };
+export function projectTimelineFeed(
+  entries: TimelineNodeEntry[],
+  totalNodeCount?: number,
+): TimelineFeedBlock[] {
+  const bySegment: Record<ChainNodeSegment, TimelineNodeEntry[]> = {
+    plan: [],
+    loop: [],
+    extract: [],
+  };
   let cursor: ChainNodeSegment = 'plan';
   for (const entry of entries) {
     const segment: ChainNodeSegment = nodeCatalogEntry(entry.nodeId)?.segment ?? cursor;
@@ -65,10 +86,15 @@ export function projectTimelineFeed(entries: TimelineNodeEntry[]): TimelineFeedB
     bySegment[segment].push(entry);
   }
 
+  const activeNodeOrder = resolveChainNodeOrder(
+    entries.map((e) => e.nodeId),
+    totalNodeCount,
+  );
+
   const blocks: TimelineFeedBlock[] = [];
   for (const { id } of CHAIN_NODE_SEGMENTS) {
     const segmentEntries = bySegment[id];
-    const catalogNodes = CHAIN_NODE_ORDER.filter((nid) => nodeCatalogEntry(nid)?.segment === id);
+    const catalogNodes = activeNodeOrder.filter((nid) => nodeCatalogEntry(nid)?.segment === id);
     if (id === 'loop') {
       const laps: TimelineLap[] = [];
       let current: TimelineLap = { index: 1, entries: [], closed: false };
@@ -85,10 +111,19 @@ export function projectTimelineFeed(entries: TimelineNodeEntry[]): TimelineFeedB
       if (current.entries.length > 0) laps.push(current);
       // 灰预览 = 活跃圈（末圈）差集：末圈闭合（accept 后）时其成员全在 → 预览空。
       const activeSeen = new Set(laps[laps.length - 1]?.entries.map((e) => e.nodeId) ?? []);
-      blocks.push({ kind: 'loop', laps, pendingNodeIds: catalogNodes.filter((id2) => !activeSeen.has(id2)) });
+      blocks.push({
+        kind: 'loop',
+        laps,
+        pendingNodeIds: catalogNodes.filter((id2) => !activeSeen.has(id2)),
+      });
     } else {
       const seen = new Set(segmentEntries.map((e) => e.nodeId));
-      blocks.push({ kind: 'plain', segment: id, entries: segmentEntries, pendingNodeIds: catalogNodes.filter((nid) => !seen.has(nid)) });
+      blocks.push({
+        kind: 'plain',
+        segment: id,
+        entries: segmentEntries,
+        pendingNodeIds: catalogNodes.filter((nid) => !seen.has(nid)),
+      });
     }
   }
   return blocks;
@@ -108,7 +143,8 @@ export type TimelineFeedMeta = {
 };
 
 export function projectTimelineFeedMeta(entries: TimelineNodeEntry[]): TimelineFeedMeta {
-  if (entries.length === 0) return { startedAt: null, activeSegment: null, currentLap: null, completedLaps: 0 };
+  if (entries.length === 0)
+    return { startedAt: null, activeSegment: null, currentLap: null, completedLaps: 0 };
   let activeSegment: ChainNodeSegment | null = null;
   let currentLap: number | null = null;
   let completedLaps = 0;
@@ -154,13 +190,27 @@ export function resolveObservedChainSession(input: {
 /**
  * severity 已知集单源（CR-16b：severityLabel 判定与 i18n 守卫测试共用——新增词表值只改这里）。
  */
-export const KNOWN_SEVERITY_VALUES: readonly string[] = ['hard', 'soft', 'block', 'warn', 'info', 'missing', 'under-developed'];
+export const KNOWN_SEVERITY_VALUES: readonly string[] = [
+  'hard',
+  'soft',
+  'block',
+  'warn',
+  'info',
+  'missing',
+  'under-developed',
+];
 
 /** findings severity 软硬归一（源值透传域：block|warn|info / hard|soft / missing|under-developed）。 */
 export type FindingTone = 'hard' | 'soft' | 'neutral';
 
 export function findingToneOf(severity: string): FindingTone {
-  if (severity === 'hard' || severity === 'block' || severity === 'missing' || severity === 'under-developed') return 'hard';
+  if (
+    severity === 'hard' ||
+    severity === 'block' ||
+    severity === 'missing' ||
+    severity === 'under-developed'
+  )
+    return 'hard';
   if (severity === 'soft' || severity === 'warn') return 'soft';
   return 'neutral';
 }
@@ -190,8 +240,10 @@ export function artifactChipView(
       if (tone === 'hard') hard += 1;
       else if (tone === 'soft') soft += 1;
     }
-    if (summary.findings.length === 0) return { text: summary.verdict || t('chain.chip.pass'), tone: 'ok' };
-    if (hard > 0 && soft > 0) return { text: t('chain.chip.findings', { hard, soft }), tone: 'err' };
+    if (summary.findings.length === 0)
+      return { text: summary.verdict || t('chain.chip.pass'), tone: 'ok' };
+    if (hard > 0 && soft > 0)
+      return { text: t('chain.chip.findings', { hard, soft }), tone: 'err' };
     if (hard > 0) return { text: t('chain.chip.findingsHard', { hard }), tone: 'err' };
     return { text: t('chain.chip.findingsSoft', { soft }), tone: 'warn' };
   }
@@ -224,7 +276,9 @@ export type ReasoningPhaseGroup = {
 /**
  * 连续同 phase 段聚合（按 phase 字段分层——勿按工具轮次推断，design §3 writer 档红线）。
  */
-export function groupReasoningByPhase(reasoning: Array<{ messageId: string; phase?: string; text: string }>): ReasoningPhaseGroup[] {
+export function groupReasoningByPhase(
+  reasoning: Array<{ messageId: string; phase?: string; text: string }>,
+): ReasoningPhaseGroup[] {
   const groups: ReasoningPhaseGroup[] = [];
   for (const seg of reasoning) {
     const last = groups[groups.length - 1];
@@ -324,12 +378,18 @@ export function projectChainChips(input: {
     if (!run) continue;
     if (!sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
     const pausedChapterId = input.pausedReviewBySession[sessionId]?.chapterId;
-    const chapter = pausedChapterId !== undefined
-      ? input.novelChapters.find((ch) => ch.id === pausedChapterId)
-      : undefined;
-    const status: ChainChipStatus = run.status === 'running' || run.status === 'paused' || run.status === 'completed' || run.status === 'error' || run.status === 'aborted'
-      ? run.status
-      : 'running'; // 未知态保守归 running（哨兵映射已收敛五值，此为防御）
+    const chapter =
+      pausedChapterId !== undefined
+        ? input.novelChapters.find((ch) => ch.id === pausedChapterId)
+        : undefined;
+    const status: ChainChipStatus =
+      run.status === 'running' ||
+      run.status === 'paused' ||
+      run.status === 'completed' ||
+      run.status === 'error' ||
+      run.status === 'aborted'
+        ? run.status
+        : 'running'; // 未知态保守归 running（哨兵映射已收敛五值，此为防御）
     chips.push({
       sessionId,
       status,
@@ -379,7 +439,8 @@ export function projectChapterCandidateEnvelopes(input: {
     const dataChapterId = (patch.data as { chapterId?: unknown } | undefined)?.chapterId;
     out.push({
       sessionId,
-      chapterId: typeof dataChapterId === 'string' && dataChapterId.length > 0 ? dataChapterId : null,
+      chapterId:
+        typeof dataChapterId === 'string' && dataChapterId.length > 0 ? dataChapterId : null,
       chainMatched: sessionId === observedSessionId || entry.patch?.runId === observedSessionId,
     });
   }
@@ -387,160 +448,142 @@ export function projectChapterCandidateEnvelopes(input: {
   return out;
 }
 
-// ── 终态产物区投影（W6，design §6.2） ──
-
-/** 数值计数行（机械汇总——世界事件五轴合计 / 伏笔登记动作数）。 */
-export type OutcomeCountRow = { metric: 'worldEvents' | 'promises'; count: number };
-
-/**
- * 预渲染行透传（line kind 两 locale 同显——D-f 拍板；弧节拍/章摘要/反哺/反馈台账的 agent 侧
- * 产出是中文预渲染串，不解析不重排）。promiseNote = promise 涌现无动作时的 line 降级帧。
- */
-export type OutcomeNoteRow = {
-  metric: 'chapterSummary' | 'arcBeats' | 'storySync' | 'feedbackLedger' | 'promiseNote';
-  line: string;
-};
-
-export type OutcomeRows = {
-  /** 正文行（chapterId 可解析到章 + sections[0].contentFile 时；null = 映射缺省不造数）。 */
-  prose: { chapterId: string; path: string } | null;
-  counts: OutcomeCountRow[];
-  notes: OutcomeNoteRow[];
-};
-
-/** 世界事件五轴提取节点 id（items.total 求和 = 世界状态变化条数）。 */
-const OUTCOME_WORLD_EXTRACTOR_IDS = [
-  'world-extractor-physical',
-  'world-extractor-cognitive',
-  'world-extractor-emotional',
-  'world-extractor-relational',
-  'world-extractor-factional',
-] as const;
-
-/** 该 nodeId 最后一个 entry（append-only 到达序——末者即当前 attempt）。 */
-function lastEntryOfNode(entries: TimelineNodeEntry[], nodeId: string): TimelineNodeEntry | undefined {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    if (entries[i].nodeId === nodeId) return entries[i];
-  }
-  return undefined;
-}
-
-function noteRowOf(
-  entries: TimelineNodeEntry[],
-  nodeId: string,
-  metric: OutcomeNoteRow['metric'],
-): OutcomeNoteRow | null {
-  const entry = lastEntryOfNode(entries, nodeId);
-  if (entry?.summary?.kind !== 'line') return null; // 帧缺失/降级不造数——行缺省
-  return { metric, line: entry.summary.line };
-}
-
-/**
- * completed 终态的落盘清单投影：**按实际获得字段投影，缺不造数**（design §6.2）——
- * E 段 artifact 帧是该数据面（章节路径 = chapter_accept envelope / pausedReview 的 chapterId
- * → novelChapters 查表 → sections[0].contentFile，元素级形状守卫）。帧缺席（事件丢失 / 降级 /
- * 环重跑前段）→ 对应行缺省。
- */
-export function projectOutcomeRows(input: {
-  entries: TimelineNodeEntry[];
-  /** chapter_accept envelope 的 data.chapterId（pendingPatch 链产物待落盘审阅）。 */
-  pendingChapterCandidateChapterId?: string | null;
-  /** pausedReview.chapterId（leader 路径 pause 记录；accept completed 后被清——次选源）。 */
-  pausedChapterId?: string;
-  novelChapters: Array<{ id: string; sections?: Array<{ contentFile?: unknown }> | unknown }>;
-}): OutcomeRows {
-  const { entries } = input;
-  // 正文行：chapterId（envelope 优先 → pausedReview）→ 章查表 → sections[0].contentFile
-  //（sections 元素级守卫——注水 project.yaml 直达派生层，spec ui/layout-and-pages 数组形状纪律）。
-  const chapterId = input.pendingChapterCandidateChapterId ?? input.pausedChapterId ?? null;
-  let prose: OutcomeRows['prose'] = null;
-  if (chapterId !== null) {
-    const chapter = input.novelChapters.find((ch) => ch.id === chapterId);
-    const sections = chapter?.sections;
-    const first = Array.isArray(sections) ? sections[0] : undefined;
-    const contentFile = first != null && typeof first === 'object' && typeof (first as { contentFile?: unknown }).contentFile === 'string'
-      ? (first as { contentFile: string }).contentFile
-      : undefined;
-    if (contentFile !== undefined && contentFile.length > 0) prose = { chapterId, path: contentFile };
-  }
-
-  // 世界事件：五轴提取帧（items kind）total 求和；零帧 → 行缺省。
-  let worldEvents = 0;
-  let worldSeen = false;
-  for (const nodeId of OUTCOME_WORLD_EXTRACTOR_IDS) {
-    const summary = lastEntryOfNode(entries, nodeId)?.summary;
-    if (summary?.kind === 'items') {
-      worldSeen = true;
-      worldEvents += summary.total;
-    }
-  }
-
-  // 伏笔：items 帧计数；line 降级帧（gap 检出无动作）→ note 行透传。
-  const promiseEntry = lastEntryOfNode(entries, 'promise-emergence-node');
-  const promiseItems = promiseEntry?.summary?.kind === 'items' ? promiseEntry.summary : null;
-  const promiseNote = promiseEntry?.summary?.kind === 'line'
-    ? ({ metric: 'promiseNote', line: promiseEntry.summary.line } as OutcomeNoteRow)
-    : null;
-
-  const notes: OutcomeNoteRow[] = [];
-  const summaryNote = noteRowOf(entries, 'chapter-summary-node', 'chapterSummary');
-  if (summaryNote) notes.push(summaryNote);
-  const arcNote = noteRowOf(entries, 'arc-emergence-node', 'arcBeats');
-  if (arcNote) notes.push(arcNote);
-  if (promiseNote) notes.push(promiseNote);
-  const syncNote = noteRowOf(entries, 'story-sync-agent', 'storySync');
-  if (syncNote) notes.push(syncNote);
-  const feedbackNote = noteRowOf(entries, 'feedback-ledger-node', 'feedbackLedger');
-  if (feedbackNote) notes.push(feedbackNote);
-
-  const counts: OutcomeCountRow[] = [];
-  if (worldSeen) counts.push({ metric: 'worldEvents', count: worldEvents });
-  if (promiseItems) counts.push({ metric: 'promises', count: promiseItems.total });
-
-  return { prose, counts, notes };
-}
-
-/**
- * error 终态的失败明细投影：error/blocked 终态 entry 的 line 帧（agent 侧通用终态行
- * 「节点失败/受阻：message 截断」——M4）按到达序透传。无帧 → 空数组（明细可查主进程日志）。
- */
-export function projectOutcomeErrorLines(entries: TimelineNodeEntry[]): string[] {
-  const lines: string[] = [];
-  for (const entry of entries) {
-    if (entry.status !== 'error' && entry.status !== 'blocked') continue;
-    if (entry.summary?.kind === 'line') lines.push(entry.summary.line);
-  }
-  return lines;
-}
+export {
+  projectOutcomeErrorLines,
+  projectOutcomeRows,
+  type OutcomeCountRow,
+  type OutcomeNoteRow,
+  type OutcomeRows,
+} from './chainOutcomeProjection';
 
 // ── 模型 chip（runmeta） ──
 
-
 export type ModelChipView = {
-  name: string;
+  name: string | null;
   /** 回退标注（modelSwitch 在时：「回退自 X」）。 */
   fallbackFrom: string | null;
   /** 回退原因（title 提示）。 */
   reason: string | null;
 };
 
+export type ModelChipFallbackInput = {
+  /** 当前会话活跃模型（如 activeModelBySession[observedSessionId]）。 */
+  sessionActiveModel?: ModelRef;
+  /** 全局模型配置（用于解析 writer-draft / dialogue / 首个已启用文本模型展示名）。 */
+  modelConfig?: ModelConfig;
+};
+
+function isValidModelRef(ref: ModelRef | undefined): ref is ModelRef {
+  return Boolean(
+    ref &&
+      typeof ref.keyId === 'string' &&
+      ref.keyId.trim().length > 0 &&
+      typeof ref.modelId === 'string' &&
+      ref.modelId.trim().length > 0,
+  );
+}
+
+function resolveConfiguredWritingModelRef(
+  modelConfig: ModelConfig | undefined,
+): ModelRef | undefined {
+  if (!modelConfig) return undefined;
+  const writerRef = modelConfig.taskModels?.['writer-draft'];
+  if (isValidModelRef(writerRef)) return writerRef;
+  const dialogueRef = modelConfig.taskModels?.dialogue;
+  if (isValidModelRef(dialogueRef)) return dialogueRef;
+  for (const key of modelConfig.keys ?? []) {
+    if (!key || typeof key.id !== 'string' || key.id.trim().length === 0) continue;
+    const textModel = (key.models ?? []).find(
+      (m) =>
+        m &&
+        m.enabled !== false &&
+        (m.capability === undefined || m.capability === 'text') &&
+        typeof m.id === 'string' &&
+        m.id.trim().length > 0,
+    );
+    if (textModel) return { keyId: key.id, modelId: textModel.id };
+  }
+  return undefined;
+}
+
+function formatModelRefDisplay(modelConfig: ModelConfig | undefined, ref: ModelRef): string {
+  const friendly = modelDisplayName(modelConfig, ref);
+  return friendly || `${ref.keyId} / ${ref.modelId}`;
+}
+
 /**
- * 模型 chip 投影：modelSwitch（链内回退事件）优先 → 主指派 writer-draft 槽位。
- * 槽位未配置（ABSENT）→ null 不渲染（provider auto-pick 对 UI 不可知——ABSENT ≠ 0 纪律，
- * 不造数）。chainRunState 无模型字段——本投影是 runmeta 的唯一模型数据面。
+ * Historical runs use their own selected route when called without fallback context.
+ * When live fallback context is provided (e.g., WritingPage for an early-stage or
+ * provider/modelId-only run before `draft-writer-agent` executes), falls back to
+ * same-run node selection → session active model → configured writing/dialogue model.
  */
 export function modelChipView(
   run: ChainRunState | undefined,
-  modelConfig: ModelConfig | undefined,
+  fallback?: ModelChipFallbackInput,
 ): ModelChipView | null {
-  if (run?.modelSwitch) {
+  if (!run) return null;
+  const selected = run.modelSelections?.find(
+    (entry) =>
+      entry.runId === run.runId &&
+      entry.source === 'native-frozen-selection' &&
+      entry.nodeId === 'draft-writer-agent' &&
+      entry.role === 'writer-draft' &&
+      entry.phase === 'writing',
+  );
+  if (selected) {
     return {
-      name: modelDisplayName(modelConfig, run.modelSwitch.to),
-      fallbackFrom: modelDisplayName(modelConfig, run.modelSwitch.from),
-      reason: run.modelSwitch.reason,
+      name:
+        selected.name ??
+        (fallback
+          ? formatModelRefDisplay(fallback.modelConfig, selected.modelRef)
+          : `${selected.modelRef.keyId} / ${selected.modelRef.modelId}`),
+      fallbackFrom: selected.fallback?.name ?? null,
+      reason: selected.fallback?.reason ?? null,
     };
   }
-  const slot = modelConfig?.taskModels?.['writer-draft'];
-  if (slot) return { name: modelDisplayName(modelConfig, slot), fallbackFrom: null, reason: null };
-  return null;
+  if (!fallback) return { name: null, fallbackFrom: null, reason: null };
+
+  const sameRunSelection = run.runId
+    ? run.modelSelections?.find(
+        (entry) =>
+          entry.runId === run.runId &&
+          entry.source === 'native-frozen-selection' &&
+          isValidModelRef(entry.modelRef),
+      )
+    : undefined;
+  if (sameRunSelection) {
+    return {
+      name:
+        sameRunSelection.name ??
+        formatModelRefDisplay(fallback.modelConfig, sameRunSelection.modelRef),
+      fallbackFrom: sameRunSelection.fallback?.name ?? null,
+      reason: sameRunSelection.fallback?.reason ?? null,
+    };
+  }
+
+  if (isValidModelRef(run.modelSwitch?.to)) {
+    return {
+      name: formatModelRefDisplay(fallback.modelConfig, run.modelSwitch.to),
+      fallbackFrom:
+        run.modelSwitch.fromName ??
+        (isValidModelRef(run.modelSwitch.from)
+          ? formatModelRefDisplay(fallback.modelConfig, run.modelSwitch.from)
+          : null),
+      reason: run.modelSwitch.reason ?? null,
+    };
+  }
+
+  if (run.status !== 'completed') {
+    const fallbackRef = isValidModelRef(fallback.sessionActiveModel)
+      ? fallback.sessionActiveModel
+      : resolveConfiguredWritingModelRef(fallback.modelConfig);
+    if (fallbackRef) {
+      return {
+        name: formatModelRefDisplay(fallback.modelConfig, fallbackRef),
+        fallbackFrom: null,
+        reason: null,
+      };
+    }
+  }
+  return { name: null, fallbackFrom: null, reason: null };
 }

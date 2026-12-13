@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import {
   parseChecklist,
   readChecklistFromPrd,
@@ -14,7 +14,7 @@ import {
  * run under the playwright test runner.
  */
 
-test.describe('parseChecklist (pure)', () => {
+describe('parseChecklist (pure)', () => {
   const collect = (md: string): string[] => {
     const warns: string[] = [];
     parseChecklist(md, (m) => warns.push(m));
@@ -41,11 +41,7 @@ test.describe('parseChecklist (pure)', () => {
       '- SceneDetailDrawer | 点场景出 drawer + 机会主义 幕/beat | structure 页交互',
     ].join('\n');
     const items = parseChecklist(md);
-    expect(items.map((i) => i.element)).toEqual([
-      'a',
-      'PatchReviewPanel',
-      'SceneDetailDrawer',
-    ]);
+    expect(items.map((i) => i.element)).toEqual(['a', 'PatchReviewPanel', 'SceneDetailDrawer']);
     expect(items[1].when).toBe('每 agent 后');
   });
 
@@ -96,7 +92,8 @@ test.describe('parseChecklist (pure)', () => {
   });
 
   test('skips the legend/placeholder row', () => {
-    const md = '### E2E UI Checklist\n\n- <UI 元素> | <期望行为> | <流程时机>\n- real | item | planning 后\n';
+    const md =
+      '### E2E UI Checklist\n\n- <UI 元素> | <期望行为> | <流程时机>\n- real | item | planning 后\n';
     const items = parseChecklist(md);
     expect(items.map((i) => i.element)).toEqual(['real']);
   });
@@ -127,14 +124,14 @@ test.describe('parseChecklist (pure)', () => {
   });
 });
 
-test.describe('readChecklistFromPrd (fs)', () => {
+describe('readChecklistFromPrd (fs)', () => {
   let tempDir: string;
 
-  test.beforeAll(() => {
+  beforeAll(() => {
     tempDir = mkdtempSync(join(tmpdir(), 'e2e-checklist-'));
   });
 
-  test.afterAll(() => {
+  afterAll(() => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -155,14 +152,14 @@ test.describe('readChecklistFromPrd (fs)', () => {
   });
 });
 
-test.describe('resolveActiveTaskPrdPath (sessions fallback)', () => {
+describe('resolveActiveTaskPrdPath (sessions fallback)', () => {
   let tempRoot: string;
 
-  test.beforeAll(() => {
+  beforeAll(() => {
     tempRoot = mkdtempSync(join(tmpdir(), 'e2e-taskroot-'));
   });
 
-  test.afterAll(() => {
+  afterAll(() => {
     rmSync(tempRoot, { recursive: true, force: true });
   });
 

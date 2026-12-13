@@ -1,6 +1,6 @@
-import { parseStyleSections } from '@orison/desktop-agent';
-import type { DeconStylePayload, DeconStyleSectionKey } from '@orison/shared-contracts';
-import { DECON_STYLE_SECTION_KEYS } from '@orison/shared-contracts';
+import { parseStyleSections } from '@closure/desktop-agent';
+import type { DeconStylePayload, DeconStyleSectionKey } from '@closure/shared-contracts';
+import { DECON_STYLE_SECTION_KEYS } from '@closure/shared-contracts';
 import { DECON_STYLE_SECTION_HEADINGS } from './p4Style';
 
 // ── E10.3b（task 09-05）W5：风格卡导出合并（child B design §8「导出动作」——4.7 落点）──
@@ -28,9 +28,11 @@ import { DECON_STYLE_SECTION_HEADINGS } from './p4Style';
  * 标准 14 节标题串（「无卡新建」的卡头——值拷贝自 agent prompts/style-analyzer-agent.yaml
  * :78-104：`# 风格卡片` H1 + 分工注记一行。yaml 是数据文件不可导入，漂移由对拍测试防）。
  */
-export const DECON_STYLE_CARD_HEADER = ['# 风格卡片', '', '> 本卡管「像谁」（正面画像）；llmlint 管「不像 AI」（负面清单）——两者互补。'].join(
-  '\n',
-);
+export const DECON_STYLE_CARD_HEADER = [
+  '# 风格卡片',
+  '',
+  '> 本卡管「像谁」（正面画像）；llmlint 管「不像 AI」（负面清单）——两者互补。',
+].join('\n');
 
 /** 无卡新建时的来源注记行（导出语义说明——再次导出按语义节替换、手写节保留）。 */
 export function deconStyleCardSourceNote(bookTitle: string): string {
@@ -42,7 +44,9 @@ type ParsedStyleSection = ReturnType<typeof parseStyleSections>[number];
 
 /** 节原文形态（heading + content，卡内逐字——mirror agent style-card sectionText）。 */
 function sectionText(section: ParsedStyleSection): string {
-  return section.content.trim().length > 0 ? `${section.heading}\n${section.content.trim()}` : section.heading;
+  return section.content.trim().length > 0
+    ? `${section.heading}\n${section.content.trim()}`
+    : section.heading;
 }
 
 /**

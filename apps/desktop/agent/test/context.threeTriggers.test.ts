@@ -262,8 +262,20 @@ describe('compactConversationHardCut CR-001 配对守卫（08-25 BMad CR）', ()
         ],
         createdAt: 4,
       },
-      { id: 't-1', role: 'tool', content: 'r1', toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: 'r1' }], createdAt: 5 },
-      { id: 't-2', role: 'tool', content: 'r2', toolResults: [{ toolCallId: 'c2', toolName: 'query_craft', output: 'r2' }], createdAt: 6 },
+      {
+        id: 't-1',
+        role: 'tool',
+        content: 'r1',
+        toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: 'r1' }],
+        createdAt: 5,
+      },
+      {
+        id: 't-2',
+        role: 'tool',
+        content: 'r2',
+        toolResults: [{ toolCallId: 'c2', toolName: 'query_craft', output: 'r2' }],
+        createdAt: 6,
+      },
       { id: 'u-last', role: 'user', content: '继续', createdAt: 7 },
     ];
 
@@ -311,7 +323,11 @@ describe('compactConversationHardCut / prepareContext CR-008 required 保底区�
     expect(result.messages).toHaveLength(6); // 保底区段（保尾 2 抬到 6）
     const retainedReasoning = result.messages.filter((m) => m.reasoning);
     expect(retainedReasoning).toHaveLength(3); // 尾段 3 条 assistant 的 reasoning 原样在场
-    expect(retainedReasoning.map((m) => m.reasoning)).toEqual(['思考-msg-5', '思考-msg-7', '思考-msg-9']);
+    expect(retainedReasoning.map((m) => m.reasoning)).toEqual([
+      '思考-msg-5',
+      '思考-msg-7',
+      '思考-msg-9',
+    ]);
     // 对照组（同输入非 required）：保尾 2，第 7 位（距尾 3）的 reasoning 被切掉。
     const plain = compactConversationHardCut({ messages, contextWindowTokens: 80_000 });
     expect(plain.messages).toHaveLength(2);
@@ -341,7 +357,9 @@ describe('compactConversationHardCut / prepareContext CR-008 required 保底区�
     expect(result.messages).toHaveLength(6);
     const retainedReasoning = result.messages.filter((m) => m.reasoning);
     expect(retainedReasoning.map((m) => m.id)).toEqual(['msg-169', 'msg-171', 'msg-173']);
-    expect(retainedReasoning.every((m) => typeof m.reasoning === 'string' && m.reasoning.length > 0)).toBe(true);
+    expect(
+      retainedReasoning.every((m) => typeof m.reasoning === 'string' && m.reasoning.length > 0),
+    ).toBe(true);
   });
 
   it('prepareContext 升级路径：required 档（kimi-k3）投影溢出 → 硬截断保底区段 6（非 2）且不误报溢出', async () => {
@@ -408,5 +426,139 @@ describe('prepareContext CR-013 空转防御（08-25 BMad CR）', () => {
 describe('回复预留常量（触发③ 判定基线）', () => {
   it('预留为正且量级 = 32K 护栏尺度', () => {
     expect(CONTEXT_REPLY_RESERVE_TOKENS).toBe(32_768);
+  });
+});
+
+// ── W3（09-23-e9-followup 战线 A / D-A3）：hardCut 豁免摘回 + 守卫交互 ──
+
+function skillPair(): { assistant: SessionMessage; tool: SessionMessage } {
+  return {
+    assistant: {
+      id: 'skill-a',
+      role: 'assistant',
+      content: '',
+      createdAt: 900,
+      toolCalls: [{ id: 'skill-call', name: 'skill', arguments: '{}' }],
+    },
+    tool: {
+      id: 'skill-t',
+      role: 'tool',
+      content: '方法论载荷全文',
+      createdAt: 901,
+      toolResults: [{ toolCallId: 'skill-call', toolName: 'skill', output: '方法论载荷全文' }],
+      // mirror addMessage → classifyRetention（D-A1）对方法论预载 tool 消息的分类结果。
+      retention: 'critical',
+    },
+  };
+}
+
+describe('compactConversationHardCut W3 豁免摘回（09-23-e9-followup 战线 A）', () => {
+  it('豁免链并入尾段时序原位 + join/预算只作用摘后集合 + compactedCount 诚实', () => {
+    const pair = skillPair();
+    const messages: SessionMessage[] = [
+      { id: 'u-0', role: 'user', content: '首问', createdAt: 1, retention: 'critical' },
+      pair.assistant,
+      pair.tool,
+      { id: 'm-3', role: 'user', content: '中段3', createdAt: 3 },
+      { id: 'm-4', role: 'assistant', content: '中段4', createdAt: 4 },
+      { id: 'm-5', role: 'user', content: '中段5', createdAt: 5 },
+      { id: 'm-6', role: 'user', content: '近段6', createdAt: 6 },
+      { id: 'm-7', role: 'assistant', content: '近段7', createdAt: 7 },
+    ];
+
+    const result = compactConversationHardCut({ messages, contextWindowTokens: 80_000 });
+
+    // splitIndex 6（保尾 2，m-6 非 tool 无回退）；压缩侧 [u-0..m-5] 摘回豁免对 →
+    // rest [u-0, m-3, m-4, m-5] → 尾段 = 豁免对 + 保尾 2（时序原位）。
+    expect(result.messages.map((m) => m.id)).toEqual(['skill-a', 'skill-t', 'm-6', 'm-7']);
+    expect(result.compactedCount).toBe(4); // 摘后实际压缩数（豁免对不计）
+    // join 只含摘后集合：方法论载荷全文不进摘要（不占 25% 预算、不被截断）。
+    expect(result.summary).toContain('user: 首问');
+    expect(result.summary).not.toContain('方法论载荷全文');
+    expect(hasNoOrphanTool(result.messages)).toBe(true); // 配对 assistant 连带（D-A4）
+  });
+
+  it('豁免 × CR-008 floor：required 档保底区段 6 之上叠加豁免对（近段 reasoning 完整 + 豁免对在场）', () => {
+    const pair = skillPair();
+    const messages: SessionMessage[] = [
+      { id: 'u-0', role: 'user', content: 'u0', createdAt: 1 },
+      pair.assistant,
+      pair.tool,
+      ...Array.from({ length: 7 }, (_, i) => ({
+        id: `m-${i + 3}`,
+        role: (i % 2 === 0 ? 'user' : 'assistant') as SessionMessage['role'],
+        content: `m${i}`,
+        createdAt: i + 3,
+        ...(i % 2 === 1 ? { reasoning: `思考${i}` } : {}),
+      })),
+    ]; // 10 条；required → 保尾下限 6 → splitIndex 4 → 压缩侧 [u-0, skill-a, skill-t, m-3]
+
+    const result = compactConversationHardCut({
+      messages,
+      contextWindowTokens: 80_000,
+      reasoningRoundTripRequired: true,
+    });
+
+    // 保底区段 6（m-4..m-9，机械不变）+ 豁免对时序原位叠加在前 = 8 条；reasoning 完整。
+    expect(result.messages.map((m) => m.id)).toEqual([
+      'skill-a',
+      'skill-t',
+      'm-4',
+      'm-5',
+      'm-6',
+      'm-7',
+      'm-8',
+      'm-9',
+    ]);
+    expect(result.messages.filter((m) => m.reasoning).map((m) => m.id)).toEqual([
+      'm-4',
+      'm-6',
+      'm-8',
+    ]);
+    expect(result.compactedCount).toBe(2); // 实际压缩 = u-0 + m-3（豁免对不计）
+    expect(hasNoOrphanTool(result.messages)).toBe(true);
+  });
+
+  it('豁免 × CR-001 前侧守卫：盲切点落配对 tool → 守卫先收紧（机械不变），摘回只作用压缩侧', () => {
+    const pair = skillPair();
+    const messages: SessionMessage[] = [
+      { id: 'u-0', role: 'user', content: 'u0', createdAt: 1 },
+      pair.assistant,
+      pair.tool,
+      { id: 'u-1', role: 'user', content: 'u1', createdAt: 2 },
+      {
+        id: 'a-2',
+        role: 'assistant',
+        content: '',
+        createdAt: 3,
+        toolCalls: [{ id: 'c-2', name: 'query_story', arguments: '{}' }],
+      },
+      {
+        id: 't-2',
+        role: 'tool',
+        content: 'r2',
+        createdAt: 4,
+        toolResults: [{ toolCallId: 'c-2', toolName: 'query_story', output: 'r2' }],
+      },
+      { id: 'u-2', role: 'user', content: 'u2', createdAt: 5 },
+    ];
+
+    const result = compactConversationHardCut({ messages, contextWindowTokens: 80_000 });
+
+    // splitIndex 5 → messages[5]=t-2(tool) → 守卫回退 4（a-2 入尾段，既有行为）；
+    // 压缩侧 [u-0, skill-a, skill-t, u-1] 摘回豁免对 → rest [u-0, u-1] → 尾段两对配对完整。
+    expect(result.messages.map((m) => m.id)).toEqual(['skill-a', 'skill-t', 'a-2', 't-2', 'u-2']);
+    expect(result.compactedCount).toBe(2);
+    expect(hasNoOrphanTool(result.messages)).toBe(true);
+  });
+
+  it('普通会话零变化锚：user critical / tool retention undefined（链车道形态）→ 摘回恒空、行为与豁免前一致', () => {
+    const messages = makeMessages(10, 1000).map((m) =>
+      m.role === 'user' ? { ...m, retention: 'critical' as const } : m,
+    );
+    const result = compactConversationHardCut({ messages, contextWindowTokens: 80_000 });
+    expect(result.messages).toHaveLength(2); // 保尾 2（无豁免叠加）
+    expect(result.messages[0].id).toBe('msg-8');
+    expect(result.compactedCount).toBe(8); // user critical 不豁免——前 8 条全部实际压缩
   });
 });

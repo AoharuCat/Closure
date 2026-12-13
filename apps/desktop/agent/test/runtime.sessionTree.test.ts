@@ -44,15 +44,25 @@ describe('runtime session tree', () => {
 
     const branchPoint = {
       id: randomUUID(),
+      nativeEntryId: 'entry-exact-47',
       role: 'user' as const,
       content: 'Branch from here.',
       createdAt: Date.now(),
     };
     sessionStore.addMessage(primary.id, branchPoint);
 
-    const fork = sessionTree.forkSession({
+    const fork = await sessionTree.forkSession({
       sourceSessionId: primary.id,
-      branchFromMessageId: branchPoint.id,
+      nativeEntryId: branchPoint.nativeEntryId,
+      nativeDialogue: {
+        forkNativeSession: vi.fn(async (input) => ({
+          status: 'ok' as const,
+          sessionId: input.targetSessionId,
+          conversationId: 'native-fork-9',
+          sourceConversationId: 'native-source-8',
+          entryId: input.entryId,
+        })),
+      },
     });
 
     expect(fork.parentId).toBe(primary.id);
@@ -76,5 +86,91 @@ describe('runtime session tree', () => {
     expect(loadedFork?.sessionRole).toBe('fork');
     expect(loadedFork?.messages).toHaveLength(1);
     expect(loadedFork?.messages[0]?.content).toBe('Branch from here.');
+  });
+
+  it('CR-delta-3: preserves readonly/discuss/plan capabilityMode and behaviorMode monotonically on non-ephemeral createChildSession', async () => {
+    const sessionTree = await import('../src/runtime/sessionTree');
+    const sessionStore = await import('../src/agent/session');
+    const persistence = await import('../src/agent/persistence');
+
+    const readonlyParent = sessionStore.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'readonly',
+      behaviorMode: 'normal',
+      creationMode: true,
+      participationGear: 'steer',
+      sessionRole: 'primary',
+      children: [],
+    });
+    expect(readonlyParent.permissionMode).toBe('discussion');
+    expect(readonlyParent.capabilityMode).toBe('readonly');
+    expect(readonlyParent.behaviorMode).toBe('discuss');
+    expect(sessionStore.getSessionCapabilityMode(readonlyParent.id)).toBe('readonly');
+
+    const readonlyChild = sessionTree.createChildSession({
+      parentId: readonlyParent.id,
+      agentName: 'reviewer',
+    });
+    expect(readonlyChild.capabilityMode).toBe('readonly');
+    expect(readonlyChild.permissionMode).toBe('discussion');
+    expect(readonlyChild.behaviorMode).toBe('discuss');
+    expect(readonlyChild.creationMode).toBe(true);
+    expect(readonlyChild.participationGear).toBe('steer');
+    expect(sessionStore.getSessionCapabilityMode(readonlyChild.id)).toBe('readonly');
+    expect(persistence.loadSessionMeta(projectPath, readonlyChild.id)?.capabilityMode).toBe(
+      'readonly',
+    );
+
+    // Attempted behaviorMode change must never escalate readonly child to interactive
+    sessionStore.updateSessionBehaviorMode(readonlyChild.id, 'normal');
+    expect(readonlyChild.capabilityMode).toBe('readonly');
+    expect(readonlyChild.behaviorMode).toBe('discuss');
+    expect(sessionStore.getSessionCapabilityMode(readonlyChild.id)).toBe('readonly');
+
+    // Discuss parent -> child must stay discuss (never escalate to interactive/normal)
+    const discussParent = sessionStore.createSession({
+      agentName: 'writer',
+      projectPath,
+      behaviorMode: 'discuss',
+      sessionRole: 'primary',
+      children: [],
+    });
+    expect(discussParent.capabilityMode).toBe('discuss');
+    expect(discussParent.behaviorMode).toBe('discuss');
+    const discussChild = sessionTree.createChildSession({ parentId: discussParent.id });
+    expect(discussChild.capabilityMode).toBe('discuss');
+    expect(discussChild.behaviorMode).toBe('discuss');
+    expect(sessionStore.getSessionCapabilityMode(discussChild.id)).toBe('discuss');
+
+    // Plan parent -> child must stay plan (never escalate to interactive/normal)
+    const planParent = sessionStore.createSession({
+      agentName: 'writer',
+      projectPath,
+      behaviorMode: 'plan',
+      sessionRole: 'primary',
+      children: [],
+    });
+    expect(planParent.capabilityMode).toBe('plan');
+    expect(planParent.behaviorMode).toBe('plan');
+    const planChild = sessionTree.createChildSession({ parentId: planParent.id });
+    expect(planChild.capabilityMode).toBe('plan');
+    expect(planChild.behaviorMode).toBe('plan');
+    expect(sessionStore.getSessionCapabilityMode(planChild.id)).toBe('plan');
+
+    // Reload from disk after module reset: capabilityMode & behaviorMode must stay preserved
+    vi.resetModules();
+    const reloadedSessions = await import('../src/agent/session');
+    const reloadedReadonlyChild = reloadedSessions.loadSession(readonlyChild.id, projectPath);
+    const reloadedDiscussChild = reloadedSessions.loadSession(discussChild.id, projectPath);
+    const reloadedPlanChild = reloadedSessions.loadSession(planChild.id, projectPath);
+
+    expect(reloadedReadonlyChild?.capabilityMode).toBe('readonly');
+    expect(reloadedReadonlyChild?.behaviorMode).toBe('discuss');
+    expect(reloadedSessions.getSessionCapabilityMode(readonlyChild.id)).toBe('readonly');
+    expect(reloadedDiscussChild?.capabilityMode).toBe('discuss');
+    expect(reloadedDiscussChild?.behaviorMode).toBe('discuss');
+    expect(reloadedPlanChild?.capabilityMode).toBe('plan');
+    expect(reloadedPlanChild?.behaviorMode).toBe('plan');
   });
 });

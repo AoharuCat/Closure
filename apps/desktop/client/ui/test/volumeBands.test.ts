@@ -23,7 +23,7 @@ import {
   episodeOutlinesSchema,
   sceneGraphSchema,
   type SceneGraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { deriveWorkbenchLayout } from '../src/features/structure/workbenchLayout';
 import {
   deriveVolumeBands,
@@ -77,12 +77,16 @@ function scene(id: string, lineTags: string[], chapter: number) {
 describe('deriveVolumeBands', () => {
   it('single phased line → one band spanning all its columns; range closure = min..max', () => {
     const g = parseGraph({
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' }],
-      nodes: [
-        scene('s1', ['l1'], 0),
-        scene('s2', ['l1'], 1),
-        scene('s3', ['l1'], 2),
+      lines: [
+        {
+          id: 'l1',
+          name: '主线',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'p1',
+        },
       ],
+      nodes: [scene('s1', ['l1'], 0), scene('s2', ['l1'], 1), scene('s3', ['l1'], 2)],
       edges: [],
     });
     const { bands, rangesByPhase, trackCount } = derive(g, [phase('p1', '卷一')]);
@@ -94,14 +98,16 @@ describe('deriveVolumeBands', () => {
   it('scenes on an unphased line fall into a null (unassigned) grey band', () => {
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' },
+        {
+          id: 'l1',
+          name: '主线',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'p1',
+        },
         { id: 'l2', name: '闲笔', topology_role: 'side' },
       ],
-      nodes: [
-        scene('s1', ['l1'], 0),
-        scene('s2', ['l1'], 1),
-        scene('s3', ['l2'], 2),
-      ],
+      nodes: [scene('s1', ['l1'], 0), scene('s2', ['l1'], 1), scene('s3', ['l2'], 2)],
       edges: [],
     });
     const { bands } = derive(g, [phase('p1')]);
@@ -115,14 +121,16 @@ describe('deriveVolumeBands', () => {
     // 章 0 列：p1 有 1 cell（s_a@l1）vs p2 有 2 cells（s_b/s_c 同章堆叠 @l2）→ p2。
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '甲', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' },
+        {
+          id: 'l1',
+          name: '甲',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'p1',
+        },
         { id: 'l2', name: '乙', topology_role: 'side', phase_ref: 'p2' },
       ],
-      nodes: [
-        scene('s_a', ['l1'], 0),
-        scene('s_b', ['l2'], 0),
-        scene('s_c', ['l2'], 0),
-      ],
+      nodes: [scene('s_a', ['l1'], 0), scene('s_b', ['l2'], 0), scene('s_c', ['l2'], 0)],
       edges: [],
     });
     const { bands } = derive(g, [phase('p1'), phase('p2')]);
@@ -132,13 +140,16 @@ describe('deriveVolumeBands', () => {
   it('count tie → the EARLIER phase in outline.phases wins (declaration order, not id)', () => {
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '甲', topology_role: 'converging', is_main_thread: true, phase_ref: 'pZ' },
+        {
+          id: 'l1',
+          name: '甲',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'pZ',
+        },
         { id: 'l2', name: '乙', topology_role: 'side', phase_ref: 'pA' },
       ],
-      nodes: [
-        scene('s1', ['l1'], 0),
-        scene('s2', ['l2'], 0),
-      ],
+      nodes: [scene('s1', ['l1'], 0), scene('s2', ['l2'], 0)],
       edges: [],
     });
     // 声明序 [pZ, pA] → 平票归 pZ；反序 [pA, pZ] → 平票归 pA（证 order 驱动非 id 驱动）。
@@ -150,14 +161,16 @@ describe('deriveVolumeBands', () => {
     // p1 cells at 章 0 & 2；p2 cell at 章 1 → p1 range closure {0..2}，章 1 归 p2。
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '甲', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' },
+        {
+          id: 'l1',
+          name: '甲',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'p1',
+        },
         { id: 'l2', name: '乙', topology_role: 'side', phase_ref: 'p2' },
       ],
-      nodes: [
-        scene('s1', ['l1'], 0),
-        scene('s2', ['l2'], 1),
-        scene('s3', ['l1'], 2),
-      ],
+      nodes: [scene('s1', ['l1'], 0), scene('s2', ['l2'], 1), scene('s3', ['l1'], 2)],
       edges: [],
     });
     const { bands, rangesByPhase } = derive(g, [phase('p1'), phase('p2')]);
@@ -169,14 +182,16 @@ describe('deriveVolumeBands', () => {
   it('a volume interrupted by another volume splits into multiple bands with the SAME colour index', () => {
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '甲', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' },
+        {
+          id: 'l1',
+          name: '甲',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'p1',
+        },
         { id: 'l2', name: '乙', topology_role: 'side', phase_ref: 'p2' },
       ],
-      nodes: [
-        scene('s1', ['l1'], 0),
-        scene('s2', ['l2'], 1),
-        scene('s3', ['l1'], 2),
-      ],
+      nodes: [scene('s1', ['l1'], 0), scene('s2', ['l2'], 1), scene('s3', ['l1'], 2)],
       edges: [],
     });
     const phases = [phase('p1'), phase('p2')];
@@ -184,15 +199,27 @@ describe('deriveVolumeBands', () => {
     const p1Bands = bands.filter((b) => b.phaseId === 'p1');
     expect(p1Bands).toHaveLength(2);
     // 同卷多 band 同色号（outline 序 % 3）——被打断不换色。
-    expect(volumeBandColorIndex(p1Bands[0]!, phases)).toBe(volumeBandColorIndex(p1Bands[1]!, phases));
+    expect(volumeBandColorIndex(p1Bands[0]!, phases)).toBe(
+      volumeBandColorIndex(p1Bands[1]!, phases),
+    );
     // p1 是 phases[0] → 色号 0；未分卷 → -1（灰类）。
     expect(volumeBandColorIndex(p1Bands[0]!, phases)).toBe(0);
-    expect(volumeBandColorIndex({ phaseId: null, title: '', fromCol: 0, toCol: 0 }, phases)).toBe(-1);
+    expect(volumeBandColorIndex({ phaseId: null, title: '', fromCol: 0, toCol: 0 }, phases)).toBe(
+      -1,
+    );
   });
 
   it('dangling phase_ref (line points at a phase not in outline) → unassigned', () => {
     const g = parseGraph({
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true, phase_ref: 'ghost' }],
+      lines: [
+        {
+          id: 'l1',
+          name: '主线',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'ghost',
+        },
+      ],
       nodes: [scene('s1', ['l1'], 0)],
       edges: [],
     });
@@ -201,15 +228,27 @@ describe('deriveVolumeBands', () => {
     expect(rangesByPhase.size).toBe(0);
   });
 
-  it('multi-line node attributes one cell per lineTag to each line\'s volume (symmetric counting)', () => {
+  it("multi-line node attributes one cell per lineTag to each line's volume (symmetric counting)", () => {
     // s1 桥接 l1(p1)+l2(p2)@章0 → 两卷各计 1（平票 → 声明序早者赢该列）。
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '甲', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' },
+        {
+          id: 'l1',
+          name: '甲',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'p1',
+        },
         { id: 'l2', name: '乙', topology_role: 'side', phase_ref: 'p2' },
       ],
       nodes: [
-        { id: 's1', lineTags: ['l1', 'l2'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
+        {
+          id: 's1',
+          lineTags: ['l1', 'l2'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
       ],
       edges: [],
     });
@@ -223,10 +262,7 @@ describe('deriveVolumeBands', () => {
   it('no phases at all → every column unassigned (panel guards this off, fn stays total)', () => {
     const g = parseGraph({
       lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
-      nodes: [
-        scene('s1', ['l1'], 0),
-        scene('s2', ['l1'], 1),
-      ],
+      nodes: [scene('s1', ['l1'], 0), scene('s2', ['l1'], 1)],
       edges: [],
     });
     const { bands } = derive(g, []);
@@ -244,7 +280,7 @@ describe('volumeBandsFromEpisodes（dogfood R2 #80：章轴集映射——episod
         { index: 3, phase_ref: 'p2' },
         { index: 4, phase_ref: 'p3' },
       ],
-      [phase('p1', '卷一'), phase('p2', '卷二'), phase('p3', '卷三')]
+      [phase('p1', '卷一'), phase('p2', '卷二'), phase('p3', '卷三')],
     );
     expect(bands).toEqual([
       { phaseId: 'p1', title: '卷一', fromCol: 0, toCol: 1 },
@@ -262,7 +298,7 @@ describe('volumeBandsFromEpisodes（dogfood R2 #80：章轴集映射——episod
         { index: 3, phase_ref: 'ghost' }, // 悬空（指向不存在的 phase）
         { index: 4, phase_ref: 'p1' },
       ],
-      [phase('p1'), phase('p2')]
+      [phase('p1'), phase('p2')],
     );
     expect(bands).toEqual([
       { phaseId: 'p1', title: 'p1', fromCol: 0, toCol: 1 },
@@ -277,7 +313,7 @@ describe('volumeBandsFromEpisodes（dogfood R2 #80：章轴集映射——episod
         { index: 0, phase_ref: 'p1' },
         { index: 2, phase_ref: 'p2' },
       ],
-      [phase('p1'), phase('p2')]
+      [phase('p1'), phase('p2')],
     );
     expect(bands).toEqual([
       { phaseId: 'p1', title: 'p1', fromCol: 0, toCol: 0 },
@@ -298,7 +334,7 @@ describe('volumeBandsFromEpisodes（dogfood R2 #80：章轴集映射——episod
         { index: 0, phase_ref: 'p2' },
         { index: 999, phase_ref: 'p1' }, // ≥ MAX_CHAPTER_TRACKS → 渲染轨道不存在
       ],
-      [phase('p1'), phase('p2')]
+      [phase('p1'), phase('p2')],
     );
     expect(bands).toEqual([{ phaseId: 'p2', title: 'p2', fromCol: 0, toCol: 0 }]);
   });
@@ -308,14 +344,16 @@ describe('volumeBandsFromEpisodes（dogfood R2 #80：章轴集映射——episod
     // 章表 phase_ref 7/7 有效（i≤3 挂 p1、其余 p2）。
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '甲', topology_role: 'converging', is_main_thread: true, phase_ref: 'p1' },
+        {
+          id: 'l1',
+          name: '甲',
+          topology_role: 'converging',
+          is_main_thread: true,
+          phase_ref: 'p1',
+        },
         { id: 'l2', name: '乙', topology_role: 'side' },
       ],
-      nodes: [
-        scene('s1', ['l1'], 0),
-        scene('s2', ['l1'], 3),
-        scene('s3', ['l2'], 6),
-      ],
+      nodes: [scene('s1', ['l1'], 0), scene('s2', ['l1'], 3), scene('s3', ['l2'], 6)],
       edges: [],
     });
     const eps = episodeOutlinesSchema.parse(
@@ -324,7 +362,7 @@ describe('volumeBandsFromEpisodes（dogfood R2 #80：章轴集映射——episod
         index: i,
         title: `第${i + 1}章`,
         phase_ref: i <= 3 ? 'p1' : 'p2',
-      }))
+      })),
     );
     const phases = [phase('p1', '卷一'), phase('p2', '卷二')];
     // 旧路径（场景投币——storyTime 轴保留者）喂章轴伪 cell：无场景章零票 → 灰带

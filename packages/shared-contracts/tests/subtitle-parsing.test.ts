@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SUBTITLE_PARAGRAPH_GAP_MS, joinSubtitleCues, parseSubtitle } from '../src';
+import { SUBTITLE_PARAGRAPH_GAP_MS, joinSubtitleCues, parseSubtitle } from '../src/server';
 import type { SubtitleFormat } from '../src';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -29,8 +29,9 @@ describe('parseSubtitle — srt', () => {
   });
 
   it('容忍 BOM/CRLF/缺序号/尾随空行（design §2.2 容忍面）', () => {
-    const raw = '﻿\r\n00:00:01,000 --> 00:00:02,000\r\n带时间戳的一句\r\n\r\n\r\n'
-      + '00:00:05,000 --> 00:00:06,000\r\n缺序号的句子\r\n\r\n\r\n';
+    const raw =
+      '﻿\r\n00:00:01,000 --> 00:00:02,000\r\n带时间戳的一句\r\n\r\n\r\n' +
+      '00:00:05,000 --> 00:00:06,000\r\n缺序号的句子\r\n\r\n\r\n';
     const r = parseSubtitle(raw, 'srt');
     expect(r.cues.length).toBe(2);
     expect(r.cues[0]).toEqual({ startMs: 1000, endMs: 2000, text: '带时间戳的一句' });
@@ -41,9 +42,17 @@ describe('parseSubtitle — srt', () => {
 
   it('坏时间码块跳过 + note 计数（degrade 不 drop 邻块）', () => {
     const raw = [
-      '1', '00:00:01,000 --> 00:00:02,000', '好块',
-      '', '2', '00:00:03 --> 00:00:04,000', '坏时间码（缺毫秒）',
-      '', '3', '00:00:05,000 --> 00:00:06,000', '又一个好块',
+      '1',
+      '00:00:01,000 --> 00:00:02,000',
+      '好块',
+      '',
+      '2',
+      '00:00:03 --> 00:00:04,000',
+      '坏时间码（缺毫秒）',
+      '',
+      '3',
+      '00:00:05,000 --> 00:00:06,000',
+      '又一个好块',
     ].join('\n');
     const r = parseSubtitle(raw, 'srt');
     expect(r.cues.map((c) => c.text)).toEqual(['好块', '又一个好块']);
@@ -58,9 +67,17 @@ describe('parseSubtitle — srt', () => {
 
   it('双语交错整体保留（无轨道信息不拆——两语 cue 全在）', () => {
     const raw = [
-      '1', '00:00:01,000 --> 00:00:02,000', '你好',
-      '', '2', '00:00:02,000 --> 00:00:03,000', 'Hello',
-      '', '3', '00:00:03,000 --> 00:00:04,000', '世界',
+      '1',
+      '00:00:01,000 --> 00:00:02,000',
+      '你好',
+      '',
+      '2',
+      '00:00:02,000 --> 00:00:03,000',
+      'Hello',
+      '',
+      '3',
+      '00:00:03,000 --> 00:00:04,000',
+      '世界',
     ].join('\n');
     const r = parseSubtitle(raw, 'srt');
     expect(r.cues.map((c) => c.text)).toEqual(['你好', 'Hello', '世界']);
@@ -68,7 +85,12 @@ describe('parseSubtitle — srt', () => {
   });
 
   it('完全无文本（空文件/纯噪声/纯时间码）→ 空 cues + 拒收 note', () => {
-    for (const raw of ['', '   \n\n  ', 'not a subtitle at all\njust text\n', '00:00:01,000 --> 00:00:02,000\n']) {
+    for (const raw of [
+      '',
+      '   \n\n  ',
+      'not a subtitle at all\njust text\n',
+      '00:00:01,000 --> 00:00:02,000\n',
+    ]) {
       const r = parseSubtitle(raw, 'srt');
       expect(r.cues).toEqual([]);
       expect(r.notes).toContain('未解析出任何字幕文本');
@@ -120,7 +142,13 @@ describe('parseSubtitle — vtt', () => {
   });
 
   it('缺 WEBVTT 头（降级形态）照常解析；无时间码块跳过 + note', () => {
-    const raw = ['裸 cue 无头', '00:00:01.000 --> 00:00:02.000', '无头也能解析', '', '孤立文本块'].join('\n');
+    const raw = [
+      '裸 cue 无头',
+      '00:00:01.000 --> 00:00:02.000',
+      '无头也能解析',
+      '',
+      '孤立文本块',
+    ].join('\n');
     const r = parseSubtitle(raw, 'vtt');
     expect(r.cues.map((c) => c.text)).toEqual(['无头也能解析']);
     expect(r.notes).toEqual(['跳过 1 个无有效时间码的块']);
@@ -183,16 +211,19 @@ describe('parseSubtitle — ass', () => {
     'Style: Default,Arial,20,&H00FFFFFF,0,2',
     '',
   ].join('\n');
-  const EVENTS_FORMAT = 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text';
+  const EVENTS_FORMAT =
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text';
 
   it('Format 行列序取 Text；非 Events 段忽略；Comment 行忽略；Text 含逗号不被切列', () => {
-    const raw = ASS_HEADER + [
-      '[Events]',
-      EVENTS_FORMAT,
-      'Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,注释行不产出',
-      'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,第一句，含逗号与第二句',
-      'Dialogue: 0,0:00:05.00,0:00:08.00,Default,,0,0,0,,稍后的句子',
-    ].join('\n');
+    const raw =
+      ASS_HEADER +
+      [
+        '[Events]',
+        EVENTS_FORMAT,
+        'Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,注释行不产出',
+        'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,第一句，含逗号与第二句',
+        'Dialogue: 0,0:00:05.00,0:00:08.00,Default,,0,0,0,,稍后的句子',
+      ].join('\n');
     const r = parseSubtitle(raw, 'ass');
     expect(r.notes).toEqual([]);
     expect(r.cues).toEqual([
@@ -208,55 +239,69 @@ describe('parseSubtitle — ass', () => {
   });
 
   it('override 块剥除 + \\N 换行 + \\h 硬空格', () => {
-    const raw = ASS_HEADER + [
-      '[Events]',
-      EVENTS_FORMAT,
-      'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\an8}标题行\\N第二行，继续\\h拼接',
-    ].join('\n');
+    const raw =
+      ASS_HEADER +
+      [
+        '[Events]',
+        EVENTS_FORMAT,
+        'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\an8}标题行\\N第二行，继续\\h拼接',
+      ].join('\n');
     const r = parseSubtitle(raw, 'ass');
     expect(r.cues[0].text).toBe('标题行\n第二行，继续 拼接');
   });
 
   it('双轨（Layer 0/1 交错）：文本量最大轨保留 + 其余丢弃记 note + startMs 稳定排序', () => {
-    const raw = ASS_HEADER + [
-      '[Events]',
-      EVENTS_FORMAT,
-      // Layer 1（外文轨，Style EN）与 Layer 0（中文轨，Style Default）交错出现，且 Layer 1 有一行时间更早
-      'Dialogue: 1,0:00:00.50,0:00:00.90,EN,,0,0,0,,hello',
-      'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,中文第一句，这一轨的字更多',
-      'Dialogue: 1,0:00:01.00,0:00:04.00,EN,,0,0,0,,first line',
-      'Dialogue: 0,0:00:05.00,0:00:08.00,Default,,0,0,0,,中文第二句，继续更长一点',
-    ].join('\n');
+    const raw =
+      ASS_HEADER +
+      [
+        '[Events]',
+        EVENTS_FORMAT,
+        // Layer 1（外文轨，Style EN）与 Layer 0（中文轨，Style Default）交错出现，且 Layer 1 有一行时间更早
+        'Dialogue: 1,0:00:00.50,0:00:00.90,EN,,0,0,0,,hello',
+        'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,中文第一句，这一轨的字更多',
+        'Dialogue: 1,0:00:01.00,0:00:04.00,EN,,0,0,0,,first line',
+        'Dialogue: 0,0:00:05.00,0:00:08.00,Default,,0,0,0,,中文第二句，继续更长一点',
+      ].join('\n');
     const r = parseSubtitle(raw, 'ass');
-    expect(r.cues.map((c) => c.text)).toEqual(['中文第一句，这一轨的字更多', '中文第二句，继续更长一点']);
+    expect(r.cues.map((c) => c.text)).toEqual([
+      '中文第一句，这一轨的字更多',
+      '中文第二句，继续更长一点',
+    ]);
     expect(r.cues.every((c) => c.track === 0)).toBe(true);
     expect(r.cues[0].startMs).toBe(1000); // Layer 1 的 500ms 早期行已随轨道丢弃
     expect(r.notes).toEqual(['多轨字幕：保留文本量最大的 Layer 0/Default（丢弃 Layer 1/EN）']);
   });
 
   it('同 Layer 异 Style 双轨（CR-7：Layer+Style 复合键——双语 ASS 常见形态）→ 分轨识别，文本量最大轨保留 + note', () => {
-    const raw = ASS_HEADER + [
-      '[Events]',
-      EVENTS_FORMAT,
-      // Layer 全 0、Style 分 CN/EN 两轨——Layer 单维分不出（CR-7 修复前既不分离也无 note）
-      'Dialogue: 0,0:00:01.00,0:00:04.00,CN,,0,0,0,,中文第一句，这一轨的字更多',
-      'Dialogue: 0,0:00:01.00,0:00:04.00,EN,,0,0,0,,hello',
-      'Dialogue: 0,0:00:05.00,0:00:08.00,CN,,0,0,0,,中文第二句，继续更长一点',
-    ].join('\n');
+    const raw =
+      ASS_HEADER +
+      [
+        '[Events]',
+        EVENTS_FORMAT,
+        // Layer 全 0、Style 分 CN/EN 两轨——Layer 单维分不出（CR-7 修复前既不分离也无 note）
+        'Dialogue: 0,0:00:01.00,0:00:04.00,CN,,0,0,0,,中文第一句，这一轨的字更多',
+        'Dialogue: 0,0:00:01.00,0:00:04.00,EN,,0,0,0,,hello',
+        'Dialogue: 0,0:00:05.00,0:00:08.00,CN,,0,0,0,,中文第二句，继续更长一点',
+      ].join('\n');
     const r = parseSubtitle(raw, 'ass');
-    expect(r.cues.map((c) => c.text)).toEqual(['中文第一句，这一轨的字更多', '中文第二句，继续更长一点']);
+    expect(r.cues.map((c) => c.text)).toEqual([
+      '中文第一句，这一轨的字更多',
+      '中文第二句，继续更长一点',
+    ]);
     expect(r.cues.every((c) => c.track === 0)).toBe(true); // track 仍记 Layer（design §2.2）
     expect(r.notes).toEqual(['多轨字幕：保留文本量最大的 Layer 0/CN（丢弃 Layer 0/EN）']);
   });
 
   it('绘图模式（CR-14）：{\\p1} 后路径坐标不进 Text，至 {\\p0} 恢复；未闭合绘图丢弃余量', () => {
-    const raw = ASS_HEADER + [
-      '[Events]',
-      EVENTS_FORMAT,
-      'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0 100 100{\\p0}绘图后的正文',
-      'Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,绘图前文字 {\\p2}m 0 0 l 50 50',
-      'Dialogue: 0,0:00:07.00,0:00:08.00,Default,,0,0,0,,{\\fad(200,200)\\p1}m 0 0 l 10 10{\\p0}混合标签后的正文',
-    ].join('\n');
+    const raw =
+      ASS_HEADER +
+      [
+        '[Events]',
+        EVENTS_FORMAT,
+        'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0 100 100{\\p0}绘图后的正文',
+        'Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,绘图前文字 {\\p2}m 0 0 l 50 50',
+        'Dialogue: 0,0:00:07.00,0:00:08.00,Default,,0,0,0,,{\\fad(200,200)\\p1}m 0 0 l 10 10{\\p0}混合标签后的正文',
+      ].join('\n');
     const r = parseSubtitle(raw, 'ass');
     expect(r.cues.map((c) => c.text)).toEqual(['绘图后的正文', '绘图前文字', '混合标签后的正文']);
     expect(r.notes).toEqual([]);
@@ -360,6 +405,8 @@ describe('joinSubtitleCues — 停顿分段与空格规则', () => {
 describe('parseSubtitle — 入口分派 fail-loud', () => {
   it('非枚举 format 值 → throw（CR-16：不返回 undefined 让调用方解构崩 TypeError）', () => {
     const bad = 'ssa' as unknown as SubtitleFormat;
-    expect(() => parseSubtitle('00:00:01,000 --> 00:00:02,000\n文本\n', bad)).toThrow(/未知字幕格式/);
+    expect(() => parseSubtitle('00:00:01,000 --> 00:00:02,000\n文本\n', bad)).toThrow(
+      /未知字幕格式/,
+    );
   });
 });

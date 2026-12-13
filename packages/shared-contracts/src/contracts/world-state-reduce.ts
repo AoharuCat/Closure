@@ -1,6 +1,13 @@
+import type { z } from 'zod';
 import { derivePromiseStage } from './creative-fields';
+import {
+  hasForbiddenJsonPointerSegment,
+  isForbiddenProtoKey,
+  isPlainRecord,
+} from '../utils/pureHelpers';
 import type { PromiseBeat, PromiseDerivedStage, PromiseEntry } from './creative-fields';
 import { estimateTextTokens, TOKEN_ESTIMATE_CHARS_PER_TOKEN } from './compile-report';
+import { prepareCognitivePatchArbitration } from './epistemic-gating';
 import {
   CHARACTER_END_STATES_CAP,
   FORESHADOW_CHANGES_CAP,
@@ -20,13 +27,15 @@ import type {
   OracleDormantEntry,
   ReducedState,
   RelationshipChange,
-  WorldIssue,
+  reducerWorldIssueSchema,
   WorldKind,
   WorldPatch,
   WorldPatchSource,
   WorldStateSnapshot,
   WorldStateSubjectSnapshot,
 } from './world-state';
+
+type ReducerWorldIssue = z.infer<typeof reducerWorldIssueSchema>;
 
 // ── Story 6.6 Phase A：reduce 纯函数（NeuroBook subject-lifecycle §4-§5 / schema-system §2-§3）──
 //
@@ -53,13 +62,8 @@ import type {
 //             | remove          | 子路径 remove（删嵌套 key）/ 整体 remove（清空）。
 //             | (inc/append)    | invalid-op（object 不接受 increment/append）。
 //
-// schema 宽松动态不预设字段（NeuroBook §8）：kind 由调用方 kindResolver 声明优先，否则由当前值推断
-// （Array→list 默认 / plain object→object / 其余→scalar）。list vs collection 区分需 kindResolver 显式声明
-// （NeuroBook：z.array() 默认 list，.unique() 才是 collection）。
-//
-// 派生 + amendment 两层同算：patches 不分 source 全叠加；同 storyTime 时 derived 先于 amendment（amendment
-// 是修正层，应用于 derived 之上——design §3 amendment 覆盖层语义）。reduce 不按 source 过滤；source 区分是
-// 表层（重跑提取 derived 重建 / amendment 清零归 Phase B 写入侧，非 reduce 职责）。
+// schema 宽松动态不预设字段：kind 由 kindResolver 优先声明，否则按值推断（Array→list / object→object / 其余→scalar）。
+// 派生与 amendment 同算：同 storyTime 时 derived 先于 amendment（修正覆盖层）。
 
 /** 调用方声明的 per-path kind（可选）。接收 patch 全 path（如 `/inventory`、`/equipment/weapon`），返该 path 的 kind 或 undefined（fallback 到值推断）。 */
 export type WorldKindResolver = (path: string) => WorldKind | undefined;
@@ -75,15 +79,26 @@ export interface ReduceSubjectOptions {
 /** 同 storyTime 时的 source 叠加序：derived (0) 先于 amendment (1)——amendment 是修正覆盖层。 */
 const SOURCE_ORDER: Record<WorldPatchSource, number> = { derived: 0, amendment: 1 };
 
+/** Canonical reducer order; equal keys retain input order. */
+export function compareWorldPatchOrder(a: WorldPatch, b: WorldPatch): number {
+  if (a.storyTime !== b.storyTime) return a.storyTime - b.storyTime;
+  return SOURCE_ORDER[a.source] - SOURCE_ORDER[b.source];
+}
+
 // ── JSON Pointer (RFC 6902) 解析/寻址 ──
 
-/** 解析 JSON Pointer path → 解码后的段数组。`''` → `[]`（root）；非 `/` 开头或非空 → null（非法）。 */
+/** 解析 JSON Pointer path → 解码后的段数组。`''` → `[]`（root）；非 `/` 开头或含原型保留键段 → null（非法）。 */
 function parsePointer(path: string): string[] | null {
   if (path === '') return [];
   if (!path.startsWith('/')) return null;
-  // 以 `/` 切分，丢掉 leading `/` 产生的空串；逐段 ~1→/ / ~0→~ 解码（~1 先，RFC 6902 顺序）。
-  return path.split('/').slice(1).map((tok) => unescapeToken(tok));
+  const segments = path
+    .split('/')
+    .slice(1)
+    .map((tok) => unescapeToken(tok));
+  return segments.some(isForbiddenProtoKey) ? null : segments;
 }
+
+export { parsePointer as parseWorldStatePointer };
 
 function unescapeToken(tok: string): string {
   return tok.replace(/~1/g, '/').replace(/~0/g, '~');
@@ -91,9 +106,7 @@ function unescapeToken(tok: string): string {
 
 // ── 类型 guard ──
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
+const isPlainObject = isPlainRecord;
 
 // ── stable JSON（collection 去重 / remove-按值 匹配）──
 // 对 plain object key 排序递归——结构相同即匹配（{a:1,b:2} === {b:2,a:1}）。NaN/undefined 等非 JSON
@@ -105,7 +118,9 @@ function stableJsonStringify(value: unknown): string {
   return (
     '{' +
     keys
-      .map((k) => JSON.stringify(k) + ':' + stableJsonStringify((value as Record<string, unknown>)[k]))
+      .map(
+        (k) => JSON.stringify(k) + ':' + stableJsonStringify((value as Record<string, unknown>)[k]),
+      )
       .join(',') +
     '}'
   );
@@ -113,39 +128,54 @@ function stableJsonStringify(value: unknown): string {
 
 // ── 状态寻址（嵌套对象，叶由 JSON Pointer 段寻址）──
 
+const CANONICAL_ARRAY_INDEX_RE = /^(0|[1-9]\d*)$/;
+function parseArrayIndex(seg: string, length: number): number | null {
+  if (!CANONICAL_ARRAY_INDEX_RE.test(seg)) return null;
+  const idx = Number(seg);
+  return Number.isSafeInteger(idx) && idx < length ? idx : null;
+}
+
 function getState(root: ReducedState, segments: string[]): unknown {
   let cur: unknown = root;
   for (const seg of segments) {
-    if (isPlainObject(cur)) cur = cur[seg];
+    if (isForbiddenProtoKey(seg)) return undefined;
+    if (isPlainObject(cur)) cur = Object.hasOwn(cur, seg) ? cur[seg] : undefined;
     else if (Array.isArray(cur)) {
-      const idx = Number(seg);
-      cur = Number.isInteger(idx) ? cur[idx] : undefined;
+      const idx = parseArrayIndex(seg, cur.length);
+      cur = idx !== null ? cur[idx] : undefined;
     } else return undefined;
   }
   return cur;
 }
 
-function setState(root: ReducedState, segments: string[], value: unknown): void {
-  // root-level replace（segments=[]）：清空根再拷贝（value 须 plain object 才有意义）。
+function setState(root: ReducedState, segments: string[], value: unknown): boolean {
   if (segments.length === 0) {
     for (const k of Object.keys(root)) delete root[k];
-    if (isPlainObject(value)) Object.assign(root, value);
-    return;
+    if (isPlainObject(value))
+      for (const k of Object.keys(value)) if (!isForbiddenProtoKey(k)) root[k] = value[k];
+    return true;
   }
-  let cur: Record<string, unknown> = root;
+  if (segments.some(isForbiddenProtoKey)) return false;
+  let cur: Record<string, unknown> | unknown[] = root;
   for (let i = 0; i < segments.length - 1; i++) {
-    const seg = segments[i];
-    const next: unknown = cur[seg];
-    // 中间段缺失/非 object → 建空对象（object 子路径导航；array 索引中间段 Phase A 不建）。
-    if (!isPlainObject(next)) {
-      const created: Record<string, unknown> = {};
-      cur[seg] = created;
-      cur = created;
+    const seg = segments[i]!;
+    if (Array.isArray(cur)) {
+      const idx = parseArrayIndex(seg, cur.length);
+      if (idx === null) return false;
+      const next: unknown = cur[idx];
+      cur = isPlainObject(next) || Array.isArray(next) ? next : (cur[idx] = {});
     } else {
-      cur = next;
+      const next: unknown = Object.hasOwn(cur, seg) ? cur[seg] : undefined;
+      cur = isPlainObject(next) || Array.isArray(next) ? next : (cur[seg] = {});
     }
   }
-  cur[segments[segments.length - 1]] = value;
+  const leaf = segments[segments.length - 1]!;
+  if (Array.isArray(cur)) {
+    const idx = parseArrayIndex(leaf, cur.length);
+    if (idx === null) return false;
+    cur[idx] = value;
+  } else cur[leaf] = value;
+  return true;
 }
 
 function deleteState(root: ReducedState, segments: string[]): void {
@@ -153,13 +183,23 @@ function deleteState(root: ReducedState, segments: string[]): void {
     for (const k of Object.keys(root)) delete root[k];
     return;
   }
+  if (segments.some(isForbiddenProtoKey)) return;
   let cur: unknown = root;
   for (let i = 0; i < segments.length - 1; i++) {
-    const seg = segments[i];
-    if (isPlainObject(cur)) cur = cur[seg];
-    else return; // 中间段不可导航 → 无可删（幂等）。
+    const seg = segments[i]!;
+    if (isPlainObject(cur) && Object.hasOwn(cur, seg)) cur = cur[seg];
+    else if (Array.isArray(cur)) {
+      const idx = parseArrayIndex(seg, cur.length);
+      if (idx === null) return;
+      cur = cur[idx];
+    } else return;
   }
-  if (isPlainObject(cur)) delete cur[segments[segments.length - 1]];
+  const leaf = segments[segments.length - 1]!;
+  if (isPlainObject(cur) && Object.hasOwn(cur, leaf)) delete cur[leaf];
+  else if (Array.isArray(cur)) {
+    const idx = parseArrayIndex(leaf, cur.length);
+    if (idx !== null) cur.splice(idx, 1);
+  }
 }
 
 // ── kind 解析（resolver 优先，fallback 值推断）──
@@ -179,40 +219,15 @@ function resolveKind(
   return 'scalar';
 }
 
-/**
- * 在 seed 折叠态之上叠加一批 patches（Story 8.1 seeded reduce 原语，checkpoint 路径核心）。纯函数
- * （无 LLM/无 db/无 fs/无副作用）。
- *
- * 等价性（design §3.2）：reduce 是纯折叠——`applyPatches(ckpt.state, window)` ≡ 全量 fold（seed +
- * (ckpt.at, at] 窗 ≡ 全史；排序键不变：storyTime 升序 + derived 先 amendment + 输入序稳定）。issue 语义：
- * 本函数只返**本批 patches** 产生的 issues；seed 侧累计计数由 checkpoint.issueCount 承载（快照 issueCount
- * = ckpt.issueCount + 窗口 issues.length ≡ 全量 fold issues.length）。
- *
- * 防御：① seed 深拷贝（不污染调用方持有的 checkpoint state——cloneReducedState 保 undefined 值键）；
- * ② patches 规范化排序后应用（调用方无需预排序窗口；slice+稳定 sort 不改输入数组）；③ replace/append 存值
- * 深拷贝（不写穿 patch.value——同批 patch 对象可被重复 fold，是 checkpoint 等价性〔同输入恒同输出〕的前提；
- * 单次 fold 的可观察输出不变）。
- *
- * @param seed     起点折叠态（checkpoint state 或 {}）；plain object（ReducedState）。
- * @param patches  待叠加 patches（**不 filter subject / 不截断 at**——调用方负责窗口化；通常为单 subject 的
- *                 storyTime ∈ (ckptAt, at] 窗）。
- * @param options  可选 kindResolver（同 reduceSubject，声明 collection 等需显式 kind 的 path）。
- * @returns        { state: seed+patches 叠加后的折叠态（新对象）, issues: 本批被跳过 patch 的 E issues }。
- */
+/** 在 seed 折叠态之上叠加一批 patches（Story 8.1 seeded reduce 纯函数；seed/value 均深拷贝，排序与 reduceSubject 同键）。 */
 export function applyPatches(
   seed: ReducedState,
   patches: readonly WorldPatch[],
   options?: ReduceSubjectOptions,
-): { state: ReducedState; issues: WorldIssue[] } {
+): { state: ReducedState; issues: ReducerWorldIssue[] } {
   const state = cloneReducedState(seed) as ReducedState;
-  const issues: WorldIssue[] = [];
-
-  // 规范化排序（与 reduceSubject 同键：storyTime 升序 → derived 先 amendment → 输入序稳定）。
-  const ordered = patches.slice().sort((a, b) => {
-    if (a.storyTime !== b.storyTime) return a.storyTime - b.storyTime;
-    return SOURCE_ORDER[a.source] - SOURCE_ORDER[b.source];
-  });
-
+  const issues: ReducerWorldIssue[] = [];
+  const ordered = patches.slice().sort(compareWorldPatchOrder);
   const resolver = options?.kindResolver;
 
   for (const patch of ordered) {
@@ -221,10 +236,16 @@ export function applyPatches(
       issues.push({
         code: 'invalid-op',
         path: patch.path,
-        message: `invalid JSON Pointer path (must start with "/" or be empty): ${patch.path}`,
+        message: hasForbiddenJsonPointerSegment(patch.path)
+          ? `forbidden prototype key segment in JSON Pointer path: ${patch.path}`
+          : `invalid JSON Pointer path (must start with "/" or be empty): ${patch.path}`,
       });
       continue;
     }
+
+    const ep = prepareCognitivePatchArbitration(state, patch);
+    if (ep.decision === 'skip') continue;
+    const issuesBefore = issues.length;
 
     const currentValue = getState(state, segments);
     const kind = resolveKind(patch.path, currentValue, resolver);
@@ -240,7 +261,13 @@ export function applyPatches(
           });
           continue;
         }
-        setState(state, segments, cloneReducedState(patch.value));
+        if (!setState(state, segments, cloneReducedState(patch.value))) {
+          issues.push({
+            code: 'invalid-op',
+            path: patch.path,
+            message: `invalid or out-of-bounds array index in path: ${patch.path}`,
+          });
+        }
         break;
       }
 
@@ -341,9 +368,7 @@ export function applyPatches(
       }
 
       default: {
-        // CR-5：未知 op（schema 校验旁路时——如未经 Zod 的裸 IPC 入参直进 reduce）→ invalid-op issue +
-        // 跳过该 patch（不静默吞）。照 NeuroBook 严格 op 全集：合法 op 在 schema 层枚举闭，此处 default 是
-        // 防御 fallback，保 reduce 对脏数据鲁棒（worldStateRepository.patchRowToRecord 读表 / 查询工具直传）。
+        // 未知 op 的防御 fallback，跳过并记录 invalid-op issue。
         issues.push({
           code: 'invalid-op',
           path: patch.path,
@@ -352,6 +377,7 @@ export function applyPatches(
         break;
       }
     }
+    if (ep.decision === 'apply' && issues.length === issuesBefore) ep.commit();
   }
 
   return { state, issues };
@@ -365,7 +391,9 @@ function cloneReducedState(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(cloneReducedState);
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
-    for (const k of Object.keys(value)) out[k] = cloneReducedState(value[k]);
+    for (const k of Object.keys(value)) {
+      if (!isForbiddenProtoKey(k)) out[k] = cloneReducedState(value[k]);
+    }
     return out;
   }
   return value;
@@ -389,7 +417,7 @@ export function reduceSubject(
   subjectId: string,
   at?: number,
   options?: ReduceSubjectOptions,
-): { state: ReducedState; issues: WorldIssue[] } {
+): { state: ReducedState; issues: ReducerWorldIssue[] } {
   // 1. filter subject + 截断 at。
   // 2. 排序归一在 applyPatches 内（storyTime 升序 → derived 先于 amendment → 输入序稳定，同键）。
   const relevant = patches
@@ -627,7 +655,9 @@ export function assembleChapterStateSummary(
     n === null &&
     (input.subjects.some((s) => s.lastActiveEpisodeIndex !== null) || active.length > 0)
   ) {
-    degraded.push('episode_outlines 缺 index：活跃 cast / dormancy 判定降级（仅收录已折叠 subject，不标 dormant）');
+    degraded.push(
+      'episode_outlines 缺 index：活跃 cast / dormancy 判定降级（仅收录已折叠 subject，不标 dormant）',
+    );
   }
 
   // ① 角色终态：最近活跃序 + drop-empty + cap 12。
@@ -653,21 +683,21 @@ export function assembleChapterStateSummary(
 
   // ①b dormant 标记：最近休眠在前（lastActiveEpisodeIndex 降序）；Story 8.2 回填机械防爆 cap
   //    （ORACLE_DORMANT_CAP=50000，非预算——正常量级零触及零行为变化，详见 world-state.ts 常量注释）。
-  const dormantSorted = dormant
-    .slice()
-    .sort((a, b) => {
-      const av = a.lastActiveEpisodeIndex ?? Number.NEGATIVE_INFINITY;
-      const bv = b.lastActiveEpisodeIndex ?? Number.NEGATIVE_INFINITY;
-      if (bv !== av) return bv - av;
-      return compareSubjectId(a.subjectId, b.subjectId);
-    });
+  const dormantSorted = dormant.slice().sort((a, b) => {
+    const av = a.lastActiveEpisodeIndex ?? Number.NEGATIVE_INFINITY;
+    const bv = b.lastActiveEpisodeIndex ?? Number.NEGATIVE_INFINITY;
+    if (bv !== av) return bv - av;
+    return compareSubjectId(a.subjectId, b.subjectId);
+  });
   const truncatedDormant = dormantSorted.length > ORACLE_DORMANT_CAP;
   const oracleDormant: OracleDormantEntry[] = dormantSorted
     .slice(0, ORACLE_DORMANT_CAP)
     .map((s) => ({
       subjectId: s.subjectId,
       ...(s.name !== undefined ? { name: s.name } : {}),
-      ...(s.lastChangedEpisodeId !== undefined ? { lastChangedEpisodeId: s.lastChangedEpisodeId } : {}),
+      ...(s.lastChangedEpisodeId !== undefined
+        ? { lastChangedEpisodeId: s.lastChangedEpisodeId }
+        : {}),
     }));
 
   // ② 关系温度变化：本章 relational 轴 patch（storyTime 升序，稳定保输入序）+ cap 20。
@@ -779,7 +809,9 @@ export function assembleChapterStateSummary(
           .filter((s) => s.firstSeenStoryTime >= windowStart && s.firstSeenStoryTime <= windowEnd)
           .slice()
           .sort(
-            (a, b) => a.firstSeenStoryTime - b.firstSeenStoryTime || compareSubjectId(a.subjectId, b.subjectId),
+            (a, b) =>
+              a.firstSeenStoryTime - b.firstSeenStoryTime ||
+              compareSubjectId(a.subjectId, b.subjectId),
           );
   const truncatedNew = newAll.length > NEW_ENTITIES_CAP;
   const newEntities: NewEntity[] = newAll.slice(0, NEW_ENTITIES_CAP).map((s) => ({
@@ -790,8 +822,13 @@ export function assembleChapterStateSummary(
   }));
 
   const truncated =
-    truncatedCast || truncatedRelational || truncatedOpen || truncatedNew || truncatedNext ||
-    truncatedDormant || truncatedForeshadow;
+    truncatedCast ||
+    truncatedRelational ||
+    truncatedOpen ||
+    truncatedNew ||
+    truncatedNext ||
+    truncatedDormant ||
+    truncatedForeshadow;
 
   const summary: ChapterStateSummary = {
     episodeId: input.episodeId,

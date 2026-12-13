@@ -11,8 +11,7 @@
  * - tool 累积 / done-only 兜底 entry / 节流 flush（fake timers，含等值跳过）。
  * - 清理（forgetChainTimeline + 哨兵/finalize 的 pending 尾巴 force 落）。
  * - dispatcher 接线（chain-node-artifact / chain-tool case + chain-delta·done 双写 +
- *   done 兜底 finalizeChainTimeline）+ escalate findings 路由（metadata.findings →
- *   escalateFindingsBySession，条目级防御投影）+ CR-3① 新 run 重置同点失效。
+ *   done 兜底 finalizeChainTimeline）+ legacy findings retained as factual tool metadata without approvals。
  * - CR-19 全局 reasoning 预算分层保留（清旧终态链文本 → 仍超限丢最旧链；活跃/观察链不降级）。
  * - nodeCatalog 对拍 gate（键集 === CHAIN_NODE_ORDER）。
  */
@@ -29,7 +28,12 @@ vi.mock('../src/shared/api/agent', async (importOriginal) => {
   return { ...original, ...apiMocks };
 });
 
-import { handleAgentStreamEvent, __clearAgentEventTracks, type AgentDispatchState, type AgentStreamWireEvent } from '../src/shared/store/agentEvents';
+import {
+  handleAgentStreamEvent,
+  __clearAgentEventTracks,
+  type AgentDispatchState,
+  type AgentStreamWireEvent,
+} from '../src/shared/store/agentEvents';
 import {
   __clearChainTimelineState,
   applyTimelineArtifact,
@@ -45,6 +49,7 @@ import {
   type TimelineNodeEntry,
 } from '../src/shared/store/chainTimeline';
 import {
+  CHAIN_COMPACT_NODE_ORDER,
   CHAIN_RUN_SENTINEL_NODE_ID,
   CHAIN_NODE_ORDER,
   REASONING_TAIL_CAP,
@@ -75,9 +80,13 @@ const useTestStore = create<TestState>()((set) => ({
   chainRunAnchorByProject: {},
   chainTimelineBySession: {},
   escalateFindingsBySession: {},
-  setAgentRunState: (sessionId, patch) => set((s) => ({
-    agentRunStates: { ...s.agentRunStates, [sessionId]: { sessionId, phase: patch.phase ?? 'idle', updatedAt: Date.now() } },
-  })),
+  setAgentRunState: (sessionId, patch) =>
+    set((s) => ({
+      agentRunStates: {
+        ...s.agentRunStates,
+        [sessionId]: { sessionId, phase: patch.phase ?? 'idle', updatedAt: Date.now() },
+      },
+    })),
   setPendingToolConfirm: () => {},
   pushPendingDiff: () => {},
   setPausedReview: () => {},
@@ -113,10 +122,20 @@ function runStateOf(sid: string, status: ChainRunStatus): ChainRunState {
 
 /** seed 链运行态（paused 窗口跳过 / 终态边界判定的 peer 面——时间线只读它判 paused）。 */
 function seedRun(sid = 'sess-a', status: ChainRunStatus = 'running'): void {
-  useTestStore.setState((s) => ({ chainRunBySession: { ...s.chainRunBySession, [sid]: runStateOf(sid, status) } }));
+  useTestStore.setState((s) => ({
+    chainRunBySession: { ...s.chainRunBySession, [sid]: runStateOf(sid, status) },
+  }));
 }
 
-function reasoningDelta(over: Partial<{ nodeId: string; messageId: string; delta: string; seq: number; phase?: string }> = {}) {
+function reasoningDelta(
+  over: Partial<{
+    nodeId: string;
+    messageId: string;
+    delta: string;
+    seq: number;
+    phase?: string;
+  }> = {},
+) {
   return {
     nodeId: over.nodeId ?? 'brief-reviewer-node',
     role: 'brief-reviewer-agent',
@@ -128,7 +147,9 @@ function reasoningDelta(over: Partial<{ nodeId: string; messageId: string; delta
   };
 }
 
-function textDelta(over: Partial<{ nodeId: string; messageId: string; delta: string; seq: number }> = {}) {
+function textDelta(
+  over: Partial<{ nodeId: string; messageId: string; delta: string; seq: number }> = {},
+) {
   return {
     nodeId: over.nodeId ?? 'draft-writer-agent',
     role: 'draft-writer-agent',
@@ -148,7 +169,13 @@ function artifactOf(nodeId: string, summary: ChainNodeArtifactSummary, seq = -1)
 }
 
 function toolOf(nodeId: string, toolName: string) {
-  return { nodeId, toolName, inputSummary: `{"q":"${toolName}"}`, status: 'ok' as const, ...(toolName === 'with-count' ? { resultCount: 12 } : {}) };
+  return {
+    nodeId,
+    toolName,
+    inputSummary: `{"q":"${toolName}"}`,
+    status: 'ok' as const,
+    ...(toolName === 'with-count' ? { resultCount: 12 } : {}),
+  };
 }
 
 function ev(event: AgentStreamEvent, sessionId = 'sess-a'): AgentStreamWireEvent {
@@ -179,10 +206,18 @@ afterEach(() => {
 
 describe('append-only 累积（同 nodeId 多 attempt）', () => {
   it('环重跑：artifact→done×2 圈各持 entry（seq 同 run 不变——不作 attempt 锚）；第二圈 tool 归第二圈 entry', () => {
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('route-agent', { kind: 'line', line: '第1圈判决' }, 2));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('route-agent', { kind: 'line', line: '第1圈判决' }, 2),
+    );
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('route-agent', 'done'));
     // 环回圈：同 nodeId 重跑（seq 不变——同 run 内环重跑）。
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('route-agent', { kind: 'line', line: '第2圈判决' }, 2));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('route-agent', { kind: 'line', line: '第2圈判决' }, 2),
+    );
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('route-agent', 'done'));
 
     expect(entries()).toHaveLength(2);
@@ -192,14 +227,26 @@ describe('append-only 累积（同 nodeId 多 attempt）', () => {
   });
 
   it('同 attempt 覆写重发（through verdict）取末帧：无 done 间隔的第二次 artifact 覆写 summary', () => {
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('route-agent', { kind: 'line', line: 'v1' }));
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('route-agent', { kind: 'line', line: 'v2（覆写）' }));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('route-agent', { kind: 'line', line: 'v1' }),
+    );
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('route-agent', { kind: 'line', line: 'v2（覆写）' }),
+    );
     expect(entries()).toHaveLength(1);
     expect(entries()[0].summary).toEqual({ kind: 'line', line: 'v2（覆写）' });
   });
 
   it('resume done 帧重放 absorb：closed entry 后重放 done 不建重复 entry（累积无洞契约）', () => {
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('brief-compiler-node', { kind: 'brief-card', brief: {} }));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('brief-compiler-node', { kind: 'brief-card', brief: {} }),
+    );
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('brief-compiler-node', 'done'));
     // resume 后的前缀 done 帧重放（artifact 帧不重放）。
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('brief-compiler-node', 'done'));
@@ -214,8 +261,16 @@ describe('append-only 累积（同 nodeId 多 attempt）', () => {
   });
 
   it('error/blocked 终态映射', () => {
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('world-extractor-physical', 'error'));
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('emotion-verify-node', { kind: 'line', line: 'x' }));
+    applyTimelineNodeDone(
+      useTestStore,
+      'sess-a',
+      chainNodeDone('world-extractor-physical', 'error'),
+    );
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('emotion-verify-node', { kind: 'line', line: 'x' }),
+    );
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('emotion-verify-node', 'blocked'));
     expect(entries()[0].status).toBe('error');
     expect(entries()[1].status).toBe('blocked');
@@ -224,11 +279,18 @@ describe('append-only 累积（同 nodeId 多 attempt）', () => {
 
 describe('tool 累积（调查层）', () => {
   it('tool 事件累积进当前 attempt entry；环重跑后归新 entry；resultCount 透传', () => {
-    applyTimelineTool(useTestStore, 'sess-a', { ...toolOf('draft-writer-agent', 'query_story'), resultCount: 12 });
+    applyTimelineTool(useTestStore, 'sess-a', {
+      ...toolOf('draft-writer-agent', 'query_story'),
+      resultCount: 12,
+    });
     applyTimelineTool(useTestStore, 'sess-a', toolOf('draft-writer-agent', 'web_search'));
     expect(entries()).toHaveLength(1);
     expect(entries()[0].tools).toHaveLength(2);
-    expect(entries()[0].tools[0]).toMatchObject({ toolName: 'query_story', resultCount: 12, status: 'ok' });
+    expect(entries()[0].tools[0]).toMatchObject({
+      toolName: 'query_story',
+      resultCount: 12,
+      status: 'ok',
+    });
     expect(entries()[0].tools[1].resultCount).toBeUndefined();
 
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('draft-writer-agent', 'done'));
@@ -245,8 +307,16 @@ describe('tool 累积（调查层）', () => {
 
 describe('新 run 重置与终态保留', () => {
   it('哨兵终态：runEnded 标记 + entries 保留（回看）；finalizeChainTimeline 兜底同款', () => {
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('brief-compiler-node', { kind: 'brief-card', brief: {} }));
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('brief-compiler-node', { kind: 'brief-card', brief: {} }),
+    );
+    applyTimelineNodeDone(
+      useTestStore,
+      'sess-a',
+      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'),
+    );
     expect(tl()?.runEnded).toBe(true);
     expect(entries()).toHaveLength(1); // 终态保留
 
@@ -257,28 +327,60 @@ describe('新 run 重置与终态保留', () => {
   });
 
   it('终态后首条链事件（artifact）= 新 run：entries 重置从头累积', () => {
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('brief-compiler-node', { kind: 'brief-card', brief: { a: 1 } }));
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'));
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('brief-compiler-node', { kind: 'brief-card', brief: { b: 2 } }));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('brief-compiler-node', { kind: 'brief-card', brief: { a: 1 } }),
+    );
+    applyTimelineNodeDone(
+      useTestStore,
+      'sess-a',
+      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'),
+    );
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('brief-compiler-node', { kind: 'brief-card', brief: { b: 2 } }),
+    );
     expect(entries()).toHaveLength(1);
     expect(entries()[0].summary).toEqual({ kind: 'brief-card', brief: { b: 2 } });
     expect(tl()?.runEnded).toBeUndefined(); // 重置消费终态记忆
   });
 
   it('text delta 也参与新 run 边界判定（但不积累——正文流 streamText 单源）', () => {
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('brief-compiler-node', { kind: 'line', line: '旧' }));
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'aborted'));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('brief-compiler-node', { kind: 'line', line: '旧' }),
+    );
+    applyTimelineNodeDone(
+      useTestStore,
+      'sess-a',
+      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'aborted'),
+    );
     applyTimelineChainDelta(useTestStore, 'sess-a', textDelta({ delta: '新 run 首帧' }));
     expect(entries()).toHaveLength(0); // 重置发生，text 不积累
   });
 
   it('哨兵 paused 非终态：不标 runEnded——resume 续同链跨 pause/resume 累积无洞', () => {
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r1', delta: '改稿前思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r1', delta: '改稿前思考' }),
+    );
     vi.advanceTimersByTime(250);
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'paused'));
+    applyTimelineNodeDone(
+      useTestStore,
+      'sess-a',
+      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'paused'),
+    );
     expect(tl()?.runEnded).toBeUndefined();
     // resume：同节点新轮思考 + node-done 收口。
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r2', delta: '改稿后思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r2', delta: '改稿后思考' }),
+    );
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('brief-reviewer-node', 'done'));
     expect(entries()).toHaveLength(1);
     expect(entries()[0].reasoning.map((s) => s.text)).toEqual(['改稿前思考', '改稿后思考']);
@@ -286,13 +388,29 @@ describe('新 run 重置与终态保留', () => {
   });
 
   it('reasoning-first 新 run 不被反复重置（终态记忆自持——peer chainRunBySession 仍终态时旧实现会反复 wipe）', () => {
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('brief-compiler-node', { kind: 'line', line: '旧 run' }));
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'));
+    applyTimelineArtifact(
+      useTestStore,
+      'sess-a',
+      artifactOf('brief-compiler-node', { kind: 'line', line: '旧 run' }),
+    );
+    applyTimelineNodeDone(
+      useTestStore,
+      'sess-a',
+      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'),
+    );
     // 注意：不 seed 新 run 的 chainRunBySession（reasoning 车道不翻 run 态——正是边界记忆
     // 必须自持的原因：读 peer status 会在第二条 delta 时再次误判终态反复重置）。
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ nodeId: 'brief-reviewer-node', messageId: 'r1', delta: '第一段' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ nodeId: 'brief-reviewer-node', messageId: 'r1', delta: '第一段' }),
+    );
     vi.advanceTimersByTime(250);
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ nodeId: 'brief-reviewer-node', messageId: 'r2', delta: '第二段' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ nodeId: 'brief-reviewer-node', messageId: 'r2', delta: '第二段' }),
+    );
     vi.advanceTimersByTime(250);
     const entry = entries().find((e) => e.nodeId === 'brief-reviewer-node');
     expect(entry?.reasoning.map((s) => s.text)).toEqual(['第一段', '第二段']); // 第一段没被第二条 delta 的假重置抹掉
@@ -305,9 +423,21 @@ describe('新 run 重置与终态保留', () => {
 
 describe('reasoning 分段与双 cap', () => {
   it('messageId 换轮分段 + phase 透传', () => {
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r1', phase: 'research', delta: '调查思考' }));
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r1', phase: 'research', delta: '（续）' }));
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r2', phase: 'writing', delta: '写作思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r1', phase: 'research', delta: '调查思考' }),
+    );
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r1', phase: 'research', delta: '（续）' }),
+    );
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r2', phase: 'writing', delta: '写作思考' }),
+    );
     vi.advanceTimersByTime(250);
     expect(entries()).toHaveLength(1);
     expect(entries()[0].reasoning).toEqual([
@@ -317,7 +447,11 @@ describe('reasoning 分段与双 cap', () => {
   });
 
   it('per-segment cap = REASONING_TAIL_CAP 数值复用（保尾弃头）', () => {
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ delta: 'A'.repeat(REASONING_TAIL_CAP + 5000) }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ delta: 'A'.repeat(REASONING_TAIL_CAP + 5000) }),
+    );
     applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ delta: 'B' }));
     vi.advanceTimersByTime(250);
     const seg = entries()[0]?.reasoning[0];
@@ -328,7 +462,11 @@ describe('reasoning 分段与双 cap', () => {
   it('会话总量 cap：超 SESSION_REASONING_TOTAL_CAP 丢最旧 segment（LRU）', () => {
     // 14 段 × 20K = 280K > 256K——最旧 1 段被丢（260K ≤ cap）。
     for (let i = 1; i <= 14; i++) {
-      applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: `r${i}`, delta: `${i % 10}`.repeat(REASONING_TAIL_CAP) }));
+      applyTimelineChainDelta(
+        useTestStore,
+        'sess-a',
+        reasoningDelta({ messageId: `r${i}`, delta: `${i % 10}`.repeat(REASONING_TAIL_CAP) }),
+      );
     }
     vi.advanceTimersByTime(250);
     const segs = entries()[0]?.reasoning ?? [];
@@ -340,15 +478,27 @@ describe('reasoning 分段与双 cap', () => {
 
   it('paused 窗口跳过（CR-21 口径）：run paused 期间 reasoning 不积累；resume 后照常', () => {
     seedRun('sess-a', 'running');
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r1', delta: 'pause 前思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r1', delta: 'pause 前思考' }),
+    );
     vi.advanceTimersByTime(250);
     seedRun('sess-a', 'paused');
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r2', delta: '审阅等待期尾帧（丢弃）' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r2', delta: '审阅等待期尾帧（丢弃）' }),
+    );
     vi.advanceTimersByTime(500);
     expect(entries()[0]?.reasoning.map((s) => s.text)).toEqual(['pause 前思考']);
     // resume（peer 翻 running）后照常入缓冲。
     seedRun('sess-a', 'running');
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r2', delta: '新轮思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r2', delta: '新轮思考' }),
+    );
     vi.advanceTimersByTime(250);
     expect(entries()[0]?.reasoning.map((s) => s.text)).toEqual(['pause 前思考', '新轮思考']);
   });
@@ -372,17 +522,29 @@ describe('节流 flush 与清理', () => {
   });
 
   it('node-done 命中流节点：pending 尾巴 force 落（未到 flush 窗不丢 ≤250ms 尾巴）', () => {
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ nodeId: 'brief-reviewer-node', delta: '末窗思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ nodeId: 'brief-reviewer-node', delta: '末窗思考' }),
+    );
     applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('brief-reviewer-node', 'done'));
     expect(entries()[0]?.reasoning[0]?.text).toBe('末窗思考');
   });
 
   it('哨兵终态帧：pending 尾巴 force 落 + 清缓冲（跨 run 不泄漏）', () => {
     applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ delta: '终局思考' }));
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'));
+    applyTimelineNodeDone(
+      useTestStore,
+      'sess-a',
+      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'),
+    );
     expect(entries()[0]?.reasoning[0]?.text).toBe('终局思考');
     // 新 run 的 reasoning 不受旧 pending 影响（已清——同 messageId 也从空段另起）。
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ nodeId: 'brief-reviewer-node', delta: '新 run 思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ nodeId: 'brief-reviewer-node', delta: '新 run 思考' }),
+    );
     vi.advanceTimersByTime(250);
     expect(entries()).toHaveLength(1);
     expect(entries()[0]?.reasoning[0]?.text).toBe('新 run 思考');
@@ -403,7 +565,11 @@ describe('节流 flush 与清理', () => {
     expect(tl()?.runEnded).toBeUndefined();
     // resume：peer 翻 running 后续事件照常累积（无重置 wiping；paused 窗口跳过是另一语义）。
     seedRun('sess-a', 'running');
-    applyTimelineChainDelta(useTestStore, 'sess-a', reasoningDelta({ messageId: 'r2', delta: 'resume 后思考' }));
+    applyTimelineChainDelta(
+      useTestStore,
+      'sess-a',
+      reasoningDelta({ messageId: 'r2', delta: 'resume 后思考' }),
+    );
     vi.advanceTimersByTime(250);
     expect(entries()[0]?.reasoning.map((s) => s.text)).toEqual(['pause 前思考', 'resume 后思考']);
   });
@@ -420,9 +586,17 @@ describe('节流 flush 与清理', () => {
       chainRunBySession: {},
     }));
     applyTimelineChainDelta(bareStore, 'sess-a', reasoningDelta({ delta: 'x' }));
-    applyTimelineArtifact(bareStore, 'sess-a', artifactOf('route-agent', { kind: 'line', line: 'x' }));
+    applyTimelineArtifact(
+      bareStore,
+      'sess-a',
+      artifactOf('route-agent', { kind: 'line', line: 'x' }),
+    );
     applyTimelineTool(bareStore, 'sess-a', toolOf('draft-writer-agent', 'query_story'));
-    applyTimelineNodeDone(bareStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'));
+    applyTimelineNodeDone(
+      bareStore,
+      'sess-a',
+      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed'),
+    );
     finalizeChainTimeline(bareStore, 'sess-a');
     expect(Object.keys(bareStore.getState())).toEqual(['chainRunBySession']);
   });
@@ -435,23 +609,53 @@ describe('节流 flush 与清理', () => {
 
 describe('dispatcher 接线（handleAgentStreamEvent 集成）', () => {
   it('chain-node-artifact / chain-tool 事件 → timeline 写入（首个消费者接线）+ 项目锚登记', () => {
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'chain-tool',
-      data: { nodeId: 'draft-writer-agent', toolName: 'query_story', inputSummary: '{"query":"林昭"}', resultCount: 12, status: 'ok' },
-    }));
-    handleAgentStreamEvent(useTestStore, ev({
-      type: 'chain-node-artifact',
-      data: { nodeId: 'route-agent', role: 'route-agent', seq: -1, summary: { kind: 'route-decision', decision: 'accept_as_truth', reason: '质量达标' } },
-    }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'chain-tool',
+        data: {
+          nodeId: 'draft-writer-agent',
+          toolName: 'query_story',
+          inputSummary: '{"query":"林昭"}',
+          resultCount: 12,
+          status: 'ok',
+        },
+      }),
+    );
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'chain-node-artifact',
+        data: {
+          nodeId: 'route-agent',
+          role: 'route-agent',
+          seq: -1,
+          summary: { kind: 'route-decision', decision: 'accept_as_truth', reason: '质量达标' },
+        },
+      }),
+    );
     expect(entries()).toHaveLength(2);
     expect(entries()[0].tools[0]).toMatchObject({ toolName: 'query_story', resultCount: 12 });
-    expect(entries()[1].summary).toEqual({ kind: 'route-decision', decision: 'accept_as_truth', reason: '质量达标' });
+    expect(entries()[1].summary).toEqual({
+      kind: 'route-decision',
+      decision: 'accept_as_truth',
+      reason: '质量达标',
+    });
     expect(useTestStore.getState().chainRunAnchorByProject?.['/proj-a']).toBe('sess-a');
   });
 
   it('chain-delta 双写：reasoning 通道喂时间线（text 不喂）；chainRunBySession 正文车道零扰动', () => {
-    handleAgentStreamEvent(useTestStore, ev({ type: 'chain-delta', data: reasoningDelta({ nodeId: 'brief-reviewer-node', delta: '规划思考' }) }));
-    handleAgentStreamEvent(useTestStore, ev({ type: 'chain-delta', data: textDelta({ delta: '正文' }) }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'chain-delta',
+        data: reasoningDelta({ nodeId: 'brief-reviewer-node', delta: '规划思考' }),
+      }),
+    );
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({ type: 'chain-delta', data: textDelta({ delta: '正文' }) }),
+    );
     vi.advanceTimersByTime(250);
     const timelineEntry = entries().find((e) => e.nodeId === 'brief-reviewer-node');
     expect(timelineEntry?.reasoning[0]?.text).toBe('规划思考');
@@ -464,15 +668,30 @@ describe('dispatcher 接线（handleAgentStreamEvent 集成）', () => {
   });
 
   it('chain-node-done 双写：attempt 收口 + 哨兵终态 runEnded', () => {
-    handleAgentStreamEvent(useTestStore, ev({ type: 'chain-node-artifact', data: artifactOf('brief-compiler-node', { kind: 'brief-card', brief: {} }) }));
-    handleAgentStreamEvent(useTestStore, ev({ type: 'chain-node-done', data: chainNodeDone('brief-compiler-node', 'done') }));
-    handleAgentStreamEvent(useTestStore, ev({ type: 'chain-node-done', data: chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed') }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({
+        type: 'chain-node-artifact',
+        data: artifactOf('brief-compiler-node', { kind: 'brief-card', brief: {} }),
+      }),
+    );
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({ type: 'chain-node-done', data: chainNodeDone('brief-compiler-node', 'done') }),
+    );
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({ type: 'chain-node-done', data: chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'completed') }),
+    );
     expect(entries()[0].status).toBe('done');
     expect(tl()?.runEnded).toBe(true);
   });
 
   it('done 兜底（leader turn 结束、链无哨兵）→ finalizeChainTimeline 接线：runEnded + pending 落', () => {
-    handleAgentStreamEvent(useTestStore, ev({ type: 'chain-delta', data: reasoningDelta({ delta: '兜底前思考' }) }));
+    handleAgentStreamEvent(
+      useTestStore,
+      ev({ type: 'chain-delta', data: reasoningDelta({ delta: '兜底前思考' }) }),
+    );
     handleAgentStreamEvent(useTestStore, ev({ type: 'done', data: { status: 'completed' } }));
     expect(tl()?.runEnded).toBe(true);
     expect(entries()[0]?.reasoning[0]?.text).toBe('兜底前思考');
@@ -483,115 +702,85 @@ describe('dispatcher 接线（handleAgentStreamEvent 集成）', () => {
 // escalate findings 路由（design §2.2/F5——metadata.findings → escalateFindingsBySession）
 // ════════════════════════════════════════════════════════════════════════════
 
-describe('escalate findings 路由', () => {
+describe('legacy escalate findings stay factual after approval retirement', () => {
+  beforeEach(() => {
+    useTestStore.setState({ agentMessages: [] });
+  });
   function toolEventWithMetadata(metadata: unknown, sessionId = 'sess-a') {
-    return ev({ type: 'tool', data: { id: `t-${Math.random()}`, results: [{ toolName: 'write_chapter', output: '', metadata }] } }, sessionId);
+    return ev(
+      {
+        type: 'tool',
+        data: {
+          id: `t-${sessionId}`,
+          results: [{ toolName: 'write_chapter', output: 'Original output', metadata }],
+        },
+      },
+      sessionId,
+    );
   }
 
-  it('metadata.findings（reader-audit）→ escalateFindingsBySession[sid] 写入（活跃 + 后台会话都写）', () => {
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
+  it.each(['reader-audit', 'plan-review'])(
+    'keeps %s findings in original tool metadata without staging a decision',
+    (source) => {
+      const metadata = {
+        findings: {
+          source,
+          route: 'escalate',
+          chapterId: 'ch-003',
+          items: [
+            {
+              severity: 'block',
+              quote: 'Original',
+              location: 'paragraph 2',
+              explanation: 'Original finding',
+            },
+          ],
+        },
+      };
+      handleAgentStreamEvent(useTestStore, toolEventWithMetadata(metadata));
+      expect(useTestStore.getState().escalateFindingsBySession).toEqual({});
+      expect(useTestStore.getState().agentMessages[0]?.toolResults?.[0]?.metadata).toBe(metadata);
+      handleAgentStreamEvent(useTestStore, toolEventWithMetadata(metadata, 'sess-b'));
+      expect(useTestStore.getState().escalateFindingsBySession).toEqual({});
+      expect(useTestStore.getState().agentMessages).toHaveLength(1);
+    },
+  );
+
+  it('does not sanitize or replace historical raw findings with a newer proposed action', () => {
+    const original = {
       findings: {
         source: 'reader-audit',
         route: 'escalate_user',
-        chapterId: 'ch-003',
         items: [
-          { severity: 'block', quote: '「他知道真相」', location: '第2段', explanation: '信息差违规：读者尚未获知' },
-          { severity: 'warn', quote: '「她冷笑」', location: '第5段', explanation: 'OOC 偏离锚点', subClass: '角色一致性', attribution: 'execution_gap' },
+          null,
+          'raw legacy data',
+          { severity: 'warn', quote: 'Old', location: 'line 1', explanation: 'Old finding' },
         ],
       },
-    }));
-    // 后台会话（≠ 视图会话）照写——键控，切回再现。
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: { source: 'plan-review', route: 'escalate', items: [{ severity: 'warn', quote: 'q', location: 'l', explanation: 'e' }] },
-    }, 'sess-b'));
-
-    const active = useTestStore.getState().escalateFindingsBySession['sess-a'];
-    expect(active).toMatchObject({ source: 'reader-audit', route: 'escalate_user', chapterId: 'ch-003' });
-    expect(active?.items).toHaveLength(2);
-    expect(active?.items[1]).toMatchObject({ subClass: '角色一致性', attribution: 'execution_gap' });
-    expect(useTestStore.getState().escalateFindingsBySession['sess-b']).toMatchObject({ source: 'plan-review', route: 'escalate' });
+    };
+    handleAgentStreamEvent(useTestStore, toolEventWithMetadata(original));
+    const next = { findings: { source: 'reader-audit', route: 'auto_revise', items: [] } };
+    handleAgentStreamEvent(useTestStore, toolEventWithMetadata(next));
+    expect(
+      useTestStore.getState().agentMessages.map((message) => message.toolResults?.[0]?.metadata),
+    ).toEqual([original, next]);
+    expect(useTestStore.getState().escalateFindingsBySession).toEqual({});
   });
 
-  it('条目级防御投影：info severity / 缺 grounding / 非对象条目单独丢，好条目保留；items 空数组仍写（已审核锚点）', () => {
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: {
-        source: 'reader-audit',
-        route: 'escalate_user',
-        items: [
-          { severity: 'info', quote: 'q', location: 'l', explanation: 'e' }, // info 噪声丢
-          { severity: 'block', quote: '', location: 'l', explanation: 'e' }, // 缺 quote 丢
-          { severity: 'block', quote: 'q', location: 'l' }, // 缺 explanation 丢
-          'garbage', // 非对象丢
-          null, // 非对象丢
-          { severity: 'warn', quote: 'q2', location: 'l2', explanation: 'e2', attribution: 'bogus' }, // 枚举外 attribution 丢（条目保留）
-        ],
-      },
-    }));
-    const entry = useTestStore.getState().escalateFindingsBySession['sess-a'];
-    expect(entry?.items).toHaveLength(1);
-    expect(entry?.items[0]).toEqual({ severity: 'warn', quote: 'q2', location: 'l2', explanation: 'e2' });
-
-    // 空items（已审核锚点语义）。
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: { source: 'reader-audit', route: 'escalate_user', chapterId: 'ch-009', items: [] },
-    }));
-    expect(useTestStore.getState().escalateFindingsBySession['sess-a']?.items).toEqual([]);
-    expect(useTestStore.getState().escalateFindingsBySession['sess-a']?.chapterId).toBe('ch-009');
+  it('does not overwrite an existing renderer-only findings payload when another result arrives', () => {
+    const retained = { source: 'reader-audit' as const, at: 1, items: [] };
+    useTestStore.setState({ escalateFindingsBySession: { 'sess-a': retained } });
+    handleAgentStreamEvent(
+      useTestStore,
+      toolEventWithMetadata({ findings: { source: 'reader-audit', route: 'new', items: [] } }),
+    );
+    expect(useTestStore.getState().escalateFindingsBySession['sess-a']).toBe(retained);
   });
 
-  it('非法 source / items 非数组 / 无 findings 字段 → 不写（键保持原值）', () => {
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: { source: 'reader-audit', route: 'r', items: [{ severity: 'block', quote: 'q', location: 'l', explanation: 'e' }] },
-    }));
-    const before = useTestStore.getState().escalateFindingsBySession['sess-a'];
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({ findings: { source: 'bogus', route: 'r', items: [] } }));
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({ findings: { source: 'reader-audit', route: 'r', items: 'not-array' } }));
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({ type: 'field_patch', field: 'outline', data: {} }));
-    expect(useTestStore.getState().escalateFindingsBySession['sess-a']).toBe(before);
-  });
-
-  it('redo 后重发 findings → replace 语义（最新帧胜）', () => {
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: { source: 'reader-audit', route: 'escalate_user', items: [{ severity: 'block', quote: '旧', location: 'l', explanation: 'e' }] },
-    }));
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: { source: 'reader-audit', route: 'auto_revise', items: [{ severity: 'warn', quote: '新', location: 'l', explanation: 'e' }] },
-    }));
-    const entry = useTestStore.getState().escalateFindingsBySession['sess-a'];
-    expect(entry?.route).toBe('auto_revise');
-    expect(entry?.items[0]?.quote).toBe('新');
-  });
-
-  it('projectEscalateFindingItems：非数组输入 → 空数组（resume fallback 路径防御）', () => {
+  it('keeps the pure historical projection guard available for callers that inspect raw data', () => {
     expect(projectEscalateFindingItems(undefined)).toEqual([]);
     expect(projectEscalateFindingItems('x')).toEqual([]);
     expect(projectEscalateFindingItems([{}])).toEqual([]);
-  });
-
-  it('CR-3①：新 run 首条链事件重置时间线时同点清 escalateFindingsBySession[sid]（跨 run 裁决卡残留失效）', () => {
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: { source: 'reader-audit', route: 'escalate_user', items: [{ severity: 'block', quote: 'q', location: 'l', explanation: 'e' }] },
-    }));
-    // run 1：有时间线条目 + 终态（runEnded 标记只在既有时间线上写）。
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('route-agent', { kind: 'line', line: 'run1 判决' }));
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'aborted'));
-    expect(useTestStore.getState().escalateFindingsBySession['sess-a']).toBeDefined();
-    expect(tl()?.runEnded).toBe(true);
-
-    // 下一 run 首条链事件：时间线重置 + escalate 键同点失效（跨 run 残留的裁决卡不再渲染）。
-    applyTimelineArtifact(useTestStore, 'sess-a', artifactOf('brief-compiler-node', { kind: 'brief-card', brief: {} }));
-    expect(useTestStore.getState().escalateFindingsBySession['sess-a']).toBeUndefined();
-    expect(tl()?.runEnded).toBeUndefined();
-    expect(entries()).toHaveLength(1);
-  });
-
-  it('CR-3①：run 未到终态（无 runEnded）期间链事件不清 escalate 键（未消费不清）', () => {
-    handleAgentStreamEvent(useTestStore, toolEventWithMetadata({
-      findings: { source: 'reader-audit', route: 'escalate_user', items: [] },
-    }));
-    // 同 run 内继续有链事件（无哨兵终态）——键保持（裁决卡仍有效）。
-    applyTimelineTool(useTestStore, 'sess-a', toolOf('draft-writer-agent', 'query_story'));
-    expect(useTestStore.getState().escalateFindingsBySession['sess-a']).toBeDefined();
   });
 });
 
@@ -600,25 +789,32 @@ describe('escalate findings 路由', () => {
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('nodeCatalog 对拍 gate', () => {
-  it('键集 === CHAIN_NODE_ORDER（agent 侧改链序 / 本表漏节点即红）', () => {
-    expect(Object.keys(CHAIN_NODE_CATALOG).sort()).toEqual([...CHAIN_NODE_ORDER].sort());
-    expect(Object.keys(CHAIN_NODE_CATALOG)).toHaveLength(23);
+  it('键集 === CHAIN_NODE_ORDER ∪ CHAIN_COMPACT_NODE_ORDER（完整链/精简链任一改序或漏节点即红）', () => {
+    const expectedCatalogIds = [
+      ...new Set([...CHAIN_NODE_ORDER, ...CHAIN_COMPACT_NODE_ORDER]),
+    ].sort();
+    expect(Object.keys(CHAIN_NODE_CATALOG).sort()).toEqual(expectedCatalogIds);
+    expect(CHAIN_NODE_ORDER).toHaveLength(23);
+    expect(CHAIN_COMPACT_NODE_ORDER).toHaveLength(11);
+    expect(Object.keys(CHAIN_NODE_CATALOG)).toHaveLength(25);
   });
 
-  it('档位分布：writer 唯一（draft-writer）/ quick 纯代码 8 位 / analysis 14 位（design §3 归档表）', () => {
+  it('档位分布：writer 唯一（draft-writer）/ quick 纯代码 9 位 / analysis 15 位（含精简写后 2 节点）', () => {
     const tiers = Object.values(CHAIN_NODE_CATALOG).map((e) => e.tier);
     expect(tiers.filter((t) => t === 'writer')).toEqual(['writer']);
-    expect(tiers.filter((t) => t === 'quick')).toHaveLength(8);
-    expect(tiers.filter((t) => t === 'analysis')).toHaveLength(14);
+    expect(tiers.filter((t) => t === 'quick')).toHaveLength(9);
+    expect(tiers.filter((t) => t === 'analysis')).toHaveLength(15);
     expect(CHAIN_NODE_CATALOG['brief-compiler-node']?.tier).toBe('quick'); // 纯代码编译器
     expect(CHAIN_NODE_CATALOG['draft-writer-agent']?.tier).toBe('writer');
+    expect(CHAIN_NODE_CATALOG['post-write-extract']?.tier).toBe('analysis');
+    expect(CHAIN_NODE_CATALOG['post-write-settle']?.tier).toBe('quick');
   });
 
-  it('段分布：plan 2 / loop 7 / extract 14；i18nKey 形态 chain.node.<id>', () => {
+  it('段分布：plan 2 / loop 7 / extract 16；i18nKey 形态 chain.node.<id>', () => {
     const segs = Object.values(CHAIN_NODE_CATALOG).map((e) => e.segment);
     expect(segs.filter((s) => s === 'plan')).toHaveLength(2);
     expect(segs.filter((s) => s === 'loop')).toHaveLength(7);
-    expect(segs.filter((s) => s === 'extract')).toHaveLength(14);
+    expect(segs.filter((s) => s === 'extract')).toHaveLength(16);
     for (const [id, entry] of Object.entries(CHAIN_NODE_CATALOG)) {
       expect(entry.i18nKey).toBe(`chain.node.${id}`);
       expect(entry.icon.length).toBeGreaterThan(0);
@@ -635,21 +831,36 @@ describe('nodeCatalog 对拍 gate', () => {
 
 describe('CR-19 全局 reasoning 预算分层保留', () => {
   /** 直 seed 时间线态（绕过 apply 路径——量控按预置态触发，构造不受 per-session cap 干预）。 */
-  function seedTimeline(sid: string, opts: { updatedAt: number; runEnded?: boolean; reasoningChars: number }) {
+  function seedTimeline(
+    sid: string,
+    opts: { updatedAt: number; runEnded?: boolean; reasoningChars: number },
+  ) {
     useTestStore.setState((s) => ({
       chainTimelineBySession: {
         ...s.chainTimelineBySession,
         [sid]: {
           sessionId: sid,
-          entries: [{
-            nodeId: 'brief-compiler-node',
-            seq: 0,
-            status: 'done' as const,
-            tools: [{ nodeId: 'brief-compiler-node', toolName: 'query_story', inputSummary: '{"q":1}', status: 'ok' as const }],
-            summary: { kind: 'line', line: `${sid} 产出` } as ChainNodeArtifactSummary,
-            reasoning: opts.reasoningChars > 0 ? [{ messageId: 'r1', text: 'x'.repeat(opts.reasoningChars) }] : [],
-            at: opts.updatedAt,
-          }],
+          entries: [
+            {
+              nodeId: 'brief-compiler-node',
+              seq: 0,
+              status: 'done' as const,
+              tools: [
+                {
+                  nodeId: 'brief-compiler-node',
+                  toolName: 'query_story',
+                  inputSummary: '{"q":1}',
+                  status: 'ok' as const,
+                },
+              ],
+              summary: { kind: 'line', line: `${sid} 产出` } as ChainNodeArtifactSummary,
+              reasoning:
+                opts.reasoningChars > 0
+                  ? [{ messageId: 'r1', text: 'x'.repeat(opts.reasoningChars) }]
+                  : [],
+              at: opts.updatedAt,
+            },
+          ],
           ...(opts.runEnded ? { runEnded: true } : {}),
           updatedAt: opts.updatedAt,
         },
@@ -659,7 +870,10 @@ describe('CR-19 全局 reasoning 预算分层保留', () => {
 
   const reasoningTotal = (sid: string): number => {
     const t = useTestStore.getState().chainTimelineBySession[sid];
-    return (t?.entries ?? []).reduce((n, e) => n + e.reasoning.reduce((m, seg) => m + seg.text.length, 0), 0);
+    return (t?.entries ?? []).reduce(
+      (n, e) => n + e.reasoning.reduce((m, seg) => m + seg.text.length, 0),
+      0,
+    );
   };
 
   it('超限 → 按终态时间旧→新逐链只清 reasoning 文本（entries/tools/summary 保留），清到限内即止；观察链不降级', () => {
@@ -701,6 +915,8 @@ describe('CR-19 全局 reasoning 预算分层保留', () => {
     applyTimelineTool(useTestStore, 'trigger', toolOf('draft-writer-agent', 'query_story'));
     expect(useTestStore.getState().chainTimelineBySession['small']?.runEnded).toBe(true);
     expect(reasoningTotal('small')).toBe(1000);
-    expect(useTestStore.getState().chainTimelineBySession['small']?.entries[0]?.tools).toHaveLength(1);
+    expect(useTestStore.getState().chainTimelineBySession['small']?.entries[0]?.tools).toHaveLength(
+      1,
+    );
   });
 });

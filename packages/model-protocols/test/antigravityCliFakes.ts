@@ -14,7 +14,12 @@ export interface FakeTimer {
 }
 
 export class FakeAgyProcess implements CliChild {
-  readonly spawnArgs: { executable: string; args: string[]; cwd: string; env?: Record<string, string> };
+  readonly spawnArgs: {
+    executable: string;
+    args: string[];
+    cwd: string;
+    env?: Record<string, string>;
+  };
   writtenLines: string[] = [];
   killed = false;
   stdinEnded = false;
@@ -33,7 +38,12 @@ export class FakeAgyProcess implements CliChild {
   private readonly stderrCbs = new Set<(chunk: string) => void>();
   private readonly exitCbs = new Set<(code: number | null) => void>();
 
-  constructor(spawnArgs: { executable: string; args: string[]; cwd: string; env?: Record<string, string> }) {
+  constructor(spawnArgs: {
+    executable: string;
+    args: string[];
+    cwd: string;
+    env?: Record<string, string>;
+  }) {
     this.spawnArgs = spawnArgs;
   }
 
@@ -108,15 +118,48 @@ export class FakeAgyProcess implements CliChild {
   }
 
   /** 一轮完整成功事件流（init → agent_response ACTIVE/DONE（delta×2，含 DONE 步 usage）→ result）。 */
-  scriptSuccessTurn(response: string, stepUsage: { input: number; output: number; thinking?: number; cache_read?: number }, resultUsage = stepUsage): void {
-    this.emitEvent({ type: 'init', cwd: this.spawnArgs.cwd, tools: [], permission_mode: 'request-review', model: 'gemini-test' });
-    this.emitEvent({ type: 'step_update', step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: response.slice(0, Math.ceil(response.length / 2)) });
+  scriptSuccessTurn(
+    response: string,
+    stepUsage: { input: number; output: number; thinking?: number; cache_read?: number },
+    resultUsage = stepUsage,
+  ): void {
     this.emitEvent({
-      type: 'step_update', step_index: 1, state: 'DONE', step_type: 'agent_response',
-      text_delta: response.slice(Math.ceil(response.length / 2)),
-      usage: { input: stepUsage.input, output: stepUsage.output, thinking: stepUsage.thinking ?? 0, cache_read: stepUsage.cache_read ?? 0, total: stepUsage.input + stepUsage.output },
+      type: 'init',
+      cwd: this.spawnArgs.cwd,
+      tools: [],
+      permission_mode: 'request-review',
+      model: 'gemini-test',
     });
-    this.emitEvent({ type: 'result', conversation_id: 'conv-1', status: 'SUCCESS', response, duration_ms: 1000, num_turns: 1, usage: resultUsage });
+    this.emitEvent({
+      type: 'step_update',
+      step_index: 1,
+      state: 'ACTIVE',
+      step_type: 'agent_response',
+      text_delta: response.slice(0, Math.ceil(response.length / 2)),
+    });
+    this.emitEvent({
+      type: 'step_update',
+      step_index: 1,
+      state: 'DONE',
+      step_type: 'agent_response',
+      text_delta: response.slice(Math.ceil(response.length / 2)),
+      usage: {
+        input: stepUsage.input,
+        output: stepUsage.output,
+        thinking: stepUsage.thinking ?? 0,
+        cache_read: stepUsage.cache_read ?? 0,
+        total: stepUsage.input + stepUsage.output,
+      },
+    });
+    this.emitEvent({
+      type: 'result',
+      conversation_id: 'conv-1',
+      status: 'SUCCESS',
+      response,
+      duration_ms: 1000,
+      num_turns: 1,
+      usage: resultUsage,
+    });
   }
 
   /** 终态为 ERROR 的 result（错误分类表素材）。 */

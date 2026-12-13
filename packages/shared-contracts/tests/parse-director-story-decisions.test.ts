@@ -7,12 +7,29 @@ import { parseDirectorStoryDecisions } from '../src';
 // （CR-4.1-07）+ source 强制 'director'（信任边界）+ 既有 id idempotent 过滤 + relatedEpisodeId 剥离。
 // ─────────────────────────────────────────────────────────────────────────────
 
-const D1 = { id: 'director-betrayal', summary: '女主真背叛', reason: '妹妹被挟持', risk: '铺垫不足弃书', status: 'decided', landingState: '第 5 章起态度转冷' };
-const D2 = { id: 'director-power-cost', summary: '金手指有代价', reason: '无代价则无张力', risk: '读者嫌憋屈', status: 'open', alternatives: ['无代价'] };
+const D1 = {
+  id: 'director-betrayal',
+  summary: '女主真背叛',
+  reason: '妹妹被挟持',
+  risk: '铺垫不足弃书',
+  status: 'decided',
+  landingState: '第 5 章起态度转冷',
+};
+const D2 = {
+  id: 'director-power-cost',
+  summary: '金手指有代价',
+  reason: '无代价则无张力',
+  risk: '读者嫌憋屈',
+  status: 'open',
+  alternatives: ['无代价'],
+};
 
 describe('parseDirectorStoryDecisions（Story 2.6）', () => {
   it('fenced JSON 对象五段同对象：抽 storyDecisions 段', () => {
-    const content = '```json\n{"entries":[],"emotionPoints":[],"storyDecisions":[' + JSON.stringify(D1) + ']}\n```';
+    const content =
+      '```json\n{"entries":[],"emotionPoints":[],"storyDecisions":[' +
+      JSON.stringify(D1) +
+      ']}\n```';
     const r = parseDirectorStoryDecisions(content, new Set());
     expect(r).toHaveLength(1);
     expect(r[0].id).toBe('director-betrayal');

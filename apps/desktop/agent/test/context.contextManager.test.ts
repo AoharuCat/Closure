@@ -64,7 +64,14 @@ describe('contextManager', () => {
   it('provides cache config with pinned content', async () => {
     const messages = makeMessages(5);
     const pinnedContext = [
-      { id: 'p1', type: 'character' as const, label: 'Hero', content: 'A brave knight', priority: 80, createdAt: 1 },
+      {
+        id: 'p1',
+        type: 'character' as const,
+        label: 'Hero',
+        content: 'A brave knight',
+        priority: 80,
+        createdAt: 1,
+      },
     ];
 
     const result = await prepareContext({
@@ -96,5 +103,98 @@ describe('contextManager', () => {
     });
 
     expect(result.cacheConfig.compactedSummary).toContain('chapter 1');
+  });
+
+  describe('Round 22 Micro P1-3: 80% compaction rethrows all abort & fatal control failures', () => {
+    const makeOverflowInput = (
+      generate: ReturnType<typeof vi.fn>,
+      abort = new AbortController().signal,
+    ) => ({
+      systemPrompt: 'System prompt',
+      messages: makeMessages(20, 1000),
+      contextState: {
+        ...createDefaultContextState(),
+        tokenCalibrationRatio: 200.0,
+      },
+      generate,
+      abort,
+    });
+
+    it('rethrows plain Error(name="AbortError") such as createCliAbortError and CodexCancellationError, as well as DOMException AbortError and custom abort reason', async () => {
+      // 1. Plain Error with name === 'AbortError' (mirrors createCliAbortError)
+      const cliAbort = new Error('CLI invocation aborted');
+      cliAbort.name = 'AbortError';
+      await expect(
+        prepareContext(makeOverflowInput(vi.fn().mockRejectedValue(cliAbort))),
+      ).rejects.toBe(cliAbort);
+
+      // 2. Error subclass with readonly name = 'AbortError' (mirrors CodexCancellationError)
+      class FakeCodexCancellationError extends Error {
+        override readonly name = 'AbortError';
+      }
+      const codexCancel = new FakeCodexCancellationError('Codex invocation aborted');
+      await expect(
+        prepareContext(makeOverflowInput(vi.fn().mockRejectedValue(codexCancel))),
+      ).rejects.toBe(codexCancel);
+
+      // 3. DOMException AbortError
+      const domAbort = new DOMException('Operation aborted', 'AbortError');
+      await expect(
+        prepareContext(makeOverflowInput(vi.fn().mockRejectedValue(domAbort))),
+      ).rejects.toBe(domAbort);
+
+      // 4. Live AbortController cancellation with non-DOMException custom reason
+      const ac = new AbortController();
+      const customReason = new Error('author stopped compaction');
+      const liveCancelGenerate = vi.fn(async () => {
+        ac.abort(customReason);
+        return { content: 'must not be accepted' };
+      });
+      await expect(prepareContext(makeOverflowInput(liveCancelGenerate, ac.signal))).rejects.toBe(
+        customReason,
+      );
+    });
+
+    it.each([
+      {
+        label: 'ModelResolutionError',
+        makeErr: () =>
+          Object.assign(new Error('model slot unbound'), { name: 'ModelResolutionError' }),
+      },
+      {
+        label: 'SecretDecryptionError',
+        makeErr: () =>
+          Object.assign(new Error('vault decrypt failed'), { name: 'SecretDecryptionError' }),
+      },
+      {
+        label: 'native-*',
+        makeErr: () => new Error('pi operation: native-operation-source-stale'),
+      },
+      { label: 'run-budget-*', makeErr: () => new Error('run-budget-exceeded') },
+      { label: 'authority-*', makeErr: () => new Error('authority-lost') },
+      {
+        label: 'turn-parent-*',
+        makeErr: () => new Error('pi one-shot: turn-parent-conversation-cancelled'),
+      },
+      {
+        label: 'cli-native-*',
+        makeErr: () => new Error('pi one-shot: cli-native-temperature-unsupported'),
+      },
+    ])(
+      'rethrows fatal control failure ($label) instead of silently proceeding with uncompacted overflowing context',
+      async ({ makeErr }) => {
+        const fatalErr = makeErr();
+        const generate = vi.fn().mockRejectedValue(fatalErr);
+        await expect(prepareContext(makeOverflowInput(generate))).rejects.toBe(fatalErr);
+        expect(generate).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('still falls back gracefully via summarizer segmented/hard-truncation for ordinary transient LLM errors', async () => {
+      const generate = vi.fn().mockRejectedValue(new Error('transient upstream 503'));
+      const result = await prepareContext(makeOverflowInput(generate));
+      expect(result.compactionOccurred).toBe(true);
+      expect(result.compactedCount).toBeGreaterThan(0);
+    });
   });
 });

@@ -26,7 +26,7 @@ vi.mock('../src/skill/discovery', () => ({
 
 /** 从 generate mock 收到的消息流取状态注记（turn 开始 hash 门追加——首轮必发一条）。 */
 function stateNote(messages: SessionMessage[]): SessionMessage | undefined {
-  return messages.find((message) => message.kind === 'session_state_note');
+  return messages.find((message) => message.content.includes('<session_state readonly=\"true\">'));
 }
 
 describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', { timeout: 30_000 }, () => {
@@ -59,7 +59,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
   it('has stale：状态注记含 stale 字段名 + diagnose_impacts 引导 + present_result 指引', async () => {
     writeProjectYaml(['scene_graph', 'asset_cards']);
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
       const note = stateNote(messages);
       // stale 字段名进注记（按 creativeFieldKeys enum 序：asset_cards < scene_graph）。
@@ -90,7 +90,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
     // field_metadata 存在但全 stale=false。
     writeProjectYaml([]);
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
       const note = stateNote(messages);
       expect(note?.content).toContain('均为最新');
@@ -112,7 +112,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
 
   it('degraded（project.yaml 不可读）：状态注记含「暂不可用」graceful 降级提示', async () => {
     // 不写 project.yaml → readFile 失败 → loadStaleFieldsForLeader 返 null → 快照走 undefined 分支。
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
       const note = stateNote(messages);
       expect(note?.content).toContain('stale 状态暂不可用');
@@ -141,7 +141,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
       'utf-8',
     );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
       const note = stateNote(messages);
       expect(note?.content).toContain('均为最新');
@@ -175,7 +175,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
       'utf-8',
     );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
       const note = stateNote(messages);
       expect(note?.content).toContain('world_setting');

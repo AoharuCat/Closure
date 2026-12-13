@@ -31,6 +31,18 @@ describe('registerBuiltinTools — Story 6.5 promise_ledger builtins', () => {
     expect(() => (tool!.parameters as z.ZodType<unknown>).parse({})).not.toThrow();
   });
 
+  it('offers actual-progress for factual payoff questions without treating the plan as actual history', () => {
+    const tool = registry.get('query_promise')!;
+    expect(
+      (tool.parameters as z.ZodType<Record<string, unknown>>).parse({
+        projection: 'actual-progress',
+      }),
+    ).toEqual({ projection: 'actual-progress' });
+    expect(tool.description).toContain('projection:"actual-progress"');
+    expect(tool.description).toContain('计划 beats 不能作实际发生事实');
+    expect(() => (tool.parameters as z.ZodType<unknown>).parse({ projection: 'latest' })).toThrow();
+  });
+
   it('registers promise_ledger_update with bounded actions array (add_promise)', () => {
     const tool = registry.get('promise_ledger_update');
     expect(tool).toBeDefined();

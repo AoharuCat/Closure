@@ -1,36 +1,15 @@
-/**
- * author_profile_update tool handler (Story 8.6 R4, design D5/D6 / §3.1).
- *
- * 作者档案 = `~/.orison/author_profile.md` 自由 markdown（机器级跨项目文件——作者可读可改，
- * D5；**非 creative field**，不进 project.yaml 体系）。leader 在互动中隔几次记一笔作者观察
- * （什么水平/习惯/沟通偏好，短笔记防档案膨胀——档案全文每 turn 注入 leader 系统 prompt）。
- *
- * **append dated entry 不整文件重写**（防覆盖作者手改）：每条 = `## YYYY-MM-DD HH:mm\n<note>\n`
- * （纯本地时间戳，产品代码无 Date 限制问题），永远追加在文件尾部，从不重新生成既有内容。
- *
- * 双档落盘（mirror settingMdHandlers 专用 envelope 分流先例）：
- * - autoApply=true（auto 档 KD1）：直接追加落盘 + 返摘要（appendAuthorProfileNote core）。
- * - autoApply 缺省/false（suggest 默认）：不写盘。返**专用** `{type:'author_profile_patch',
- *   note, before, after, filePath}` envelope（非 field_patch——机器级文件非 creative field，
- *   PatchReviewPanel 装不下，mirror setting_md_patch 专用分流）。UI 专用卡片（词级 diff）→
- *   accept 走专用 IPC `author-profile:apply`（authorProfileIpc.ts）**重新追加当前 note**
- *   （永不落盘 stale after 快照——档案在提议与采纳之间可能被作者手改，重放 note 不会覆写）。
- *
- * Path（mirror craft-kb 目录处理，craftKbPaths.ts）：`os.homedir()`（home 单源，与
- * db/index.ts getDbPath 及 agent / local-bff 侧一致；tests mock node:os 的 homedir 到
- * throwaway home 或用 _setAuthorProfilePathForTest override，真 ~/.orison 永不被测试触碰）。
- * 目录不存在则 mkdir。
- * 路径由 home 派生非 LLM 输入——无穿越面（LLM 只控制 note 文本内容）。
- *
- * autoApply 自审闸门在 agent runLoop（toolPolicy），本 handler 不校验 selfReviewConfirmed
- * （mirror 既有家族）。Handlers NEVER throw。
- */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { homedir } from 'node:os';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+import { createHash } from 'node:crypto';
+import { foldPathForDenyOrKey } from '@closure/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
 import { getLogger } from '../../logger';
 import type { ToolHandler } from './types';
+import { effectApplied } from './effectEvidence';
+import { withProjectLock } from '../../fs/projectWriteLock';
+import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { nativeAuthorProfileSourceMutation } from '../../runtime/nativeChapterSourceReceipt';
 
 let authorProfilePathOverride: string | null = null;
 
@@ -39,11 +18,9 @@ export function _setAuthorProfilePathForTest(filePath: string | null): void {
   authorProfilePathOverride = filePath;
 }
 
-/** 作者档案文件：`~/.orison/author_profile.md`（os.homedir() 派生，见文件头）。 */
+/** 作者档案文件：`<configDir>/author_profile.md`（Win/Mac `~/.closure/author_profile.md`，Linux `$XDG_CONFIG_HOME/closure/author_profile.md`）。 */
 export function getAuthorProfilePath(): string {
-  return (
-    authorProfilePathOverride ?? path.join(homedir(), '.orison', 'author_profile.md')
-  );
+  return authorProfilePathOverride ?? path.join(resolveClosureConfigDir(), 'author_profile.md');
 }
 
 /**
@@ -99,8 +76,17 @@ function entrySeparator(previous: string): string {
 export function sanitizeProfileNoteLines(note: string): string {
   return note
     .split('\n')
-    .map((line) => line.replace(/^(\s*)(#+)/, (_m, ws: string, hashes: string) =>
-      ws + hashes.split('').map((h) => `\\${h}`).join('')))
+    .map((line) =>
+      line.replace(
+        /^(\s*)(#+)/,
+        (_m, ws: string, hashes: string) =>
+          ws +
+          hashes
+            .split('')
+            .map((h) => `\\${h}`)
+            .join(''),
+      ),
+    )
     .join('\n');
 }
 
@@ -111,36 +97,45 @@ function previewTail(lastEntry: string, newEntry: string): string {
 }
 
 /**
- * Persist core（autoApply 路径与 accept IPC `author-profile:apply` 共用，mirror
- * applyAndPersistSettingMd）：mkdir → 读当前 → **追加** dated entry（缺文件 = 合法空起步
+ * Persist core（native auto leaf 与 author Apply 共用）：mkdir → 读当前 → 追加 dated entry（缺文件 = 合法空起步
  * 首条创建）。appendFileSync 真·追加——绝不重写既有内容（防覆盖作者手改）。永不 throw
  * （失败返 `{ok:false, reason}`）。
  */
 export function appendAuthorProfileNote(
   note: string,
   at: Date = new Date(),
-): { ok: true; filePath: string } | { ok: false; reason: string } {
+  beforeWrite?: () => void,
+): { ok: true; filePath: string } | { ok: false; reason: string; effectUncertain?: true } {
   const trimmed = sanitizeProfileNoteLines(note.trim());
-  if (!trimmed) return { ok: false, reason: 'note 为空（纯空白）' };
+  if (!trimmed || trimmed.length > 4000)
+    return { ok: false, reason: 'note 必须是 1–4000 字符的观察笔记' };
 
   const filePath = getAuthorProfilePath();
+  let attempted = false;
   try {
     mkdirSync(path.dirname(filePath), { recursive: true });
     const entry = formatAuthorProfileEntry(trimmed, at);
     if (!existsSync(filePath)) {
+      beforeWrite?.();
+      attempted = true;
       atomicWriteFileSync(filePath, entry, 'utf-8');
       return { ok: true, filePath };
     }
     const read = readAuthorProfileFile(filePath);
     if (!read.ok) {
-      return { ok: false, reason: `无法读取当前档案（${read.reason}）——请检查文件权限，或确认它是常规文件` };
+      return {
+        ok: false,
+        reason: `无法读取当前档案（${read.reason}）——请检查文件权限，或确认它是常规文件`,
+      };
     }
+    beforeWrite?.();
+    attempted = true;
     appendFileSync(filePath, `${entrySeparator(read.content ?? '')}${entry}`, 'utf-8');
     return { ok: true, filePath };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     getLogger().warn({ err: reason, filePath }, '[author_profile] append failed');
-    return { ok: false, reason };
+    return { ok: false, reason, ...(attempted ? { effectUncertain: true as const } : {}) };
   }
 }
 
@@ -148,13 +143,18 @@ export function appendAuthorProfileNote(
  * author_profile_update：把一条作者观察追加进作者档案（dated entry，append-only）。
  * suggest 档输出说人话：默认会先呈现给作者，由作者决定是否采纳。
  */
-export const authorProfileUpdateHandler: ToolHandler = async ({ params }) => {
-  // CR-008 mirror：params null/undefined 头部归一守卫（never-throws 契约）。
+export const authorProfileUpdateHandler: ToolHandler = async ({
+  params,
+  projectDir,
+  sessionId,
+  nativeTurnReference,
+  abort,
+}) => {
   const p = (params ?? {}) as { note?: unknown; autoApply?: unknown };
   const autoApply = p.autoApply === true;
   const note = typeof p.note === 'string' ? p.note.trim() : '';
 
-  if (!note) {
+  if (!note || sanitizeProfileNoteLines(note).length > 4000) {
     return {
       title: 'author_profile_update',
       output:
@@ -162,27 +162,206 @@ export const authorProfileUpdateHandler: ToolHandler = async ({ params }) => {
     };
   }
 
-  // ── autoApply 路径：直接追加落盘 ──
+  // The HOME exclusion encloses queued admission, append and durable settlement.
   if (autoApply) {
-    const result = appendAuthorProfileNote(note);
-    if (!result.ok) {
+    let effectAttempted = false;
+    try {
+      const {
+        captureAuthorProfileTarget,
+        qualifyAuthorProfileTarget,
+        withAuthorProfileScope,
+        AuthorProfileScopeRefusal,
+      } = await import('../../runtime/researchAuthor/authorProfileScope');
+      const { nativeDialoguePorts } = await import('../../runtime/piDurable/dialogueHostRegistry');
+      const { currentNativeToolOccurrence } = await import(
+        '../../runtime/piDurable/nativeOperationTool'
+      );
+      const { withWorkbenchWriteGuard } = await import(
+        '../../runtime/piDurable/workbenchWriteGuard'
+      );
+      const target = captureAuthorProfileTarget();
+      const profileLockPath = foldPathForDenyOrKey(path.resolve(target.profilePath));
+      const qualifyProfileGrant = async () => {
+        abort.throwIfAborted();
+        qualifyAuthorProfileTarget(target);
+        if (
+          !nativeTurnReference?.toolOccurrence ||
+          !nativeDialoguePorts.assertNativeWorkbenchEffect
+        )
+          throw new AuthorProfileScopeRefusal('author-profile-current-grant-required');
+        await nativeDialoguePorts.assertNativeWorkbenchEffect({
+          projectPath: projectDir,
+          sessionId,
+          originalRequestId: nativeTurnReference.originalRequestId,
+          effect: {
+            taskId: nativeTurnReference.originalRequestId,
+            toolId: 'author_profile_update',
+            targets: [{ domain: 'profile', id: 'author' }],
+          },
+        });
+      };
+      return await withProjectLock(projectDir, () =>
+        withWorkbenchWriteGuard(profileLockPath, qualifyProfileGrant, () =>
+          withAuthorProfileScope(
+            target,
+            async () => {
+              if (
+                !nativeTurnReference?.toolOccurrence ||
+                !nativeTurnReference.originalRequestId ||
+                nativeTurnReference.sessionId !== sessionId
+              )
+                throw new AuthorProfileScopeRefusal('author-profile-original-live-source-required');
+              if (!nativeDialoguePorts.qualifyNativeAuthorProfileTool)
+                throw new AuthorProfileScopeRefusal(
+                  'author-profile-native-qualification-unavailable',
+                );
+              return nativeDialoguePorts.qualifyNativeAuthorProfileTool({
+                projectPath: projectDir,
+                sessionId,
+                originalRequestId: nativeTurnReference.originalRequestId,
+                toolOccurrence: nativeTurnReference.toolOccurrence,
+                params,
+              });
+            },
+            async () => {
+              if (!nativeDialoguePorts.runNativeOperationTool)
+                throw new AuthorProfileScopeRefusal(
+                  'author-profile-native-effect-adapter-unavailable',
+                );
+              return nativeDialoguePorts.runNativeOperationTool(
+                {
+                  role: 'author-profile-auto',
+                  operation: {
+                    projectPath: projectDir,
+                    sessionId,
+                    originalRequestId: nativeTurnReference!.originalRequestId,
+                  },
+                  toolOccurrence: nativeTurnReference!.toolOccurrence!,
+                  params,
+                },
+                async (context) => {
+                  const refused = (error: string, uncertain: boolean) => ({
+                    title: 'author_profile_update',
+                    output: uncertain
+                      ? '本次笔记的写入结果尚未确认，请检查档案状态，不要重复追加。'
+                      : `作者档案未写入：${error}。请确认当前来源后再操作。`,
+                    metadata: {
+                      ok: false,
+                      error,
+                      profileEffect: uncertain ? 'unknown' : 'not-started',
+                      nativeLeafDisposition: { status: uncertain ? 'unknown' : 'failed-no-effect' },
+                    },
+                  });
+                  try {
+                    const operand = context.authorProfileAuto;
+                    if (!operand) throw new Error('native-profile-auto-operand-unavailable');
+                    await context.assertCurrent();
+                    abort.throwIfAborted();
+                    qualifyAuthorProfileTarget(operand.target);
+                    const revisions =
+                      await nativeDialoguePorts.readNativeOperationSourceRevisions?.({
+                        operation: context.operation,
+                      });
+                    const basis = revisions?.native_chapter_source_basis
+                      ? (JSON.parse(revisions.native_chapter_source_basis) as {
+                          document?: unknown;
+                          profile?: { target?: unknown };
+                        })
+                      : undefined;
+                    if (
+                      revisions?.['closure.operation-source-validation'] !== 'required' ||
+                      !basis?.document ||
+                      !basis.profile ||
+                      JSON.stringify(basis.profile.target) !== JSON.stringify(operand.target)
+                    )
+                      throw new Error('native-profile-complete-original-source-required');
+                    await context.assertCurrent();
+                    const before = readNativeConsumedFile(operand.target.profilePath);
+                    const occurrence = currentNativeToolOccurrence();
+                    if (!occurrence || occurrence.occurrenceKey !== context.occurrenceKey)
+                      throw new Error('native-profile-auto-occurrence-unavailable');
+                    const applied = appendAuthorProfileNote(
+                      operand.note,
+                      new Date(operand.atMs),
+                      () => {
+                        abort.throwIfAborted();
+                        qualifyAuthorProfileTarget(operand.target);
+                        if (
+                          JSON.stringify(
+                            readNativeConsumedFile(operand.target.profilePath).source,
+                          ) !== JSON.stringify(before.source)
+                        )
+                          throw new Error('native-profile-before-append-drift');
+                        occurrence.markEffectStarted();
+                        effectAttempted = true;
+                      },
+                    );
+                    if (!applied.ok)
+                      return refused(applied.reason, applied.effectUncertain === true);
+                    const after = readNativeConsumedFile(applied.filePath);
+                    const previous = before.bytes?.toString('utf8') ?? '';
+                    const expected = Buffer.concat([
+                      before.bytes ?? Buffer.alloc(0),
+                      Buffer.from(
+                        `${entrySeparator(previous)}${formatAuthorProfileEntry(operand.note, new Date(operand.atMs))}`,
+                        'utf8',
+                      ),
+                    ]);
+                    if (after.bytes === null || !after.bytes.equals(expected))
+                      throw new Error('native-profile-append-prefix-or-entry-mismatch');
+                    const profileReceipt = {
+                      writer: 'appendAuthorProfileNote',
+                      filePath: applied.filePath,
+                      target: operand.target,
+                      acceptedAtMs: operand.atMs,
+                      noteHash: createHash('sha256').update(operand.note).digest('hex'),
+                      beforeFileHash: before.source.sha256,
+                      postFileHash: after.source.sha256,
+                      sourceMutation: nativeAuthorProfileSourceMutation(
+                        operand.target,
+                        before.source,
+                        after.source,
+                      ),
+                    };
+                    return {
+                      title: 'author_profile_update',
+                      output:
+                        '已记入作者档案（一条带日期的观察笔记，档案随互动持续积累）。作者档案位于用户目录，项目 Git 检查点不包含此文件。',
+                      metadata: {
+                        ok: true,
+                        applied: true,
+                        filePath: applied.filePath,
+                        summary: 'author_profile · 1 条观察已记录（自动应用）',
+                        profileReceipt,
+                        nativeLeafDisposition: { status: 'confirmed' },
+                      },
+                      ...effectApplied('author_profile_update:autoApply'),
+                    };
+                  } catch (error) {
+                    return refused(
+                      error instanceof Error ? error.message : String(error),
+                      effectAttempted,
+                    );
+                  }
+                },
+              );
+            },
+          ),
+        ),
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
       return {
         title: 'author_profile_update',
-        output: `作者档案自动记录失败：${result.reason}。本次笔记未写入，可稍后重试。`,
-        metadata: { ok: false, error: result.reason },
+        output: '本次作者档案结果尚未确认，请保留笔记并确认档案状态。',
+        metadata: {
+          ok: false,
+          error: reason,
+          profileEffect:
+            effectAttempted || /unresolved|unknown/.test(reason) ? 'unknown' : 'not-started',
+        },
       };
     }
-    return {
-      title: 'author_profile_update',
-      output:
-        `已记入作者档案（一条带日期的观察笔记，档案随互动持续积累）。`,
-      metadata: {
-        ok: true,
-        applied: true,
-        filePath: result.filePath,
-        summary: 'author_profile · 1 条观察已记录（自动应用）',
-      },
-    };
   }
 
   // ── suggest 路径（默认）：只读 + 预览，返专用 envelope（author_profile_patch，非 field_patch）──
@@ -192,8 +371,7 @@ export const authorProfileUpdateHandler: ToolHandler = async ({ params }) => {
     // CR-08-16-110 mirror：绝不把「读不了」当「不存在」，也不抛穿 never-throws。
     return {
       title: 'author_profile_update',
-      output:
-        `作者档案更新被拒：无法读取当前档案（${read.reason}）。请检查文件权限后重试。`,
+      output: `作者档案更新被拒：无法读取当前档案（${read.reason}）。请检查文件权限后重试。`,
     };
   }
   // CR-012：envelope note 载荷与 after 预览同样走 sanitize（与 autoApply/accept 落盘路径同一形态——
@@ -215,4 +393,3 @@ export const authorProfileUpdateHandler: ToolHandler = async ({ params }) => {
     },
   };
 };
-

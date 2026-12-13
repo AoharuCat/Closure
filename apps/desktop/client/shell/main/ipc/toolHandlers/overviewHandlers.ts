@@ -1,41 +1,65 @@
-/**
- * Overview tool handler — overview_update.
- *
- * Proposes an update to project meta (title/logline/synopsis/genre/theme/tone).
- * Does NOT write to disk — returns a `field_patch` metadata envelope (field
- * 'overview') for the UI patch-review flow. On accept, the UI persists via
- * syncProjectMeta (project.json + project.yaml), avoiding a dual-source drift.
- */
+import { projectDocumentSchema } from '@closure/shared-contracts';
+import { OVERVIEW_META_KEYS } from '../../runtime/researchAuthor/authorApplicationState';
+import {
+  nativeFormalProjectMutation,
+  readNativeChapterProjectDocumentWithSha,
+} from '../../runtime/nativeChapterSourceReceipt';
+import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
+import { applyNativeFormalSource } from './nativeFormalSourceApply';
 import type { ToolHandler } from './types';
 
-const OVERVIEW_KEYS = ['name', 'logline', 'synopsis', 'genre', 'theme', 'tone'] as const;
-
-export const overviewUpdateHandler: ToolHandler = async ({ params }) => {
-  const src = params as Record<string, unknown>;
-  const data: Record<string, string> = {};
-  for (const key of OVERVIEW_KEYS) {
-    const value = src[key];
-    if (typeof value === 'string' && value.trim().length > 0) {
-      data[key] = value;
-    }
-  }
-
-  const changed = Object.keys(data);
-  if (changed.length === 0) {
+/** The existing six overview keys and saveProject machinery; no bootstrap or identity edits. */
+export const overviewUpdateHandler: ToolHandler = async (ctx) => {
+  const data = Object.fromEntries(
+    OVERVIEW_META_KEYS.flatMap((key) =>
+      typeof ctx.params[key] === 'string' && ctx.params[key].trim() ? [[key, ctx.params[key]]] : [],
+    ),
+  );
+  if (!Object.keys(data).length)
+    return { title: 'overview_update', output: '未提供任何总览字段，没有可更新的内容。' };
+  const trackGuard = checkCreativeFieldWriteAllowedForTrack({
+    projectDir: ctx.projectDir,
+    doc: null,
+    payload: data,
+    readContext: ctx.readContext,
+    checkPayloadReferencedIds: false,
+    fieldLabel: 'overview_update',
+  });
+  if (!trackGuard.allowed) {
     return {
       title: 'overview_update',
-      output: '未提供任何总览字段，没有可更新的内容。',
+      output: trackGuard.message!,
+      isError: true,
+      metadata: { ok: false, applied: false, reason: trackGuard.reason },
     };
   }
-
-  return {
-    title: 'overview_update',
-    output: `总览更新已备好（${changed.join('、')}）。请在总览页审阅——确认后写入项目设定。`,
-    metadata: {
-      type: 'field_patch',
-      field: 'overview',
-      action: 'set',
-      data,
+  return applyNativeFormalSource(
+    ctx,
+    'overview_update',
+    [{ domain: 'field', id: 'overview' }],
+    async (writer) => {
+      const next = projectDocumentSchema.parse(structuredClone(writer.before.doc));
+      if (
+        Object.entries(data).every(
+          ([key, value]) => (next.meta as unknown as Record<string, unknown>)[key] === value,
+        )
+      )
+        return { output: '总览内容已是最新，无需写入。', noEffect: true };
+      Object.assign(next.meta, data);
+      next.meta.version += 1;
+      next.meta.updated_at = new Date().toISOString();
+      const { saveProject } = await import('../../sync');
+      await writer.assertCurrent();
+      writer.markEffectStarted();
+      saveProject(ctx.projectDir, next);
+      const after = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
+      await writer.recordMutation(
+        nativeFormalProjectMutation('project-meta', { before: writer.before, after }),
+      );
+      return {
+        output: `总览已保存（${Object.keys(data).join('、')}）。`,
+        metadata: { changedKeys: Object.keys(data) },
+      };
     },
-  };
+  );
 };

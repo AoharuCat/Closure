@@ -1,8 +1,37 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { readFile, writeFile, stat, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
+import { resolveClosureConfigDir } from './closureUserDirs';
 
-const RESERVED_DIRS = new Set(['sessions', 'artifacts', 'config']);
+/**
+ * Internal Closure workspace directories under `<project>/.closure/` that are NEVER skill packages.
+ * Combined with strict `SKILL.md` / `skill.json` verification for project-local packages so
+ * runtime/internal folders (e.g. `inquiry`, `runtime`, `chapter-archive`, `trash`) are never
+ * misclassified as empty ghost skill packages (`inquiry (0)`, `runtime (0)`).
+ */
+export const RESERVED_DIRS = new Set([
+  'sessions',
+  'artifacts',
+  'config',
+  'runtime',
+  'inquiry',
+  'chapter-archive',
+  'trash',
+  'cache',
+  'backups',
+  'logs',
+  'tmp',
+  'locks',
+  'snapshots',
+  'checkpoints',
+  'indexes',
+  'research-cache',
+  'lcm',
+  'outbox',
+  'media',
+  'db',
+  'state',
+]);
 
 export interface RuntimeConfig {
   externalSkillRoots: string[];
@@ -18,7 +47,7 @@ export interface SkillsConfig {
 }
 
 function getUserOrisonDir(): string {
-  return path.join(os.homedir(), '.orison');
+  return resolveClosureConfigDir();
 }
 
 function getUserSkillsDir(): string {
@@ -44,37 +73,79 @@ async function saveSkillsConfig(config: SkillsConfig): Promise<void> {
   await writeFile(getSkillsConfigPath(), JSON.stringify(config, null, 2), 'utf-8');
 }
 
+async function isRegularFile(filePath: string): Promise<boolean> {
+  try {
+    const s = await stat(filePath);
+    return s.isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Returns true iff `dirPath` directly contains a `SKILL.md` or `skill.json` manifest file. */
+async function hasSkillManifestFile(dirPath: string): Promise<boolean> {
+  return (
+    (await isRegularFile(path.join(dirPath, 'SKILL.md'))) ||
+    (await isRegularFile(path.join(dirPath, 'skill.json')))
+  );
+}
+
+/**
+ * Verifies that `skillRoot` actually holds at least one real skill (either directly containing
+ * `SKILL.md`/`skill.json`, or having at least one child directory with `SKILL.md`/`skill.json`).
+ */
+async function hasVerifiedSkillsInRoot(skillRoot: string): Promise<boolean> {
+  if (await hasSkillManifestFile(skillRoot)) return true;
+  try {
+    const entries = await readdir(skillRoot, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      if (await hasSkillManifestFile(path.join(skillRoot, entry.name))) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export async function loadRuntimeConfig(projectPath: string): Promise<RuntimeConfig> {
   const userSkillsDir = getUserSkillsDir();
   const config = await loadSkillsConfig();
   const roots: string[] = [];
 
-  // 全局 ~/.orison/skills/
+  // 全局 ~/.closure/skills/
   try {
     const entries = await readdir(userSkillsDir, { withFileTypes: true });
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
       const pkgConfig = config.packages[entry.name];
       if (pkgConfig && pkgConfig.enabled === false) continue;
       roots.push(await resolveSkillRoot(path.join(userSkillsDir, entry.name)));
     }
   } catch {
-    // ~/.orison/skills/ doesn't exist yet
+    // ~/.closure/skills/ doesn't exist yet
   }
 
-  // 项目本地 <projectPath>/.orison/
-  const localOrisonDir = path.join(projectPath, '.orison');
+  // 项目本地 <projectPath>/.closure/（仅扫描显式 skills 目录或经校验确含 SKILL.md/skill.json 的真实技能包）
+  const localOrisonDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME);
   try {
     const entries = await readdir(localOrisonDir, { withFileTypes: true });
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
       if (RESERVED_DIRS.has(entry.name)) continue;
       const pkgConfig = config.packages[entry.name];
       if (pkgConfig && pkgConfig.enabled === false) continue;
-      roots.push(await resolveSkillRoot(path.join(localOrisonDir, entry.name)));
+      const pkgDir = path.join(localOrisonDir, entry.name);
+      const skillRoot = await resolveSkillRoot(pkgDir);
+      if (!(await hasVerifiedSkillsInRoot(skillRoot))) {
+        continue;
+      }
+      roots.push(skillRoot);
     }
   } catch {
-    // .orison/ doesn't exist in project
+    // .closure/ doesn't exist in project
   }
 
   return { externalSkillRoots: roots };
@@ -85,7 +156,9 @@ async function resolveSkillRoot(pkgDir: string): Promise<string> {
   try {
     const s = await stat(skillsSubDir);
     if (s.isDirectory()) return skillsSubDir;
-  } catch { /* no skills/ subfolder */ }
+  } catch {
+    /* no skills/ subfolder */
+  }
   return pkgDir;
 }
 
@@ -100,12 +173,12 @@ export async function listSkillPackages(projectPath?: string): Promise<SkillPack
   const config = await loadSkillsConfig();
   const packages: SkillPackageInfo[] = [];
 
-  async function scanDir(dir: string, filterReserved = false) {
+  async function scanDir(dir: string, projectLocal = false) {
     try {
       const entries = await readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
-        if (!entry.isDirectory()) continue;
-        if (filterReserved && RESERVED_DIRS.has(entry.name)) continue;
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+        if (projectLocal && RESERVED_DIRS.has(entry.name)) continue;
         const pkgPath = path.join(dir, entry.name);
         const pkgConfig = config.packages[entry.name];
         const enabled = pkgConfig?.enabled !== false;
@@ -114,24 +187,41 @@ export async function listSkillPackages(projectPath?: string): Promise<SkillPack
 
         const skills: SkillPackageInfo['skills'] = [];
         try {
-          const skillEntries = await readdir(skillRoot, { withFileTypes: true });
-          for (const se of skillEntries) {
-            if (!se.isDirectory()) continue;
+          if (await hasSkillManifestFile(skillRoot)) {
             skills.push({
-              name: se.name,
-              description: await readSkillDescription(path.join(skillRoot, se.name)),
-              enabled: !disabledSkills.includes(se.name),
+              name: entry.name,
+              description: await readSkillDescription(skillRoot),
+              enabled: !disabledSkills.includes(entry.name),
             });
+          } else {
+            const skillEntries = await readdir(skillRoot, { withFileTypes: true });
+            for (const se of skillEntries) {
+              if (!se.isDirectory() || se.name.startsWith('.')) continue;
+              const skillDir = path.join(skillRoot, se.name);
+              if (projectLocal && !(await hasSkillManifestFile(skillDir))) continue;
+              skills.push({
+                name: se.name,
+                description: await readSkillDescription(skillDir),
+                enabled: !disabledSkills.includes(se.name),
+              });
+            }
           }
-        } catch { /* empty package */ }
+        } catch {
+          /* empty package */
+        }
+
+        // Project-local directories with 0 verified skills are never surfaced as ghost packages.
+        if (projectLocal && skills.length === 0) continue;
 
         packages.push({ name: entry.name, path: pkgPath, enabled, skills });
       }
-    } catch { /* dir doesn't exist */ }
+    } catch {
+      /* dir doesn't exist */
+    }
   }
 
-  await scanDir(getUserSkillsDir());
-  if (projectPath) await scanDir(path.join(projectPath, '.orison'), true);
+  await scanDir(getUserSkillsDir(), false);
+  if (projectPath) await scanDir(path.join(projectPath, WORKSPACE_DIRECTORY_NAME), true);
 
   return packages;
 }
@@ -164,7 +254,11 @@ export async function setPackageEnabled(packageName: string, enabled: boolean): 
   await saveSkillsConfig(config);
 }
 
-export async function setSkillEnabled(packageName: string, skillName: string, enabled: boolean): Promise<void> {
+export async function setSkillEnabled(
+  packageName: string,
+  skillName: string,
+  enabled: boolean,
+): Promise<void> {
   const config = await loadSkillsConfig();
   if (!config.packages[packageName]) {
     config.packages[packageName] = { enabled: true, disabledSkills: [] };

@@ -45,20 +45,31 @@ export interface LaunchedApp {
   window: Page;
 }
 
+export interface LaunchAppOptions {
+  /** Extra env overrides passed to the launched Electron main process. */
+  env?: NodeJS.ProcessEnv;
+  /** Keep the window hidden/backgrounded when paired with an isolated profile. */
+  background?: boolean;
+  /** Isolated userData profile directory (`CLOSURE_PRIVATE_PROFILE`). */
+  profileDir?: string;
+}
+
 /**
  * Launch the desktop app and wait for its first window.
  *
- * - `headless: false` is a hard constraint: the window must be visible so the
- *   user can fill the API key in model-settings (the harness never touches the
- *   key value).
+ * - Default interactive flows launch with a visible window (`background: false`)
+ *   so manual/key-entry journeys work out of the box.
+ * - Automated smoke/visual checks pass `profileDir` + `background: true` (or set
+ *   `CLOSURE_PRIVATE_PROFILE` / `CLOSURE_BACKGROUND_WINDOW=1`) so Electron does
+ *   not steal desktop focus or mutate user profiles.
  * - `E2E_MODE=1` is injected as an opt-in signal the app MAY read to skip
  *   update checks / first-run friction; the app is not required to read it.
  */
-export async function launchApp(): Promise<LaunchedApp> {
+export async function launchApp(options: LaunchAppOptions = {}): Promise<LaunchedApp> {
   if (!existsSync(SHELL_MAIN_PATH)) {
     throw new Error(
       `Electron build product not found at:\n  ${SHELL_MAIN_PATH}\n` +
-        'Run `pnpm --filter @orison/desktop-shell build` first.',
+        'Run `pnpm --filter @closure/desktop-shell build` first.',
     );
   }
   if (!ELECTRON_BINARY_PATH || !existsSync(ELECTRON_BINARY_PATH)) {
@@ -67,17 +78,27 @@ export async function launchApp(): Promise<LaunchedApp> {
     );
   }
 
+  const mergedEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    E2E_MODE: '1',
+    ...(options.profileDir ? { CLOSURE_PRIVATE_PROFILE: options.profileDir } : {}),
+    ...(options.background ? { CLOSURE_BACKGROUND_WINDOW: '1' } : {}),
+    ...options.env,
+  };
+  const launchEnv: Record<string, string> = {};
+  for (const [key, value] of Object.entries(mergedEnv)) {
+    if (value !== undefined) launchEnv[key] = value;
+  }
+
   // dogfood R2 #99：启动目标 = shell 目录（package.json `main` 指向构建产物），而非
   // index.cjs 文件本身。直跑脚本文件落入 Electron default_app 语义：app.name 变
   // "Electron"、userData = %APPDATA%\Electron（空壳 profile）、getAppPath()=dist/main——
   // 用户 profile 级配置（窗口记忆/壁纸/渲染层 localStorage）全部丢失，与 dev
   // (`electron .`) / 打包形态的应用身份不一致。传目录则与 dev 同名同 profile。
-  // `headless` 有意不传（Playwright electron.launch 也无此选项）：BrowserWindow
-  // show:true 默认可见，满足硬约束 2（model-settings 手填 key）。
   const app = await electron.launch({
     executablePath: ELECTRON_BINARY_PATH,
     args: [SHELL_APP_DIR],
-    env: { ...process.env, E2E_MODE: '1' },
+    env: launchEnv,
   });
 
   // BMad CR M5: if firstWindow rejects (preload crash / build broken / timeout),

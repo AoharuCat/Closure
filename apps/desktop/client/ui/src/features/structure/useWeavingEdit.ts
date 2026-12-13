@@ -29,21 +29,21 @@
  * No semantic judgement — which chapters a scene SHOULD span, anchor role, etc.
  * stay the LLM agent's job. The apply* helpers are pure arithmetic and live in
  * sceneGraphEditModel; the hook is the only I/O seam (reads store, writes via
- * `updateField`).
+ * `saveSceneGraph`).
  *
- * Write timing: ONE `updateField` per gesture — never per dragover — same as
+ * Write timing: ONE `saveSceneGraph` per gesture — never per dragover — same as
  * `useTimelineEdit` (design §2.2). No-op guards short-circuit same-state gestures;
  * pure helpers return the ORIGINAL graph reference on true no-ops so handlers skip
  * the write entirely（引用级守卫——版本 bump / undo 入栈 / sync IPC 落盘零发生）。
  *
  * 写通道例外声明（与 useTimelineEdit 头注同款，理由全文见 sceneGraphEditModel）：
- * drop 手势直构下一张图走 updateField，未经投影器；待 op 类型化后收口。
+ * drop 手势直构下一张图走 saveSceneGraph，未经投影器；待 op 类型化后收口。
  */
 import { useCallback, useRef } from 'react';
 import type { DragEvent } from 'react';
 import type { z } from 'zod';
-import type { SceneGraph } from '@orison/shared-contracts';
-import { episodeOutlineSchema } from '@orison/shared-contracts';
+import type { SceneGraph } from '@closure/shared-contracts';
+import { episodeOutlineSchema } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import { isSceneGraphLike } from './layout';
 import {
@@ -69,7 +69,7 @@ type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 function intervalAllBuilt(
   byIndex: Map<number, EpisodeOutline>,
   start: number,
-  len: number
+  len: number,
 ): boolean {
   for (let c = start; c <= start + len; c++) {
     if (!byIndex.get(c)) return false;
@@ -79,7 +79,7 @@ function intervalAllBuilt(
 
 /**
  * Slot 落点路由的单次图手术（§6.3 写分派；抽出为模块级纯编排供单测——hook 的
- * onSlotDrop 只是 store 读 + 本函数 + updateField 的 I/O 三明治）。
+ * onSlotDrop 只是 store 读 + 本函数 + saveSceneGraph 的 I/O 三明治）。
  *
  * @param e        原生 drop 事件（目标链用于「同格兄弟 chip」命中；jsdom 直投与
  *                 真实浏览器顶面元素同语义）
@@ -100,7 +100,7 @@ export function applyWorkbenchSlotDrop(
     /** 事件目标的最近非 pending chip 的 nodeId（兄弟重排候选）。 */
     hitSiblingId?: string | null;
     originCol?: number;
-  }
+  },
 ): SceneGraph {
   const { nodeId, targetChapter, episodes, hitSiblingId, originCol } = opts;
   if (!Array.isArray(episodes)) return graph; // CR-001 parity（CR3 G-edge）：导出纯函数 never-throws
@@ -128,17 +128,17 @@ export function applyWorkbenchSlotDrop(
   //    宽 sibling 的 po.pos 是其 spans[0].pos 的锚，重编号会写飞锚点。
   const singleChapter = draggedRange.colEnd === draggedRange.colStart;
   if (
-    hitSiblingId
-    && hitSiblingId !== nodeId
-    && singleChapter
-    && draggedRange.colStart === target
+    hitSiblingId &&
+    hitSiblingId !== nodeId &&
+    singleChapter &&
+    draggedRange.colStart === target
   ) {
     const sibling = graph.nodes.find((n) => n.id === hitSiblingId);
     const siblingRange = sibling ? resolveSceneChapterRange(sibling, byId, byIndex) : null;
     if (
-      siblingRange
-      && siblingRange.colStart === siblingRange.colEnd // 宽 sibling 不入重排面
-      && siblingRange.colStart === target
+      siblingRange &&
+      siblingRange.colStart === siblingRange.colEnd && // 宽 sibling 不入重排面
+      siblingRange.colStart === target
     ) {
       return applyWithinChapterDrop(graph, nodeId, hitSiblingId, episodes);
     }
@@ -193,7 +193,7 @@ export function applyWithinChapterDrop(
   graph: SceneGraph,
   draggedId: string,
   targetNodeId: string,
-  episodes?: EpisodeOutline[]
+  episodes?: EpisodeOutline[],
 ): SceneGraph {
   if (draggedId === targetNodeId) return graph;
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n] as const));
@@ -242,8 +242,8 @@ export function applyWithinChapterDrop(
     .filter(({ node }) => visualChapterOf(node) === chapter && !wideMember(node))
     .sort(
       (a, b) =>
-        (a.node.presentationOrder?.pos ?? 0) - (b.node.presentationOrder?.pos ?? 0)
-        || a.idx - b.idx
+        (a.node.presentationOrder?.pos ?? 0) - (b.node.presentationOrder?.pos ?? 0) ||
+        a.idx - b.idx,
     );
   const draggedEntry = siblings.find((s) => s.node.id === draggedId);
   if (!draggedEntry) return graph; // 被拖者自身是宽卡（直调路径）——重排仅限单章成员
@@ -277,10 +277,10 @@ export function applyWithinChapterDrop(
  * Wire chip drops for the workbench (slot-surface routing, §6.3) + edge-resize
  * commit. Reads the latest scene_graph + episode_outlines from the store at
  * gesture time via `useAppStore.getState()` (stable callbacks, no stale closure).
- * Writes ONE updateField per gesture; no-op guards skip same-state gestures.
+ * Writes ONE saveSceneGraph per gesture; no-op guards skip same-state gestures.
  */
 export function useWeavingEdit() {
-  const updateField = useAppStore((s) => s.updateField);
+  const saveSceneGraph = useAppStore((s) => s.saveSceneGraph);
 
   /**
    * T16b（发现批8）：dragstart 时记录的抓起列（store 实时解析的 colStart）——宽卡
@@ -304,9 +304,9 @@ export function useWeavingEdit() {
       if (!graph || !episodes) return;
       const next = applyResizeSpanRange(graph, nodeId, newStartCol, newEndCol, episodes);
       if (next === graph) return; // 引用级 no-op——非法区间/内容相等零写入
-      updateField('scene_graph', next);
+      void saveSceneGraph(next);
     },
-    [updateField]
+    [saveSceneGraph],
   );
 
   const onSceneDragStart = useCallback(
@@ -327,7 +327,7 @@ export function useWeavingEdit() {
       const range = resolveSceneChapterRange(node, byId, byIndex);
       dragOriginRef.current = range ? { nodeId, col: range.colStart } : null;
     },
-    []
+    [],
   );
 
   /** T16b：拖拽收尾清场（dragend 兜底——drop 之外的取消路径也经此到达）。 */
@@ -350,35 +350,33 @@ export function useWeavingEdit() {
    * 宽卡平移/兄弟重排/挪章的分派见 {@link applyWorkbenchSlotDrop}。
    */
   const onSlotDrop = useCallback(
-    (targetChapter: number | null) =>
-      (e: DragEvent) => {
-        e.preventDefault();
-        const payload = decodeDragPayload(e.dataTransfer.getData(SCENE_DRAG_MIME));
-        if (!payload) return; // not a scene drag
-        const { graph, episodes } = readGraphAndEpisodes();
-        if (!graph || !episodes) return;
-        // 兄弟 chip 命中：事件目标的最近非 pending 工作台 chip（真实浏览器=指针顶面
-        // 元素，jsdom 合成事件=直投目标——同语义）。
-        const hitEl =
-          e.target instanceof Element
-            ? e.target.closest('.workbench-chip[data-node-id]:not(.workbench-chip--pending)')
-            : null;
-        // T16b：同手势起手记录的抓起列（nodeId 配对——外来/陈旧载荷走缺省旧语义）。
-        const origin = dragOriginRef.current;
-        const originCol =
-          origin && origin.nodeId === payload.nodeId ? origin.col : undefined;
-        const next = applyWorkbenchSlotDrop(graph, {
-          nodeId: payload.nodeId,
-          targetChapter,
-          episodes,
-          hitSiblingId: hitEl?.getAttribute('data-node-id') ?? null,
-          originCol,
-        });
-        dragOriginRef.current = null; // 消费即清（防异常路径悬空被后续手势误读）
-        if (next === graph) return; // 引用级 no-op（拒收/内容相等）
-        updateField('scene_graph', next);
-      },
-    [updateField]
+    (targetChapter: number | null) => (e: DragEvent) => {
+      e.preventDefault();
+      const payload = decodeDragPayload(e.dataTransfer.getData(SCENE_DRAG_MIME));
+      if (!payload) return; // not a scene drag
+      const { graph, episodes } = readGraphAndEpisodes();
+      if (!graph || !episodes) return;
+      // 兄弟 chip 命中：事件目标的最近非 pending 工作台 chip（真实浏览器=指针顶面
+      // 元素，jsdom 合成事件=直投目标——同语义）。
+      const hitEl =
+        e.target instanceof Element
+          ? e.target.closest('.workbench-chip[data-node-id]:not(.workbench-chip--pending)')
+          : null;
+      // T16b：同手势起手记录的抓起列（nodeId 配对——外来/陈旧载荷走缺省旧语义）。
+      const origin = dragOriginRef.current;
+      const originCol = origin && origin.nodeId === payload.nodeId ? origin.col : undefined;
+      const next = applyWorkbenchSlotDrop(graph, {
+        nodeId: payload.nodeId,
+        targetChapter,
+        episodes,
+        hitSiblingId: hitEl?.getAttribute('data-node-id') ?? null,
+        originCol,
+      });
+      dragOriginRef.current = null; // 消费即清（防异常路径悬空被后续手势误读）
+      if (next === graph) return; // 引用级 no-op（拒收/内容相等）
+      void saveSceneGraph(next);
+    },
+    [saveSceneGraph],
   );
 
   /**
@@ -395,9 +393,9 @@ export function useWeavingEdit() {
       if (!graph) return;
       const next = applyPendingDrop(graph, payload.nodeId);
       if (next === graph) return; // 已是哨兵态——防全量重写
-      updateField('scene_graph', next);
+      void saveSceneGraph(next);
     },
-    [updateField]
+    [saveSceneGraph],
   );
 
   return {

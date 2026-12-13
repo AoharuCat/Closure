@@ -16,13 +16,56 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { projectDocumentSchema } from '@orison/shared-contracts';
+import { projectDocumentSchema } from '@closure/shared-contracts';
 
 vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
+vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
+  applyNativeCreativeField: async (
+    ctx: { projectDir: string },
+    toolId: string,
+    project: () => Promise<
+      | { ok: false; output: string }
+      | { ok: true; data: unknown; output: string; metadata?: Record<string, unknown> }
+    >,
+  ) => {
+    const FIELDS: Record<string, string> = {
+      promise_ledger_update: 'promise_registry',
+      asset_cards_update: 'asset_cards',
+      creative_brief_update: 'creative_brief',
+      creative_preferences_update: 'creative_preferences',
+      growth_curve_update: 'growth_curve',
+      pacing_curve_update: 'pacing_curve',
+      episode_outlines_update: 'episode_outlines',
+    };
+    const { withProjectLock } = await import('../main/fs/projectWriteLock');
+    const { onFieldEdited } = await import('../main/sync');
+    return withProjectLock(ctx.projectDir, async () => {
+      const projection = await project();
+      if (!projection.ok) {
+        return {
+          title: toolId,
+          output: projection.output,
+          isError: true,
+          metadata: { ok: false, applied: false },
+        };
+      }
+      onFieldEdited(ctx.projectDir, FIELDS[toolId] as any, projection.data, {
+        source: 'agent',
+        reason: '工作台授权字段修改',
+      });
+      return {
+        title: toolId,
+        output: projection.output,
+        metadata: { ...projection.metadata, ok: true, applied: true },
+      };
+    });
+  },
+}));
 
-import { loadProject, saveProject } from '@orison/desktop-local-bff';
+import { loadProject, saveProject } from '../main/sync';
+import { allowPath, revokePath } from '../main/ipc/pathGuard';
 import {
   growthCurveUpdateHandler,
   pacingCurveUpdateHandler,
@@ -44,9 +87,7 @@ function makeFixtureDoc() {
     storyboard: { shots: [] },
     // phases 给 episode_outlines_update 的 phase_ref 存在性校验一个真锚（phase-1）。
     outline_v2: {
-      phases: [
-        { id: 'phase-1', title: '第一卷·北境风云', goal: '在北境站稳脚跟' },
-      ],
+      phases: [{ id: 'phase-1', title: '第一卷·北境风云', goal: '在北境站稳脚跟' }],
     },
     asset_cards: [{ id: 'char-lin', type: 'character', name: '林昭' }],
   });
@@ -55,6 +96,7 @@ function makeFixtureDoc() {
 beforeAll(() => {
   rmBestEffort(PROJECT_DIR);
   mkdirSync(PROJECT_DIR, { recursive: true });
+  allowPath(PROJECT_DIR);
   saveProject(PROJECT_DIR, makeFixtureDoc());
 });
 
@@ -93,9 +135,7 @@ describe('真跑：growth_curve_update → 真实 project.yaml round-trip（Stor
               start_state: '封闭自保，不信任任何人',
               desire: '查清父亲污名的真相',
               need: '重新学会信任同伴',
-              turning_points: [
-                { turning_point: '审判日为同伴作证', linked_episode_ids: ['ep-1'] },
-              ],
+              turning_points: [{ turning_point: '审判日为同伴作证', linked_episode_ids: ['ep-1'] }],
             },
           },
           {
@@ -217,7 +257,10 @@ describe('真跑：pacing_curve_update → 真实 project.yaml round-trip（Stor
 
   it('autoApply update_point → 盘上 intensity 9（by refId 覆盖，非追加）', async () => {
     const res = await pacingCurveUpdateHandler(
-      ctx({ autoApply: true, actions: [{ op: 'update_point', point: { refId: 'ep-1', intensity: 9 } }] }),
+      ctx({
+        autoApply: true,
+        actions: [{ op: 'update_point', point: { refId: 'ep-1', intensity: 9 } }],
+      }),
     );
     expect(res.metadata).toMatchObject({ applied: true });
     const curve = loadProject(PROJECT_DIR)!.pacing_curve!;
@@ -247,7 +290,9 @@ describe('真跑：episode_outlines_update → 真实 project.yaml round-trip（
               index: 0,
               title: '第一章·风雪叩门',
               phase_ref: 'phase-1',
-              character_progressions: [{ characterId: 'char-lin', from: '封闭自保', to: '为同伴迈出第一步' }],
+              character_progressions: [
+                { characterId: 'char-lin', from: '封闭自保', to: '为同伴迈出第一步' },
+              ],
             },
           },
         ],
@@ -294,7 +339,10 @@ describe('真跑：episode_outlines_update → 真实 project.yaml round-trip（
       ctx({
         autoApply: true,
         actions: [
-          { op: 'add_episode', episode: { id: 'ep-2', index: 1, title: '第二章·审判日', phase_ref: 'phase-ghost' } },
+          {
+            op: 'add_episode',
+            episode: { id: 'ep-2', index: 1, title: '第二章·审判日', phase_ref: 'phase-ghost' },
+          },
         ],
       }),
     );

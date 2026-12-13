@@ -7,12 +7,9 @@ import {
   episodeOutlineSchema,
   type ResearchBrief,
   type TaskModelSlot,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { runChain } from '../src/runtime/chainRunner';
-import {
-  createChapterChainNodes,
-  type ChainSlotResolver,
-} from '../src/nodes/chapter-chain';
+import { createChapterChainNodes, type ChainSlotResolver } from './nativeChapterChainFixture';
 import { resolveTaskModel, setTaskSlotResolver } from '../src/runtime/taskModelRouting';
 import { registry } from '../src/tool/registry';
 // CR-24（09-12 agy provider CR 批）：setExecuteToolFn 的还原句柄——三个注入它的
@@ -129,7 +126,13 @@ describe('S4b 接线 — 思考策略随档（chapter-chain llmDepsFor.thinking�
   it('各档配 thinking:high → 全部 generate 实收 {level:"high"}；配 thinkingCustom → {level:"custom",custom}', async () => {
     // 档位差异化：extraction=custom（数值型预算字串）、审核族全档（粗 review-judge + R1b 细档
     // plan-review/multi-review/route-judge/revision-guard）=high、writer-draft=low。
-    const REVIEW_LINEAGE: TaskModelSlot[] = ['review-judge', 'plan-review', 'multi-review', 'route-judge', 'revision-guard'];
+    const REVIEW_LINEAGE: TaskModelSlot[] = [
+      'review-judge',
+      'plan-review',
+      'multi-review',
+      'route-judge',
+      'revision-guard',
+    ];
     const resolver: ChainSlotResolver = (slot) => {
       const base = { keyId: 'wire', modelId: `slot-${slot}` };
       if (slot === 'extraction') return { ...base, thinkingCustom: '8192' };
@@ -140,7 +143,11 @@ describe('S4b 接线 — 思考策略随档（chapter-chain llmDepsFor.thinking�
     const generate = makeE2eGenerate();
     const session = makeSession();
     const snapshot = await runChain(
-      { chain: createChapterChainNodes(generate, resolver, session), initialArtifacts: makeInitialArtifacts(), requirement: '' },
+      {
+        chain: createChapterChainNodes(generate, resolver, session),
+        initialArtifacts: makeInitialArtifacts(),
+        requirement: '',
+      },
       { generate, sessionContext: session, signal: new AbortController().signal },
     );
 
@@ -149,7 +156,10 @@ describe('S4b 接线 — 思考策略随档（chapter-chain llmDepsFor.thinking�
       const sys = generate.mock.calls[i][1] ?? '';
       const slot = expectedSlotForSystem(sys);
       if (slot === 'extraction') {
-        expect(thinkingAt(generate, i), `call#${i}（extraction 档）`).toEqual({ level: 'custom', custom: '8192' });
+        expect(thinkingAt(generate, i), `call#${i}（extraction 档）`).toEqual({
+          level: 'custom',
+          custom: '8192',
+        });
       } else if (REVIEW_LINEAGE.includes(slot as TaskModelSlot)) {
         expect(thinkingAt(generate, i), `call#${i}（${slot} 档）`).toEqual({ level: 'high' });
       } else {
@@ -167,7 +177,11 @@ describe('S4b 接线 — 思考策略随档（chapter-chain llmDepsFor.thinking�
     const generate = makeE2eGenerate();
     const session = makeSession();
     await runChain(
-      { chain: createChapterChainNodes(generate, resolver, session), initialArtifacts: makeInitialArtifacts(), requirement: '' },
+      {
+        chain: createChapterChainNodes(generate, resolver, session),
+        initialArtifacts: makeInitialArtifacts(),
+        requirement: '',
+      },
       { generate, sessionContext: session, signal: new AbortController().signal },
     );
 
@@ -196,18 +210,27 @@ describe('S4b 接线 — writer 双档思考策略不杂交（selfcheck assignme
 
   it('selfcheck={low} / draft={high} → Phase1+核实器收 low、Phase2+2.5 收 high（不出现模型与策略错配）', async () => {
     setTaskSlotResolver((slot) => {
-      if (slot === 'writer-selfcheck') return { keyId: 'wire', modelId: 'slot-writer-selfcheck', thinking: 'low' as const };
-      if (slot === 'writer-draft') return { keyId: 'wire', modelId: 'slot-writer-draft', thinking: 'high' as const };
+      if (slot === 'writer-selfcheck')
+        return { keyId: 'wire', modelId: 'slot-writer-selfcheck', thinking: 'low' as const };
+      if (slot === 'writer-draft')
+        return { keyId: 'wire', modelId: 'slot-writer-draft', thinking: 'high' as const };
       return undefined;
     });
     const generate = twoPhaseGenerate();
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
     const session: SessionState = {
-      id: 'sess-wire-think', agentName: 'chapter-chain', projectPath: dir, status: 'idle',
-      messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+      id: 'sess-wire-think',
+      agentName: 'chapter-chain',
+      projectPath: dir,
+      status: 'idle',
+      messages: [],
+      children: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
-    const node = createChapterChainNodes(generate, (s) => resolveTaskModel(s), session)
-      .find((c) => c.id === 'draft-writer-agent')!.node;
+    const node = createChapterChainNodes(generate, (s) => resolveTaskModel(s), session).find(
+      (c) => c.id === 'draft-writer-agent',
+    )!.node;
 
     const result = await node.run(writerRunInput(dir));
     expect(result.stateKey).toBe('draft.initial');
@@ -230,13 +253,20 @@ describe('S4b 接线 — writer 双档思考策略不杂交（selfcheck assignme
         : undefined,
     );
     const generate = twoPhaseGenerate();
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
     const session: SessionState = {
-      id: 'sess-wire-think2', agentName: 'chapter-chain', projectPath: dir, status: 'idle',
-      messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+      id: 'sess-wire-think2',
+      agentName: 'chapter-chain',
+      projectPath: dir,
+      status: 'idle',
+      messages: [],
+      children: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
-    const node = createChapterChainNodes(generate, (s) => resolveTaskModel(s), session)
-      .find((c) => c.id === 'draft-writer-agent')!.node;
+    const node = createChapterChainNodes(generate, (s) => resolveTaskModel(s), session).find(
+      (c) => c.id === 'draft-writer-agent',
+    )!.node;
 
     await node.run(writerRunInput(dir));
     for (let i = 0; i < 4; i += 1) {
@@ -320,10 +350,16 @@ function makeE2eGenerate() {
   return vi.fn<GenerateFn>(async (_msgs, sys): Promise<GenerateResult> => {
     const s = sys ?? '';
     if (s.includes('规划审核')) {
-      return { content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('路由判决')) {
-      return { content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('改稿意图编译器')) {
       return {
@@ -337,7 +373,10 @@ function makeE2eGenerate() {
       };
     }
     if (s.includes('完整性审核')) {
-      return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
       return { content: JSON.stringify(REVIEW_RESULT), finishReason: 'stop' };
@@ -349,40 +388,37 @@ function makeE2eGenerate() {
       };
     }
     if (s.includes('story-sync-agent')) {
-      return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }),
+        finishReason: 'stop',
+      };
+    }
+    if (s.includes('Promise 涌现')) {
+      return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
     }
     return { content: JSON.stringify(INITIAL_DRAFT), finishReason: 'stop' };
   });
 }
 
-/**
- * system 标记 → 期望档位（design §2 表 + R1b 细档，逐节点核对）。e2e happy-path 的 11 调用分布：
- * brief-reviewer(1) → plan-review；draft-writer(legacy 降级直写,1) → writer-draft；
- * world-extractor(5) + story-sync(1) → extraction；multi-review(1) + completeness(1) → multi-review
- *（completeness 并 multi-review 档，同族不碎片化）；route(1) → route-judge。
- * （promise/arc-emergence 在本 fixture 无候选不触发 L2；revision-optimizer 首圈 no-op 零调用；
- *  revision-guard 整章路径 pass-through——它们的档位由 CR-002 describe 工厂捕获法钉死。）
- */
 function expectedSlotForSystem(sys: string): string {
   if (sys.includes('规划审核')) return 'plan-review';
-  if (sys.includes('改稿意图编译器')) return 'review-judge'; // optimizer 现状粗档（未细拆）
+  if (sys.includes('改稿意图编译器')) return 'review-judge';
   if (sys.includes('路由判决')) return 'route-judge';
   if (sys.includes('完整性审核')) return 'multi-review';
-  if (sys.includes('Reader-Audit') || sys.includes('多维度') || sys.includes('审核')) return 'multi-review';
+  if (sys.includes('Reader-Audit') || sys.includes('多维度') || sys.includes('审核'))
+    return 'multi-review';
   if (sys.includes('状态提取')) return 'extraction';
+  if (sys.includes('Promise 涌现')) return 'extraction';
   if (sys.includes('story-sync-agent')) return 'extraction';
-  return 'writer-draft'; // draft-writer legacy 降级直写（默认分支）
+  return 'writer-draft';
 }
 
 describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，design §2 表）', () => {
   beforeEach(() => {
-    // CR-010：显式清空 registry——draft-writer 走「工具环境不可用 → legacy 降级直写」
-    // 单发路径（generate 单发）。本 describe 不再依赖「先于 registerBuiltinTools 跑」的
-    // 文件级顺序约定：任一执行序下装配形态均确定。
     registry.__clearForTest();
   });
 
-  it('配齐档位 → 每个 generate 调用实收所属节点档位的 modelRef（锚点：plan-review×1 / writer-draft×1 / multi-review×2 / route-judge×1 / extraction×6）', async () => {
+  it('配齐档位 → 每个 generate 调用实收所属节点档位的 modelRef（锚点：plan-review×1 / writer-draft×1 / multi-review×2 / route-judge×1 / extraction×7）', async () => {
     const generate = makeE2eGenerate();
     const session = makeSession();
     const snapshot: RunSnapshot = await runChain(
@@ -394,9 +430,8 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
       { generate, sessionContext: session, signal: new AbortController().signal },
     );
 
-    // 链跑通（route 首判 accept → 提取段跑完）——档位路由零行为影响。
     expect(snapshot.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(11);
+    expect(generate.mock.calls.length).toBe(12);
 
     const slotCounts: Record<string, number> = {};
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
@@ -408,8 +443,13 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
         `call#${i}（system 段判为 ${slot}）应收 ${`slot-${slot}`} 档 ref`,
       ).toEqual({ keyId: 'wire', modelId: `slot-${slot}` });
     }
-    // 锚点覆盖计数（R4 红线：每档至少一个锚点在此钉死）。
-    expect(slotCounts).toEqual({ 'plan-review': 1, 'writer-draft': 1, 'multi-review': 2, 'route-judge': 1, extraction: 6 });
+    expect(slotCounts).toEqual({
+      'plan-review': 1,
+      'writer-draft': 1,
+      'multi-review': 2,
+      'route-judge': 1,
+      extraction: 7,
+    });
   });
 
   it('未传 resolver（未配置任何档）→ 全部调用 modelRef=undefined（default 哨兵自动选择 = 现状回归门）', async () => {
@@ -425,7 +465,7 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
     );
 
     expect(snapshot.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(11);
+    expect(generate.mock.calls.length).toBe(12);
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
       expect(modelRefAt(generate, i), `call#${i}`).toBeUndefined();
     }
@@ -453,7 +493,12 @@ const VALID_BRIEF: ResearchBrief = {
   deviations: [],
 };
 
-const VALID_DRAFT = { title: '第二章 B 城', text: '黄昏的荒野上……', wordCount: 2800, chapterId: 'ch_2' };
+const VALID_DRAFT = {
+  title: '第二章 B 城',
+  text: '黄昏的荒野上……',
+  wordCount: 2800,
+  chapterId: 'ch_2',
+};
 
 const VALID_DECLARATION = {
   synopsis: '林昭与江白在城门分手后各自遇袭，双双负伤入城。',
@@ -467,7 +512,12 @@ function textRound(content: string): GenerateResult {
 
 function passVerdictJson(): string {
   return `${JSON.stringify({
-    checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+    checklist: {
+      entities_checked: true,
+      sources_grounded: true,
+      gaps_cleared: true,
+      contradictions_zero: true,
+    },
     pass: true,
     gaps: [],
     suggestions: [],
@@ -482,7 +532,9 @@ function twoPhaseGenerate(): ReturnType<typeof vi.fn<GenerateFn>> {
     .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
     .mockResolvedValueOnce(textRound(passVerdictJson()))
     .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-    .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+    .mockResolvedValueOnce(
+      textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+    );
 }
 
 function writerRunInput(projectPath: string) {
@@ -534,10 +586,16 @@ describe('S4 接线 — writer 双档分离（生产装配形态，writer-selfch
     generate: ReturnType<typeof vi.fn<GenerateFn>>,
     resolveSlot: ChainSlotResolver | undefined,
   ): Promise<import('../src/contracts/run').AgentNode> {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
     const session: SessionState = {
-      id: 'sess-wire-writer', agentName: 'chapter-chain', projectPath: dir, status: 'idle',
-      messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+      id: 'sess-wire-writer',
+      agentName: 'chapter-chain',
+      projectPath: dir,
+      status: 'idle',
+      messages: [],
+      children: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
     const chain = createChapterChainNodes(generate, resolveSlot, session);
     return chain.find((c) => c.id === 'draft-writer-agent')!.node;
@@ -589,7 +647,10 @@ describe('S4 接线 — writer 双档分离（生产装配形态，writer-selfch
     expect(result.stateKey).toBe('draft.initial');
     // 四轮全收 draft 档 ref（Phase1/核实器经回退链、Phase2/2.5 经本档）。
     for (let i = 0; i < 4; i += 1) {
-      expect(modelRefAt(generate, i), `call#${i}`).toEqual({ keyId: 'wire', modelId: 'slot-writer-draft' });
+      expect(modelRefAt(generate, i), `call#${i}`).toEqual({
+        keyId: 'wire',
+        modelId: 'slot-writer-draft',
+      });
     }
   });
 
@@ -637,8 +698,14 @@ describe('S4 接线 — CR-002/W1d 装配行工厂实收档位（deps.modelRef �
 
   function makeFactorySession(): SessionState {
     return {
-      id: 'sess-wire-factories', agentName: 'chapter-chain', projectPath: '/test/wiring-factories',
-      status: 'idle', messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+      id: 'sess-wire-factories',
+      agentName: 'chapter-chain',
+      projectPath: '/test/wiring-factories',
+      status: 'idle',
+      messages: [],
+      children: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
   }
 
@@ -648,32 +715,65 @@ describe('S4 接线 — CR-002/W1d 装配行工厂实收档位（deps.modelRef �
 
     // 各工厂恰装配一次，实收 deps.modelRef = 所属档位 ref（R1b 细档 + optimizer 现状粗档）。
     expect(guardSpy).toHaveBeenCalledTimes(1);
-    expect(guardSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-revision-guard' });
+    expect(guardSpy.mock.calls[0][0].modelRef).toEqual({
+      keyId: 'wire',
+      modelId: 'slot-revision-guard',
+    });
     // 细档勾反（回落粗档 review-judge / 错挂 writer-draft）是链 e2e 抓不到的静默面——互斥断言钉死。
-    expect(guardSpy.mock.calls[0][0].modelRef).not.toEqual({ keyId: 'wire', modelId: 'slot-review-judge' });
+    expect(guardSpy.mock.calls[0][0].modelRef).not.toEqual({
+      keyId: 'wire',
+      modelId: 'slot-review-judge',
+    });
 
     expect(briefReviewerSpy).toHaveBeenCalledTimes(1);
-    expect(briefReviewerSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-plan-review' });
-    expect(briefReviewerSpy.mock.calls[0][0].modelRef).not.toEqual({ keyId: 'wire', modelId: 'slot-review-judge' });
+    expect(briefReviewerSpy.mock.calls[0][0].modelRef).toEqual({
+      keyId: 'wire',
+      modelId: 'slot-plan-review',
+    });
+    expect(briefReviewerSpy.mock.calls[0][0].modelRef).not.toEqual({
+      keyId: 'wire',
+      modelId: 'slot-review-judge',
+    });
 
     expect(optimizerSpy).toHaveBeenCalledTimes(1);
     // optimizer 维持现状粗档 review-judge（意图编译归审核族未细拆——回落 review-judge 语义）。
-    expect(optimizerSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-review-judge' });
+    expect(optimizerSpy.mock.calls[0][0].modelRef).toEqual({
+      keyId: 'wire',
+      modelId: 'slot-review-judge',
+    });
 
     expect(readerAuditSpy).toHaveBeenCalledTimes(1);
-    expect(readerAuditSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-multi-review' });
-    expect(readerAuditSpy.mock.calls[0][0].modelRef).not.toEqual({ keyId: 'wire', modelId: 'slot-review-judge' });
+    expect(readerAuditSpy.mock.calls[0][0].modelRef).toEqual({
+      keyId: 'wire',
+      modelId: 'slot-multi-review',
+    });
+    expect(readerAuditSpy.mock.calls[0][0].modelRef).not.toEqual({
+      keyId: 'wire',
+      modelId: 'slot-review-judge',
+    });
 
     // completeness 并 multi-review 档（审核族同族不碎片化，design §1）。
     expect(completenessSpy).toHaveBeenCalledTimes(1);
-    expect(completenessSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-multi-review' });
+    expect(completenessSpy.mock.calls[0][0].modelRef).toEqual({
+      keyId: 'wire',
+      modelId: 'slot-multi-review',
+    });
 
     expect(routeSpy).toHaveBeenCalledTimes(1);
-    expect(routeSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-route-judge' });
-    expect(routeSpy.mock.calls[0][0].modelRef).not.toEqual({ keyId: 'wire', modelId: 'slot-review-judge' });
+    expect(routeSpy.mock.calls[0][0].modelRef).toEqual({
+      keyId: 'wire',
+      modelId: 'slot-route-judge',
+    });
+    expect(routeSpy.mock.calls[0][0].modelRef).not.toEqual({
+      keyId: 'wire',
+      modelId: 'slot-review-judge',
+    });
 
     expect(promiseSpy).toHaveBeenCalledTimes(1);
-    expect(promiseSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-extraction' });
+    expect(promiseSpy.mock.calls[0][0].modelRef).toEqual({
+      keyId: 'wire',
+      modelId: 'slot-extraction',
+    });
 
     expect(arcSpy).toHaveBeenCalledTimes(1);
     expect(arcSpy.mock.calls[0][0].modelRef).toEqual({ keyId: 'wire', modelId: 'slot-extraction' });
@@ -683,7 +783,16 @@ describe('S4 接线 — CR-002/W1d 装配行工厂实收档位（deps.modelRef �
     const generate = vi.fn<GenerateFn>(async () => ({ content: '{}', finishReason: 'stop' }));
     createChapterChainNodes(generate, undefined, makeFactorySession());
 
-    for (const factory of [guardSpy, briefReviewerSpy, optimizerSpy, readerAuditSpy, completenessSpy, routeSpy, promiseSpy, arcSpy]) {
+    for (const factory of [
+      guardSpy,
+      briefReviewerSpy,
+      optimizerSpy,
+      readerAuditSpy,
+      completenessSpy,
+      routeSpy,
+      promiseSpy,
+      arcSpy,
+    ]) {
       expect(factory).toHaveBeenCalledTimes(1);
       expect(factory.mock.calls[0][0].modelRef).toBeUndefined();
     }
@@ -695,8 +804,11 @@ describe('S4 接线 — CR-002/W1d 装配行工厂实收档位（deps.modelRef �
 //    闭包接线，mirror runAgentWithExplicitSystem.test.ts + batch-message-stamp.test.ts harness）。
 // ═════════════════════════════════════════════════════════════════════════════
 
-async function makeRuntimeAndResolver(generate: ReturnType<typeof vi.fn<GenerateFn>>, projectPath: string) {
-  const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+async function makeRuntimeAndResolver(
+  generate: ReturnType<typeof vi.fn<GenerateFn>>,
+  projectPath: string,
+) {
+  const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
   const { setTaskSlotResolver: inject } = await import('../src/runtime/taskModelRouting');
   const runtime = createWorkflowRuntime({ generate });
   const session = runtime.createSession({ agentName: 'writer', projectPath });
@@ -722,11 +834,16 @@ describe('S4 接线 — dispatch 档（workflow.ts:491 派发单点按 agentName
   });
 
   it('director-agent（dispatch 族）→ generate 实收 dispatch 档 ref；adjudicator-agent → route-judge 档 ref（09-13 R1b 迁档）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: '{"ok":true}', finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: '{"ok":true}',
+      finishReason: 'stop',
+    }));
     const { runtime, inject, session } = await makeRuntimeAndResolver(generate, projectPath);
-    inject((slot) => (slot === 'dispatch' || slot === 'route-judge'
-      ? { keyId: 'wire', modelId: `slot-${slot}` }
-      : undefined));
+    inject((slot) =>
+      slot === 'dispatch' || slot === 'route-judge'
+        ? { keyId: 'wire', modelId: `slot-${slot}` }
+        : undefined,
+    );
 
     await runtime.runAgentWithExplicitSystem(session.id, 'director-agent', {}, {});
     expect(generate).toHaveBeenCalledTimes(1);
@@ -741,9 +858,14 @@ describe('S4 接线 — dispatch 档（workflow.ts:491 派发单点按 agentName
   it('adjudicator-agent 细档未配 → 回落 review-judge 档 ref（fine ?? review-judge 接线面，09-13 R1b）', async () => {
     // 只配 review-judge：adjudicator 映射 route-judge 细档未配 → 经 resolveTaskModel
     // 回落链落到 review-judge 档 assignment（镜像生产闭包 `(slot)=>resolveTaskModel(slot)`）。
-    const generate = vi.fn<GenerateFn>(async () => ({ content: '{"ok":true}', finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: '{"ok":true}',
+      finishReason: 'stop',
+    }));
     const { runtime, inject, session } = await makeRuntimeAndResolver(generate, projectPath);
-    inject((slot) => (slot === 'review-judge' ? { keyId: 'wire', modelId: 'slot-review-judge' } : undefined));
+    inject((slot) =>
+      slot === 'review-judge' ? { keyId: 'wire', modelId: 'slot-review-judge' } : undefined,
+    );
 
     await runtime.runAgentWithExplicitSystem(session.id, 'adjudicator-agent', {}, {});
     expect(generate).toHaveBeenCalledTimes(1);
@@ -751,7 +873,10 @@ describe('S4 接线 — dispatch 档（workflow.ts:491 派发单点按 agentName
   });
 
   it('未知名（不在 YAML_AGENT_SLOT）→ undefined（自动选择；防新 yaml agent 静默落错档）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: '{"ok":true}', finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: '{"ok":true}',
+      finishReason: 'stop',
+    }));
     const { runtime, inject, session } = await makeRuntimeAndResolver(generate, projectPath);
     inject(() => ({ keyId: 'wire', modelId: 'slot-dispatch' })); // 全档配置也不影响未知名
 
@@ -761,7 +886,10 @@ describe('S4 接线 — dispatch 档（workflow.ts:491 派发单点按 agentName
   });
 
   it('未配置任何档 → 派发收 undefined（自动选择，现状回归门）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: '{"ok":true}', finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: '{"ok":true}',
+      finishReason: 'stop',
+    }));
     const { runtime, session } = await makeRuntimeAndResolver(generate, projectPath);
 
     await runtime.runAgentWithExplicitSystem(session.id, 'director-agent', {}, {});
@@ -792,15 +920,25 @@ describe('S4 接线 — dialogue 档（leader runLoop，sendMessage 车道）', 
     const { runtime, inject, session } = await makeRuntimeAndResolver(generate, projectPath);
 
     // 未配置 → undefined（provider 哨兵自动选择，现状回归门）。
-    await runtime.sendMessage({ sessionId: session.id, content: 'hi', abortSignal: new AbortController().signal });
+    await runtime.sendMessage({
+      sessionId: session.id,
+      content: 'hi',
+      abortSignal: new AbortController().signal,
+    });
     expect(generate).toHaveBeenCalledTimes(1);
     expect(modelRefAt(generate, 0)).toBeUndefined();
 
     // 配 dialogue 档 → 槽位 ref。CR-003：turn 入口解析一次、const 捕获——下一 turn 生效；
     // 单轮内改档不渗入进行中的轮（mirror 退役前 pendingModelRef 的防 in-flight 语义）。
     generate.mockClear();
-    inject((slot) => (slot === 'dialogue' ? { keyId: 'wire', modelId: 'slot-dialogue' } : undefined));
-    await runtime.sendMessage({ sessionId: session.id, content: '再来一轮', abortSignal: new AbortController().signal });
+    inject((slot) =>
+      slot === 'dialogue' ? { keyId: 'wire', modelId: 'slot-dialogue' } : undefined,
+    );
+    await runtime.sendMessage({
+      sessionId: session.id,
+      content: '再来一轮',
+      abortSignal: new AbortController().signal,
+    });
     expect(generate).toHaveBeenCalledTimes(1);
     expect(modelRefAt(generate, 0)).toEqual({ keyId: 'wire', modelId: 'slot-dialogue' });
   });
@@ -813,7 +951,11 @@ describe('S4 接线 — extraction 档（runBackfill 旧章 5 轴补提取）', 
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-wire-backfill-'));
     // 最小可补提取项目：1 episode ↔ 1 已注册章 ↔ 1 prose 文件。
     mkdirSync(path.join(projectPath, 'chapters'), { recursive: true });
-    writeFileSync(path.join(projectPath, 'chapters', 'ch_001.md'), '第一章正文：城门对峙。', 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'chapters', 'ch_001.md'),
+      '第一章正文：城门对峙。',
+      'utf8',
+    );
     const projectYaml = [
       'episode_outlines:',
       '  - id: ep1',
@@ -867,11 +1009,16 @@ describe('S4 接线 — extraction 档（runBackfill 旧章 5 轴补提取）', 
     generate.mockClear();
     {
       const { runtime, inject, session } = await makeRuntimeAndResolver(generate, projectPath);
-      inject((slot) => (slot === 'extraction' ? { keyId: 'wire', modelId: 'slot-extraction' } : undefined));
+      inject((slot) =>
+        slot === 'extraction' ? { keyId: 'wire', modelId: 'slot-extraction' } : undefined,
+      );
       await runtime.runBackfill(session.id);
       expect(generate).toHaveBeenCalledTimes(5);
       for (let i = 0; i < 5; i += 1) {
-        expect(modelRefAt(generate, i), `call#${i}`).toEqual({ keyId: 'wire', modelId: 'slot-extraction' });
+        expect(modelRefAt(generate, i), `call#${i}`).toEqual({
+          keyId: 'wire',
+          modelId: 'slot-extraction',
+        });
       }
     }
   });
@@ -886,133 +1033,3 @@ describe('S4 接线 — extraction 档（runBackfill 旧章 5 轴补提取）', 
 //   - 单发 llm-node 族结构性忽略（LlmNodeDeps 无此字段——chain e2e 全部 undefined）；
 //   - makeAgentLoop 无 sessionKey → undefined（缺省零回归门）。
 // ═════════════════════════════════════════════════════════════════════════════
-
-describe('agy provider 接线 — 链 run 会话键（chapter-chain sessionKey）', () => {
-  describe('writer 两阶段 + 核实循环（agent 循环消费者带键）', () => {
-    let dir = '';
-
-    beforeEach(async () => {
-      dir = mkdtempSync(path.join(os.tmpdir(), 'orison-wire-skey-'));
-      registry.__clearForTest();
-      const { registerBuiltinTools } = await import('../src/tool/builtin');
-      registerBuiltinTools();
-      setExecuteToolFn(async (toolId) => ({ title: toolId, output: `(${toolId} unset)` }));
-    });
-
-    afterEach(() => {
-      rmBestEffort(dir);
-      setTaskSlotResolver(undefined);
-      setExecuteToolFn(undefined);
-    });
-
-    it('4 轮 generate 分键（CR-21）：Phase1/Phase2/2.5 实收 chain:<id>:writer、核实器实收 chain:<id>:verify', async () => {
-      setTaskSlotResolver(() => undefined);
-      const generate = twoPhaseGenerate();
-      const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
-      const session: SessionState = {
-        id: 'sess-wire-skey', agentName: 'chapter-chain', projectPath: dir, status: 'idle',
-        messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
-      };
-      const node = createChapterChainNodes(generate, (s) => resolveTaskModel(s), session)
-        .find((c) => c.id === 'draft-writer-agent')!.node;
-
-      await node.run(writerRunInput(dir));
-
-      expect(generate).toHaveBeenCalledTimes(4);
-      // 调用序（twoPhaseGenerate fixture）：#0 Phase1 自查简报（writer 循环）、#1 核实
-      // verdict（verifier 循环）、#2 Phase2 写作、#3 阶段 2.5 出场申报（均 writer 循环）。
-      const expectedKeys = [
-        'chain:sess-wire-skey:writer',
-        'chain:sess-wire-skey:verify',
-        'chain:sess-wire-skey:writer',
-        'chain:sess-wire-skey:writer',
-      ];
-      for (let i = 0; i < 4; i += 1) {
-        expect(generate.mock.calls[i]?.[4]?.sessionKey, `call#${i}`).toBe(expectedKeys[i]);
-      }
-      // CR-21 红线：两循环不同键（同模型交替不再互踢冷重启）。
-      expect(new Set(expectedKeys).size).toBe(2);
-    });
-  });
-
-  describe('单发 llm-node 族（结构性忽略 = 单发冷路径）', () => {
-    beforeEach(() => {
-      registry.__clearForTest();
-    });
-
-    it('链 e2e（legacy 降级直写路径）：全部 generate 调用 sessionKey === undefined', async () => {
-      const generate = makeE2eGenerate();
-      const session = makeSession();
-      const snapshot = await runChain(
-        { chain: createChapterChainNodes(generate, echoResolver, session), initialArtifacts: makeInitialArtifacts(), requirement: '' },
-        { generate, sessionContext: session, signal: new AbortController().signal },
-      );
-      expect(snapshot.status).toBe('completed');
-      for (let i = 0; i < generate.mock.calls.length; i += 1) {
-        expect(generate.mock.calls[i]?.[4]?.sessionKey, `call#${i}`).toBeUndefined();
-      }
-    });
-  });
-
-  describe('makeAgentLoop（装配点②接收面）', () => {
-    it('deps.sessionKey → 每轮 generate opts 实收；缺省 → undefined（零回归门）', async () => {
-      const { makeAgentLoop } = await import('../src/nodes/agent-loop');
-      const generate = vi.fn<GenerateFn>(async () => ({
-        content: '好的<STOP>', finishReason: 'stop',
-      }));
-      const loop = makeAgentLoop(
-        { generate, sessionKey: 'chain:sess-x', projectPath: '/tmp/x' },
-        {
-          toolIds: [],
-          systemPrompt: 'SYS',
-          stablePrefix: [],
-          stopMarkers: ['<STOP>'],
-          maxRounds: 3,
-          projectPath: '/tmp/x',
-        },
-      );
-      const result = await loop({ userPrompt: '去' });
-      expect(result.status).toBe('stopped');
-      expect(generate).toHaveBeenCalled();
-      for (let i = 0; i < generate.mock.calls.length; i += 1) {
-        expect(generate.mock.calls[i]?.[4]?.sessionKey, `call#${i}`).toBe('chain:sess-x');
-      }
-
-      // 缺省：不带键（单发冷路径，零回归）。
-      generate.mockClear();
-      const loopNoKey = makeAgentLoop(
-        { generate, projectPath: '/tmp/x' },
-        {
-          toolIds: [],
-          systemPrompt: 'SYS',
-          stablePrefix: [],
-          stopMarkers: ['<STOP>'],
-          maxRounds: 3,
-          projectPath: '/tmp/x',
-        },
-      );
-      await loopNoKey({ userPrompt: '去' });
-      for (let i = 0; i < generate.mock.calls.length; i += 1) {
-        expect(generate.mock.calls[i]?.[4]?.sessionKey, `call#${i}`).toBeUndefined();
-      }
-
-      // CR-23（'' 与 undefined 语义一致化）：'' 视同缺席——不进 generate opts。
-      generate.mockClear();
-      const loopEmptyKey = makeAgentLoop(
-        { generate, sessionKey: '', projectPath: '/tmp/x' },
-        {
-          toolIds: [],
-          systemPrompt: 'SYS',
-          stablePrefix: [],
-          stopMarkers: ['<STOP>'],
-          maxRounds: 3,
-          projectPath: '/tmp/x',
-        },
-      );
-      await loopEmptyKey({ userPrompt: '去' });
-      for (let i = 0; i < generate.mock.calls.length; i += 1) {
-        expect(generate.mock.calls[i]?.[4]?.sessionKey, `call#${i}`).toBeUndefined();
-      }
-    });
-  });
-});

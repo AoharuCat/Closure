@@ -35,7 +35,12 @@ export function insightDismissKey(source: string, title: string, quote?: string)
   return `${source}\n${title}\n${quote ?? ''}`;
 }
 
-export const createInsightInteractionSlice: StateCreator<InsightInteractionSlice, [], [], InsightInteractionSlice> = (set, get) => {
+export const createInsightInteractionSlice: StateCreator<
+  InsightInteractionSlice,
+  [],
+  [],
+  InsightInteractionSlice
+> = (set, get) => {
   // 切项目清空：dismissed/draftPreset 均为会话级内存态（不持久化 → 无 storage 复活路径）。
   registerProjectReset(() => {
     set({ dismissed: {}, draftPreset: null });

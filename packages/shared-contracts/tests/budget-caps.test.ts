@@ -29,30 +29,66 @@ describe('clampBudgetCny（单键钳）', () => {
 
 describe('normalizeBudgetCaps（读侧 lenient 跨字段钳）', () => {
   it('双线合法 → 原样 + 无钳平旗', () => {
-    expect(normalizeBudgetCaps(10, 20)).toEqual({ softCny: 10, hardCny: 20, softClampedToHard: false });
+    expect(normalizeBudgetCaps(10, 20)).toEqual({
+      softCny: 10,
+      hardCny: 20,
+      softClampedToHard: false,
+    });
   });
 
   it('仅软线 / 仅硬线各自合法（单线语义）', () => {
-    expect(normalizeBudgetCaps(10, undefined)).toEqual({ softCny: 10, hardCny: undefined, softClampedToHard: false });
-    expect(normalizeBudgetCaps(undefined, 20)).toEqual({ softCny: undefined, hardCny: 20, softClampedToHard: false });
+    expect(normalizeBudgetCaps(10, undefined)).toEqual({
+      softCny: 10,
+      hardCny: undefined,
+      softClampedToHard: false,
+    });
+    expect(normalizeBudgetCaps(undefined, 20)).toEqual({
+      softCny: undefined,
+      hardCny: 20,
+      softClampedToHard: false,
+    });
   });
 
   it('双线全缺 → 双 undefined（不设）', () => {
-    expect(normalizeBudgetCaps(undefined, undefined)).toEqual({ softCny: undefined, hardCny: undefined, softClampedToHard: false });
+    expect(normalizeBudgetCaps(undefined, undefined)).toEqual({
+      softCny: undefined,
+      hardCny: undefined,
+      softClampedToHard: false,
+    });
   });
 
   it('soft > hard → 以 hard 为准钳平 + 钳平旗（调用方 warn；不炸面板不炸 gate）', () => {
-    expect(normalizeBudgetCaps(30, 20)).toEqual({ softCny: 20, hardCny: 20, softClampedToHard: true });
-    expect(normalizeBudgetCaps(21.5, 20)).toEqual({ softCny: 20, hardCny: 20, softClampedToHard: true });
+    expect(normalizeBudgetCaps(30, 20)).toEqual({
+      softCny: 20,
+      hardCny: 20,
+      softClampedToHard: true,
+    });
+    expect(normalizeBudgetCaps(21.5, 20)).toEqual({
+      softCny: 20,
+      hardCny: 20,
+      softClampedToHard: true,
+    });
   });
 
   it('soft == hard 合法（等值不算病态）', () => {
-    expect(normalizeBudgetCaps(20, 20)).toEqual({ softCny: 20, hardCny: 20, softClampedToHard: false });
+    expect(normalizeBudgetCaps(20, 20)).toEqual({
+      softCny: 20,
+      hardCny: 20,
+      softClampedToHard: false,
+    });
   });
 
   it('非法单键 = 不设（垃圾值不参与跨字段比较）', () => {
-    expect(normalizeBudgetCaps('abc', 20)).toEqual({ softCny: undefined, hardCny: 20, softClampedToHard: false });
-    expect(normalizeBudgetCaps(10, 'abc')).toEqual({ softCny: 10, hardCny: undefined, softClampedToHard: false });
+    expect(normalizeBudgetCaps('abc', 20)).toEqual({
+      softCny: undefined,
+      hardCny: 20,
+      softClampedToHard: false,
+    });
+    expect(normalizeBudgetCaps(10, 'abc')).toEqual({
+      softCny: 10,
+      hardCny: undefined,
+      softClampedToHard: false,
+    });
   });
 });
 

@@ -38,7 +38,9 @@ describe('creative context and compaction', () => {
   });
 
   it('creates continuation snapshots and restores compacted state without replaying full history', async () => {
-    const { createContinuationSnapshot, restoreContinuationSnapshot } = await import('../src/context/continuation');
+    const { createContinuationSnapshot, restoreContinuationSnapshot } = await import(
+      '../src/context/continuation'
+    );
     const { compactConversation } = await import('../src/context/compaction');
 
     const messages = [

@@ -9,15 +9,21 @@
  * scene_graph / promise_registry / growth_curve 三源引用双通道警告）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../main/db/index', () => ({
+  closeDb: () => undefined,
+  getDb: () => {
+    throw new Error('pure projection test has no DB');
+  },
+}));
 
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
+import { loadProject, onFieldEdited } from '../main/sync';
 import { episodeOutlinesUpdateHandler } from '../main/ipc/toolHandlers/episodeOutlinesHandlers';
 
 const ctx = (params: Record<string, unknown>, projectDir = '/proj') => ({
@@ -96,7 +102,9 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
 
   it('phase_ref 悬空（不在 outline_v2.phases[].id 集合）→ **透传不拒**：envelope 照产 + warn 随返回（design §3.1）', async () => {
     const res = await episodeOutlinesUpdateHandler(
-      ctx({ actions: [{ op: 'add_episode', episode: { ...FULL_EPISODE, phase_ref: 'phase-ghost' } }] }),
+      ctx({
+        actions: [{ op: 'add_episode', episode: { ...FULL_EPISODE, phase_ref: 'phase-ghost' } }],
+      }),
     );
     // 悬空引用不拒收（LLM 先排章后补 phase 的合法顺序）。
     expect(res.metadata?.type).toBe('field_patch');
@@ -110,7 +118,9 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
   it('大纲缺失（无 outline_v2）→ 每条带 phase_ref 的 episode 都悬空 warn，仍透传不拒', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
     const res = await episodeOutlinesUpdateHandler(
-      ctx({ actions: [{ op: 'add_episode', episode: { ...FULL_EPISODE, phase_ref: 'phase-any' } }] }),
+      ctx({
+        actions: [{ op: 'add_episode', episode: { ...FULL_EPISODE, phase_ref: 'phase-any' } }],
+      }),
     );
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.phaseWarnings).toEqual([{ episodeId: 'ep-10', phaseRef: 'phase-any' }]);
@@ -119,15 +129,17 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
   it('update_episode 浅合并 patch（identity id 不可改）+ patch phase_ref 悬空同样 warn', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...OUTLINE_DOC(['phase-1']),
-      episode_outlines: [
-        { id: 'ep-3', index: 3, title: '旧集', status: 'planned' },
-      ],
+      episode_outlines: [{ id: 'ep-3', index: 3, title: '旧集', status: 'planned' }],
     } as any);
     const res = await episodeOutlinesUpdateHandler(
       ctx({
         actions: [
           // patch 携 id 会被 omit strip（identity 不可改）；phase_ref 悬空 → warn。
-          { op: 'update_episode', episodeId: 'ep-3', patch: { hook: '新钩子', phase_ref: 'phase-x' } },
+          {
+            op: 'update_episode',
+            episodeId: 'ep-3',
+            patch: { hook: '新钩子', phase_ref: 'phase-x' },
+          },
         ],
       }),
     );
@@ -171,7 +183,7 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
 
   // ── CR-005（8.5 BMad CR）：同批 remove+add 同 id = 合法原子替换，不再误整批拒。──
 
-  it('同批 [remove_episode e1, add_episode e1\']（替换 id）→ 合法通过，envelope 携新集', async () => {
+  it("同批 [remove_episode e1, add_episode e1']（替换 id）→ 合法通过，envelope 携新集", async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...OUTLINE_DOC(['phase-1']),
       episode_outlines: [{ id: 'ep-1', index: 1, title: '旧集', status: 'drafted' }],
@@ -226,9 +238,11 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
   });
 
   it('remove_episode 幂等跳过不存在', async () => {
-    const res = await episodeOutlinesUpdateHandler(ctx({ actions: [{ op: 'remove_episode', episodeId: 'ghost' }] }));
+    const res = await episodeOutlinesUpdateHandler(
+      ctx({ actions: [{ op: 'remove_episode', episodeId: 'ghost' }] }),
+    );
     expect(res.metadata?.type).toBe('field_patch');
-    expect((res.metadata?.data as any[])).toHaveLength(0);
+    expect(res.metadata?.data as any[]).toHaveLength(0);
   });
 
   // ── CR-Edge-F1（8.5 CR）：remove_episode 入站引用扫描 warn 透传不拒（双通道 output + metadata）。──
@@ -238,9 +252,27 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
       episode_outlines: [{ id: 'ep-x', index: 1, title: '被引用集', status: 'planned' }],
       scene_graph: {
         nodes: [
-          { id: 's1', storyTime: 1, presentationOrder: { chapter: 1, pos: 0 }, role: 'normal', episodeId: 'ep-x' },
-          { id: 's2', storyTime: 2, presentationOrder: { chapter: 1, pos: 1 }, role: 'normal', presentationSpans: [{ episodeId: 'ep-x', pos: 0 }] },
-          { id: 's3', storyTime: 3, presentationOrder: { chapter: 2, pos: 0 }, role: 'normal', episodeId: 'ep-other' },
+          {
+            id: 's1',
+            storyTime: 1,
+            presentationOrder: { chapter: 1, pos: 0 },
+            role: 'normal',
+            episodeId: 'ep-x',
+          },
+          {
+            id: 's2',
+            storyTime: 2,
+            presentationOrder: { chapter: 1, pos: 1 },
+            role: 'normal',
+            presentationSpans: [{ episodeId: 'ep-x', pos: 0 }],
+          },
+          {
+            id: 's3',
+            storyTime: 3,
+            presentationOrder: { chapter: 2, pos: 0 },
+            role: 'normal',
+            episodeId: 'ep-other',
+          },
         ],
       },
       promise_registry: {
@@ -250,7 +282,11 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
         ],
       },
       growth_curve: [
-        { character_id: 'char-lin', start_state: '起点', turning_points: [{ turning_point: '觉醒', linked_episode_ids: ['ep-x'] }] },
+        {
+          character_id: 'char-lin',
+          start_state: '起点',
+          turning_points: [{ turning_point: '觉醒', linked_episode_ids: ['ep-x'] }],
+        },
       ],
     } as any);
     const res = await episodeOutlinesUpdateHandler(
@@ -260,7 +296,10 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.data).toHaveLength(0);
     // 双通道：metadata.episodeRemovalWarnings 携三源 + output 文字 leader 可见。
-    const warnings = res.metadata?.episodeRemovalWarnings as Array<{ episodeId: string; references: string[] }>;
+    const warnings = res.metadata?.episodeRemovalWarnings as Array<{
+      episodeId: string;
+      references: string[];
+    }>;
     expect(warnings).toHaveLength(1);
     expect(warnings[0].episodeId).toBe('ep-x');
     expect(warnings[0].references.join('\n')).toContain('scene_graph 2 场');
@@ -274,7 +313,17 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
     vi.mocked(loadProject).mockReturnValue({
       ...OUTLINE_DOC(['phase-1']),
       episode_outlines: [{ id: 'ep-clean', index: 1, title: '无锚集', status: 'planned' }],
-      scene_graph: { nodes: [{ id: 's1', storyTime: 1, presentationOrder: { chapter: 1, pos: 0 }, role: 'normal', episodeId: 'ep-other' }] },
+      scene_graph: {
+        nodes: [
+          {
+            id: 's1',
+            storyTime: 1,
+            presentationOrder: { chapter: 1, pos: 0 },
+            role: 'normal',
+            episodeId: 'ep-other',
+          },
+        ],
+      },
     } as any);
     const res = await episodeOutlinesUpdateHandler(
       ctx({ actions: [{ op: 'remove_episode', episodeId: 'ep-clean' }] }),
@@ -288,7 +337,17 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
   it('remove 不存在的集（幂等 no-op）→ 不告警（无删除事实）', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...OUTLINE_DOC(['phase-1']),
-      scene_graph: { nodes: [{ id: 's1', storyTime: 1, presentationOrder: { chapter: 1, pos: 0 }, role: 'normal', episodeId: 'ep-ghost' }] },
+      scene_graph: {
+        nodes: [
+          {
+            id: 's1',
+            storyTime: 1,
+            presentationOrder: { chapter: 1, pos: 0 },
+            role: 'normal',
+            episodeId: 'ep-ghost',
+          },
+        ],
+      },
     } as any);
     const res = await episodeOutlinesUpdateHandler(
       ctx({ actions: [{ op: 'remove_episode', episodeId: 'ep-ghost' }] }),
@@ -319,7 +378,10 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
       ctx({
         actions: [
           { op: 'add_episode', episode: FULL_EPISODE },
-          { op: 'add_episode', episode: { ...FULL_EPISODE, id: 'ep-11', index: 11, title: '第二集' } },
+          {
+            op: 'add_episode',
+            episode: { ...FULL_EPISODE, id: 'ep-11', index: 11, title: '第二集' },
+          },
         ],
       }),
     );
@@ -342,7 +404,10 @@ describe('episodeOutlinesUpdateHandler (Story 8.5 R2，non-autoApply field_patch
   });
 
   it('corrupt episode_outlines（字段为 string）→ 拒绝 update（防 action:set 覆盖不可读数据）', async () => {
-    vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, episode_outlines: 'not-an-array' } as any);
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: 'not-an-array',
+    } as any);
     const res = await episodeOutlinesUpdateHandler(
       ctx({ actions: [{ op: 'add_episode', episode: FULL_EPISODE }] }),
     );
@@ -367,27 +432,27 @@ describe('episodeOutlinesUpdateHandler autoApply (Story 8.5 — auto 档直落)'
     vi.mocked(onFieldEdited).mockReturnValue(onFieldEditedOk());
   });
 
-  it('autoApply=true → onFieldEdited（episode_outlines，source=agent，full array）→ applied metadata + phaseWarnings', async () => {
-    const res = await episodeOutlinesUpdateHandler(
-      ctx({ autoApply: true, actions: [{ op: 'add_episode', episode: { ...FULL_EPISODE, phase_ref: 'phase-ghost' } }] }),
-    );
-
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    const [pDir, field, data, options] = vi.mocked(onFieldEdited).mock.calls[0];
-    expect(pDir).toBe('/proj');
-    expect(field).toBe('episode_outlines');
-    expect((data as any[])).toHaveLength(1);
-    expect((options as { source?: string }).source).toBe('agent');
-
-    // warn 透传不拒：autoApply 路径同样落盘 + 警告可见。
-    expect(res.metadata).toMatchObject({
-      ok: true,
-      applied: true,
-      episodeCount: 1,
-      phaseWarnings: [{ episodeId: 'ep-10', phaseRef: 'phase-ghost' }],
+  it('episodeOutlinesUpdateHandler: model flags and claimed authority never grant a formal write', async () => {
+    const res = await episodeOutlinesUpdateHandler({
+      params: {
+        ...{ actions: [{ op: 'add_episode', episode: FULL_EPISODE }] },
+        autoApply: true,
+        selfReviewConfirmed: true,
+        source: 'user',
+        workbenchAuthority: { state: 'execution' },
+      },
+      projectDir: '/proj',
+      sessionId: 's1',
+      abort: new AbortController().signal,
     });
-    expect(res.metadata?.type).toBeUndefined();
-    expect(res.output).toContain('悬空');
+    expect(onFieldEdited).not.toHaveBeenCalled();
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      type: 'workbench-effect-refused',
+    });
+    expect(res.metadata?.type).not.toBe('field_patch');
+    expect(res.effectEvidence).toBeUndefined();
   });
 
   it('autoApply 缺省 false → 不调 onFieldEdited，走 field_patch envelope', async () => {
@@ -396,17 +461,5 @@ describe('episodeOutlinesUpdateHandler autoApply (Story 8.5 — auto 档直落)'
     );
     expect(onFieldEdited).not.toHaveBeenCalled();
     expect(res.metadata?.type).toBe('field_patch');
-  });
-
-  it('graceful：onFieldEdited 抛错 → 不破 handler，返失败提示', async () => {
-    vi.mocked(onFieldEdited).mockImplementation(() => {
-      throw new Error('Field episode_outlines is locked and cannot be edited');
-    });
-    const res = await episodeOutlinesUpdateHandler(
-      ctx({ autoApply: true, actions: [{ op: 'add_episode', episode: FULL_EPISODE }] }),
-    );
-    expect(res.metadata?.applied).toBeUndefined();
-    expect(res.output).toContain('自动生效失败');
-    expect(res.output).toContain('locked');
   });
 });

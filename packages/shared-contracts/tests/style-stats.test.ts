@@ -124,7 +124,8 @@ describe('computeStyleStats — 高频二字组合（2-gram 近似实词）', ()
   });
 
   it('确定性：同输入两次计算结果深度相等', () => {
-    const text = '夜色像一块浸了水的黑布。他站在门口，没有进去。\n「你来了。」她说着，把手里的灯放在桌上——灯芯还在抖。';
+    const text =
+      '夜色像一块浸了水的黑布。他站在门口，没有进去。\n「你来了。」她说着，把手里的灯放在桌上——灯芯还在抖。';
     expect(computeStyleStats(text)).toEqual(computeStyleStats(text));
   });
 });
@@ -199,7 +200,10 @@ describe('styleStatsSchema — 契约形态', () => {
   });
 
   it('直方图 label 非空 + count 非负整数的负例', () => {
-    expect(styleStatsSchema.safeParse({ clause: { histogram: [{ label: '', count: 1, ratio: 1 }] } }).success).toBe(false);
+    expect(
+      styleStatsSchema.safeParse({ clause: { histogram: [{ label: '', count: 1, ratio: 1 }] } })
+        .success,
+    ).toBe(false);
   });
 });
 

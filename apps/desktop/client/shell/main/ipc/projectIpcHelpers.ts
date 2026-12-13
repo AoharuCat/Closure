@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
-import type { SaveBase64ImageInput } from '@orison/shared-contracts';
-import { sanitizeDiskName } from '@orison/shared-contracts/fs/naming';
+import { isMacosSystemJunkName, type SaveBase64ImageInput } from '@closure/shared-contracts';
+import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import { assertWithinProject } from './pathGuard';
 
 export type FileEntry = {
@@ -19,7 +19,11 @@ const MAX_ENTRIES_PER_DIR = 500;
  * （task 09-01 B 波 R2.3——用户可见、持久、可删的附件落位，与 .orison/research-media
  * 研究中间产物正交，不统一）。
  */
-export const ALLOWED_IMAGE_DIRS = new Set(['temp/images/generation', 'assets/images', 'inbox/images']);
+export const ALLOWED_IMAGE_DIRS = new Set([
+  'temp/images/generation',
+  'assets/images',
+  'inbox/images',
+]);
 
 const MIME_EXT: Record<string, string> = {
   'image/png': '.png',
@@ -46,8 +50,14 @@ export function readDirectoryRecursive(
     let count = 0;
     for (const entry of sorted) {
       if (count >= MAX_ENTRIES_PER_DIR) break;
-      // Skip hidden files and common noise
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      // Skip hidden files, internal pre-nwm backup snapshots, and common noise
+      if (
+        entry.name.startsWith('.') ||
+        entry.name === 'node_modules' ||
+        isMacosSystemJunkName(entry.name) ||
+        /\.pre-nwm-[^/\\]+$/i.test(entry.name)
+      )
+        continue;
       const fullPath = path.join(dirPath, entry.name);
       const relativePath = '/' + path.relative(basePath, fullPath).replace(/\\/g, '/');
       if (entry.isDirectory()) {

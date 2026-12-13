@@ -17,10 +17,17 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { watchDir, type DirWatcher } from '../fs/watchFactory';
 import { getCraftKbUserDir } from './craftKbPaths';
 import { scanAndReindexCraftKb } from './closureCraftIndexer';
+import {
+  isEmbeddingSweepInflight,
+  runWithEmbeddingSweepGate,
+  waitForEmbeddingSweepIdle,
+} from './embeddingSweepGate';
 import { getLogger } from '../logger';
 
 let activeWatcher: DirWatcher | null = null;
 let debounceTimer: NodeJS.Timeout | null = null;
+let activeScanAbort: AbortController | null = null;
+let watcherGeneration = 0;
 
 /** Coalesce rapid editor saves (multi-file paste, find-replace) into one scan. */
 const DEBOUNCE_MS = 500;
@@ -41,18 +48,39 @@ function shouldReact(filename: string | null): boolean {
 
 function scheduleReindex(): void {
   if (debounceTimer) clearTimeout(debounceTimer);
+  activeScanAbort?.abort(new Error('craft-kb-watcher-superseded'));
+  activeScanAbort = null;
+  const generation = ++watcherGeneration;
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
+    if (generation !== watcherGeneration) return;
+    const controller = new AbortController();
+    activeScanAbort = controller;
     // Fire-and-forget: craft reindex does async embeds (slow) and must not block
-    // the watcher loop. Best-effort: per-doc failures are logged + skipped inside
-    // the scan. The trailing .catch is belt-and-suspenders against an unexpected
-    // throw so no unhandled rejection escapes.
-    void scanAndReindexCraftKb().catch((err) => {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'craft KB watcher: debounced reindex failed - continuing',
-      );
-    });
+    // the watcher loop. Serialize with embeddingSweepGate so user edits never
+    // run concurrently with startup reconcile, auto-backfill, or locale scans.
+    void (async () => {
+      try {
+        while (isEmbeddingSweepInflight()) {
+          await waitForEmbeddingSweepIdle();
+          if (controller.signal.aborted || generation !== watcherGeneration) return;
+        }
+        await runWithEmbeddingSweepGate(async () => {
+          if (controller.signal.aborted || generation !== watcherGeneration) return;
+          await scanAndReindexCraftKb({ signal: controller.signal });
+        });
+      } catch (err) {
+        if (controller.signal.aborted || generation !== watcherGeneration) return;
+        getLogger().warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'craft KB watcher: debounced reindex failed - continuing',
+        );
+      } finally {
+        if (activeScanAbort === controller) {
+          activeScanAbort = null;
+        }
+      }
+    })();
   }, DEBOUNCE_MS);
 }
 
@@ -84,7 +112,10 @@ export function startCraftKbWatcher(): void {
       scheduleReindex();
     });
     activeWatcher.on('error', (err) => {
-      getLogger().warn({ dir, err: err instanceof Error ? err.message : String(err) }, 'craft KB watcher error');
+      getLogger().warn(
+        { dir, err: err instanceof Error ? err.message : String(err) },
+        'craft KB watcher error',
+      );
       stopCraftKbWatcher();
     });
     getLogger().info({ dir }, 'craft KB watcher started');
@@ -105,10 +136,13 @@ export function startCraftKbWatcher(): void {
  * timer outlives the process.
  */
 export function stopCraftKbWatcher(): void {
+  watcherGeneration += 1;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
+  activeScanAbort?.abort(new Error('craft-kb-watcher-stopped'));
+  activeScanAbort = null;
   if (activeWatcher) {
     try {
       activeWatcher.close();

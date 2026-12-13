@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStorySyncResponse } from '@orison/story-sync';
+import { parseStorySyncResponse } from '@closure/story-sync';
 import { deriveStorySyncByRules } from '../src/nodes/story-sync-agent/rules';
 
 describe('story-sync parser (re-exported from @orison/story-sync)', () => {

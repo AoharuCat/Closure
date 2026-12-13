@@ -20,9 +20,43 @@
  * 成功→reingested〔不用 imported，避免误增 UI 导入进度计数〕/ orphaned→deleted /
  * derived 重索引与 backfill→reindexed）。
  */
+import path from 'node:path';
 import { BrowserWindow } from 'electron';
-import { MATERIAL_CHANGED_CHANNEL, type MaterialChangedEvent } from '@orison/shared-contracts';
+import { MATERIAL_CHANGED_CHANNEL, type MaterialChangedEvent } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
+import { resolveSenderActiveProjectScope } from './showcaseExecutionPolicy';
+
+function normalizeComparePath(p: string): string {
+  return path.resolve(p).replace(/\\/g, '/').toLowerCase();
+}
+
+function shouldDeliverMaterialChangedToWindow(
+  win: BrowserWindow,
+  event: MaterialChangedEvent,
+): boolean {
+  if (!win || win.isDestroyed?.() || !win.webContents || win.webContents.isDestroyed?.())
+    return false;
+  if (event.scope !== 'project' || typeof win.webContents.id !== 'number') return true;
+  const targetProjectId = typeof event.projectId === 'string' ? event.projectId.trim() : '';
+  const rawProjectPath = (event as { projectPath?: unknown }).projectPath;
+  const targetProjectPath = typeof rawProjectPath === 'string' ? rawProjectPath.trim() : '';
+  if (!targetProjectId && !targetProjectPath) return true;
+  let active: ReturnType<typeof resolveSenderActiveProjectScope>;
+  try {
+    active = resolveSenderActiveProjectScope(win.webContents.id);
+  } catch {
+    return true;
+  }
+  if (!active) return true;
+  if (targetProjectId && (!active.projectId || active.projectId !== targetProjectId)) return false;
+  if (
+    targetProjectPath &&
+    normalizeComparePath(active.watchedDir) !== normalizeComparePath(targetProjectPath)
+  ) {
+    return false;
+  }
+  return true;
+}
 
 /** 广播失败记 warn（自身再包一层 try——logger 不可用时吞掉，best-effort 契约）。 */
 function logMaterialChangedFailure(err: unknown, event: MaterialChangedEvent): void {
@@ -41,19 +75,25 @@ function logMaterialChangedFailure(err: unknown, event: MaterialChangedEvent): v
  *
  * per-window try/catch：单窗 send 失败只记 warn，其余窗口照发（一个死窗口不拖累其他订阅者）。
  */
-export function sendMaterialChanged(event: MaterialChangedEvent): void {
+export function sendMaterialChanged(event: MaterialChangedEvent): { sent: number; failed: number } {
+  let sent = 0,
+    failed = 0;
   let windows: BrowserWindow[];
   try {
     windows = BrowserWindow.getAllWindows();
   } catch (err) {
     logMaterialChangedFailure(err, event);
-    return;
+    return { sent, failed: 1 };
   }
   for (const win of windows) {
+    if (!shouldDeliverMaterialChangedToWindow(win, event)) continue;
     try {
       win.webContents.send(MATERIAL_CHANGED_CHANNEL, event);
+      sent++;
     } catch (err) {
+      failed++;
       logMaterialChangedFailure(err, event);
     }
   }
+  return { sent, failed };
 }

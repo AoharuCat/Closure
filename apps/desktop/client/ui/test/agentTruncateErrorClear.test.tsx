@@ -19,7 +19,9 @@ vi.mock('../src/shared/api/agent', async (importOriginal) => {
 import { useAppStore } from '../src/shared/store/appStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 
-function msg(partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] }): AgentMessage {
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
   return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
 }
 
@@ -51,7 +53,12 @@ describe('CR-T1-045 — truncate 成功清 agentError（重试锚不漂移）', 
     useAppStore.setState({
       agentMessages: [
         msg({ id: 'u1', role: 'user', content: '第一条' }),
-        msg({ id: 't1', role: 'tool', content: '', toolResults: [{ toolCallId: 'c1', toolName: 'search', output: 'ok' }] }),
+        msg({
+          id: 't1',
+          role: 'tool',
+          content: '',
+          toolResults: [{ toolCallId: 'c1', toolName: 'search', output: 'ok' }],
+        }),
       ],
     } as any);
     const result = await useAppStore.getState().truncateAgentMessages('u1');

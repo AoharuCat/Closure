@@ -1,0 +1,738 @@
+{
+  "assets": {
+    "asset-campus-map": {
+      "assetId": "asset-campus-map",
+      "byteSize": 63567,
+      "contentDigest": "633450aea29975ec53ee36fb7be1f145deae1258d76b23dfc06e7cabcbd97e7d",
+      "mediaType": "image/jpeg",
+      "origin": "showcase-bundled",
+      "relativePath": "assets/campus-map.jpg",
+      "version": 1
+    }
+  },
+  "bindings": {
+    "bind-belltower": {
+      "bindingId": "bind-belltower",
+      "objectId": "obj-belltower",
+      "relationKind": "represents",
+      "target": {
+        "authority": "closure:asset-card",
+        "id": "loc-belltower"
+      },
+      "targetKind": "location",
+      "version": 1
+    },
+    "bind-breakwater-tower": {
+      "bindingId": "bind-breakwater-tower",
+      "objectId": "obj-breakwater-tower",
+      "relationKind": "represents",
+      "target": {
+        "authority": "closure:asset-card",
+        "id": "loc-breakwater-tower"
+      },
+      "targetKind": "location",
+      "version": 1
+    },
+    "bind-campus-rule": {
+      "bindingId": "bind-campus-rule",
+      "objectId": "obj-campus-ring",
+      "relationKind": "governed-by",
+      "target": {
+        "authority": "closure:asset-card",
+        "id": "rule-night-mist-law"
+      },
+      "targetKind": "setting",
+      "version": 1
+    },
+    "bind-dorm3": {
+      "bindingId": "bind-dorm3",
+      "objectId": "obj-dorm3",
+      "relationKind": "represents",
+      "target": {
+        "authority": "closure:asset-card",
+        "id": "loc-dorm3"
+      },
+      "targetKind": "location",
+      "version": 1
+    },
+    "bind-greenhouse": {
+      "bindingId": "bind-greenhouse",
+      "objectId": "obj-greenhouse",
+      "relationKind": "represents",
+      "target": {
+        "authority": "closure:asset-card",
+        "id": "loc-greenhouse"
+      },
+      "targetKind": "location",
+      "version": 1
+    },
+    "bind-library": {
+      "bindingId": "bind-library",
+      "objectId": "obj-library",
+      "relationKind": "represents",
+      "target": {
+        "authority": "closure:asset-card",
+        "id": "loc-library"
+      },
+      "targetKind": "location",
+      "version": 1
+    }
+  },
+  "connections": {
+    "conn-belltower-breakwater": {
+      "adoption": "adopted",
+      "authored": true,
+      "connectionId": "conn-belltower-breakwater",
+      "destination": {
+        "kind": "object",
+        "objectId": "obj-breakwater-tower"
+      },
+      "direction": "bidirectional",
+      "distance": {
+        "unit": "m",
+        "value": 310
+      },
+      "duration": {
+        "unit": "min",
+        "value": 6
+      },
+      "from": {
+        "objectId": "obj-belltower"
+      },
+      "passageKind": "road",
+      "sourceRefs": [
+        {
+          "authority": "closure:project-doc",
+          "id": "work-showcase-rice-shower"
+        }
+      ],
+      "version": 1
+    },
+    "conn-dorm-greenhouse": {
+      "adoption": "adopted",
+      "authored": true,
+      "connectionId": "conn-dorm-greenhouse",
+      "destination": {
+        "kind": "object",
+        "objectId": "obj-greenhouse"
+      },
+      "direction": "bidirectional",
+      "distance": {
+        "unit": "m",
+        "value": 185
+      },
+      "duration": {
+        "unit": "min",
+        "value": 3
+      },
+      "from": {
+        "objectId": "obj-dorm3"
+      },
+      "passageKind": "path",
+      "sourceRefs": [
+        {
+          "authority": "closure:project-doc",
+          "id": "work-showcase-rice-shower"
+        }
+      ],
+      "version": 1
+    },
+    "conn-dorm-library": {
+      "adoption": "adopted",
+      "authored": true,
+      "connectionId": "conn-dorm-library",
+      "destination": {
+        "kind": "object",
+        "objectId": "obj-library"
+      },
+      "direction": "bidirectional",
+      "distance": {
+        "unit": "m",
+        "value": 280
+      },
+      "duration": {
+        "unit": "min",
+        "value": 5
+      },
+      "from": {
+        "objectId": "obj-dorm3"
+      },
+      "passageKind": "road",
+      "sourceRefs": [
+        {
+          "authority": "closure:project-doc",
+          "id": "work-showcase-rice-shower"
+        }
+      ],
+      "version": 1
+    },
+    "conn-greenhouse-belltower": {
+      "adoption": "adopted",
+      "authored": true,
+      "connectionId": "conn-greenhouse-belltower",
+      "destination": {
+        "kind": "object",
+        "objectId": "obj-belltower"
+      },
+      "direction": "bidirectional",
+      "distance": {
+        "unit": "m",
+        "value": 260
+      },
+      "duration": {
+        "unit": "min",
+        "value": 5
+      },
+      "extensions": [
+        {
+          "namespace": "closure:spatial-fog",
+          "payload": {
+            "defaultVisibility": "rumored",
+            "discoveredByCharacterIds": ["char-rice-shower", "char-mihono-bourbon"],
+            "linkedPromiseId": "prom-echo-canal-19yr",
+            "readerUnlockedAtEpisodeId": "ep-03",
+            "surfaceFacadeNote": "普通学生只见温室东侧的石板雨沟，唯有持十九年前封存管网图或高敏夜雾共鸣者可识破下方的回音水道。",
+            "surfaceFacadeTitle": "温室东侧旧排水石坡"
+          },
+          "schemaVersion": 1
+        }
+      ],
+      "from": {
+        "objectId": "obj-greenhouse"
+      },
+      "passageKind": "path",
+      "sourceRefs": [
+        {
+          "authority": "closure:project-doc",
+          "id": "work-showcase-rice-shower"
+        }
+      ],
+      "version": 1
+    },
+    "conn-library-belltower": {
+      "adoption": "adopted",
+      "authored": true,
+      "connectionId": "conn-library-belltower",
+      "destination": {
+        "kind": "object",
+        "objectId": "obj-belltower"
+      },
+      "direction": "bidirectional",
+      "distance": {
+        "unit": "m",
+        "value": 230
+      },
+      "duration": {
+        "unit": "min",
+        "value": 4
+      },
+      "from": {
+        "objectId": "obj-library"
+      },
+      "passageKind": "road",
+      "sourceRefs": [
+        {
+          "authority": "closure:project-doc",
+          "id": "work-showcase-rice-shower"
+        }
+      ],
+      "version": 1
+    }
+  },
+  "domains": {
+    "dom-st-trecent": {
+      "capabilities": {
+        "compute": ["distance", "connectivity", "route", "finite-route"],
+        "generate": [],
+        "read": true,
+        "render": ["2d-schematic"],
+        "write": true
+      },
+      "dimension": 2,
+      "domainId": "dom-st-trecent",
+      "geometryKind": "plane",
+      "ruleRefs": [],
+      "title": "圣翠特学园都市·百日守夜结界域",
+      "version": 1
+    }
+  },
+  "features": {
+    "feat-belltower": {
+      "featureId": "feat-belltower",
+      "layerId": "layer-landmarks",
+      "mapId": "map-st-trecent",
+      "objectId": "obj-belltower",
+      "presentation": {
+        "color": "#d9487d",
+        "label": "旧钟楼（停摆时隙震中）",
+        "position": {
+          "x": 540,
+          "y": 295
+        }
+      },
+      "version": 1
+    },
+    "feat-breakwater": {
+      "featureId": "feat-breakwater",
+      "layerId": "layer-landmarks",
+      "mapId": "map-st-trecent",
+      "objectId": "obj-breakwater-tower",
+      "presentation": {
+        "color": "#4c6ef5",
+        "label": "北防波堤第七结界观测塔",
+        "position": {
+          "x": 820,
+          "y": 145
+        }
+      },
+      "version": 1
+    },
+    "feat-campus-ring": {
+      "featureId": "feat-campus-ring",
+      "layerId": "layer-districts",
+      "mapId": "map-st-trecent",
+      "objectId": "obj-campus-ring",
+      "presentation": {
+        "color": "#8aa4c8",
+        "geometry": {
+          "exterior": [
+            { "x": 60, "y": 70 },
+            { "x": 1080, "y": 70 },
+            { "x": 1120, "y": 650 },
+            { "x": 60, "y": 650 }
+          ],
+          "holes": [],
+          "type": "polygon"
+        },
+        "label": "圣翠特学园主校区"
+      },
+      "version": 1
+    },
+    "feat-dorm3": {
+      "featureId": "feat-dorm3",
+      "layerId": "layer-landmarks",
+      "mapId": "map-st-trecent",
+      "objectId": "obj-dorm3",
+      "presentation": {
+        "color": "#e68ab8",
+        "label": "第三学生宿舍 304室",
+        "position": {
+          "x": 175,
+          "y": 515
+        }
+      },
+      "version": 1
+    },
+    "feat-greenhouse": {
+      "featureId": "feat-greenhouse",
+      "layerId": "layer-landmarks",
+      "mapId": "map-st-trecent",
+      "objectId": "obj-greenhouse",
+      "presentation": {
+        "color": "#5b7cfa",
+        "label": "第三中央玻璃温室",
+        "position": {
+          "x": 175,
+          "y": 235
+        }
+      },
+      "version": 1
+    },
+    "feat-library": {
+      "featureId": "feat-library",
+      "layerId": "layer-landmarks",
+      "mapId": "map-st-trecent",
+      "objectId": "obj-library",
+      "presentation": {
+        "color": "#845ef7",
+        "label": "星辉纪念图书馆 · 风纪室",
+        "position": {
+          "x": 610,
+          "y": 515
+        }
+      },
+      "version": 1
+    },
+    "feat-route-avenue": {
+      "annotation": "学园银杏通学道（280m · 步行5分钟）",
+      "featureId": "feat-route-avenue",
+      "layerId": "layer-routes",
+      "mapId": "map-st-trecent",
+      "presentation": {
+        "color": "#b49273",
+        "geometry": {
+          "points": [{ "x": 175, "y": 515 }, { "x": 385, "y": 565 }, { "x": 610, "y": 515 }],
+          "type": "polyline"
+        }
+      },
+      "version": 1
+    },
+    "feat-route-breakwater": {
+      "annotation": "北防波堤结界回廊（310m · 步行6分钟）",
+      "featureId": "feat-route-breakwater",
+      "layerId": "layer-routes",
+      "mapId": "map-st-trecent",
+      "presentation": {
+        "color": "#5c8dff",
+        "geometry": {
+          "points": [{ "x": 540, "y": 295 }, { "x": 680, "y": 215 }, { "x": 820, "y": 145 }],
+          "type": "polyline"
+        }
+      },
+      "version": 1
+    },
+    "feat-route-dorm-greenhouse": {
+      "annotation": "紫阳花后廊小径（185m · 步行3分钟）",
+      "featureId": "feat-route-dorm-greenhouse",
+      "layerId": "layer-routes",
+      "mapId": "map-st-trecent",
+      "presentation": {
+        "color": "#8c9eff",
+        "geometry": {
+          "points": [{ "x": 175, "y": 515 }, { "x": 135, "y": 385 }, { "x": 175, "y": 235 }],
+          "type": "polyline"
+        }
+      },
+      "version": 1
+    },
+    "feat-route-echo-canal": {
+      "annotation": "封存回音水道（260m · 步行5分钟）",
+      "featureId": "feat-route-echo-canal",
+      "layerId": "layer-routes",
+      "mapId": "map-st-trecent",
+      "presentation": {
+        "color": "#d86b98",
+        "geometry": {
+          "points": [{ "x": 175, "y": 235 }, { "x": 355, "y": 245 }, { "x": 540, "y": 295 }],
+          "type": "polyline"
+        }
+      },
+      "version": 1
+    }
+  },
+  "floors": {},
+  "frames": {
+    "frame-campus-plane": {
+      "domainId": "dom-st-trecent",
+      "frameId": "frame-campus-plane",
+      "precision": "1",
+      "spaceKind": "metric",
+      "unit": "m",
+      "version": 1
+    }
+  },
+  "history": [],
+  "layers": {
+    "layer-districts": {
+      "layerId": "layer-districts",
+      "locked": false,
+      "mapId": "map-st-trecent",
+      "order": 0,
+      "title": "学园街区与结界扇面",
+      "version": 1,
+      "visible": true
+    },
+    "layer-landmarks": {
+      "layerId": "layer-landmarks",
+      "locked": false,
+      "mapId": "map-st-trecent",
+      "order": 2,
+      "title": "核心守夜地标锚点",
+      "version": 1,
+      "visible": true
+    },
+    "layer-routes": {
+      "layerId": "layer-routes",
+      "locked": false,
+      "mapId": "map-st-trecent",
+      "order": 1,
+      "title": "石板坡道与封存回音水道",
+      "version": 1,
+      "visible": true
+    }
+  },
+  "maps": {
+    "map-st-trecent": {
+      "baseImagePlacement": {
+        "frameId": "frame-campus-plane",
+        "origin": { "x": 0, "y": 0 },
+        "schemaVersion": 1,
+        "xAxis": { "x": 1180, "y": 0 },
+        "yAxis": { "x": 0, "y": 720 }
+      },
+      "baseImageRef": "asset-campus-map",
+      "domainId": "dom-st-trecent",
+      "frameId": "frame-campus-plane",
+      "mapId": "map-st-trecent",
+      "submapLinks": [],
+      "title": "圣翠特学园都市 · 守夜全域图",
+      "version": 1,
+      "viewKind": "region"
+    }
+  },
+  "objects": {
+    "obj-belltower": {
+      "adoption": "adopted",
+      "authored": true,
+      "domainId": "dom-st-trecent",
+      "extensions": [
+        {
+          "namespace": "closure:narrative-spatial",
+          "payload": {
+            "controlStatus": "besieged",
+            "controllingFactionId": "char-stardust-remnant",
+            "mapTierRank": 2,
+            "powerCeilingLabel": "双层时隙震中（单人强斩必触发短剑过载）",
+            "tacticalTraits": [
+              "十一点五十七分停摆场",
+              "三层备用青铜音叉共振台",
+              "正下方连通封存回音水道竖井"
+            ]
+          },
+          "schemaVersion": 1
+        }
+      ],
+      "frameId": "frame-campus-plane",
+      "geometry": {
+        "point": { "x": 540, "y": 295 },
+        "type": "point"
+      },
+      "kind": "landmark",
+      "locationId": "loc-belltower",
+      "objectId": "obj-belltower",
+      "parentObjectId": "obj-campus-ring",
+      "placement": {
+        "components": ["540", "295", "0"],
+        "domainId": "dom-st-trecent",
+        "frameId": "frame-campus-plane",
+        "precision": "1",
+        "unit": "m"
+      },
+      "sourceRefs": [
+        {
+          "authority": "closure:asset-card",
+          "id": "loc-belltower"
+        }
+      ],
+      "title": "旧钟楼（停摆时隙震中）",
+      "version": 1
+    },
+    "obj-breakwater-tower": {
+      "adoption": "adopted",
+      "authored": true,
+      "domainId": "dom-st-trecent",
+      "extensions": [
+        {
+          "namespace": "closure:spatial-fog",
+          "payload": {
+            "defaultVisibility": "secret_author_only",
+            "discoveredByCharacterIds": ["char-mihono-bourbon"],
+            "linkedPromiseId": "prom-echo-canal-19yr",
+            "readerUnlockedAtEpisodeId": "ep-06",
+            "surfaceFacadeNote": "表象为停用的海岸气象灯塔，塔底实际镌刻着十九年前初代守夜人的换班音律刻度。",
+            "surfaceFacadeTitle": "北防波堤旧气象灯塔"
+          },
+          "schemaVersion": 1
+        },
+        {
+          "namespace": "closure:narrative-spatial",
+          "payload": {
+            "controlStatus": "contested",
+            "controllingFactionId": "org-night-watch",
+            "mapTierRank": 2,
+            "powerCeilingLabel": "海岸外缘结界锚点（高湿海雾增幅区）",
+            "tacticalTraits": ["初代音律刻度盘", "破晓晨光观测基准点"]
+          },
+          "schemaVersion": 1
+        }
+      ],
+      "frameId": "frame-campus-plane",
+      "geometry": {
+        "point": { "x": 820, "y": 145 },
+        "type": "point"
+      },
+      "kind": "landmark",
+      "locationId": "loc-breakwater-tower",
+      "objectId": "obj-breakwater-tower",
+      "parentObjectId": "obj-campus-ring",
+      "placement": {
+        "components": ["820", "145", "0"],
+        "domainId": "dom-st-trecent",
+        "frameId": "frame-campus-plane",
+        "precision": "1",
+        "unit": "m"
+      },
+      "sourceRefs": [
+        {
+          "authority": "closure:asset-card",
+          "id": "loc-breakwater-tower"
+        }
+      ],
+      "title": "北防波堤第七结界观测塔",
+      "version": 1
+    },
+    "obj-campus-ring": {
+      "adoption": "adopted",
+      "authored": true,
+      "domainId": "dom-st-trecent",
+      "extensions": [
+        {
+          "namespace": "closure:narrative-spatial",
+          "payload": {
+            "controlStatus": "controlled",
+            "controllingFactionId": "org-night-watch",
+            "mapTierRank": 1,
+            "powerCeilingLabel": "学园级双层时隙缝合（读数 0.30+）",
+            "tacticalTraits": ["地下回音水道网", "夜间门禁与风纪观测阵列"]
+          },
+          "schemaVersion": 1
+        }
+      ],
+      "frameId": "frame-campus-plane",
+      "geometry": {
+        "exterior": [
+          { "x": 60, "y": 70 },
+          { "x": 1080, "y": 70 },
+          { "x": 1120, "y": 650 },
+          { "x": 60, "y": 650 }
+        ],
+        "holes": [],
+        "type": "polygon"
+      },
+      "kind": "region",
+      "objectId": "obj-campus-ring",
+      "placement": {
+        "components": ["580", "360", "0"],
+        "domainId": "dom-st-trecent",
+        "frameId": "frame-campus-plane",
+        "precision": "1",
+        "unit": "m"
+      },
+      "sourceRefs": [
+        {
+          "authority": "closure:project-doc",
+          "id": "work-showcase-rice-shower"
+        }
+      ],
+      "title": "圣翠特学园主校区环岛",
+      "version": 1
+    },
+    "obj-dorm3": {
+      "adoption": "adopted",
+      "authored": true,
+      "domainId": "dom-st-trecent",
+      "extensions": [
+        {
+          "namespace": "closure:narrative-spatial",
+          "payload": {
+            "controlStatus": "controlled",
+            "controllingFactionId": "org-night-watch",
+            "mapTierRank": 1,
+            "powerCeilingLabel": "白昼寄宿安全区（暖灯自然排斥轻度夜雾）",
+            "tacticalTraits": ["304室白昼返航信标", "全楼走廊灯阵电路"]
+          },
+          "schemaVersion": 1
+        }
+      ],
+      "frameId": "frame-campus-plane",
+      "geometry": {
+        "point": { "x": 175, "y": 515 },
+        "type": "point"
+      },
+      "kind": "building",
+      "locationId": "loc-dorm3",
+      "objectId": "obj-dorm3",
+      "parentObjectId": "obj-campus-ring",
+      "placement": {
+        "components": ["175", "515", "0"],
+        "domainId": "dom-st-trecent",
+        "frameId": "frame-campus-plane",
+        "precision": "1",
+        "unit": "m"
+      },
+      "sourceRefs": [
+        {
+          "authority": "closure:asset-card",
+          "id": "loc-dorm3"
+        }
+      ],
+      "title": "第三学生宿舍（白三叶馆）",
+      "version": 1
+    },
+    "obj-greenhouse": {
+      "adoption": "adopted",
+      "authored": true,
+      "domainId": "dom-st-trecent",
+      "frameId": "frame-campus-plane",
+      "geometry": {
+        "point": { "x": 175, "y": 235 },
+        "type": "point"
+      },
+      "kind": "building",
+      "locationId": "loc-greenhouse",
+      "objectId": "obj-greenhouse",
+      "parentObjectId": "obj-campus-ring",
+      "placement": {
+        "components": ["175", "235", "0"],
+        "domainId": "dom-st-trecent",
+        "frameId": "frame-campus-plane",
+        "precision": "1",
+        "unit": "m"
+      },
+      "sourceRefs": [
+        {
+          "authority": "closure:asset-card",
+          "id": "loc-greenhouse"
+        }
+      ],
+      "title": "第三中央玻璃温室",
+      "version": 1
+    },
+    "obj-library": {
+      "adoption": "adopted",
+      "authored": true,
+      "domainId": "dom-st-trecent",
+      "extensions": [
+        {
+          "namespace": "closure:narrative-spatial",
+          "payload": {
+            "controlStatus": "controlled",
+            "controllingFactionId": "org-night-watch",
+            "mapTierRank": 1,
+            "powerCeilingLabel": "风纪观测课常规安全区",
+            "tacticalTraits": ["十九年前封存管网档案库", "全校残响读数中枢"]
+          },
+          "schemaVersion": 1
+        }
+      ],
+      "frameId": "frame-campus-plane",
+      "geometry": {
+        "point": { "x": 610, "y": 515 },
+        "type": "point"
+      },
+      "kind": "building",
+      "locationId": "loc-library",
+      "objectId": "obj-library",
+      "parentObjectId": "obj-campus-ring",
+      "placement": {
+        "components": ["610", "515", "0"],
+        "domainId": "dom-st-trecent",
+        "frameId": "frame-campus-plane",
+        "precision": "1",
+        "unit": "m"
+      },
+      "sourceRefs": [
+        {
+          "authority": "closure:asset-card",
+          "id": "loc-library"
+        }
+      ],
+      "title": "星辉纪念图书馆与风纪档案室",
+      "version": 1
+    }
+  },
+  "projectId": "00000",
+  "receipts": {},
+  "revision": 1,
+  "schemaVersion": 1
+}

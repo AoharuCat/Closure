@@ -1,15 +1,22 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { DeconBudget, DeconCost, DeconJob, DeconProgressEvent, Material } from '@orison/shared-contracts';
+import type {
+  DeconBudget,
+  DeconCost,
+  DeconJob,
+  DeconProgressEvent,
+  Material,
+} from '@closure/shared-contracts';
+import { piNativeMarkdownOutputAllocationSchema } from '@closure/shared-contracts';
 import { getDeconJob, upsertDeconJob, upsertDeconPassState } from '../db/closure-decon';
+import { DECON_CHARS_PER_TOKEN, accumulateDeconCost, wouldExceedDeconBudget } from './deconBudget';
+import { transitionDeconJob, extractMaterialId } from './deconJob';
 import {
-  DECON_CHARS_PER_TOKEN,
-  accumulateDeconCost,
-  wouldExceedDeconBudget,
-} from './deconBudget';
-import { transitionDeconJob } from './deconJob';
-import { derivedRelPathForMaterial, getGlobalMaterialsRoot, getMaterialRow } from '../db/materialIndexer';
+  derivedRelPathForMaterial,
+  getGlobalMaterialsRoot,
+  getMaterialRow,
+} from '../db/materialIndexer';
 import { getProjectById } from '../db/projectRepository';
 import type { DeconGenerateSlot, DeconGenerateText } from './deconLlmCore';
 
@@ -40,6 +47,24 @@ export {
 /** 错误消息归一（mirror craftDistillPipeline errMsg——三处 lineage）。 */
 export function deconErrMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * 推理模型（如 DeepSeek V4.1 flash / R1、GLM 等）将全部输出预算耗尽在思考块时，
+ * 可见文本为空且停因 length，底层 pi one-shot 会抛 unanswered model_error
+ * （含 "cut at its length" / "whole output spent on reasoning"）。
+ * 此类抛错语义等价于 finishReason === 'length'，须走记账与升帽重试而非硬失败。
+ */
+export function isDeconLengthExhaustedError(err: unknown): boolean {
+  const msg = deconErrMsg(err);
+  return /cut at its length|whole output spent on reasoning|finish[_ ]?reason\s*[=:]\s*['"]?length\b/i.test(
+    msg,
+  );
+}
+
+/** 升帽重试若超出目录模型硬上限（native-operation-output-cap-exceeded），按截断挂起（capped）而非硬崩溃。 */
+export function isDeconOutputCapExceededError(err: unknown): boolean {
+  return /native-operation-output-cap-exceeded/i.test(deconErrMsg(err));
 }
 
 /** 内容 sha256 指纹（`sha256:<64hex>`——deconJob.sha256Content 同式，第四处 mirror）。 */
@@ -87,12 +112,20 @@ export function readDeconDerivedTextFor(material: Material): string | null {
  * LLM 调用**前**预算估算（wouldExceedDeconBudget 的 nextCallTokens）：输入按字符折算 + 输出按
  * maxTokens 上界（保守——宁早 cap 不漏烧）。与 actualDeconCallTokens 分离：估算用于门，实际用于记账。
  */
-export function estimateDeconCallTokens(system: string | undefined, user: string, maxTokens: number): number {
+export function estimateDeconCallTokens(
+  system: string | undefined,
+  user: string,
+  maxTokens: number,
+): number {
   return Math.ceil(((system ?? '').length + user.length) / DECON_CHARS_PER_TOKEN) + maxTokens;
 }
 
 /** LLM 调用**后**实际记账估算（seam 不回 usage——按输入+输出字符折算，诚实近似）。 */
-export function actualDeconCallTokens(system: string | undefined, user: string, outText: string): number {
+export function actualDeconCallTokens(
+  system: string | undefined,
+  user: string,
+  outText: string,
+): number {
   return Math.ceil(((system ?? '').length + user.length + outText.length) / DECON_CHARS_PER_TOKEN);
 }
 
@@ -119,7 +152,8 @@ export function resolveDeconActualTokens(
     (typeof usage?.promptTokens === 'number' && typeof usage?.completionTokens === 'number'
       ? usage.promptTokens + usage.completionTokens
       : undefined);
-  if (typeof total === 'number' && total > 0) return { tokens: Math.round(total), estimated: false };
+  if (typeof total === 'number' && total > 0)
+    return { tokens: Math.round(total), estimated: false };
   return { tokens: actualDeconCallTokens(system, user, outText), estimated: true };
 }
 
@@ -138,7 +172,12 @@ export class DeconJobGoneError extends Error {
  * → 抛 DeconJobGoneError（runDeconPassSequence catch 静默退出）——**不做 upsert**（`?? job`
  * 兜底会把已删 job 整行复活，CR-1 红线）。
  */
-export function writeDeconCost(jobId: string, fallbackJob: DeconJob, cost: DeconCost, updatedAt: string): void {
+export function writeDeconCost(
+  jobId: string,
+  fallbackJob: DeconJob,
+  cost: DeconCost,
+  updatedAt: string,
+): void {
   const current = getDeconJob(jobId);
   if (current === null) throw new DeconJobGoneError(jobId);
   upsertDeconJob({ ...current, cost, updatedAt });
@@ -163,7 +202,8 @@ export type DeconRunGate =
  */
 export function loadRunningDeconJob(jobId: string): DeconRunGate {
   const job = getDeconJob(jobId);
-  if (job === null) return { ok: false, stop: 'not-found', message: `拆解会话 ${jobId} 不存在（或已删除）` };
+  if (job === null)
+    return { ok: false, stop: 'not-found', message: `拆解会话 ${jobId} 不存在（或已删除）` };
   if (job.status === 'running') return { ok: true, job };
   if (job.status === 'paused') {
     return { ok: false, stop: 'paused', message: '会话已暂停——须先 start/resume 再执行 pass' };
@@ -229,14 +269,26 @@ export function writeDeconPassState(
  * unit 失败落库（pass_state failed + job fail 转移——两写同面，W6/编排重入按 failed unit 重做）。
  * belt（CR-1）：job 行已删（在途 delete 竞态）→ 双写均跳过（不复活行/不留孤儿 pass_state）。
  */
-export function failDeconUnit(jobId: string, pass: string, unit: string, message: string, updatedAt: string): void {
+export function failDeconUnit(
+  jobId: string,
+  pass: string,
+  unit: string,
+  message: string,
+  updatedAt: string,
+): void {
   if (getDeconJob(jobId) === null) return;
   writeDeconPassState(jobId, pass, unit, 'failed', null, updatedAt);
   transitionDeconJob(jobId, 'fail', message);
 }
 
 /** unit 预算挂起落库（pass_state capped + job cap 转移——诚实挂起家族纪律，不烧 token）。同上 belt。 */
-export function capDeconUnit(jobId: string, pass: string, unit: string, note: string, updatedAt: string): void {
+export function capDeconUnit(
+  jobId: string,
+  pass: string,
+  unit: string,
+  note: string,
+  updatedAt: string,
+): void {
   if (getDeconJob(jobId) === null) return;
   writeDeconPassState(jobId, pass, unit, 'capped', null, updatedAt);
   transitionDeconJob(jobId, 'cap', note);
@@ -252,6 +304,8 @@ export function capDeconUnit(jobId: string, pass: string, unit: string, note: st
 export const DECON_LLM_RETRY_ESCALATE = 2;
 
 export interface RunDeconLlmCallInput {
+  jsonCompletionAllowance?: import('@closure/shared-contracts').PiNativeJsonCompletionAllowance;
+  markdownOutputAllocation?: import('@closure/shared-contracts').PiNativeMarkdownOutputAllocation;
   jobId: string;
   pass: string;
   unit: string;
@@ -272,6 +326,37 @@ export interface RunDeconLlmCallInput {
 }
 
 /**
+ * MR-3 D5（interface-contract §4.3）：project 车道拆解生成的消费面身份。projectPath 由
+ * registry 行经 projectMaterialsRootDir 上溯（`<project>/materials` → `<project>`）；global
+ * 车道 / registry 行缺失 → undefined（W 类：材料定位无项目映射）。subjectKey
+ * = materialId（同材料多 pass/slot 各归各 conversation——载荷身份由 deconLlmCore
+ * invocationKey 的 slot + 内容哈希承载）。直接调 generate 的 pass（p1a/p1c）与
+ * runDeconLlmCall 脚手架（p1b/p1e/p2/p6 等）共用本单源。
+ */
+export function deconGenerateSubjectFromMaterial(
+  material: Pick<Material, 'materialId' | 'scope' | 'projectId'>,
+): { projectPath: string; subjectKey: string } | undefined {
+  if (material.scope === 'global')
+    return { projectPath: getGlobalMaterialsRoot(), subjectKey: material.materialId };
+  if (material.scope !== 'project' || material.projectId === null) return undefined;
+  const root = projectMaterialsRootDir(material.projectId);
+  if (root === null) return undefined;
+  return { projectPath: path.dirname(root), subjectKey: material.materialId };
+}
+
+/** job.materialRef → 登记行 → 消费面身份（缺行/坏 ref → undefined，不签发运行资格）。 */
+function deconGenerateSubjectForJob(
+  job: Pick<DeconJob, 'materialRef'>,
+): { projectPath: string; subjectKey: string } | undefined {
+  try {
+    const material = getMaterialRow(extractMaterialId(job.materialRef));
+    return material === null ? undefined : deconGenerateSubjectFromMaterial(material);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * 单次 LLM 调用结果：ok = 文本 + 累计后的 cost；!ok = 调用方按 kind 落对应挂起态
  * （budget-capped → capDeconUnit；length → 本 pass 语义 capped/failed；error/empty → failed，
  * p6 的 empty 例外走候选丢弃不挂 pass）。每次 attempt 独立过预算门（按当次帽）且 actual
@@ -279,7 +364,12 @@ export interface RunDeconLlmCallInput {
  */
 export type DeconLlmCallResult =
   | { ok: true; text: string; cost: DeconCost }
-  | { ok: false; kind: 'budget-capped' | 'length' | 'error' | 'empty'; note: string; cost: DeconCost };
+  | {
+      ok: false;
+      kind: 'budget-capped' | 'length' | 'error' | 'empty';
+      note: string;
+      cost: DeconCost;
+    };
 
 /**
  * LLM 调用脚手架（C3）：est 预算门（按当次帽）→ 调用 → actual 记账（provider usage 真值
@@ -288,6 +378,23 @@ export type DeconLlmCallResult =
  * kind='length' 交调用方裁决（capped/failed 语义是 per-pass 的，本函数不替调用方落状态）。
  */
 export async function runDeconLlmCall(input: RunDeconLlmCallInput): Promise<DeconLlmCallResult> {
+  if (
+    input.jsonCompletionAllowance !== undefined &&
+    (input.jsonCompletionAllowance.version !== 1 ||
+      input.jsonCompletionAllowance.source !== 'decon-p1b-facts' ||
+      input.pass !== 'p1b' ||
+      input.slot !== 'extraction')
+  )
+    throw new Error('decon-json-completion-caller-unqualified');
+  if (
+    input.markdownOutputAllocation !== undefined &&
+    (!piNativeMarkdownOutputAllocationSchema.safeParse(input.markdownOutputAllocation).success ||
+      input.pass !== 'p5:book_reading' ||
+      input.unit !== 'all' ||
+      input.slot !== 'writer-draft' ||
+      input.jsonCompletionAllowance !== undefined)
+  )
+    throw new Error('decon-markdown-output-caller-unqualified');
   let cost = input.cost;
   let cap = input.maxTokens;
   for (let attempt = 0; ; attempt++) {
@@ -305,19 +412,71 @@ export async function runDeconLlmCall(input: RunDeconLlmCallInput): Promise<Deco
     }
     let text = '';
     let finishReason: string | undefined;
-    let usage: { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined;
+    let usage:
+      | { promptTokens?: number; completionTokens?: number; totalTokens?: number }
+      | undefined;
+    let nativeCost: DeconCost | undefined;
+    let reasoningLengthExhausted = false;
     try {
-      const response = await input.generate({ slot: input.slot, system: input.system, user: input.user, maxTokens: cap });
+      // MR-3 D5：project 车道身份随缝透传（job.materialRef 单源解析；global/缺行 → 无身份
+      // 不会产生运行资格）。CR-41：升帽重试传 attempt=2——requestId 含 `#attempt`，升帽 = 新
+      // 物理准入带新帽（每 attempt 过门 + 各记各的）；同 attempt 同载荷重跑才是
+      // D-PORT-02 零物理 replay。native 'length'（catalog 上界）下重试仍同结果 →
+      // 诚实挂起，不绕预算门不少记。
+      const response = await input.generate({
+        slot: input.slot,
+        ...(input.jsonCompletionAllowance === undefined
+          ? {}
+          : { jsonCompletionAllowance: structuredClone(input.jsonCompletionAllowance) }),
+        ...(input.markdownOutputAllocation === undefined
+          ? {}
+          : { markdownOutputAllocation: structuredClone(input.markdownOutputAllocation) }),
+        system: input.system,
+        user: input.user,
+        maxTokens: cap,
+        requestKey: `${input.pass}:${input.unit}:call-${sha256DeconContent(JSON.stringify([input.system ?? '', input.user]))}`,
+        attempt: attempt + 1,
+        ...deconGenerateSubjectForJob(input.job),
+      });
       text = (response?.text ?? '').trim();
       finishReason = response?.finishReason;
       usage = response?.usage;
+      nativeCost = response?.nativeCost;
     } catch (err) {
-      return { ok: false, kind: 'error', note: `${input.label}调用失败：${deconErrMsg(err)}`, cost };
+      if (isDeconLengthExhaustedError(err)) {
+        finishReason = 'length';
+        reasoningLengthExhausted = true;
+      } else if (attempt > 0 && isDeconOutputCapExceededError(err)) {
+        return {
+          ok: false,
+          kind: 'length',
+          note: `${input.label}输出因 token 上限截断（升帽超模型目录硬上限）`,
+          cost,
+        };
+      } else {
+        return {
+          ok: false,
+          kind: 'error',
+          note: `${input.label}调用失败：${deconErrMsg(err)}`,
+          cost,
+        };
+      }
     }
     // 实际记账（调用已发生——provider usage 真值优先 CR-13）并落 job 行——writeDeconCost 单源
     // 重读现值行（await 窗口翻态不被旧快照复活；行已删抛 DeconJobGoneError 由编排层静默中止）。
-    const actual = resolveDeconActualTokens(input.system, input.user, text, usage);
-    cost = accumulateDeconCost(cost, input.pass, actual.tokens, 1, actual.estimated);
+    if (nativeCost !== undefined) cost = nativeCost;
+    else if (reasoningLengthExhausted && usage === undefined) {
+      cost = accumulateDeconCost(
+        cost,
+        input.pass,
+        estimateDeconCallTokens(input.system, input.user, cap),
+        1,
+        true,
+      );
+    } else {
+      const actual = resolveDeconActualTokens(input.system, input.user, text, usage);
+      cost = accumulateDeconCost(cost, input.pass, actual.tokens, 1, actual.estimated);
+    }
     writeDeconCost(input.jobId, input.job, cost, input.nowIso());
     if (finishReason === 'length') {
       if (attempt === 0) {
@@ -386,7 +545,12 @@ export async function loadExtractableMaterial(
   deps: DeconMaterialLoadDeps = {},
 ): Promise<{ ok: true; material: Material } | { ok: false; message: string }> {
   const readRow = deps.getMaterialRow ?? getMaterialRow;
-  const wait = deps.waitMs ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const wait =
+    deps.waitMs ??
+    ((ms: number) =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, ms);
+      }));
   const interval = deps.intervalMs ?? DECON_MATERIAL_LOAD_RETRY_INTERVAL_MS;
   const attempts = deps.attempts ?? DECON_MATERIAL_LOAD_RETRY_ATTEMPTS;
   let failedStreakSig: string | null = null;
@@ -421,7 +585,8 @@ export async function loadExtractableMaterial(
   // 终读复查（CR-3）：收敛恰落在末次探针与终读之间时按新行态如实返回，不假报「仍为空」。
   const final = readRow(materialId);
   if (final !== null && final.chapters.length > 0) return { ok: true, material: final };
-  if (final === null) return { ok: false, message: `材料 ${materialId} 不存在（或已删除）——无可提取基面` };
+  if (final === null)
+    return { ok: false, message: `材料 ${materialId} 不存在（或已删除）——无可提取基面` };
   return {
     ok: false,
     message: `材料 ${final.name}（${materialId}）重试 ${attempts} 次后章列表仍为空（摄取/重索引未收敛）——请稍后重试或人工校对章界`,

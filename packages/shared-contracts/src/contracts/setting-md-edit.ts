@@ -140,11 +140,14 @@ export type SettingMdUpdateRequest = z.infer<typeof settingMdUpdateRequestSchema
 
 // ── accept-side IPC contract (closure:accept-setting-md) ──
 
-export const acceptSettingMdInputSchema = z.object({
-  projectPath: z.string().min(1),
-  settingId: z.string().min(1),
-  actions: z.array(settingMdActionSchema).min(1),
-});
+export const acceptSettingMdInputSchema = z
+  .object({
+    projectPath: z.string().min(1),
+    proposalId: z.string().min(1),
+    proposalVersion: z.number().int().positive(),
+    actionKey: z.string().min(1),
+  })
+  .strict();
 export type AcceptSettingMdInput = z.infer<typeof acceptSettingMdInputSchema>;
 
 /**
@@ -246,19 +249,28 @@ function applyOne(
     case 'replace_span': {
       if (content === undefined) return requireExistingDoc(action.op);
       const located = locateSpan(content, action.anchor);
-      if (located.status !== 'unique') return { ok: false, reason: describeLocateFailure(action.anchor, located.status) };
-      return { ok: true, content: content.slice(0, located.from) + action.replacement + content.slice(located.to) };
+      if (located.status !== 'unique')
+        return { ok: false, reason: describeLocateFailure(action.anchor, located.status) };
+      return {
+        ok: true,
+        content: content.slice(0, located.from) + action.replacement + content.slice(located.to),
+      };
     }
     case 'insert_after': {
       if (content === undefined) return requireExistingDoc(action.op);
       const located = locateSpan(content, action.anchor);
-      if (located.status !== 'unique') return { ok: false, reason: describeLocateFailure(action.anchor, located.status) };
-      return { ok: true, content: content.slice(0, located.to) + action.insertion + content.slice(located.to) };
+      if (located.status !== 'unique')
+        return { ok: false, reason: describeLocateFailure(action.anchor, located.status) };
+      return {
+        ok: true,
+        content: content.slice(0, located.to) + action.insertion + content.slice(located.to),
+      };
     }
     case 'remove_span': {
       if (content === undefined) return requireExistingDoc(action.op);
       const located = locateSpan(content, action.anchor);
-      if (located.status !== 'unique') return { ok: false, reason: describeLocateFailure(action.anchor, located.status) };
+      if (located.status !== 'unique')
+        return { ok: false, reason: describeLocateFailure(action.anchor, located.status) };
       return { ok: true, content: content.slice(0, located.from) + content.slice(located.to) };
     }
     case 'update_meta': {
@@ -377,57 +389,235 @@ export function ensureTitleHeading(title: string, content: string): string {
   return `# ${safeTitle}\n\n${content}`;
 }
 
+const SETTING_FM_OPEN_RE = /^(?:[ \t]*\r?\n)*---[ \t]*(\r?\n)/;
+const SETTING_FM_CLOSE_RE = /^---[ \t]*(?:(\r?\n)|(?![\s\S]))/m;
+const YAML_NODE_PROPERTY_PREFIX_RE = /^(?:(?:&[^\s[\]{},]+|!(?:<[^>]+>|[^\s[\]{},]*))[ \t]+)*/;
+const YAML_BLOCK_SCALAR_HEADER_RE = /^[|>](?:[+-]\d*|\d+[+-]?)?(?:[ \t]+#.*)?$/;
+const YAML_ZERO_INDENT_SEQ_RE = /^-(?:[ \t]|$)/;
+
+type YamlFlowScanState = {
+  inSingle: boolean;
+  inDouble: boolean;
+  bracketDepth: number;
+  braceDepth: number;
+  atTokenStart: boolean;
+};
+
+function scanYamlFlowState(text: string, state: YamlFlowScanState): void {
+  for (let idx = 0; idx < text.length; idx += 1) {
+    const ch = text[idx]!;
+    if (state.inSingle) {
+      if (ch === "'") {
+        if (text[idx + 1] === "'") idx += 1;
+        else state.inSingle = false;
+      }
+      continue;
+    }
+    if (state.inDouble) {
+      if (ch === '\\') idx += 1;
+      else if (ch === '"') state.inDouble = false;
+      continue;
+    }
+    if (ch === '#' && (idx === 0 || text[idx - 1] === ' ' || text[idx - 1] === '\t')) break;
+    if (ch === ' ' || ch === '\t') continue;
+    if (state.atTokenStart && (ch === '!' || ch === '&')) {
+      // Skip YAML node property (`!tag`, `!!str`, `!<uri>`, `&anchor`) while keeping node-start state.
+      if (ch === '!' && text[idx + 1] === '<') {
+        const closeAngle = text.indexOf('>', idx + 2);
+        idx = closeAngle >= 0 ? closeAngle : text.length - 1;
+      } else {
+        while (idx + 1 < text.length && !/[\s[\]{},]/.test(text[idx + 1]!)) idx += 1;
+      }
+      continue;
+    }
+    if (ch === "'" && state.atTokenStart) {
+      state.inSingle = true;
+      state.atTokenStart = false;
+      continue;
+    }
+    if (ch === '"' && state.atTokenStart) {
+      state.inDouble = true;
+      state.atTokenStart = false;
+      continue;
+    }
+    if (ch === '[') {
+      state.bracketDepth += 1;
+      state.atTokenStart = true;
+    } else if (ch === ']' && state.bracketDepth > 0) {
+      state.bracketDepth -= 1;
+      state.atTokenStart = false;
+    } else if (ch === '{') {
+      state.braceDepth += 1;
+      state.atTokenStart = true;
+    } else if (ch === '}' && state.braceDepth > 0) {
+      state.braceDepth -= 1;
+      state.atTokenStart = false;
+    } else if (ch === ',' && (state.bracketDepth > 0 || state.braceDepth > 0)) {
+      state.atTokenStart = true;
+    } else if (ch === ':' && (state.bracketDepth > 0 || state.braceDepth > 0)) {
+      const next = text[idx + 1];
+      if (next === undefined || /[\s,[\]{}]/.test(next)) {
+        state.atTokenStart = true;
+      } else {
+        state.atTokenStart = false;
+      }
+    } else {
+      state.atTokenStart = false;
+    }
+  }
+}
+
+function stripInlineYamlComment(raw: string): string {
+  const trimmed = raw.replace(/^[ \t]+/, '');
+  if (trimmed.startsWith('#')) return '';
+  const afterProps = trimmed.replace(YAML_NODE_PROPERTY_PREFIX_RE, '');
+  if (
+    afterProps.startsWith("'") ||
+    afterProps.startsWith('"') ||
+    afterProps.startsWith('[') ||
+    afterProps.startsWith('{')
+  ) {
+    return trimmed;
+  }
+  return trimmed.replace(/[ \t]+#.*$/, '').trimEnd();
+}
+
+function consumeReplacedYamlEntryLines(
+  fmLines: readonly string[],
+  startIndex: number,
+  inlineRest: string,
+  out: string[],
+): number {
+  let i = startIndex;
+  const trimmedRest = inlineRest.replace(/^[ \t]+/, '');
+  const restAfterProps = trimmedRest.replace(YAML_NODE_PROPERTY_PREFIX_RE, '');
+  const flowState: YamlFlowScanState = {
+    inSingle: false,
+    inDouble: false,
+    bracketDepth: 0,
+    braceDepth: 0,
+    atTokenStart: true,
+  };
+  if (
+    restAfterProps.startsWith("'") ||
+    restAfterProps.startsWith('"') ||
+    restAfterProps.startsWith('[') ||
+    restAfterProps.startsWith('{')
+  ) {
+    scanYamlFlowState(restAfterProps, flowState);
+    while (
+      i < fmLines.length &&
+      (flowState.inSingle ||
+        flowState.inDouble ||
+        flowState.bracketDepth > 0 ||
+        flowState.braceDepth > 0)
+    ) {
+      scanYamlFlowState(fmLines[i]!, flowState);
+      i += 1;
+    }
+    return i;
+  }
+
+  const valueToken = stripInlineYamlComment(inlineRest);
+  const valueAfterProps = valueToken.replace(YAML_NODE_PROPERTY_PREFIX_RE, '');
+  const isBlockScalar = YAML_BLOCK_SCALAR_HEADER_RE.test(valueAfterProps);
+  const allowZeroIndentSeq =
+    valueToken.length === 0 ||
+    /^(?:(?:&[^\s[\]{},]+|!(?:<[^>]+>|[^\s[\]{},]*)))(?:[ \t]+(?:&[^\s[\]{},]+|!(?:<[^>]+>|[^\s[\]{},]*)))*$/.test(
+      valueToken,
+    );
+
+  const isContinuationLine = (line: string): boolean =>
+    /^[ \t]+\S/.test(line) || (allowZeroIndentSeq && YAML_ZERO_INDENT_SEQ_RE.test(line));
+
+  while (i < fmLines.length) {
+    const cur = fmLines[i]!;
+    if (isContinuationLine(cur)) {
+      i += 1;
+      continue;
+    }
+    if (/^[ \t]*$/.test(cur) || (!isBlockScalar && /^#/.test(cur))) {
+      let j = i + 1;
+      while (
+        j < fmLines.length &&
+        (/^[ \t]*$/.test(fmLines[j]!) || (!isBlockScalar && /^#/.test(fmLines[j]!)))
+      ) {
+        j += 1;
+      }
+      if (j < fmLines.length && isContinuationLine(fmLines[j]!)) {
+        for (let k = i; k < j; k += 1) {
+          if (!isBlockScalar && /^#/.test(fmLines[k]!)) out.push(fmLines[k]!);
+        }
+        i = j;
+        continue;
+      }
+    }
+    break;
+  }
+  return i;
+}
+
 /**
  * Surgical frontmatter edit for update_meta: replace ONLY the provided keys'
  * entry lines and pass every other line through VERBATIM (unknown user keys,
  * comments, formatting — never re-serialize what we did not change; a
  * load-modify-dump round-trip would drop comments and reorder keys).
  *
- * A provided key's entry spans its `key:` line plus any following
- * more-indented continuation lines (yaml block sequences `  - a` / folded
- * scalars) — all replaced by a single rendered line. A key absent from the
- * frontmatter is appended at the end of the block. A doc with no frontmatter
- * block gets one prepended (body untouched). No value parsing at all: the
- * old value is discarded wholesale, which is exactly replace-semantics.
+ * Supports UTF-8 BOM, empty frontmatter (`---\n---`), trailing horizontal
+ * whitespace on opening/closing fences, strictly anchored closing `---`,
+ * zero-indent block sequences (`tags:\n- a`), multiline flow collections/quotes,
+ * and multiline block scalars containing blank lines.
  */
-export function updateFrontmatter(content: string, action: Extract<SettingMdAction, { op: 'update_meta' }>): string {
+export function updateFrontmatter(
+  content: string,
+  action: Extract<SettingMdAction, { op: 'update_meta' }>,
+): string {
   const replacements: Array<{ key: string; line: string }> = [];
-  if (action.type !== undefined) replacements.push({ key: 'type', line: `type: ${yamlScalar(action.type)}` });
-  if (action.tags !== undefined) replacements.push({ key: 'tags', line: `tags: ${yamlFlowArray(action.tags)}` });
+  if (action.type !== undefined)
+    replacements.push({ key: 'type', line: `type: ${yamlScalar(action.type)}` });
+  if (action.tags !== undefined)
+    replacements.push({ key: 'tags', line: `tags: ${yamlFlowArray(action.tags)}` });
   if (action.linked_entities !== undefined) {
-    replacements.push({ key: 'linked_entities', line: `linked_entities: ${yamlFlowArray(action.linked_entities)}` });
+    replacements.push({
+      key: 'linked_entities',
+      line: `linked_entities: ${yamlFlowArray(action.linked_entities)}`,
+    });
   }
   if (replacements.length === 0) return content; // schema-refine guards this; defensive no-op
 
-  // BOM + leading-whitespace tolerance mirror parseSettingMd (Windows editors);
-  // the reserialized doc drops the BOM (atomicWrite writes plain utf-8).
+  // BOM tolerance mirrors chapter-frontmatter & parseSettingMd; reserialized doc drops BOM.
   const bomStripped = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
-  const fenceMatch = bomStripped.match(/^(\s*---\r?\n)([\s\S]*?)(\r?\n---)(\r?\n?)([\s\S]*)$/);
-  if (!fenceMatch) {
-    // No frontmatter block → prepend one carrying only the provided keys.
+  const openMatch = SETTING_FM_OPEN_RE.exec(bomStripped);
+  const remainder = openMatch ? bomStripped.slice(openMatch[0].length) : '';
+  const closeMatch = openMatch ? SETTING_FM_CLOSE_RE.exec(remainder) : null;
+  if (!openMatch || !closeMatch) {
+    // No valid frontmatter block → prepend one carrying only the provided keys.
     const lines = ['---', ...replacements.map((r) => r.line), '---'];
     return `${lines.join('\n')}\n${bomStripped}`;
   }
-  const [, openFence, fmRaw, closeFence, tailSep, body] = fenceMatch;
-  const eol = fmRaw.includes('\r\n') ? '\r\n' : '\n';
-  const fmLines = fmRaw.split(/\r?\n/);
+  const openFence = openMatch[0];
+  const openEol = openMatch[1]!;
+  const rawInner = remainder.slice(0, closeMatch.index);
+  const tailSep = closeMatch[1] ?? '';
+  const closeFenceLine = closeMatch[0].slice(0, closeMatch[0].length - tailSep.length);
+  const body = remainder.slice(closeMatch.index + closeMatch[0].length);
+  const eol = rawInner.includes('\r\n') || openEol === '\r\n' ? '\r\n' : '\n';
+  const fmRaw = rawInner.replace(/\r?\n$/, '');
+  const fmLines = fmRaw.length === 0 ? [] : fmRaw.split(/\r?\n/);
 
   const out: string[] = [];
   const replaced = new Set<string>();
   let i = 0;
   while (i < fmLines.length) {
-    const line = fmLines[i];
-    // Top-level key line = starts at column 0 with `key:` (continuation lines
-    // are indented by definition of the flat frontmatter we write/read).
-    const keyMatch = /^([A-Za-z_][\w-]*)\s*:/.exec(line);
+    const line = fmLines[i]!;
+    const keyMatch = /^([A-Za-z_][\w-]*)[ \t]*:([ \t].*|$)/.exec(line);
     const replacement = keyMatch ? replacements.find((r) => r.key === keyMatch[1]) : undefined;
     if (replacement) {
-      out.push(replacement.line);
-      replaced.add(replacement.key);
-      i += 1;
-      // Consume the old value's continuation lines (block sequences / folded
-      // scalars are indented; the next top-level key or the fence is not).
-      while (i < fmLines.length && /^\s+\S/.test(fmLines[i])) i += 1;
+      if (!replaced.has(replacement.key)) {
+        out.push(replacement.line);
+        replaced.add(replacement.key);
+      }
+      i = consumeReplacedYamlEntryLines(fmLines, i + 1, keyMatch![2] ?? '', out);
       continue;
     }
     out.push(line);
@@ -436,5 +626,5 @@ export function updateFrontmatter(content: string, action: Extract<SettingMdActi
   for (const r of replacements) {
     if (!replaced.has(r.key)) out.push(r.line);
   }
-  return `${openFence}${out.join(eol)}${closeFence}${tailSep}${body}`;
+  return `${openFence}${out.join(eol)}${eol}${closeFenceLine}${tailSep}${body}`;
 }

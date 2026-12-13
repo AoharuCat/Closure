@@ -20,7 +20,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(),
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(async () => []),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
 }));
@@ -80,7 +80,7 @@ describe('子4 Tier 2 - 桥车道 envelope 捕获（suggest 档主路径）', ()
     apiMocks.createAgentSession.mockResolvedValue({ id: 'session-1', messages: [] });
     apiMocks.streamAgentMessage.mockImplementation(async () => ({ status: 'completed' }));
     (globalThis as any).window = globalThis.window ?? {};
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
 
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'P', path: '/proj', type: 'novel' },
@@ -122,17 +122,21 @@ describe('子4 Tier 2 - 桥车道 envelope 捕获（suggest 档主路径）', ()
     });
     await sending;
 
-    const pending = useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null;
-    expect(pending).not.toBeNull();
-    expect(pending!.patches).toHaveLength(1);
-    const entry = pending!.patches[0];
-    expect(entry.field).toBe('outline');
-    expect(entry.action).toBe('merge');
-    expect(entry.generatedBy).toBe('outline_update');
-    expect((entry.data as { phases: unknown[] }).phases).toHaveLength(1);
+    const sid = useAppStore.getState().agentSessionId ?? '';
+    expect(useAppStore.getState().pendingPatchBySession[sid]).toBeUndefined();
+    const toolMsg = useAppStore.getState().agentMessages.find((m) => m.id === 'tool-bridge-ou1');
+    expect(toolMsg?.toolResults?.[0]).toMatchObject({
+      toolName: 'outline_update',
+      metadata: {
+        type: 'field_patch',
+        field: 'outline',
+        action: 'merge',
+        data: { phases: [{ id: 'phase-1', title: '第一卷', scenes: [] }] },
+      },
+    });
   });
 
-  it('桥车道 info_release_map_update（Tier 2 新登记件）→ field=info_release_map entry', async () => {
+  it('桥车道 info_release_map_update（Tier 2 新登记件）→ 保留于事实工具历史且不合成旧 pendingPatch', async () => {
     const sending = useAppStore.getState().sendAgentMessage('规划信息释放');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -151,15 +155,20 @@ describe('子4 Tier 2 - 桥车道 envelope 捕获（suggest 档主路径）', ()
     });
     await sending;
 
-    const pending = useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null;
-    expect(pending).not.toBeNull();
-    const entry = pending!.patches[0];
-    expect(entry.field).toBe('info_release_map');
-    expect(entry.generatedBy).toBe('info_release_map_update');
-    expect((entry.data as { entries: unknown[] }).entries).toHaveLength(1);
+    const sid = useAppStore.getState().agentSessionId ?? '';
+    expect(useAppStore.getState().pendingPatchBySession[sid]).toBeUndefined();
+    const toolMsg = useAppStore.getState().agentMessages.find((m) => m.id === 'tool-bridge-ir1');
+    expect(toolMsg?.toolResults?.[0]).toMatchObject({
+      toolName: 'info_release_map_update',
+      metadata: {
+        type: 'field_patch',
+        field: 'info_release_map',
+        data: { entries: [{ id: 'ie-1', secret: '身世', mode: 'withhold' }] },
+      },
+    });
   });
 
-  it('桥车道 promise_ledger_update（Tier 2 新登记件）→ field=promise_registry entry', async () => {
+  it('桥车道 promise_ledger_update（Tier 2 新登记件）→ 保留于事实工具历史且不合成旧 pendingPatch', async () => {
     const sending = useAppStore.getState().sendAgentMessage('登记一条承诺');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -178,11 +187,16 @@ describe('子4 Tier 2 - 桥车道 envelope 捕获（suggest 档主路径）', ()
     });
     await sending;
 
-    const pending = useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null;
-    expect(pending).not.toBeNull();
-    const entry = pending!.patches[0];
-    expect(entry.field).toBe('promise_registry');
-    expect(entry.generatedBy).toBe('promise_ledger_update');
+    const sid = useAppStore.getState().agentSessionId ?? '';
+    expect(useAppStore.getState().pendingPatchBySession[sid]).toBeUndefined();
+    const toolMsg = useAppStore.getState().agentMessages.find((m) => m.id === 'tool-bridge-pl1');
+    expect(toolMsg?.toolResults?.[0]).toMatchObject({
+      toolName: 'promise_ledger_update',
+      metadata: {
+        type: 'field_patch',
+        field: 'promise_registry',
+      },
+    });
   });
 
   it('非 WRITE_TOOLS 工具的桥消息对 → 不产 pendingPatch（toolId 门语义零回归）', async () => {
@@ -199,7 +213,9 @@ describe('子4 Tier 2 - 桥车道 envelope 捕获（suggest 档主路径）', ()
     });
     await sending;
 
-    const pending = useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null;
+    const pending =
+      useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']
+        ?.patch ?? null;
     expect(pending).toBeNull();
   });
 });

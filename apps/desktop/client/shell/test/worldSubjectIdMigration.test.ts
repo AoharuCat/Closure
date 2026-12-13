@@ -5,7 +5,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror worldStateRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-world-subject-id-migration');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() +
+    (process.platform === 'win32' ? '\\' : '/') +
+    'test-tmp-world-subject-id-migration',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -26,10 +31,11 @@ import {
   insertWorldCheckpoints,
   listWorldSubjects,
   resolveWorldSubjectIdentity,
+  upsertWorldSubject,
   upsertChapterSummary,
   type WorldCheckpointInsert,
 } from '../main/db/worldStateRepository';
-import type { ChapterStateSummary, WorldPatchInput, WorldSubject } from '@orison/shared-contracts';
+import type { ChapterStateSummary, WorldPatchInput, WorldSubject } from '@closure/shared-contracts';
 
 // better-sqlite3 ABI gate (mirror worldStateRepository.test.ts): skip the SQL suite
 // instead of failing when the native addon cannot load under plain-Node vitest
@@ -81,7 +87,14 @@ function seedSplitLibrary(db: ReturnType<typeof getDb>): void {
     `INSERT INTO closure_world_patch (id, slice_id, project_id, subject_id, path, op, value, axis, source, summary, evidence_scene_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'derived', ?, NULL)`,
   );
-  const addPatch = (id: string, subjectId: string, path: string, op: string, value: string | null, axis: string) =>
+  const addPatch = (
+    id: string,
+    subjectId: string,
+    path: string,
+    op: string,
+    value: string | null,
+    axis: string,
+  ) =>
     insertPatch.run(id, 'ep1-01:1', PID, subjectId, path, op, value, axis, `${subjectId} ${path}`);
   addPatch('p1', 'character:shen-yan', '/suspects/crew', 'replace', '"所有人"', 'cognitive');
   addPatch('p2', 'character:shen-yan', '/knows/wreck', 'replace', '"远古舱体"', 'cognitive');
@@ -90,7 +103,14 @@ function seedSplitLibrary(db: ReturnType<typeof getDb>): void {
   addPatch('p5', 'shen-yan', '/location', 'replace', '"subject://item:cryo-pod-01"', 'physical');
   addPatch('p6', 'character:shenyan', '/mood', 'replace', '"警惕"', 'emotional');
   addPatch('p7', 'lao-wei', '/hp', 'increment', '-10', 'physical');
-  addPatch('p8', 'character:lao-wei', '/suspects/shen-yan', 'replace', '"subject://shen-yan"', 'cognitive');
+  addPatch(
+    'p8',
+    'character:lao-wei',
+    '/suspects/shen-yan',
+    'replace',
+    '"subject://shen-yan"',
+    'cognitive',
+  );
   addPatch('p9', 'xiao-guan', '/presence_scene', 'replace', '"scene-1"', 'physical');
   addPatch('p10', 'group:archaeology-team', '/morale', 'replace', '"低落"', 'emotional');
   addPatch('p11', 'card_miya_01', '/mood', 'replace', '"好奇"', 'emotional');
@@ -185,7 +205,9 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
 
     // patch.subject_id 引用全表改写：6 条沈砚 patches 全归 character:shen-yan；value ref 同步改写。
     const patches = db
-      .prepare('SELECT id, subject_id, value FROM closure_world_patch WHERE project_id = ? ORDER BY id')
+      .prepare(
+        'SELECT id, subject_id, value FROM closure_world_patch WHERE project_id = ? ORDER BY id',
+      )
       .all(PID) as Array<{ id: string; subject_id: string; value: string | null }>;
     const byId = new Map(patches.map((p) => [p.id, p]));
     for (const pid of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']) {
@@ -201,7 +223,9 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
 
     // checkpoint：merge 组（沈砚三 + 老魏双）删；rename 组（xiao-guan）改名；其余不动。
     const ckpts = db
-      .prepare('SELECT subject_id FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id')
+      .prepare(
+        'SELECT subject_id FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id',
+      )
       .all(PID) as Array<{ subject_id: string }>;
     expect(ckpts.map((c) => c.subject_id)).toEqual([
       'card_miya_01',
@@ -215,7 +239,9 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
 
     // chapter summary：subjectId 改写 + 塌缩去重（三条沈砚终态 → 一条；两条新实体 → 一条）。
     const summaryRow = db
-      .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
+      .prepare(
+        'SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+      )
       .get(PID, 'ep1-01') as { summary: string };
     const parsed = JSON.parse(summaryRow.summary) as ChapterStateSummary;
     expect(parsed.characterEndStates.map((c) => c.subjectId)).toEqual([
@@ -236,10 +262,14 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
           .prepare('SELECT * FROM closure_world_subject WHERE project_id = ? ORDER BY id')
           .all(PID),
         patches: db
-          .prepare('SELECT id, subject_id, value FROM closure_world_patch WHERE project_id = ? ORDER BY id')
+          .prepare(
+            'SELECT id, subject_id, value FROM closure_world_patch WHERE project_id = ? ORDER BY id',
+          )
           .all(PID),
         checkpoints: db
-          .prepare('SELECT * FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id')
+          .prepare(
+            'SELECT * FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id',
+          )
           .all(PID),
         summary: db
           .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ?')
@@ -337,7 +367,9 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
     });
     migrateWorldSubjectIds(db);
     const row = db
-      .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
+      .prepare(
+        'SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+      )
       .get(PID3, 'epA') as { summary: string };
     const parsed = JSON.parse(row.summary) as {
       characterEndStates: Array<{ subjectId: string; state: Record<string, unknown> }>;
@@ -372,7 +404,9 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
         .prepare('SELECT id, subject_id FROM closure_world_patch WHERE project_id = ? ORDER BY id')
         .all(PID),
       checkpoints: db
-        .prepare('SELECT subject_id FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id')
+        .prepare(
+          'SELECT subject_id FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id',
+        )
         .all(PID),
     });
 
@@ -398,10 +432,14 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
           .prepare('SELECT id FROM closure_world_subject WHERE project_id = ? ORDER BY id')
           .all(PID),
         patches: db
-          .prepare('SELECT id, subject_id FROM closure_world_patch WHERE project_id = ? ORDER BY id')
+          .prepare(
+            'SELECT id, subject_id FROM closure_world_patch WHERE project_id = ? ORDER BY id',
+          )
           .all(PID),
         checkpoints: db
-          .prepare('SELECT subject_id FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id')
+          .prepare(
+            'SELECT subject_id FROM closure_world_checkpoint WHERE project_id = ? ORDER BY subject_id',
+          )
           .all(PID),
       });
       expect(after).toBe(before); // 整项目回滚——无半迁移态
@@ -412,7 +450,11 @@ describe.skipIf(!sqliteUsable)('worldSubjectIdMigration (dogfood R2 #91)', () =>
     const result = migrateWorldSubjectIds(db);
     expect(result.subjectsMerged).toBe(1);
     expect(
-      db.prepare("SELECT COUNT(*) AS n FROM closure_world_subject WHERE project_id = ? AND id = 'shen-yan'").get(PID),
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM closure_world_subject WHERE project_id = ? AND id = 'shen-yan'",
+        )
+        .get(PID),
     ).toEqual({ n: 0 });
   });
 });
@@ -428,132 +470,78 @@ describe.skipIf(!sqliteUsable)('resolveWorldSubjectIdentity (dogfood R2 #91 写�
   });
   afterAll(clean);
 
-  it('同角色第二章提取（连字符变体 shenyan）→ 复用既有 canonical id，不建分身', () => {
-    // 提取器产 `character:shenyan`（LLM 连字符习惯漂移）——精确 id 库内不存在，matchKey 兜住。
-    const subjects: WorldSubject[] = [{ id: 'character:shenyan', type: 'character', name: '沈砚', firstSeenStoryTime: 9 }];
-    const patches: WorldPatchInput[] = [
-      { subjectId: 'character:shenyan', path: '/mood', op: 'replace', value: '动摇', axis: 'emotional' },
-    ];
-    const res = resolveWorldSubjectIdentity(PID, subjects, patches);
-
-    expect(res.subjects).toHaveLength(1);
-    expect(res.subjects[0].id).toBe('character:shen-yan'); // 复用既有 canonical
-    expect(res.patches[0].subjectId).toBe('character:shen-yan');
-    expect(res.remaps).toEqual([{ from: 'character:shenyan', to: 'character:shen-yan' }]);
-    expect(res.reusedCount).toBe(1);
-  });
-
-  it('裸 slug + 前缀形态 + 新主体（canonical 登记）', () => {
+  it('keeps same-name and hidden identities distinct, including uncarded subjects', () => {
     const subjects: WorldSubject[] = [
-      { id: 'lao-wei', type: 'character', firstSeenStoryTime: 9 }, // 裸形态 → matchKey 命中 character:lao-wei
-      { id: 'wei-zhe', type: 'character', name: '卫者', firstSeenStoryTime: 9 }, // 新主体 → canonical 登记
+      { id: 'character:shenyan', type: 'character', name: '沈砚', firstSeenStoryTime: 9 },
+      { id: 'masked', type: 'character', name: '沈砚', firstSeenStoryTime: 9 },
     ];
-    const patches: WorldPatchInput[] = [
-      { subjectId: 'lao-wei', path: '/hp', op: 'increment', value: -5, axis: 'physical' },
-      { subjectId: 'wei-zhe', path: '/presence_scene', op: 'replace', value: 'subject://shen-yan', axis: 'physical' },
-    ];
-    const res = resolveWorldSubjectIdentity(PID, subjects, patches);
-
-    const ids = res.subjects.map((s) => s.id).sort();
-    expect(ids).toEqual(['character:lao-wei', 'character:wei-zhe']);
-    expect(res.patches[0].subjectId).toBe('character:lao-wei');
-    expect(res.patches[1].subjectId).toBe('character:wei-zhe');
-    // value ref（subject://shen-yan）经 slug-only 唯一命中归一到 canonical。
-    expect(res.patches[1].value).toBe('subject://character:shen-yan');
-    expect(res.reusedCount).toBe(1); // lao-wei 复用；wei-zhe 新建
-  });
-
-  it('卡锚优先：sourceCardId 命中既有卡主体 → 复用卡 id（不建分身）', () => {
-    const subjects: WorldSubject[] = [
-      { id: 'miya', type: 'character', name: '米娅', sourceCardId: 'card_miya_01', firstSeenStoryTime: 9 },
-    ];
-    const res = resolveWorldSubjectIdentity(PID, subjects, []);
-    expect(res.subjects[0].id).toBe('card_miya_01');
-    expect(res.reusedCount).toBe(1);
-  });
-
-  it('表外 subjectId slug-only 多义不归一（不臆测）', () => {
-    // 构造多义：另插一个 type=group 的 shenyan 主体 → slug 键 'shenyan' 双主体现身。
-    const db = getDb();
-    db.prepare(
-      `INSERT INTO closure_world_subject (id, project_id, type, name, source_card_id, first_seen_story_time)
-       VALUES ('group:shenyan', ?, 'group', '沈砚研究组', NULL, 9)`,
-    ).run(PID);
-    const patches: WorldPatchInput[] = [
-      { subjectId: 'shenyan2', path: '/x', op: 'replace', value: 1, axis: 'physical' },
-    ];
-    const res = resolveWorldSubjectIdentity(PID, [], patches);
-    // slug 键 'shenyan2' 无命中 → 原样；且此前测试内 'shenyan' 键多义——value ref 场景同样留原值。
-    expect(res.patches[0].subjectId).toBe('shenyan2');
-  });
-
-  it('entity 哨兵认领批内具体主体（linkReferencedSubjects 裸 ref stub 不裂分身）', () => {
-    // 常态路径（#91 check 发现）：prompt ref 示例是裸形态（subject://erina），agent 层 subjects 已
-    // canonical 化而 value ref 未改 → merge 对批内裸 ref 补 type='entity' stub。gate 须让 stub 认领
-    // 批内具体主体（slug 桶唯一命中），而非另建 `entity:sword-01` 分身。
-    const subjects: WorldSubject[] = [
-      { id: 'item:sword-01', type: 'item', name: '佩剑', firstSeenStoryTime: 9 }, // 具体主体（agent 已 canonical 化）
-      { id: 'sword-01', type: 'entity', firstSeenStoryTime: 9 }, // 裸 ref 补的 stub（type 未知哨兵）
-    ];
-    const patches: WorldPatchInput[] = [
+    const res = resolveWorldSubjectIdentity(PID, subjects, [
       {
-        subjectId: 'item:sword-01',
-        path: '/equipment/weapon',
+        subjectId: 'masked',
+        path: '/ally',
         op: 'replace',
-        value: 'subject://sword-01', // 裸 ref → 指向 stub 原始 id
-        axis: 'physical',
+        value: 'subject://shenyan',
+        axis: 'relational',
       },
-    ];
-    const res = resolveWorldSubjectIdentity(PID, subjects, patches);
-    // 单一登记：stub 并入 item:sword-01，无 entity:sword-01 分身。
-    expect(res.subjects.map((s) => s.id)).toEqual(['item:sword-01']);
-    expect(res.remaps).toContainEqual({ from: 'sword-01', to: 'item:sword-01' });
-    // 裸 ref 同步归一到 canonical。
-    expect(res.patches[0].value).toBe('subject://item:sword-01');
-    expect(res.reusedCount).toBe(0); // 批内新登记（库内无 sword-01）
+    ]);
+    expect(res.subjects.map((subject) => subject.id)).toEqual(['character:shenyan', 'masked']);
+    expect(res.remaps).toEqual([]);
+    expect(res.patches[0].value).toBe('subject://shenyan');
   });
 
-  it('遗留 entity 哨兵被具体 type 到场认领（type 经 upsert 细化，不裂第二行）', () => {
-    const db = getDb();
-    db.prepare(
-      `INSERT INTO closure_world_subject (id, project_id, type, name, source_card_id, first_seen_story_time)
-       VALUES ('entity:beacon-01', ?, 'entity', NULL, NULL, 8)`,
-    ).run(PID);
-    // 下一章提取器给出具体 type=item——slug 桶内仅 entity 哨兵 → 沿用其 id（upsert COALESCE 细化 type）。
-    const subjects: WorldSubject[] = [{ id: 'beacon-01', type: 'item', name: '信标', firstSeenStoryTime: 9 }];
-    const res = resolveWorldSubjectIdentity(PID, subjects, []);
-    expect(res.subjects[0].id).toBe('entity:beacon-01');
-    expect(res.subjects[0].type).toBe('item');
-    expect(res.reusedCount).toBe(1);
-  });
-
-  it('slug 桶具体优先：entity 哨兵 + 具体 phoenix 同 slug → ref 解析具体者', () => {
-    const db = getDb();
-    db.prepare(
-      `INSERT INTO closure_world_subject (id, project_id, type, name, source_card_id, first_seen_story_time)
-       VALUES ('entity:phoenix', ?, 'entity', NULL, NULL, 8)`,
-    ).run(PID);
-    db.prepare(
-      `INSERT INTO closure_world_subject (id, project_id, type, name, source_card_id, first_seen_story_time)
-       VALUES ('faction:phoenix', ?, 'faction', '凤凰', NULL, 8)`,
-    ).run(PID);
-    const patches: WorldPatchInput[] = [
-      { subjectId: 'character:shen-yan', path: '/allies', op: 'append', value: 'subject://phoenix', axis: 'relational' },
-    ];
-    const res = resolveWorldSubjectIdentity(PID, [], patches);
-    // entity 在场不构成歧义——具体 faction:phoenix 胜出。
-    expect(res.patches[0].value).toBe('subject://faction:phoenix');
-  });
-
-  it('卡锚主体在 matchKey 索引内：LLM 用卡 id 当 subjectId 但漏带 sourceCardId → 兜回卡主体', () => {
-    // 迁移分组含卡锚成员（按自身 id 的 matchKey 入组），gate 索引同规则——否则 canonical
-    // `character:card_miya_01` 会与 `card_miya_01` 裂成分身（迁移下启动才合并，期间跨章分裂）。
-    const subjects: WorldSubject[] = [
-      { id: 'card_miya_01', type: 'character', name: '米娅', firstSeenStoryTime: 9 }, // ⚠️ 无 sourceCardId
-    ];
-    const res = resolveWorldSubjectIdentity(PID, subjects, []);
+  it('reuses only explicit unique card links and rewrites exact bound references', () => {
+    const res = resolveWorldSubjectIdentity(
+      PID,
+      [{ id: 'miya', type: 'character', sourceCardId: 'card_miya_01', firstSeenStoryTime: 9 }],
+      [
+        {
+          subjectId: 'miya',
+          path: '/self',
+          value: 'subject://miya',
+          op: 'replace',
+          axis: 'physical',
+        },
+      ],
+    );
     expect(res.subjects[0].id).toBe('card_miya_01');
-    expect(res.reusedCount).toBe(1);
+    expect(res.patches[0].subjectId).toBe('card_miya_01');
+    expect(res.patches[0].value).toBe('subject://card_miya_01');
+  });
+
+  it('does not attach a bare reference to a differently prefixed concrete subject', () => {
+    const res = resolveWorldSubjectIdentity(
+      PID,
+      [
+        { id: 'item:sword-01', type: 'item', firstSeenStoryTime: 9 },
+        { id: 'sword-01', type: 'entity', firstSeenStoryTime: 9 },
+      ],
+      [],
+    );
+    expect(res.subjects.map((subject) => subject.id)).toEqual(['item:sword-01', 'sword-01']);
+    expect(res.remaps).toEqual([]);
+  });
+
+  it('rejects ambiguous explicit card links instead of guessing', () => {
+    upsertWorldSubject(PID, {
+      id: 'duplicate-card-link',
+      type: 'character',
+      sourceCardId: 'card_miya_01',
+      firstSeenStoryTime: 9,
+    });
+    expect(() =>
+      resolveWorldSubjectIdentity(
+        PID,
+        [
+          {
+            id: 'new-miya',
+            type: 'character',
+            sourceCardId: 'card_miya_01',
+            firstSeenStoryTime: 9,
+          },
+        ],
+        [],
+      ),
+    ).toThrow('world-subject-card-identity-ambiguous');
   });
 
   it('checkpoint state 内 ref 改写辅助面：rewriteSubjectRefsInValue 精确整串匹配（不伤 prose 子串）', async () => {
@@ -570,12 +558,19 @@ describe.skipIf(!sqliteUsable)('resolveWorldSubjectIdentity (dogfood R2 #91 写�
     const v = res.value as { weapon: string; note: string; arr: unknown[] };
     expect(v.weapon).toBe('subject://item:sword-01');
     expect(v.note).toBe('提到了 subject://sword-01 的传说'); // prose 子串保留
-    expect((v.arr[0] as string)).toBe('subject://shield-02'); // 不在改写表保留
+    expect(v.arr[0] as string).toBe('subject://shield-02'); // 不在改写表保留
   });
 
   it('checkpoint 写入面回归：迁移后 insertWorldCheckpoints 正常（schema 兼容）', () => {
     const rows: WorldCheckpointInsert[] = [
-      { subjectId: 'character:shen-yan', atStoryTime: 2, state: { folded: true }, issueCount: 0, patchRowidHigh: 99, patchCountFolded: 3 },
+      {
+        subjectId: 'character:shen-yan',
+        atStoryTime: 2,
+        state: { folded: true },
+        issueCount: 0,
+        patchRowidHigh: 99,
+        patchCountFolded: 3,
+      },
     ];
     expect(() => insertWorldCheckpoints(PID, rows)).not.toThrow();
   });

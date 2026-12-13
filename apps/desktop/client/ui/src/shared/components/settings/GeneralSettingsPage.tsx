@@ -1,9 +1,29 @@
-import type { LocaleSetting, ThemeSetting } from '../../store/types';
+import { useId } from 'react';
+import {
+  ArrowSyncCircleRegular,
+  DismissSquareRegular,
+  GaugeRegular,
+  InfoRegular,
+  LocalLanguageRegular,
+  WindowRegular,
+} from '@fluentui/react-icons';
+import {
+  CLOSE_BEHAVIOR_DEFAULT,
+  SHOW_TRAY_ICON_DEFAULT,
+  type CloseBehavior,
+} from '@closure/shared-contracts';
+import {
+  LOCALE_REGISTRY,
+  detectSystemLocale,
+  getLocaleMeta,
+  normalizeLocaleTag,
+} from '../../i18n/useI18n';
+import type { LocaleSetting } from '../../store/types';
+import { Button, Select, Slider, Switch } from '../fluent';
+import { SettingsCard, SettingsGroup, SettingsPageHeader } from './SettingsCard';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
-  theme: ThemeSetting;
-  setTheme: (theme: ThemeSetting) => void;
   locale: LocaleSetting;
   setLocale: (locale: LocaleSetting) => void;
   autoCheckUpdates: boolean;
@@ -13,6 +33,10 @@ type Props = {
   /** 压缩红线（50–100，默认 95）——thinking adapters task design §3.2。 */
   contextRedlinePercent: number;
   setContextRedlinePercent: (value: number) => void;
+  showTrayIcon?: boolean;
+  setShowTrayIcon?: (value: boolean) => void;
+  closeBehavior?: CloseBehavior;
+  setCloseBehavior?: (value: CloseBehavior) => void;
 };
 
 /** 红线滑杆界（含两端）；setter（slice 内）负责钳制。 */
@@ -21,8 +45,6 @@ const REDLINE_MAX = 100;
 
 export function GeneralSettingsPage({
   t,
-  theme,
-  setTheme,
   locale,
   setLocale,
   autoCheckUpdates,
@@ -31,113 +53,153 @@ export function GeneralSettingsPage({
   onCheckForUpdate,
   contextRedlinePercent,
   setContextRedlinePercent,
+  showTrayIcon = SHOW_TRAY_ICON_DEFAULT,
+  setShowTrayIcon,
+  closeBehavior = CLOSE_BEHAVIOR_DEFAULT,
+  setCloseBehavior,
 }: Props) {
+  const languageSelectId = useId();
+  const closeBehaviorSelectId = useId();
+  const systemMeta = getLocaleMeta(detectSystemLocale());
+  const selectedLocaleValue = locale === 'system' ? 'system' : normalizeLocaleTag(locale);
+
   return (
     <div className="settings-page">
-      <div className="settings-page-header">
-        <h3 className="settings-page-title">{t('settings.general')}</h3>
-      </div>
+      <SettingsPageHeader title={t('settings.general')} />
 
-      <div className="form-field-row">
-        <span className="form-field-label">{t('settings.theme')}</span>
-        <div className="form-field-options">
-          {(['system', 'light', 'dark'] as const).map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              className={`form-field-option${theme === opt ? ' is-active' : ''}`}
-              onClick={() => setTheme(opt)}
+      <SettingsGroup>
+        <SettingsCard
+          icon={<LocalLanguageRegular />}
+          header={t('settings.language')}
+          description={t('settings.languageDesc')}
+          labelFor={languageSelectId}
+          action={
+            <Select
+              id={languageSelectId}
+              className="general-language-select"
+              aria-label={t('settings.language')}
+              value={selectedLocaleValue}
+              onChange={(_, data) => setLocale(data.value as LocaleSetting)}
             >
-              {t(`settings.theme${opt[0].toUpperCase()}${opt.slice(1)}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+              <option value="system">
+                {t('settings.languageSystemWithDetected', { language: systemMeta.nativeName })}
+              </option>
+              {LOCALE_REGISTRY.map((entry) => (
+                <option key={entry.code} value={entry.code}>
+                  {entry.nativeName}
+                </option>
+              ))}
+            </Select>
+          }
+        />
+      </SettingsGroup>
 
-      <div className="form-field-row">
-        <span className="form-field-label">{t('settings.language')}</span>
-        <div className="form-field-options">
-          {(['system', 'en-US', 'zh-CN'] as const).map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              className={`form-field-option${locale === opt ? ' is-active' : ''}`}
-              onClick={() => setLocale(opt)}
+      <SettingsGroup
+        title={t('settings.windowAndTray')}
+        description={t('settings.windowAndTrayDesc')}
+      >
+        <SettingsCard
+          icon={<WindowRegular />}
+          header={t('settings.showTrayIcon')}
+          description={t('settings.showTrayIconDesc')}
+          action={
+            <Switch
+              aria-label={t('settings.showTrayIcon')}
+              checked={showTrayIcon}
+              onChange={(_, data) => setShowTrayIcon?.(data.checked)}
+            />
+          }
+        />
+        <SettingsCard
+          icon={<DismissSquareRegular />}
+          header={t('settings.closeBehavior')}
+          description={
+            showTrayIcon ? t('settings.closeBehaviorDesc') : t('settings.closeBehaviorDisabledDesc')
+          }
+          disabled={!showTrayIcon}
+          labelFor={closeBehaviorSelectId}
+          action={
+            <Select
+              id={closeBehaviorSelectId}
+              className="general-language-select"
+              aria-label={t('settings.closeBehavior')}
+              disabled={!showTrayIcon}
+              value={closeBehavior}
+              onChange={(_, data) => setCloseBehavior?.(data.value as CloseBehavior)}
             >
-              {opt === 'system' ? t('settings.languageSystem') : opt}
-            </button>
-          ))}
-        </div>
-      </div>
+              <option value="ask">{t('settings.closeBehaviorAsk')}</option>
+              <option value="minimize-to-tray">{t('settings.closeBehaviorMinimizeToTray')}</option>
+              <option value="quit">{t('settings.closeBehaviorQuit')}</option>
+            </Select>
+          }
+        />
+      </SettingsGroup>
 
-      <div className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('settings.updates')}</h3>
-          <p className="settings-page-subtitle">{t('settings.updatesDesc')}</p>
-        </div>
-      </div>
-
-      <div className="form-field-row">
-        <span className="form-field-label">{t('settings.autoCheckUpdates')}</span>
-        <div className="form-field-options">
-          <button
-            type="button"
-            className={`form-field-option${autoCheckUpdates ? ' is-active' : ''}`}
-            onClick={() => setAutoCheckUpdates(true)}
-          >
-            {t('settings.on')}
-          </button>
-          <button
-            type="button"
-            className={`form-field-option${!autoCheckUpdates ? ' is-active' : ''}`}
-            onClick={() => setAutoCheckUpdates(false)}
-          >
-            {t('settings.off')}
-          </button>
-        </div>
-      </div>
-
-      <div className="form-field-row">
-        <span className="form-field-label">
-          {t('settings.currentVersion')}
-          {appVersion && <span className="form-field-version"> v{appVersion}</span>}
-        </span>
-        <div className="form-field-options">
-          <button type="button" className="form-field-option" onClick={onCheckForUpdate}>
-            {t('topbar.checkForUpdate')}
-          </button>
-        </div>
-      </div>
+      <SettingsGroup title={t('settings.updates')} description={t('settings.updatesDesc')}>
+        <SettingsCard
+          icon={<ArrowSyncCircleRegular />}
+          header={t('settings.autoCheckUpdates')}
+          action={
+            // Constant accessible name — a state-dependent on/off label renames the
+            // control with every toggle (a11y anti-pattern; the switch role already
+            // conveys state).
+            <Switch
+              aria-label={t('settings.autoCheckUpdates')}
+              checked={autoCheckUpdates}
+              onChange={(_, data) => setAutoCheckUpdates(data.checked)}
+            />
+          }
+        />
+        <SettingsCard
+          icon={<InfoRegular />}
+          header={
+            <>
+              {t('settings.currentVersion')}
+              {appVersion && <span className="form-field-version"> v{appVersion}</span>}
+            </>
+          }
+          action={
+            <Button appearance="secondary" onClick={onCheckForUpdate}>
+              {t('topbar.checkForUpdate')}
+            </Button>
+          }
+        />
+      </SettingsGroup>
 
       {/* thinking adapters task（design §3.2）：对话上下文压缩三触发之「红线」设置。 */}
-      <div className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('settings.contextTitle')}</h3>
-          <p className="settings-page-subtitle">{t('settings.contextCompactionDesc')}</p>
-        </div>
-      </div>
-
-      <div className="form-field-row">
-        <span className="form-field-label">{t('settings.contextRedline')}</span>
-        <div className="form-field-range-row">
-          <input
-            type="range"
-            className="form-field-range"
-            min={REDLINE_MIN}
-            max={REDLINE_MAX}
-            step={1}
-            role="slider"
-            aria-label={t('settings.contextRedline')}
-            aria-valuemin={REDLINE_MIN}
-            aria-valuemax={REDLINE_MAX}
-            aria-valuenow={contextRedlinePercent}
-            value={contextRedlinePercent}
-            onChange={(e) => setContextRedlinePercent(Number(e.target.value))}
-          />
-          <span className="form-field-range-value">{contextRedlinePercent}%</span>
-        </div>
-        <span className="form-field-hint">{t('settings.contextRedlineHint')}</span>
-      </div>
+      <SettingsGroup
+        title={t('settings.contextTitle')}
+        description={t('settings.contextCompactionDesc')}
+      >
+        <SettingsCard
+          icon={<GaugeRegular />}
+          header={t('settings.contextRedline')}
+          layout="stacked"
+          description={t('settings.contextRedlineHint')}
+          action={
+            <div className="context-redline-control">
+              <Slider
+                className="context-redline-control__slider"
+                min={REDLINE_MIN}
+                max={REDLINE_MAX}
+                step={1}
+                aria-label={t('settings.contextRedline')}
+                aria-valuetext={`${contextRedlinePercent}%`}
+                value={contextRedlinePercent}
+                onChange={(_, data) => setContextRedlinePercent(data.value)}
+              />
+              <span className="context-redline-control__value" aria-hidden="true">
+                {contextRedlinePercent}%
+              </span>
+              <div className="context-redline-control__scale" aria-hidden="true">
+                <span>{REDLINE_MIN}%</span>
+                <span>{(REDLINE_MIN + REDLINE_MAX) / 2}%</span>
+                <span>{REDLINE_MAX}%</span>
+              </div>
+            </div>
+          }
+        />
+      </SettingsGroup>
     </div>
   );
 }

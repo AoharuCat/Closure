@@ -8,30 +8,14 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "paths": {
-      "@orison/shared-contracts": [
-        "./packages/shared-contracts/src/index.ts"
-      ],
-      "@orison/shared-contracts/*": [
-        "./packages/shared-contracts/src/*"
-      ],
-      "@orison/model-protocols": [
-        "./packages/model-protocols/src/index.ts"
-      ],
-      "@orison/model-protocols/*": [
-        "./packages/model-protocols/src/*"
-      ],
-      "@orison/story-sync": [
-        "./packages/story-sync/src/index.ts"
-      ],
-      "@orison/story-sync/*": [
-        "./packages/story-sync/src/*"
-      ],
-      "@orison/desktop-agent": [
-        "./apps/desktop/agent/src/index.ts"
-      ],
-      "@orison/desktop-agent/*": [
-        "./apps/desktop/agent/src/*"
-      ]
+      "@closure/shared-contracts": ["./packages/shared-contracts/src/index.ts"],
+      "@closure/shared-contracts/*": ["./packages/shared-contracts/src/*"],
+      "@closure/model-protocols": ["./packages/model-protocols/src/index.ts"],
+      "@closure/model-protocols/*": ["./packages/model-protocols/src/*"],
+      "@closure/story-sync": ["./packages/story-sync/src/index.ts"],
+      "@closure/story-sync/*": ["./packages/story-sync/src/*"],
+      "@closure/desktop-agent": ["./apps/desktop/agent/src/index.ts"],
+      "@closure/desktop-agent/*": ["./apps/desktop/agent/src/*"]
     }
   }
 }

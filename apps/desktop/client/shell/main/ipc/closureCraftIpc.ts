@@ -15,28 +15,58 @@
  * shows a progress affordance (the startup scan + watcher are fire-and-forget;
  * this manual path is user-initiated and synchronous-to-the-click).
  */
-import { ipcMain } from 'electron';
-import type { CraftRebuildResult } from '@orison/shared-contracts';
+import type { CraftRebuildResult } from '@closure/shared-contracts';
 import { reindexAllCraft } from '../db/closureCraftIndexer';
+import { isEmbeddingSweepInflight, startBackgroundEmbeddingSweep } from '../db/embeddingSweepGate';
+import { resetAutoBackfillCooldown } from '../db/embeddingAutoBackfill';
+import { vectorIntegrationAvailable, vectorIntegrationDescriptor } from '../db/vectorIntegration';
 import { getLogger } from '../logger';
+import { registerGuardedIpc } from '../security/guardedIpc';
 
-export function registerClosureCraftIpc(): void {
-  ipcMain.handle('closure:rebuild-craft-kb', async (): Promise<CraftRebuildResult> => {
-    try {
-      const result = await reindexAllCraft();
-      getLogger().info(
-        { reindexed: result.reindexed, dimChanged: result.dimChanged, newDim: result.newDim },
-        'craft KB manual rebuild succeeded',
+export interface RegisterClosureCraftIpcOptions {
+  /** Cooperative abort signal wired from app quit drain. */
+  signal?: AbortSignal;
+}
+
+export function registerClosureCraftIpc(options: RegisterClosureCraftIpcOptions = {}): void {
+  registerGuardedIpc<[], CraftRebuildResult>('closure:rebuild-craft-kb', {
+    frame: 'main',
+    idempotent: false,
+    handler: async (): Promise<CraftRebuildResult> => {
+      if (!vectorIntegrationAvailable()) {
+        getLogger().warn('craft KB manual rebuild rejected - no active embedding model');
+        return { ok: false, error: 'no-embedding-model' };
+      }
+      const newDim = vectorIntegrationDescriptor()?.dimension ?? null;
+      if (isEmbeddingSweepInflight()) {
+        getLogger().info('craft KB manual rebuild coalesced - embedding sweep already in flight');
+        return { ok: true, reindexed: 0, dimChanged: false, newDim };
+      }
+      resetAutoBackfillCooldown();
+      const started = startBackgroundEmbeddingSweep(
+        async () => {
+          if (options.signal?.aborted) return;
+          const result = await reindexAllCraft({ force: true, signal: options.signal });
+          getLogger().info(
+            {
+              reindexed: result.reindexed,
+              dimChanged: result.dimChanged,
+              newDim: result.newDim,
+              cardsReembedded: result.cardsReembedded,
+            },
+            'craft KB background rebuild succeeded',
+          );
+        },
+        (err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          getLogger().warn({ err: msg }, 'craft KB background rebuild failed');
+        },
       );
-      return { ok: true, ...result };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      // Match the stable error thrown by reindexAllCraft on a missing model.
-      const error: 'no-embedding-model' | 'operation-failed' = /no embedding model configured/i.test(msg)
-        ? 'no-embedding-model'
-        : 'operation-failed';
-      getLogger().warn({ err: msg }, 'craft KB manual rebuild failed');
-      return { ok: false, error };
-    }
+      if (!started) {
+        getLogger().info('craft KB manual rebuild coalesced - embedding sweep already in flight');
+      }
+      // 立即非阻塞返回：扫闸已同步置 true，后台分批异步推进，绝不阻塞 Electron 主进程事件循环。
+      return { ok: true, reindexed: 0, dimChanged: false, newDim };
+    },
   });
 }

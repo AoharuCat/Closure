@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 /**
  * 附件元数据 sidecar（A 波 09-01，task 09-01-agent-chat-attachments design §1.2c / D-B''）。
  *
@@ -16,7 +17,7 @@
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { getLogger } from '../logger';
 
 // ── Sidecar 形态 ──
@@ -46,7 +47,7 @@ export interface AttachmentMetaFile {
 }
 
 export function attachmentMetaPath(projectDir: string): string {
-  return path.join(projectDir, '.orison', ATTACHMENT_META_FILENAME);
+  return path.join(projectDir, WORKSPACE_DIRECTORY_NAME, ATTACHMENT_META_FILENAME);
 }
 
 // ── 解析（fail-soft 纯函数）──
@@ -59,7 +60,11 @@ export function attachmentMetaPath(projectDir: string): string {
 export function parseAttachmentMetaJson(raw: string): AttachmentMetaFile {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== 'object' || !Array.isArray((parsed as { entries?: unknown }).entries)) {
+    if (
+      parsed === null ||
+      typeof parsed !== 'object' ||
+      !Array.isArray((parsed as { entries?: unknown }).entries)
+    ) {
       return { entries: [] };
     }
     const entries: AttachmentMetaEntry[] = [];
@@ -72,7 +77,8 @@ export function parseAttachmentMetaJson(raw: string): AttachmentMetaFile {
         lastSeenPath: e.lastSeenPath,
         derivedOf: typeof e.derivedOf === 'string' ? e.derivedOf : null,
         description: typeof e.description === 'string' ? e.description : '',
-        generatedAt: typeof e.generatedAt === 'number' && Number.isFinite(e.generatedAt) ? e.generatedAt : 0,
+        generatedAt:
+          typeof e.generatedAt === 'number' && Number.isFinite(e.generatedAt) ? e.generatedAt : 0,
         sample: typeof e.sample === 'string' ? e.sample : '',
       });
     }
@@ -132,15 +138,25 @@ export function saveAttachmentMeta(projectDir: string, meta: AttachmentMetaFile)
  */
 const attachmentMetaChains = new Map<string, Promise<unknown>>();
 
-export function withAttachmentMetaLock<T>(projectDir: string, op: () => Promise<T> | T): Promise<T> {
+export function withAttachmentMetaLock<T>(
+  projectDir: string,
+  op: () => Promise<T> | T,
+): Promise<T> {
   const key = path.resolve(projectDir);
   const prev = attachmentMetaChains.get(key) ?? Promise.resolve();
   // 前段成功或失败都放行后续（一个失败的写不卡死该项目队列）。
-  const result = prev.then(() => op(), () => op());
+  const result = prev.then(
+    () => op(),
+    () => op(),
+  );
   // 队尾跟踪 settle（永不 reject）且自剪枝，Map 不随项目数无限增长。
   const tail: Promise<unknown> = result.then(
-    () => { if (attachmentMetaChains.get(key) === tail) attachmentMetaChains.delete(key); },
-    () => { if (attachmentMetaChains.get(key) === tail) attachmentMetaChains.delete(key); },
+    () => {
+      if (attachmentMetaChains.get(key) === tail) attachmentMetaChains.delete(key);
+    },
+    () => {
+      if (attachmentMetaChains.get(key) === tail) attachmentMetaChains.delete(key);
+    },
   );
   attachmentMetaChains.set(key, tail);
   return result;
@@ -148,7 +164,10 @@ export function withAttachmentMetaLock<T>(projectDir: string, op: () => Promise<
 
 // ── 查找 ──
 
-export function findExactEntry(entries: AttachmentMetaEntry[], contentHash: string): AttachmentMetaEntry | undefined {
+export function findExactEntry(
+  entries: AttachmentMetaEntry[],
+  contentHash: string,
+): AttachmentMetaEntry | undefined {
   return entries.find((e) => e.contentHash === contentHash);
 }
 
@@ -156,7 +175,10 @@ export function findExactEntry(entries: AttachmentMetaEntry[], contentHash: stri
  * sample shingle 相似度 ≥ {@link ATTACHMENT_SIMILARITY_THRESHOLD} 的最高分条目
  * （多命中取最像的）；全部低于阈值返回 undefined。
  */
-export function findSimilarEntry(entries: AttachmentMetaEntry[], sample: string): AttachmentMetaEntry | undefined {
+export function findSimilarEntry(
+  entries: AttachmentMetaEntry[],
+  sample: string,
+): AttachmentMetaEntry | undefined {
   let best: AttachmentMetaEntry | undefined;
   let bestScore = 0;
   for (const entry of entries) {

@@ -1,31 +1,20 @@
 import { z } from 'zod';
-
-/**
- * Image input for multimodal requests: base64 bytes + declared MIME type.
- * Shared by image generation (`image`/`mask`) and user-message image parts
- * (Story 3.6 vision seam).
- */
-export const imageInputSchema = z.object({
-  b64Json: z.string().min(1),
-  mimeType: z.string().min(1),
-});
-
-/**
- * Normalized multimodal content part for USER messages (Story 3.6 vision seam,
- * design D2). This is the INTERNAL shape only — each protocol layer maps it
- * onto its own wire format at request-construction time:
- *   openai-compatible:  `{type:'image_url', image_url:{url:'data:<mime>;base64,<b64>'}}`
- *   anthropic-compatible: `{type:'image', source:{type:'base64', media_type, data}}`
- * Text parts map to `{type:'text', text}` in both protocols.
- */
-// P15 (CR 2026-08-15): the parts array is `.min(1)` and text parts carry
-// `.min(1)` — an empty parts array / empty text part is a caller bug, never a
-// meaningful multimodal message (an empty text part would survive to the wire
-// and some strict providers 400 on it).
-export const generationPartSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), text: z.string().min(1) }),
-  z.object({ type: z.literal('image'), image: imageInputSchema }),
-]);
+import {
+  generateFallbackEntrySchema,
+  generationPartSchema,
+  imageInputSchema,
+  modelRefSchema,
+  thinkingControlSchema,
+  thinkingLevelSchema,
+} from './model-ref';
+export {
+  generateFallbackEntrySchema,
+  generationPartSchema,
+  imageInputSchema,
+  modelRefSchema,
+  thinkingControlSchema,
+  thinkingLevelSchema,
+} from './model-ref';
 
 export const generationMessageSchema = z.discriminatedUnion('role', [
   z.object({ role: z.literal('system'), content: z.string() }),
@@ -41,11 +30,15 @@ export const generationMessageSchema = z.discriminatedUnion('role', [
   z.object({
     role: z.literal('assistant'),
     content: z.string(),
-    toolCalls: z.array(z.object({
-      id: z.string(),
-      name: z.string(),
-      arguments: z.string(),
-    })).optional(),
+    toolCalls: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          arguments: z.string(),
+        }),
+      )
+      .optional(),
     // Thinking adapters task (B block, design §5.2): historical reasoning
     // round-trip on REQUEST messages. `reasoning_content` keeps the
     // GLM/Kimi/DeepSeek ecosystem wire name (DeepSeek+tools and Kimi K3/k2.7
@@ -72,16 +65,23 @@ export const generationMessageSchema = z.discriminatedUnion('role', [
  * thinking + cache_read are signals even the HTTP paths do not return).
  * Purely additive optional fields; responses without them parse unchanged.
  */
-export const generationUsageSchema = z.object({
-  promptTokens: z.number().int().nonnegative().optional(),
-  completionTokens: z.number().int().nonnegative().optional(),
-  totalTokens: z.number().int().nonnegative().optional(),
-  thinkingTokens: z.number().int().nonnegative().optional(),
-  cacheReadTokens: z.number().int().nonnegative().optional(),
-}).partial();
+export const generationUsageSchema = z
+  .object({
+    promptTokens: z.number().int().nonnegative().optional(),
+    completionTokens: z.number().int().nonnegative().optional(),
+    totalTokens: z.number().int().nonnegative().optional(),
+    thinkingTokens: z.number().int().nonnegative().optional(),
+    cacheReadTokens: z.number().int().nonnegative().optional(),
+    cacheWriteTokens: z.number().int().nonnegative().optional(),
+  })
+  .partial();
 
 export const generationFinishReasonSchema = z.enum([
-  'stop', 'length', 'content_filter', 'tool_use', 'other',
+  'stop',
+  'length',
+  'content_filter',
+  'tool_use',
+  'other',
 ]);
 
 export const toolFunctionSchema = z.object({
@@ -100,30 +100,8 @@ export const toolCallResultSchema = z.object({
 });
 
 /**
- * Unified thinking-control vocabulary (thinking adapters task, 2026-08-25).
- * `auto` = no injection (vendor default — byte-identical to pre-feature
- * behavior); the five fixed tiers map per-vendor via THINKING_PROFILES;
- * `custom` = a vendor-native tier name (enum-effort models) or a token-budget
- * number string (numeric-budget models), validated against the model's
- * profile before anything is sent.
+ * Unified thinking-control vocabulary re-exported from `./model-ref`.
  */
-export const thinkingLevelSchema = z.enum([
-  'auto', 'off', 'low', 'medium', 'high', 'max', 'custom',
-]);
-
-export const thinkingControlSchema = z.object({
-  level: thinkingLevelSchema,
-  /** Required iff level === 'custom': vendor-native tier name or numeric budget string. */
-  custom: z.string().min(1).optional(),
-}).superRefine((control, ctx) => {
-  if (control.level === 'custom' && !control.custom) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['custom'],
-      message: "thinking.custom is required when thinking.level is 'custom'",
-    });
-  }
-});
 
 /**
  * Dispatch lane for streaming liveness policy (dogfood R2 #7).
@@ -138,12 +116,6 @@ export const thinkingControlSchema = z.object({
  */
 export const generationLaneSchema = z.enum(['dialogue', 'background']);
 export type GenerationLane = z.infer<typeof generationLaneSchema>;
-
-/** {keyId, modelId} pointer to a configured key + model. */
-export const modelRefSchema = z.object({
-  keyId: z.string().min(1),
-  modelId: z.string().min(1),
-});
 
 export const textGenerationRequestSchema = z.object({
   model: z.string().min(1),
@@ -170,10 +142,7 @@ export const textGenerationRequestSchema = z.object({
    * lane/thinking above). Purely additive; payloads without it parse
    * unchanged.
    */
-  sessionKey: z
-    .string()
-    .optional()
-    .transform((v) => (v === undefined || v.length === 0 ? undefined : v)),
+  sessionKey: z.optional(z.string().transform((v) => (v.length === 0 ? undefined : v))),
   /**
    * Task-model slot / pipeline label (09-12 usage-panel): which logical lane
    * this call belongs to for usage aggregation ('writer-draft' / 'decon' /
@@ -183,10 +152,7 @@ export const textGenerationRequestSchema = z.object({
    * a hand-built body normalizes to ABSENT, never hard-rejected. Purely
    * additive; payloads without it parse unchanged.
    */
-  taskType: z
-    .string()
-    .optional()
-    .transform((v) => (v === undefined || v.length === 0 ? undefined : v)),
+  taskType: z.optional(z.string().transform((v) => (v.length === 0 ? undefined : v))),
   /**
    * Session id (C3.1 usage ledger): identifies the LOGICAL session this call
    * belongs to, threaded three hops (wire schema → agent body assembly →
@@ -203,13 +169,36 @@ export const textGenerationRequestSchema = z.object({
    * ABSENT" — known usage on failed/abandoned attempts is recorded as-is,
    * never fabricated).
    */
-  sessionId: z
-    .string()
-    .optional()
-    .transform((v) => {
-      const trimmed = v?.trim();
-      return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
+  sessionId: z.optional(
+    z.string().transform((v) => {
+      const trimmed = v.trim();
+      return trimmed.length > 0 ? trimmed : undefined;
     }),
+  ),
+  /**
+   * MR-3 D5 original-scope correction (root 2026-10-06): explicit logical invocation
+   * identity for native one-shot routing — {invocationKey, attempt}. The key is the
+   * caller's STABLE subject/step anchor (may embed the caller's own revision marker
+   * such as a content-rev); it is never derived from the full payload at the routing
+   * boundary, so same-key payload drift surfaces as a native admission conflict rather
+   * than a silent new id. attempt = explicit deliberate re-invocation counter
+   * (repair/escalation bumps it; same conversation, same cumulative budget lineage).
+   * Absent = the arrival declares no logical identity (ad-hoc call): each such call is
+   * deliberately distinct (unique key, no dedup claim). Two-state discipline mirrors
+   * sessionId; purely additive — payloads without it parse unchanged.
+   */
+  invocation: z.optional(
+    z
+      .object({
+        invocationKey: z.string().min(1),
+        attempt: z.number().int().min(1).optional(),
+      })
+      .transform((v) => {
+        const key = v.invocationKey.trim();
+        if (key.length === 0) return undefined;
+        return { invocationKey: key, attempt: v.attempt ?? 1 };
+      }),
+  ),
   /**
    * Prompt-cache breakpoint flag (09-12 system stabilization, C batch / C3.4):
    * request-level directive for the protocol layer to attach explicit
@@ -223,7 +212,286 @@ export const textGenerationRequestSchema = z.object({
    * there).
    */
   cacheControl: z.boolean().optional(),
+  /**
+   * Wave 18C: Optional static prefix blocks (skills / methodology / world protocol)
+   * consumed ONLY by Anthropic-compatible serializers when `cacheControl === true`
+   * to attach `cache_control: { type: 'ephemeral' }` under the strict <= 4 total
+   * breakpoint ceiling (system + tools + messages). Non-Anthropic protocols ignore it.
+   */
+  stablePrefixes: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        content: z.string().min(1),
+        category: z
+          .enum([
+            'system_core',
+            'world_protocol',
+            'methodology',
+            'skill',
+            'pinned_context',
+            'history_summary',
+            'custom',
+          ])
+          .optional(),
+        priority: z.number().finite().optional(),
+        minChars: z.number().int().nonnegative().optional(),
+        forceCache: z.boolean().optional(),
+      }),
+    )
+    .max(32)
+    .optional(),
 });
+
+export const ANTHROPIC_MAX_CACHE_BREAKPOINTS = 4;
+export const DEFAULT_STABLE_PREFIX_MIN_CHARS = 512;
+
+export const stablePrefixCategorySchema = z.enum([
+  'system_core',
+  'world_protocol',
+  'methodology',
+  'skill',
+  'pinned_context',
+  'history_summary',
+  'custom',
+]);
+export type StablePrefixCategory = z.infer<typeof stablePrefixCategorySchema>;
+
+export const stablePrefixBlockSchema = z.object({
+  id: z.string().min(1),
+  content: z.string().min(1),
+  category: stablePrefixCategorySchema.optional(),
+  priority: z.number().finite().optional(),
+  minChars: z.number().int().nonnegative().optional(),
+  forceCache: z.boolean().optional(),
+});
+export type StablePrefixBlockInput = z.infer<typeof stablePrefixBlockSchema>;
+
+export interface AnthropicWireTextBlock {
+  type: 'text';
+  text: string;
+  cache_control?: { type: 'ephemeral' };
+}
+
+const STABLE_PREFIX_CATEGORY_PRIORITY: Record<StablePrefixCategory, number> = {
+  system_core: 100,
+  world_protocol: 90,
+  methodology: 80,
+  skill: 70,
+  pinned_context: 60,
+  history_summary: 50,
+  custom: 40,
+};
+
+function countCacheControlInArray(items: unknown): number {
+  if (!Array.isArray(items)) return 0;
+  let count = 0;
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as { cache_control?: unknown; content?: unknown };
+    if (rec.cache_control !== undefined) count += 1;
+    if (Array.isArray(rec.content)) {
+      for (const part of rec.content) {
+        if (
+          part &&
+          typeof part === 'object' &&
+          (part as { cache_control?: unknown }).cache_control !== undefined
+        ) {
+          count += 1;
+        }
+      }
+    }
+  }
+  return count;
+}
+
+/**
+ * Counts every `cache_control` breakpoint across an Anthropic wire body
+ * (`system` + `tools` + `messages`) so callers can enforce Anthropic's <= 4 ceiling.
+ */
+export function countAnthropicWireCacheBreakpoints(body: Record<string, unknown>): number {
+  let count = 0;
+  if (Array.isArray(body.system)) {
+    count += countCacheControlInArray(body.system);
+  }
+  count += countCacheControlInArray(body.tools);
+  count += countCacheControlInArray(body.messages);
+  return count;
+}
+
+function extractAnthropicSystemText(system: unknown): string {
+  if (typeof system === 'string') return system;
+  if (Array.isArray(system)) {
+    return system
+      .map((part) => {
+        if (
+          part &&
+          typeof part === 'object' &&
+          typeof (part as { text?: unknown }).text === 'string'
+        ) {
+          return (part as { text: string }).text;
+        }
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  return '';
+}
+
+/**
+ * Applies stable static prefix blocks onto an Anthropic-compatible wire body (`body.system`)
+ * with deterministic priority + length allocation, accounting for ALL existing breakpoints in
+ * `body.tools` and `body.messages` so total wire breakpoints NEVER exceed 4.
+ *
+ * Must ONLY be invoked in Anthropic-compatible protocol serializers.
+ */
+export function applyAnthropicStablePrefixesToWireBody(
+  body: Record<string, unknown>,
+  opts: {
+    readonly stablePrefixes?: readonly StablePrefixBlockInput[];
+    readonly cacheControl?: boolean;
+    readonly maxBreakpoints?: number;
+    readonly defaultMinChars?: number;
+  },
+): {
+  readonly body: Record<string, unknown>;
+  readonly totalBreakpoints: number;
+  readonly breakpointIds: string[];
+} {
+  const hardCap = Math.max(
+    0,
+    Math.min(
+      typeof opts.maxBreakpoints === 'number' && Number.isFinite(opts.maxBreakpoints)
+        ? Math.trunc(opts.maxBreakpoints)
+        : ANTHROPIC_MAX_CACHE_BREAKPOINTS,
+      ANTHROPIC_MAX_CACHE_BREAKPOINTS,
+    ),
+  );
+  const prefixes = (opts.stablePrefixes ?? []).filter(
+    (b) =>
+      typeof b.id === 'string' &&
+      b.id.trim().length > 0 &&
+      typeof b.content === 'string' &&
+      b.content.trim().length > 0,
+  );
+  if (opts.cacheControl !== true || prefixes.length === 0) {
+    return {
+      body,
+      totalBreakpoints: countAnthropicWireCacheBreakpoints(body),
+      breakpointIds: [],
+    };
+  }
+
+  const toolsBreakpoints = countCacheControlInArray(body.tools);
+  const messagesBreakpoints = countCacheControlInArray(body.messages);
+  const existingOutsideSystem = toolsBreakpoints + messagesBreakpoints;
+  const availableSystemBudget = Math.max(0, hardCap - existingOutsideSystem);
+  const defaultMinChars =
+    typeof opts.defaultMinChars === 'number' && Number.isFinite(opts.defaultMinChars)
+      ? Math.max(0, Math.trunc(opts.defaultMinChars))
+      : DEFAULT_STABLE_PREFIX_MIN_CHARS;
+
+  const baseSystemText = extractAnthropicSystemText(body.system);
+  const deduped = new Map<string, StablePrefixBlockInput>();
+  for (const p of prefixes) {
+    deduped.set(p.id.trim(), p);
+  }
+
+  const orderedBlocks: Array<{
+    id: string;
+    content: string;
+    priority: number;
+    charLength: number;
+    minChars: number;
+    forceCache: boolean;
+    order: number;
+  }> = [];
+
+  if (baseSystemText.trim().length > 0 && !deduped.has('__system_prompt__')) {
+    orderedBlocks.push({
+      id: '__system_prompt__',
+      content: baseSystemText,
+      priority: STABLE_PREFIX_CATEGORY_PRIORITY.system_core,
+      charLength: baseSystemText.length,
+      minChars: defaultMinChars,
+      forceCache: false,
+      order: 0,
+    });
+  }
+
+  let seq = 1;
+  for (const [id, p] of deduped) {
+    const category: StablePrefixCategory = p.category ?? 'custom';
+    const priority =
+      typeof p.priority === 'number' && Number.isFinite(p.priority)
+        ? p.priority
+        : STABLE_PREFIX_CATEGORY_PRIORITY[category];
+    const minChars =
+      typeof p.minChars === 'number' && Number.isFinite(p.minChars) && p.minChars >= 0
+        ? Math.trunc(p.minChars)
+        : defaultMinChars;
+    orderedBlocks.push({
+      id,
+      content: p.content,
+      priority,
+      charLength: p.content.length,
+      minChars,
+      forceCache: p.forceCache === true,
+      order: seq++,
+    });
+  }
+
+  const eligible = orderedBlocks.filter((b) => b.forceCache || b.charLength >= b.minChars);
+  const ranked = [...eligible].sort((a, b) => {
+    if (b.priority !== a.priority) return b.priority - a.priority;
+    if (b.charLength !== a.charLength) return b.charLength - a.charLength;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.id.localeCompare(b.id);
+  });
+
+  const selectedIds = new Set(ranked.slice(0, availableSystemBudget).map((b) => b.id));
+  const systemBlocks: AnthropicWireTextBlock[] = orderedBlocks.map((b) =>
+    selectedIds.has(b.id)
+      ? { type: 'text', text: b.content, cache_control: { type: 'ephemeral' } }
+      : { type: 'text', text: b.content },
+  );
+
+  body.system = systemBlocks;
+
+  // Defensive hard-cap invariant: if tools + messages alone already exceeded hardCap, trim oldest message breakpoints
+  let total = countAnthropicWireCacheBreakpoints(body);
+  if (total > hardCap && Array.isArray(body.messages)) {
+    for (const msg of body.messages) {
+      if (total <= hardCap) break;
+      if (!msg || typeof msg !== 'object') continue;
+      const rec = msg as { cache_control?: unknown; content?: unknown };
+      if (rec.cache_control !== undefined) {
+        delete rec.cache_control;
+        total -= 1;
+      }
+      if (Array.isArray(rec.content)) {
+        for (const part of rec.content) {
+          if (total <= hardCap) break;
+          if (
+            part &&
+            typeof part === 'object' &&
+            (part as { cache_control?: unknown }).cache_control !== undefined
+          ) {
+            delete (part as { cache_control?: unknown }).cache_control;
+            total -= 1;
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    body,
+    totalBreakpoints: countAnthropicWireCacheBreakpoints(body),
+    breakpointIds: orderedBlocks.filter((b) => selectedIds.has(b.id)).map((b) => b.id),
+  };
+}
 
 /**
  * ONE fallback-trace record (09-12 子2 fallback chains, design §4): the model a
@@ -258,6 +526,10 @@ export const textGenerationResponseSchema = z.object({
    * real model after a fallback switch. ABSENT = no fallback machinery ran.
    */
   modelRef: modelRefSchema.optional(),
+  /** Wave A1 (M-P1-06): 触发安全拒答二次兜底调用时显式透出，防止用户对二次计费与切模无感知。 */
+  safetyFallbackUsed: z.boolean().optional(),
+  /** 实际承接响应的 keyId（安全兜底或回退切模时透出）。 */
+  keyId: z.string().min(1).optional(),
   /**
    * Per-failed-attempt records, present ONLY when at least one fallback switch
    * happened (two-state `.min(1)` — an empty array is rejected). Purely
@@ -280,13 +552,15 @@ export const imageGenerationRequestSchema = z.object({
 
 export const imageGenerationResponseSchema = z.object({
   model: z.string(),
-  images: z.array(z.object({
-    b64Json: z.string().optional(),
-    url: z.string().optional(),
-    mimeType: z.string().optional(),
-    dataUrl: z.string().optional(),
-    revisedPrompt: z.string().optional(),
-  })),
+  images: z.array(
+    z.object({
+      b64Json: z.string().optional(),
+      url: z.string().optional(),
+      mimeType: z.string().optional(),
+      dataUrl: z.string().optional(),
+      revisedPrompt: z.string().optional(),
+    }),
+  ),
 });
 
 /**
@@ -297,10 +571,7 @@ export const imageGenerationResponseSchema = z.object({
  * slot fields. Single source for the gateway loop's per-attempt model/thinking
  * overwrite.
  */
-export const generateFallbackEntrySchema = z.object({
-  ref: modelRefSchema,
-  thinking: thinkingControlSchema.optional(),
-});
+// generateFallbackEntrySchema re-exported from ./model-ref.
 
 /**
  * ONE model switch on a fallback chain (09-12 子2 fallback chains, design §7;
@@ -332,14 +603,10 @@ export interface ModelFallbackSwitchEvent {
 export const generateTextPayloadSchema = z.object({
   ref: modelRefSchema,
   request: textGenerationRequestSchema,
-  /**
-   * Ordered fallback chain behind `ref` (09-12 子2): zero default — ABSENT
-   * means the gateway's single-model fast path runs byte-identical to the
-   * pre-fallback behavior; length ≥ 1 means the gateway loop advances through
-   * these entries when the primary model fails with a fallback-eligible
-   * error. Two-state contract: empty `[]` is rejected (`.min(1)`).
-   */
+  /** Ordered fallback chain behind `ref` (empty `[]` rejected). */
   fallbacks: z.array(generateFallbackEntrySchema).min(1).optional(),
+  targetChapterId: z.string().min(1).optional(),
+  tavernBypass: z.boolean().optional(),
 });
 
 export const generateImagePayloadSchema = z.object({
@@ -375,10 +642,13 @@ export const embeddingRequestSchema = z.object({
 export const embeddingResponseSchema = z.object({
   model: z.string(),
   embeddings: z.array(z.array(z.number())),
-  usage: z.object({
-    promptTokens: z.number().int().nonnegative().optional(),
-    totalTokens: z.number().int().nonnegative().optional(),
-  }).partial().optional(),
+  usage: z
+    .object({
+      promptTokens: z.number().int().nonnegative().optional(),
+      totalTokens: z.number().int().nonnegative().optional(),
+    })
+    .partial()
+    .optional(),
 });
 
 export const generateEmbeddingPayloadSchema = z.object({

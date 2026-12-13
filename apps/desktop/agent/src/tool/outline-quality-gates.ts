@@ -27,11 +27,22 @@ import type { ToolDefinition, ToolResult } from '../types';
 // severity 恒 'warning'：三项都是「缺失即长篇质量塌陷」而非结构非法——outlineV2Schema 不管空值，
 // 真验在此（范式判据：空值检测 = 机械纯代码；「冲突写得够不够好」归 LLM/人审，不在此门）。
 
-/** 与 CONTRACTS[] story-planner qualityGates 一一对应的 gate id。 */
+/** 与 CONTRACTS[] story-planner qualityGates + Wave 19B-2 换图容量/因果桥对应的 gate id。 */
 export type OutlineQualityGateCode =
   | 'has_central_conflict'
   | 'has_major_turning_points'
-  | 'has_ending_direction';
+  | 'has_ending_direction'
+  | 'map_transition_capacity_mismatch'
+  | 'map_transition_missing_causal_bridge';
+
+/** 参考基准：300 万字 ≈ 50 个推进里程碑（约 6 万字 / 里程碑，约 20 章）。 */
+export const MAP_CAPACITY_REFERENCE_CHARS_PER_MILESTONE = 60_000;
+const CHARS_PER_ESTIMATED_CHAPTER = 3_000;
+
+export interface OutlineQualityGateOptions {
+  readonly targetWordCount?: number;
+  readonly structureStrictness?: 'commercial_tight' | 'balanced_organic' | 'literary_freeform';
+}
 
 export interface OutlineQualityGateIssue {
   code: OutlineQualityGateCode;
@@ -57,10 +68,161 @@ function isNonEmptyText(value: unknown): boolean {
  *
  * 逐项独立（缺几项报几项）；非 object 输入（null/数组/字符串）三项全报（防御，不抛）。
  */
-export function validateOutlineQualityGates(outline: unknown): OutlineQualityGateIssue[] {
-  const doc = outline !== null && typeof outline === 'object' && !Array.isArray(outline)
-    ? (outline as Record<string, unknown>)
-    : {};
+function readFinitePositiveNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function readPhaseMapSignature(phase: Record<string, unknown>): string | undefined {
+  const anchor = phase.spatial_anchor as Record<string, unknown> | undefined;
+  const primaryMap = isNonEmptyText(anchor?.primaryMapId)
+    ? (anchor!.primaryMapId as string).trim()
+    : '';
+  const primaryRegion = isNonEmptyText(anchor?.primaryRegionObjectId)
+    ? (anchor!.primaryRegionObjectId as string).trim()
+    : '';
+  const locRefs = Array.isArray(phase.map_location_refs)
+    ? phase.map_location_refs
+        .filter((x): x is string => isNonEmptyText(x))
+        .map((x) => x.trim())
+        .sort()
+        .join(',')
+    : '';
+  const powerCeiling = isNonEmptyText(phase.map_power_ceiling)
+    ? (phase.map_power_ceiling as string).trim()
+    : '';
+  const sig = [primaryMap, primaryRegion, locRefs, powerCeiling].filter(Boolean).join('|');
+  return sig || undefined;
+}
+
+/**
+ * 换地图容量标尺（目标体量 ↔ 推进里程碑，约 50 里程碑 / 300 万字基准）+ 换图人物因果桥核验。
+ * 纯函数、零阻断（仅 warning），无目标体量/跨图阶段数据时零误报。
+ */
+export function evaluateOutlineMapTransitionGates(
+  doc: Record<string, unknown>,
+  options: OutlineQualityGateOptions = {},
+): OutlineQualityGateIssue[] {
+  if (options.structureStrictness === 'literary_freeform') return [];
+  const issues: OutlineQualityGateIssue[] = [];
+  const rawPhases = Array.isArray(doc.phases)
+    ? doc.phases.filter(
+        (p): p is Record<string, unknown> =>
+          p !== null && typeof p === 'object' && !Array.isArray(p),
+      )
+    : [];
+  const rawTopUnits = Array.isArray(doc.story_units) ? doc.story_units : [];
+  const phaseUnitsCount = rawPhases.reduce(
+    (sum, p) => sum + (Array.isArray(p.story_units) ? p.story_units.length : 0),
+    0,
+  );
+  const turningPointsCount = Array.isArray(doc.major_turning_points)
+    ? doc.major_turning_points.length
+    : 0;
+
+  // 1) Map-Transition capacity ruler (target word count vs progression milestones, ~50 milestones / 3M chars)
+  const estimatedChaptersTotal = rawPhases.reduce(
+    (sum, p) => sum + (readFinitePositiveNumber(p.estimated_chapters) ?? 0),
+    0,
+  );
+  const targetWordCount =
+    readFinitePositiveNumber(options.targetWordCount) ??
+    readFinitePositiveNumber(doc.target_word_count) ??
+    readFinitePositiveNumber(doc.targetWordCount) ??
+    (estimatedChaptersTotal >= 30
+      ? estimatedChaptersTotal * CHARS_PER_ESTIMATED_CHAPTER
+      : undefined);
+
+  const milestoneCount = Math.max(
+    rawPhases.length,
+    phaseUnitsCount + rawTopUnits.length,
+    turningPointsCount,
+  );
+  if (targetWordCount !== undefined && milestoneCount > 0 && rawPhases.length > 0) {
+    const charsPerMilestone = targetWordCount / milestoneCount;
+    const expectedMilestones = Math.max(
+      1,
+      Math.round(targetWordCount / MAP_CAPACITY_REFERENCE_CHARS_PER_MILESTONE),
+    );
+    if (charsPerMilestone > MAP_CAPACITY_REFERENCE_CHARS_PER_MILESTONE * 2.2) {
+      issues.push({
+        code: 'map_transition_capacity_mismatch',
+        severity: 'warning',
+        message: `大纲体量与推进里程碑比例偏松（目标约 ${Math.round(targetWordCount / 10_000)} 万字，仅 ${milestoneCount} 个推进节点，均跨 ~${Math.round(charsPerMilestone / 10_000)} 万字/节点，易中段注水拖沓）`,
+        targets: [{ kind: 'field', id: 'phases' }],
+        suggestion: `按约 6 万字/里程碑（300 万字≈50 节点）参考，建议补充至约 ${expectedMilestones} 个阶梯阶段/中观单元或收紧目标字数`,
+      });
+    } else if (
+      targetWordCount >= 120_000 &&
+      charsPerMilestone < MAP_CAPACITY_REFERENCE_CHARS_PER_MILESTONE * 0.3
+    ) {
+      issues.push({
+        code: 'map_transition_capacity_mismatch',
+        severity: 'warning',
+        message: `大纲推进节点过密（目标约 ${Math.round(targetWordCount / 10_000)} 万字却塞入 ${milestoneCount} 个节点，均仅 ~${Math.round(charsPerMilestone / 1_000)} 千字/节点，易赶场换图消耗设定）`,
+        targets: [{ kind: 'field', id: 'phases' }],
+        suggestion: `建议合并次要过渡阶段至约 ${expectedMilestones} 个核心里程碑，给重场留足蓄压与兑现篇幅`,
+      });
+    }
+  }
+
+  // 2) New-Map <-> Old-Map Character Causal Bridge & Cast Capacity check
+  for (let i = 1; i < rawPhases.length; i += 1) {
+    const prev = rawPhases[i - 1]!;
+    const cur = rawPhases[i]!;
+    if (cur.freeform_override === true || isNonEmptyText(cur.intentional_variance_reason)) continue;
+    const prevSig = readPhaseMapSignature(prev);
+    const curSig = readPhaseMapSignature(cur);
+    const isMapTransition = Boolean(
+      (prevSig && curSig && prevSig !== curSig) ||
+        isNonEmptyText(cur.map_transition_trigger) ||
+        isNonEmptyText(
+          (prev.map_change_precursors as Record<string, unknown> | undefined)?.next_map_hint,
+        ),
+    );
+    if (!isMapTransition) continue;
+
+    const budget =
+      cur.boxScriptBudget && typeof cur.boxScriptBudget === 'object'
+        ? (cur.boxScriptBudget as Record<string, unknown>)
+        : undefined;
+    const hasCausalBridge = isNonEmptyText(budget?.characterCausalBridges);
+    const prevAntagonist = isNonEmptyText(prev.antagonist)
+      ? (prev.antagonist as string).trim()
+      : '';
+    const curText = `${String(cur.goal ?? '')} ${String(cur.antagonist ?? '')} ${String(cur.hook ?? '')}`;
+    const carriesOverPriorTie = Boolean(prevAntagonist && curText.includes(prevAntagonist));
+
+    if (!hasCausalBridge && !carriesOverPriorTie) {
+      const phaseLabel = isNonEmptyText(cur.title)
+        ? (cur.title as string).trim()
+        : String(cur.id ?? `第${i + 1}卷`);
+      issues.push({
+        code: 'map_transition_missing_causal_bridge',
+        severity: 'warning',
+        message: `换地图分卷「${phaseLabel}」未声明新旧地图人物因果桥（boxScriptBudget.characterCausalBridges 为空且未延续前卷关键人物牵连），易割裂如另开新书`,
+        targets: [
+          {
+            kind: 'field',
+            id: `phases.${String(cur.id ?? i)}.boxScriptBudget.characterCausalBridges`,
+          },
+        ],
+        suggestion:
+          '在 boxScriptBudget.characterCausalBridges 写明旧图同伴/宿敌/未了债务如何随主角进入新图，或标明同场人物容量上限 castCapacityMax',
+      });
+    }
+  }
+
+  return issues;
+}
+
+export function validateOutlineQualityGates(
+  outline: unknown,
+  options: OutlineQualityGateOptions = {},
+): OutlineQualityGateIssue[] {
+  const doc =
+    outline !== null && typeof outline === 'object' && !Array.isArray(outline)
+      ? (outline as Record<string, unknown>)
+      : {};
   const issues: OutlineQualityGateIssue[] = [];
 
   if (!isNonEmptyText(doc.central_conflict)) {
@@ -69,21 +231,26 @@ export function validateOutlineQualityGates(outline: unknown): OutlineQualityGat
       severity: 'warning',
       message: '大纲缺核心冲突——没有贯穿全书的对抗轴，各卷高潮会各打各的，攒不起合力',
       targets: [{ kind: 'field', id: 'central_conflict' }],
-      suggestion: '补一句贯穿全书的核心冲突：谁在追求什么、谁在阻止、输赢的赌注是什么（一句话即可，不必展开）',
+      suggestion:
+        '补一句贯穿全书的核心冲突：谁在追求什么、谁在阻止、输赢的赌注是什么（一句话即可，不必展开）',
     });
   }
 
   const turningPoints = doc.major_turning_points;
-  const hasLabeledAnchor = Array.isArray(turningPoints) && turningPoints.some(
-    (p) => p !== null && typeof p === 'object' && isNonEmptyText((p as Record<string, unknown>).label),
-  );
+  const hasLabeledAnchor =
+    Array.isArray(turningPoints) &&
+    turningPoints.some(
+      (p) =>
+        p !== null && typeof p === 'object' && isNonEmptyText((p as Record<string, unknown>).label),
+    );
   if (!hasLabeledAnchor) {
     issues.push({
       code: 'has_major_turning_points',
       severity: 'warning',
       message: '大纲缺主要转折点——长篇没有命运改变的站点，中段会平铺直叙失去引力',
       targets: [{ kind: 'field', id: 'major_turning_points' }],
-      suggestion: '至少标一个带简短中文名 label 的锚点（core-anchor 主锚点 = 多线全汇的交汇点，如决战/总揭露；secondary-anchor/fork-point 按需加）',
+      suggestion:
+        '至少标一个带简短中文名 label 的锚点（core-anchor 主锚点 = 多线全汇的交汇点，如决战/总揭露；secondary-anchor/fork-point 按需加）',
     });
   }
 
@@ -97,6 +264,7 @@ export function validateOutlineQualityGates(outline: unknown): OutlineQualityGat
     });
   }
 
+  issues.push(...evaluateOutlineMapTransitionGates(doc, options));
   return issues;
 }
 
@@ -123,9 +291,11 @@ export function attachOutlineQualityGates(result: ToolResult, outline: unknown):
  * best-effort：空文案 / 非 JSON / 非 object / 调用抛错 → null——读失败不阻断 update 主路径
  *（CR-1 收紧后载荷本应全量，merge 只是防御层）。
  */
-async function readCurrentOutlineBestEffort(
-  ctx: { projectPath: string; sessionId: string; abort: AbortSignal },
-): Promise<Record<string, unknown> | null> {
+async function readCurrentOutlineBestEffort(ctx: {
+  projectPath: string;
+  sessionId: string;
+  abort: AbortSignal;
+}): Promise<Record<string, unknown> | null> {
   try {
     const result = await executeRemoteTool('outline_read', {}, ctx);
     if (typeof result.output !== 'string' || result.output.trim() === '') return null;
@@ -167,10 +337,13 @@ export function outlineUpdateWithQualityGates<TParams>(def: {
       if ((result.metadata as { type?: string } | undefined)?.type !== 'field_patch') return result;
       const payloadOutline = (params as { outline?: unknown }).outline;
       const currentOutline = await readCurrentOutlineBestEffort(ctx);
-      const merged = currentOutline !== null
-        && payloadOutline !== null && typeof payloadOutline === 'object' && !Array.isArray(payloadOutline)
-        ? { ...currentOutline, ...payloadOutline }
-        : payloadOutline;
+      const merged =
+        currentOutline !== null &&
+        payloadOutline !== null &&
+        typeof payloadOutline === 'object' &&
+        !Array.isArray(payloadOutline)
+          ? { ...currentOutline, ...payloadOutline }
+          : payloadOutline;
       return attachOutlineQualityGates(result, merged);
     },
   });

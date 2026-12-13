@@ -10,13 +10,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import { createCreativeFieldsSlice, type CreativeFieldsSlice } from '../src/shared/store/creativeFieldsSlice';
+import {
+  createCreativeFieldsSlice,
+  type CreativeFieldsSlice,
+} from '../src/shared/store/creativeFieldsSlice';
 import { createProjectSlice, type ProjectSlice } from '../src/shared/store/projectSlice';
-import type { ProjectFieldPatch } from '@orison/shared-contracts';
+import type { ProjectFieldPatch } from '@closure/shared-contracts';
 
 declare global {
   interface Window {
-    orisonDesktop: any;
+    closureDesktop: any;
   }
 }
 
@@ -37,9 +40,10 @@ function selectPatches(selections: Record<string, boolean>) {
   const s = useTestStore.getState();
   const entry = s.pendingPatchBySession[SESS];
   if (!entry) throw new Error('no pending patch entry');
-  useTestStore.setState({ pendingPatchBySession: { ...s.pendingPatchBySession, [SESS]: { ...entry, selections } } });
+  useTestStore.setState({
+    pendingPatchBySession: { ...s.pendingPatchBySession, [SESS]: { ...entry, selections } },
+  });
 }
-
 
 const BASE_GRAPH = {
   nodes: [
@@ -57,20 +61,28 @@ function makePatch(field: string, data: unknown): ProjectFieldPatch {
   return {
     runId: 'run-1',
     createdAt: '2026-07-26T00:00:00Z',
-    patches: [{ field: field as any, action: 'set', data, fieldVersion: 1, generatedBy: 'story-planner-agent' }],
+    patches: [
+      {
+        field: field as any,
+        action: 'set',
+        data,
+        fieldVersion: 1,
+        generatedBy: 'story-planner-agent',
+      },
+    ],
   };
 }
 
 beforeEach(() => {
   useTestStore.setState({
     pendingPatchBySession: {},
-            creativeFields: {},
+    creativeFields: {},
     fieldMetadata: {},
     currentProject: { path: '/proj', name: 'P' } as any,
     agentSessionId: SESS,
   });
   (globalThis as any).window = globalThis as any;
-  (window as any).orisonDesktop = { syncField: vi.fn().mockResolvedValue(undefined) };
+  (window as any).closureDesktop = { setting: { syncField: vi.fn().mockResolvedValue(undefined) } };
 });
 
 describe('scene_graph patch-review 数据通道（Story 1.3 §4）', () => {
@@ -93,86 +105,101 @@ describe('scene_graph patch-review 数据通道（Story 1.3 §4）', () => {
 
   it('setPendingPatch(SESS, null): 清空 issues', () => {
     useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', BASE_GRAPH));
-    expect((useTestStore.getState().pendingPatchBySession[SESS]?.issues ?? []).length).toBeGreaterThan(0);
+    expect(
+      (useTestStore.getState().pendingPatchBySession[SESS]?.issues ?? []).length,
+    ).toBeGreaterThan(0);
     useTestStore.getState().setPendingPatch(SESS, null);
     expect(useTestStore.getState().pendingPatchBySession[SESS]?.issues ?? []).toEqual([]);
-    expect((useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null)).toBeNull();
+    expect(useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null).toBeNull();
   });
 
-  it('applySelectedPatches: 带 error accept → scene_graph 落 art_overrides（design §5 override）', () => {
+  it('applySelectedPatches: 遗留无 SourceRef 的 scene_graph patch 被拒收并记录 unqualified 错态', () => {
     useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', BASE_GRAPH));
-    useTestStore.getState().applySelectedPatches();
+    const applied = useTestStore.getState().applySelectedPatches();
 
-    const persisted = useTestStore.getState().creativeFields.scene_graph as any;
-    expect(persisted.art_overrides).toEqual([
-      expect.objectContaining({ check: 'causal-cycle', reason: 'accept-with-error override' }),
-    ]);
-    // syncField 收到带 override 的 graph
-    const synced = (window.orisonDesktop.syncField as any).mock.calls[0];
-    expect(synced[1]).toBe('scene_graph');
-    expect(synced[2].art_overrides[0].check).toBe('causal-cycle');
-    // issues cleared after apply
-    expect(useTestStore.getState().pendingPatchBySession[SESS]?.issues ?? []).toEqual([]);
+    expect(applied).toBeNull();
+    expect(useTestStore.getState().creativeFields.scene_graph).toBeUndefined();
+    expect(useTestStore.getState().sceneGraphSaveError).toBe('scene-graph-unqualified-proposal');
+    expect(useTestStore.getState().sceneGraphUnqualifiedProposal?.field).toBe('scene_graph');
+    expect(window.closureDesktop.setting.syncField).not.toHaveBeenCalled();
   });
 
-  it('applySelectedPatches: 无 error accept → 不加 art_overrides', () => {
+  it('applySelectedPatches: 无 error 的遗留 scene_graph patch 同样须经合格结构化通道（拒绝直落）', () => {
     const clean = { ...BASE_GRAPH, edges: [{ id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' }] };
     useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', clean));
-    useTestStore.getState().applySelectedPatches();
+    const applied = useTestStore.getState().applySelectedPatches();
 
-    const persisted = useTestStore.getState().creativeFields.scene_graph as any;
-    expect(persisted.art_overrides ?? []).toEqual([]);
+    expect(applied).toBeNull();
+    expect(useTestStore.getState().creativeFields.scene_graph).toBeUndefined();
+    expect(useTestStore.getState().sceneGraphSaveError).toBe('scene-graph-unqualified-proposal');
   });
 
-  it('applySelectedPatches: 重复 accept 同一 error 不重复堆 art_overrides（dedupe）', () => {
-    // 第一次 accept 落 override
-    useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', BASE_GRAPH));
-    useTestStore.getState().applySelectedPatches();
-    expect((useTestStore.getState().creativeFields.scene_graph as any).art_overrides).toHaveLength(1);
-
-    // 第二次：带已有 override 的同图再过一遍校验 → 该 issue 已降级 info，不再产生 error override
-    const withOverride = useTestStore.getState().creativeFields.scene_graph;
-    useTestStore.setState({ currentProject: { path: '/proj', name: 'P' } as any });
+  it('setPendingPatch: 带已有 art_overrides 的环图再校验时降级非 error', () => {
+    const withOverride = {
+      ...BASE_GRAPH,
+      art_overrides: [
+        { check: 'causal-cycle', reason: 'accept-with-error override', at: '2026-07-26T00:00:00Z' },
+      ],
+    };
     useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', withOverride));
-    // 校验已读 art_overrides，环被降级 info → 无 error
     const issues = useTestStore.getState().pendingPatchBySession[SESS]?.issues ?? [];
     expect(issues.every((i) => i.severity !== 'error')).toBe(true);
   });
   it('setPendingPatch: 同 run 多 batch 按 field merge（CR-013，不丢前批 patch）', () => {
     // 第一批：outline patch
-    useTestStore.getState().setPendingPatch(SESS, makePatch('outline', { central_conflict: '冲突' }));
-    expect((useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null)?.patches).toHaveLength(1);
-    expect((useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null)?.patches[0].field).toBe('outline');
+    useTestStore
+      .getState()
+      .setPendingPatch(SESS, makePatch('outline', { central_conflict: '冲突' }));
+    expect(
+      (useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null)?.patches,
+    ).toHaveLength(1);
+    expect(
+      (useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null)?.patches[0].field,
+    ).toBe('outline');
 
     // 第二批：scene_graph patch（同 runId 'run-1'）-> 应 merge，不覆盖 outline
     useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', BASE_GRAPH));
-    const pending = (useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null);
+    const pending = useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null;
     expect(pending?.patches).toHaveLength(2);
     const fields = pending?.patches.map((p) => p.field);
     expect(fields).toContain('outline');
     expect(fields).toContain('scene_graph');
     // scene_graph 校验 issue 也已计算（merge 后重跑校验）
-    expect((useTestStore.getState().pendingPatchBySession[SESS]?.issues ?? []).some((i) => i.code === 'causal-cycle')).toBe(true);
+    expect(
+      (useTestStore.getState().pendingPatchBySession[SESS]?.issues ?? []).some(
+        (i) => i.code === 'causal-cycle',
+      ),
+    ).toBe(true);
   });
 
   it('setPendingPatch: 同 field 同 run -> 新 entry 取代旧（CR-013，最新 LLM 意图胜）', () => {
     useTestStore.getState().setPendingPatch(SESS, makePatch('outline', { central_conflict: '旧' }));
     useTestStore.getState().setPendingPatch(SESS, makePatch('outline', { central_conflict: '新' }));
-    const pending = (useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null);
+    const pending = useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null;
     expect(pending?.patches).toHaveLength(1);
     expect((pending?.patches[0].data as any).central_conflict).toBe('新');
   });
 
   it('setPendingPatch: 不同 run -> 新 run 取代（CR-013，不跨 run merge）', () => {
-    useTestStore.getState().setPendingPatch(SESS, makePatch('outline', { central_conflict: 'runA' }));
+    useTestStore
+      .getState()
+      .setPendingPatch(SESS, makePatch('outline', { central_conflict: 'runA' }));
     // 不同 runId
     const runBPatch: ProjectFieldPatch = {
       runId: 'run-2',
       createdAt: '2026-07-26T00:00:00Z',
-      patches: [{ field: 'scene_graph' as any, action: 'set', data: BASE_GRAPH, fieldVersion: 1, generatedBy: 'story-planner-agent' }],
+      patches: [
+        {
+          field: 'scene_graph' as any,
+          action: 'set',
+          data: BASE_GRAPH,
+          fieldVersion: 1,
+          generatedBy: 'story-planner-agent',
+        },
+      ],
     };
     useTestStore.getState().setPendingPatch(SESS, runBPatch);
-    const pending = (useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null);
+    const pending = useTestStore.getState().pendingPatchBySession[SESS]?.patch ?? null;
     expect(pending?.runId).toBe('run-2');
     expect(pending?.patches.map((p) => p.field)).toEqual(['scene_graph']);
   });
@@ -187,9 +214,11 @@ describe('toggleFieldLock 持久化（Story 3.1 WP5）', () => {
       currentProject: { path: '/proj', name: 'P' } as any,
     });
     (globalThis as any).window = globalThis as any;
-    (window as any).orisonDesktop = {
-      syncField: vi.fn().mockResolvedValue(undefined),
-      toggleFieldLock: vi.fn().mockResolvedValue(undefined),
+    (window as any).closureDesktop = {
+      setting: {
+        syncField: vi.fn().mockResolvedValue(undefined),
+        toggleFieldLock: vi.fn().mockResolvedValue(undefined),
+      },
     };
   });
 
@@ -199,12 +228,19 @@ describe('toggleFieldLock 持久化（Story 3.1 WP5）', () => {
     expect(useTestStore.getState().fieldMetadata.outline?.locked).toBe(true);
     // Persistence routed through the dedicated lock IPC, NOT syncField (which
     // would bump version + mark dependents stale).
-    expect((window as any).orisonDesktop.toggleFieldLock).toHaveBeenCalledWith('/proj', 'outline');
-    expect((window as any).orisonDesktop.syncField).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.setting.toggleFieldLock).toHaveBeenCalledWith(
+      '/proj',
+      'outline',
+    );
+    expect((window as any).closureDesktop.setting.syncField).not.toHaveBeenCalled();
   });
 
   it('does not bump version when toggling the lock', () => {
-    useTestStore.setState({ fieldMetadata: { outline: { version: 7, source: 'user', locked: false, dependsOn: [], stale: false } } });
+    useTestStore.setState({
+      fieldMetadata: {
+        outline: { version: 7, source: 'user', locked: false, dependsOn: [], stale: false },
+      },
+    });
     useTestStore.getState().toggleFieldLock('outline');
     // version stays 7 — lock toggle is metadata-only (no content revision).
     expect(useTestStore.getState().fieldMetadata.outline?.version).toBe(7);
@@ -215,7 +251,7 @@ describe('toggleFieldLock 持久化（Story 3.1 WP5）', () => {
     useTestStore.getState().toggleFieldLock('scene_graph');
     useTestStore.getState().toggleFieldLock('scene_graph');
     expect(useTestStore.getState().fieldMetadata.scene_graph?.locked).toBe(false);
-    expect((window as any).orisonDesktop.toggleFieldLock).toHaveBeenCalledTimes(2);
+    expect((window as any).closureDesktop.setting.toggleFieldLock).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -241,10 +277,7 @@ const GROWN_GRAPH = {
     ...CLEAN_GRAPH.nodes,
     { id: 's3', lineTags: ['l1'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 } },
   ],
-  edges: [
-    ...CLEAN_GRAPH.edges,
-    { id: 'e2', from: 's2', to: 's3', type: 'CAUSAL' },
-  ],
+  edges: [...CLEAN_GRAPH.edges, { id: 'e2', from: 's2', to: 's3', type: 'CAUSAL' }],
 };
 
 describe('applySelectedPatches undo 对称（dogfood R2 批次0 缺口4）', () => {
@@ -252,16 +285,18 @@ describe('applySelectedPatches undo 对称（dogfood R2 批次0 缺口4）', () 
     useTestStore.setState({ fieldUndoStack: [], fieldRedoStack: [] });
   });
 
-  it('接受 scene_graph patch 后 canUndoField 为真，undoField 回到接受前的值', () => {
-    useTestStore.setState({ creativeFields: { scene_graph: CLEAN_GRAPH } });
-    useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', GROWN_GRAPH));
+  it('接受 creative patch 后 canUndoField 为真，undoField 回到接受前的值', () => {
+    const oldOutline = { central_conflict: '旧冲突' };
+    const newOutline = { central_conflict: '新冲突' };
+    useTestStore.setState({ creativeFields: { outline: oldOutline } });
+    useTestStore.getState().setPendingPatch(SESS, makePatch('outline', newOutline));
     useTestStore.getState().applySelectedPatches();
-    expect(useTestStore.getState().creativeFields.scene_graph).toBe(GROWN_GRAPH);
+    expect(useTestStore.getState().creativeFields.outline).toBe(newOutline);
     expect(useTestStore.getState().canUndoField()).toBe(true);
 
     useTestStore.getState().undoField();
     // 引用级回到接受前的对象（同一引用，无拷贝）
-    expect(useTestStore.getState().creativeFields.scene_graph).toBe(CLEAN_GRAPH);
+    expect(useTestStore.getState().creativeFields.outline).toBe(oldOutline);
     expect(useTestStore.getState().canUndoField()).toBe(false);
   });
 
@@ -271,7 +306,12 @@ describe('applySelectedPatches undo 对称（dogfood R2 批次0 缺口4）', () 
     useTestStore.getState().undoField();
     expect(useTestStore.getState().canRedoField()).toBe(true);
 
-    useTestStore.getState().setPendingPatch(SESS, makePatch('chapter_candidate', { chapterId: 'ch-0001', content: '正文' }));
+    useTestStore
+      .getState()
+      .setPendingPatch(
+        SESS,
+        makePatch('chapter_candidate', { chapterId: 'ch-0001', content: '正文' }),
+      );
     useTestStore.getState().applySelectedPatches();
     // chapter_candidate 非 creative field：undo 栈不进、redo 栈不动
     expect(useTestStore.getState().canUndoField()).toBe(false);
@@ -283,29 +323,45 @@ describe('applySelectedPatches undo 对称（dogfood R2 批次0 缺口4）', () 
     useTestStore.getState().undoField();
     expect(useTestStore.getState().canRedoField()).toBe(true);
 
-    useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', GROWN_GRAPH));
+    useTestStore
+      .getState()
+      .setPendingPatch(SESS, makePatch('world_setting', { summary: '新世界观' }));
     useTestStore.getState().applySelectedPatches();
     expect(useTestStore.getState().canRedoField()).toBe(false);
   });
 
   it('同 run 多 field 批量压栈：每 field 一 entry，逐次 undo 各自恢复', () => {
     const oldOutline = { central_conflict: '旧冲突' };
-    useTestStore.setState({ creativeFields: { outline: oldOutline, scene_graph: CLEAN_GRAPH } });
+    const oldWorld = { summary: '旧世界观' };
+    const newWorld = { summary: '新世界观' };
+    useTestStore.setState({ creativeFields: { outline: oldOutline, world_setting: oldWorld } });
     const multiPatch: ProjectFieldPatch = {
       runId: 'run-multi',
       createdAt: '2026-08-26T00:00:00Z',
       patches: [
-        { field: 'outline' as any, action: 'set', data: { central_conflict: '新冲突' }, fieldVersion: 2, generatedBy: 'story-planner-agent' },
-        { field: 'scene_graph' as any, action: 'set', data: GROWN_GRAPH, fieldVersion: 2, generatedBy: 'story-planner-agent' },
+        {
+          field: 'outline' as any,
+          action: 'set',
+          data: { central_conflict: '新冲突' },
+          fieldVersion: 2,
+          generatedBy: 'story-planner-agent',
+        },
+        {
+          field: 'world_setting' as any,
+          action: 'set',
+          data: newWorld,
+          fieldVersion: 2,
+          generatedBy: 'story-planner-agent',
+        },
       ],
     };
     useTestStore.getState().setPendingPatch(SESS, multiPatch);
     useTestStore.getState().applySelectedPatches();
     expect(useTestStore.getState().fieldUndoStack).toHaveLength(2);
 
-    // 栈顶 = selectedPatches 顺序的最后一个（scene_graph）→ 先 undo 恢复 scene_graph
+    // 栈顶 = selectedPatches 顺序的最后一个（world_setting）→ 先 undo 恢复 world_setting
     useTestStore.getState().undoField();
-    expect(useTestStore.getState().creativeFields.scene_graph).toBe(CLEAN_GRAPH);
+    expect(useTestStore.getState().creativeFields.world_setting).toBe(oldWorld);
     expect((useTestStore.getState().creativeFields.outline as any).central_conflict).toBe('新冲突');
 
     useTestStore.getState().undoField();
@@ -336,17 +392,15 @@ describe('applySelectedPatches → pendingStructureHighlight（dogfood R2 D2 / C
     });
   });
 
-  it('接受新增节点的 scene_graph patch → stash 新增 id 集（新增序）', () => {
+  it('遗留 unqualified scene_graph patch 拒收不写入 pendingStructureHighlight', () => {
     useTestStore.setState({ creativeFields: { scene_graph: CLEAN_GRAPH } });
     useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', GROWN_GRAPH));
     useTestStore.getState().applySelectedPatches();
-    expect(useTestStore.getState().pendingStructureHighlight).toEqual(['s3']);
+    expect(useTestStore.getState().pendingStructureHighlight).toEqual([]);
   });
 
   it('stash 原子消费：consume 取走并清空；二次 consume 拿空集（StrictMode 幂等）', () => {
-    useTestStore.setState({ creativeFields: { scene_graph: CLEAN_GRAPH } });
-    useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', GROWN_GRAPH));
-    useTestStore.getState().applySelectedPatches();
+    useTestStore.setState({ pendingStructureHighlight: ['s3'] });
     expect(useTestStore.getState().consumePendingStructureHighlight()).toEqual(['s3']);
     expect(useTestStore.getState().pendingStructureHighlight).toEqual([]);
     expect(useTestStore.getState().consumePendingStructureHighlight()).toEqual([]);
@@ -372,37 +426,20 @@ describe('applySelectedPatches → pendingStructureHighlight（dogfood R2 D2 / C
     useTestStore.getState().applySelectedPatches();
     expect(useTestStore.getState().pendingStructureHighlight).toEqual(['held']);
 
-    // 首图：改前无 scene_graph（无前态可比）→ diffAddedNodeIds 语义返空、不动 stash。
+    // 首图：改前无 scene_graph（无前态可比）→ 不产高亮。
     useTestStore.setState({ creativeFields: {}, pendingStructureHighlight: [] });
     useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', GROWN_GRAPH));
     useTestStore.getState().applySelectedPatches();
     expect(useTestStore.getState().pendingStructureHighlight).toEqual([]);
   });
 
-  it('多次接受未消费 → 并集去重（顺序稳定：先存留集后新增集）', () => {
-    useTestStore.setState({ creativeFields: { scene_graph: CLEAN_GRAPH }, pendingStructureHighlight: ['held', 's3'] });
-    // 第一轮：新增 s3 + s4。
-    const grown2 = {
-      ...CLEAN_GRAPH,
-      nodes: [
-        ...CLEAN_GRAPH.nodes,
-        { id: 's3', lineTags: ['l1'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 } },
-        { id: 's4', lineTags: ['l1'], storyTime: 4, presentationOrder: { chapter: 0, pos: 3 } },
-      ],
-    };
-    useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', grown2));
-    useTestStore.getState().applySelectedPatches();
-    expect(useTestStore.getState().pendingStructureHighlight).toEqual(['held', 's3', 's4']);
-    // 第二轮（对最新图再新增）：旧新增 s3 已在图内 → 只补 s5。
-    const grown3 = {
-      ...grown2,
-      nodes: [
-        ...grown2.nodes,
-        { id: 's5', lineTags: ['l1'], storyTime: 5, presentationOrder: { chapter: 0, pos: 4 } },
-      ],
-    };
-    useTestStore.getState().setPendingPatch(SESS, makePatch('scene_graph', grown3));
-    useTestStore.getState().applySelectedPatches();
-    expect(useTestStore.getState().pendingStructureHighlight).toEqual(['held', 's3', 's4', 's5']);
+  it('多次消费前 stash 保持原有顺序，消费后一次性清空', () => {
+    useTestStore.setState({ pendingStructureHighlight: ['held', 's3', 's4'] });
+    expect(useTestStore.getState().consumePendingStructureHighlight()).toEqual([
+      'held',
+      's3',
+      's4',
+    ]);
+    expect(useTestStore.getState().pendingStructureHighlight).toEqual([]);
   });
 });

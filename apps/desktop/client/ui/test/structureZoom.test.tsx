@@ -12,7 +12,7 @@
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { sceneGraphSchema, type SceneGraph } from '@orison/shared-contracts';
+import { sceneGraphSchema, type SceneGraph } from '@closure/shared-contracts';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { useAppStore } from '../src/shared/store/appStore';
 import {
@@ -30,8 +30,20 @@ function graph(): SceneGraph {
   return sceneGraphSchema.parse({
     lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
     nodes: [
-      { id: 's1', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 's2', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 1 } },
+      {
+        id: 's1',
+        lineTags: ['l1'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 's2',
+        lineTags: ['l1'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 1 },
+      },
     ],
     edges: [],
   });
@@ -68,7 +80,7 @@ describe('zoom 纯函数（structureSlice 导出）', () => {
     // 150% 上界。畸形增量现在归化为「当前值钳制」。
     expect(zoomFromWheel(1, Number.NaN)).toBe(1);
     expect(zoomFromWheel(0.8, Number.NaN)).toBe(0.8);
-    expect(zoomFromWheel(7, Number.NaN)).toBe(CANVAS_ZOOM_MAX);   // 当前值越界的仍被钳
+    expect(zoomFromWheel(7, Number.NaN)).toBe(CANVAS_ZOOM_MAX); // 当前值越界的仍被钳
     expect(zoomFromWheel(Number.NaN, Number.NaN)).toBe(CANVAS_ZOOM_DEFAULT); // 双坏入参 → 默认
     // 非有限增量统一「无滚动」语义：±Infinity 同样保持当前值（有向爆量程的旧
     // 分支随 NaN 守卫一并收编——极端滚轮事件不再瞬移到边界）。
@@ -204,6 +216,4 @@ describe('StructurePage 画布缩放 + shift 横滚（集成）', () => {
     expect(useAppStore.getState().canvasZoom).toBe(1);
     expect(pctBtn.textContent).toBe('100%');
   });
-
 });
-

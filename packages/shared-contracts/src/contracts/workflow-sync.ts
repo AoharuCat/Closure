@@ -45,7 +45,7 @@ const DEPENDENCY_EDGES: { upstream: CreativeFieldKey; downstream: CreativeFieldK
   { upstream: 'outline', downstream: 'scene_graph' },
   { upstream: 'asset_cards', downstream: 'scene_graph' },
   { upstream: 'relationship_graph', downstream: 'scene_graph' },
-  { upstream: 'world_setting', downstream: 'scene_graph' }
+  { upstream: 'world_setting', downstream: 'scene_graph' },
 ];
 
 export function getDefaultDependencyGraph(): FieldDependencyGraph {
@@ -86,13 +86,13 @@ export function createSyncEvent(params: {
     fromVersion: params.fromVersion,
     toVersion: params.toVersion,
     reason: params.reason,
-    affectedFields: computeAffectedFields(params.field)
+    affectedFields: computeAffectedFields(params.field),
   };
 }
 
 export function markStaleFields(
   currentStale: CreativeFieldKey[],
-  changedField: CreativeFieldKey
+  changedField: CreativeFieldKey,
 ): CreativeFieldKey[] {
   const affected = computeAffectedFields(changedField);
   const merged = new Set([...currentStale, ...affected]);
@@ -104,7 +104,7 @@ export function markStaleFields(
 // 幂等：resolved 含不在 currentStale 中的字段时安全（Set difference 自动忽略）。
 export function clearStaleFields(
   currentStale: CreativeFieldKey[],
-  resolvedFields: CreativeFieldKey[]
+  resolvedFields: CreativeFieldKey[],
 ): CreativeFieldKey[] {
   const resolvedSet = new Set(resolvedFields);
   return currentStale.filter((f) => !resolvedSet.has(f));
@@ -116,4 +116,74 @@ export function initFieldVersions(): Record<CreativeFieldKey, number> {
     versions[key] = 0;
   }
   return versions;
+}
+
+/** Stable diagnostic witness. The existing metadata carries provenance, not a new authority. */
+export function rippleDocumentWitness(document: unknown): string {
+  function canonical(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value && typeof value === 'object')
+      return Object.fromEntries(
+        Object.entries(value)
+          .filter(([, item]) => item !== undefined)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, item]) => [key, canonical(item)]),
+      );
+    return value;
+  }
+  let witnessed = document;
+  if (
+    document &&
+    typeof document === 'object' &&
+    'field_metadata' in document &&
+    document.field_metadata &&
+    typeof document.field_metadata === 'object'
+  ) {
+    witnessed = {
+      ...document,
+      field_metadata: Object.fromEntries(
+        Object.entries(document.field_metadata).map(([field, meta]) => {
+          if (!meta || typeof meta !== 'object') return [field, meta];
+          return [
+            field,
+            Object.fromEntries(Object.entries(meta).filter(([key]) => key !== 'diagnosticBasis')),
+          ];
+        }),
+      ),
+    };
+  }
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify(canonical(witnessed)))
+    .digest('hex');
+}
+
+/** Actual old/new by-ID comparison; order changes never seed every card. */
+export function changedRippleCardIds(before: unknown, after: unknown): string[] | undefined {
+  function cards(value: unknown): Map<string, unknown> | undefined {
+    if (!Array.isArray(value) || value.length > 4096) return undefined;
+    const result = new Map<string, unknown>();
+    for (const card of value) {
+      if (
+        !card ||
+        typeof card !== 'object' ||
+        !('id' in card) ||
+        typeof card.id !== 'string' ||
+        !card.id ||
+        result.has(card.id)
+      )
+        return undefined;
+      result.set(card.id, card);
+    }
+    return result;
+  }
+  const oldCards = cards(before),
+    newCards = cards(after);
+  if (!oldCards || !newCards) return undefined;
+  const ids = [...new Set([...oldCards.keys(), ...newCards.keys()])].filter(
+    (id) =>
+      rippleDocumentWitness(oldCards.get(id) ?? null) !==
+      rippleDocumentWitness(newCards.get(id) ?? null),
+  );
+  return ids.length <= 128 ? ids.sort() : undefined;
 }

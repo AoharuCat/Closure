@@ -6,9 +6,11 @@ import type { AgentMessage } from '../../shared/store/agentSlice';
 import { AgentMessageItem } from './AgentMessageItem';
 import { ChildExecutionGroup } from './ChildExecutionGroup';
 import { Collapsible } from '../../shared/components/Collapsible';
+import { StatusIndicator } from '../../shared/components/feedback';
 import { groupChildTags } from './messageGrouping';
 import { batchProgressFrom, latestBatchMeta } from './batchMeta';
-import { gearLabelKey } from './gearMeta';
+// F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { AgentFluentIcon } from './fluentAgentIcons';
 
 type Props = {
   batchId: string;
@@ -32,12 +34,60 @@ type Props = {
  * cleared by registerProjectReset) — the grouping itself stays pure derived
  * state over the message stream (no new store source of truth).
  */
-export function BatchGroup({ batchId, messages, isLastOverall, agentLoading, resolvedToolCallIds }: Props) {
-  const { resolvedLocale, expanded, setAgentBatchExpanded } = useAppStore(useShallow((s) => ({
-    resolvedLocale: s.resolvedLocale,
-    expanded: s.agentBatchExpanded[batchId] ?? false,
-    setAgentBatchExpanded: s.setAgentBatchExpanded,
-  })));
+export function BatchGroupBody({
+  messages,
+  isLastOverall,
+  resolvedToolCallIds,
+  onInspectChild,
+}: {
+  messages: AgentMessage[];
+  isLastOverall: boolean;
+  resolvedToolCallIds?: ReadonlySet<string>;
+  onInspectChild?: (childSessionId: string) => void;
+}) {
+  const inner = useMemo(() => groupChildTags(messages), [messages]);
+  const tail = messages[messages.length - 1];
+  return (
+    <>
+      {inner.map((group, gi) =>
+        group.type === 'single' ? (
+          <AgentMessageItem
+            key={group.message.id}
+            message={group.message}
+            isLatest={isLastOverall && group.message === tail}
+            resolvedToolCallIds={resolvedToolCallIds}
+          />
+        ) : (
+          <ChildExecutionGroup
+            key={`child-${gi}-${group.source}-${group.role}`}
+            source={group.source}
+            role={group.role}
+            depth={group.depth}
+            messages={group.messages}
+            resolvedToolCallIds={resolvedToolCallIds}
+            isLatestGroup={isLastOverall && group.messages[group.messages.length - 1] === tail}
+            onInspectChild={onInspectChild}
+          />
+        ),
+      )}
+    </>
+  );
+}
+
+export function BatchGroup({
+  batchId,
+  messages,
+  isLastOverall,
+  agentLoading,
+  resolvedToolCallIds,
+}: Props) {
+  const { resolvedLocale, expanded, setAgentBatchExpanded } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      expanded: s.agentBatchExpanded[batchId] ?? false,
+      setAgentBatchExpanded: s.setAgentBatchExpanded,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
 
   const inner = useMemo(() => groupChildTags(messages), [messages]);
@@ -64,12 +114,17 @@ export function BatchGroup({ batchId, messages, isLastOverall, agentLoading, res
         className="agent-batch-group"
         headerClassName="agent-batch-group-header"
         bodyClassName="agent-batch-group-body"
-        chevron="start"
+        chevron="end"
         chevronIcons={{ open: 'expand_more', closed: 'chevron_right' }}
         chevronClassName="agent-batch-group-chevron"
         header={
           <>
-            <span className="material-symbols-outlined agent-batch-group-icon" aria-hidden="true">stacks</span>
+            <StatusIndicator
+              status={isLastOverall && agentLoading ? 'running' : 'success'}
+              static
+              className="agent-trace-status"
+            />
+            <AgentFluentIcon name="stacks" className="agent-batch-group-icon" />
             <span className="agent-batch-group-title">{t('agent.batchGroupTitle')}</span>
             {progress ? (
               <>
@@ -81,7 +136,6 @@ export function BatchGroup({ batchId, messages, isLastOverall, agentLoading, res
                     {t('agent.batchCurrentScene', { scene: progress.currentSceneId })}
                   </span>
                 )}
-                <span className="agent-batch-group-gear">{t(gearLabelKey(progress.gear))}</span>
               </>
             ) : (
               <span className="agent-batch-group-progress">
@@ -113,7 +167,9 @@ export function BatchGroup({ batchId, messages, isLastOverall, agentLoading, res
           ),
         )}
       </Collapsible>
-      {revealTail && tail && <AgentMessageItem message={tail} isLatest resolvedToolCallIds={resolvedToolCallIds} />}
+      {revealTail && tail && (
+        <AgentMessageItem message={tail} isLatest resolvedToolCallIds={resolvedToolCallIds} />
+      )}
     </>
   );
 }

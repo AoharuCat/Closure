@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => {
   const w = globalThis as unknown as { window?: unknown };
   const win = (w.window ??= globalThis) as Record<string, unknown>;
-  win.orisonDesktop = {};
+  win.closureDesktop = {};
 });
 
 import { AgentMessageItem } from '../src/features/agent-panel/AgentMessageItem';
@@ -29,14 +29,19 @@ type Bridge = Record<string, any>;
 
 function installBridge(overrides: Bridge = {}): Bridge {
   // 原地改写（vi.hoisted 装的桥对象被 api/agent.ts 模块级捕获——替换引用即断链）。
-  const bridge = (window as any).orisonDesktop as Bridge;
+  const bridge = (window as any).closureDesktop as Bridge;
   for (const key of Object.keys(bridge)) delete bridge[key];
-  Object.assign(bridge, {
+  (bridge as any).fs = {
     readFileBinary: vi.fn(async () => ({ base64: 'QUJD', mimeType: 'image/jpeg' })),
+    ...(overrides.readFileBinary ? { readFileBinary: overrides.readFileBinary } : {}),
+    ...(overrides?.fs ?? {}),
+  };
+  (bridge as any).agent = {
     getAgentSession: vi.fn(async () => null),
     abortAgentRun: vi.fn(),
-    ...overrides,
-  });
+    ...(overrides.getAgentSession ? { getAgentSession: overrides.getAgentSession } : {}),
+    ...(overrides?.agent ?? {}),
+  };
   return bridge;
 }
 
@@ -89,13 +94,17 @@ describe('ImageReferenceThumb 两态（R2.6）', () => {
   it('attachment 带 dataUrl（乐观消息）→ 直接渲染，零盘读', () => {
     seedStore();
     const bridge = installBridge();
-    render(<AgentMessageItem message={userMessage([imageRef({ dataUrl: 'data:image/png;base64,AAA' })])} />);
+    render(
+      <AgentMessageItem
+        message={userMessage([imageRef({ dataUrl: 'data:image/png;base64,AAA' })])}
+      />,
+    );
 
     const img = document.querySelector('.agent-msg-image-thumb img') as HTMLImageElement;
     expect(img).not.toBeNull();
     expect(img.getAttribute('src')).toBe('data:image/png;base64,AAA');
     expect(img.getAttribute('alt')).toBe('a.jpg');
-    expect(bridge.readFileBinary).not.toHaveBeenCalled();
+    expect(bridge.fs.readFileBinary).not.toHaveBeenCalled();
   });
 
   it('无 dataUrl（重载会话）→ readFileBinary 盘读转 dataUrl 渲染（路径拼接 + 归一）', async () => {
@@ -106,7 +115,7 @@ describe('ImageReferenceThumb 两态（R2.6）', () => {
     // 加载中占位框。
     expect(screen.getByText('Loading image…')).toBeDefined();
     // 项目相对指针 → 归一绝对路径（反斜杠已归一，ProjectTree.tsx:230 同款拼接）。
-    expect(bridge.readFileBinary).toHaveBeenCalledWith('I:/echo/project/inbox/images/a.jpg');
+    expect(bridge.fs.readFileBinary).toHaveBeenCalledWith('I:/echo/project/inbox/images/a.jpg');
 
     await waitFor(() => {
       const img = document.querySelector('.agent-msg-image-thumb img') as HTMLImageElement;
@@ -136,8 +145,10 @@ describe('ImageReferenceThumb 两态（R2.6）', () => {
     );
 
     expect(document.querySelector('.agent-msg-image-thumb')).toBeNull();
-    expect(document.querySelector('.agent-msg-references .agent-attachment-chip')?.textContent).toContain('x.md');
-    expect(bridge.readFileBinary).not.toHaveBeenCalled();
+    expect(
+      document.querySelector('.agent-msg-references .agent-attachment-chip')?.textContent,
+    ).toContain('x.md');
+    expect(bridge.fs.readFileBinary).not.toHaveBeenCalled();
   });
 });
 
@@ -215,8 +226,8 @@ describe('历史加载映射（R2.6：SessionMessage.images → references，AC1
     });
 
     // 端到端：切完会话气泡经盘读还原缩略图。
-    const bridge = (window as any).orisonDesktop as Bridge;
+    const bridge = (window as any).closureDesktop as Bridge;
     render(<AgentMessageItem message={messages[0]} />);
-    expect(bridge.readFileBinary).toHaveBeenCalledWith('I:/echo/project/inbox/images/shot.png');
+    expect(bridge.fs.readFileBinary).toHaveBeenCalledWith('I:/echo/project/inbox/images/shot.png');
   });
 });

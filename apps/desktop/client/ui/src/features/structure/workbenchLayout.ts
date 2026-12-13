@@ -36,8 +36,8 @@
  * 该进哪章」的语义决策归 LLM agent/作者（presentationSpans 写通道），本模块零语义。
  */
 import type { z } from 'zod';
-import type { SceneGraph, SceneNode, SceneNodeRole } from '@orison/shared-contracts';
-import { episodeOutlineSchema } from '@orison/shared-contracts';
+import type { SceneGraph, SceneNode, SceneNodeRole } from '@closure/shared-contracts';
+import { episodeOutlineSchema } from '@closure/shared-contracts';
 import { deriveReadIndexByNode, orderLinesByPriority } from './layout';
 
 type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
@@ -67,6 +67,12 @@ export const WORKBENCH_GEOMETRY = {
    */
   pendingColumnWidth: 220,
   /**
+   * W10（design §15.5）：全书**零**待编排场景时的收窄宽（列头竖排「待编排」+ 计数；
+   * 各泳道格仍是拖放目标）。有待编排场景即恢复 pendingColumnWidth。选择单源 =
+   * pendingColumnWidthFor（宿主模板 / 名义表 / 小地图名义宽同一口径）。
+   */
+  pendingColumnCollapsedWidth: 56,
+  /**
    * 待编排堆**初见可见枚数**（批 8.3；R7 计数器化修订）：高度封顶 ≈ 此枚数，
    * **其余全部照常渲染**、常驻滚轮可达（不是 DOM 裁剪——「折叠的看不见」正是用户
    * 否决的原方案）。`.pending-overflow` 变体类只在总数超出此数时挂上（封顶+渐隐的
@@ -78,12 +84,41 @@ export const WORKBENCH_GEOMETRY = {
 } as const;
 
 /**
+ * W10（design §15.5）：待编排列宽单源——全书零待编排场景收窄、否则定宽。
+ * 非有限/负计数按 0 处理（收窄态仍是拖放目标，不丢功能）。
+ */
+export function pendingColumnWidthFor(pendingSceneCount: number): number {
+  return Number.isFinite(pendingSceneCount) && pendingSceneCount > 0
+    ? WORKBENCH_GEOMETRY.pendingColumnWidth
+    : WORKBENCH_GEOMETRY.pendingColumnCollapsedWidth;
+}
+
+/**
+ * 全书待编排场景数（去重 nodeId——多线场景每线一枚拷贝只计一次）。数据面 =
+ * deriveWorkbenchLayout 的 pendingByLine（两区同一派生单源，无第二条口径）。
+ */
+export function pendingSceneCountOf(
+  layout: Pick<WorkbenchLayout, 'pendingByLine'> | null | undefined,
+): number {
+  if (!layout) return 0;
+  const ids = new Set<string>();
+  for (const chips of layout.pendingByLine.values()) for (const chip of chips) ids.add(chip.nodeId);
+  return ids.size;
+}
+
+/**
  * 待编排哨兵章（#63：拖回待编排的写通道）。chapter schema 是 int().nonnegative()
  * ——负数哨兵（-1）会被 zod 拒收；取远离真实章域的保留值（dangling 判定本就是
  * 「章号无对应 episode」，哨兵永不命中 → 恒 dangling）。project.yaml 手改场景
  * 请避免 999999 章号。导出单源：两区 pending drop 写入与派生防撞共用。
  */
 export const PENDING_CHAPTER_SENTINEL = 999_999;
+
+/**
+ * 纯视图兜底泳道 ID：当 `scene_graph` 存在节点但尚未定义任何 `lines`（或某节点 `lineTags`
+ * 为空数组）时，在布局层聚合显示未分配叙事线的场景，绝不修改原始数据或吞掉已有场景。
+ */
+export const UNASSIGNED_LINE_ID = '__unassigned__';
 
 /**
  * 稠密章轨道数上限（CR 组1 #125：无上限护栏）：离群/畸形 agent 写入的巨大
@@ -117,7 +152,7 @@ function chapterInBounds(chapter: number): boolean {
  */
 export function deriveReorderedByNode(
   nodes: readonly SceneNode[],
-  readIndexByNode: ReadonlyMap<string, number>
+  readIndexByNode: ReadonlyMap<string, number>,
 ): ReadonlySet<string> {
   const layered = nodes
     .map((node, idx) => ({ node, idx }))
@@ -134,7 +169,7 @@ export function deriveReorderedByNode(
   }
 
   const inReadingOrder = [...nodes].sort(
-    (a, b) => (readIndexByNode.get(a.id) ?? 0) - (readIndexByNode.get(b.id) ?? 0)
+    (a, b) => (readIndexByNode.get(a.id) ?? 0) - (readIndexByNode.get(b.id) ?? 0),
   );
   const reordered = new Set<string>();
   let maxGroupSeen = Number.NEGATIVE_INFINITY;
@@ -176,7 +211,7 @@ export type ChapterRange = {
 export function resolveSceneChapterRange(
   node: SceneNode,
   episodeById: Map<string, EpisodeOutline>,
-  episodeByIndex: Map<number, EpisodeOutline>
+  episodeByIndex: Map<number, EpisodeOutline>,
 ): ChapterRange | null {
   // 1. presentationSpans (1.8, preferred) — multi-span = cross-chapter scene.
   const spans = node.presentationSpans;
@@ -349,15 +384,19 @@ export function episodeTrackCountOf(rawEpisodes: unknown): number {
  */
 export function deriveWorkbenchLayout(
   graph: SceneGraph,
-  episodes: EpisodeOutline[] | undefined
+  episodes: EpisodeOutline[] | undefined,
 ): WorkbenchLayout {
   const rows = orderLinesByPriority(graph.lines);
   const lineExists = new Set(graph.lines.map((l) => l.id));
+  let hasUnassignedRow = false;
+  const ensureUnassignedRow = () => {
+    if (hasUnassignedRow) return;
+    hasUnassignedRow = true;
+    rows.push({ lineId: UNASSIGNED_LINE_ID, name: '' });
+  };
 
   // CR-001 defense: Array.isArray guards a malformed episode_outlines value.
-  const epsAll = Array.isArray(episodes)
-    ? [...episodes].sort((a, b) => a.index - b.index)
-    : [];
+  const epsAll = Array.isArray(episodes) ? [...episodes].sort((a, b) => a.index - b.index) : [];
   // CR 组1 #125：轨道域封顶——界外章的列头不入网格（宿主模板同界，防 subgrid
   // 溢出）；其 index 域也随之收敛（下方 trackCount 由截断后的 max 推出）。
   const eps = epsAll.filter((e) => chapterInBounds(e.index));
@@ -392,7 +431,7 @@ export function deriveWorkbenchLayout(
     bucket: Map<string, CausalCardData[]>,
     lineId: string,
     colValue: number,
-    card: Omit<CausalCardData, 'subIndex'>
+    card: Omit<CausalCardData, 'subIndex'>,
   ) => {
     const key = `${lineId}|${colValue}`;
     let arr = bucket.get(key);
@@ -410,7 +449,15 @@ export function deriveWorkbenchLayout(
     const lineTags = Array.isArray(node.lineTags) ? [...new Set(node.lineTags)] : [];
     // T26 ②：多线判定 = **实际参与**的线数（valid lineTags >1）——死 lineTag 无拷贝
     // 不计数，标记与「每线一枚实例」的渲染事实严格一致。
-    const validLineTags = lineTags.filter((t) => lineExists.has(t));
+    // BUG-BLOCKER-01 兼容渲染：当全图尚无任何叙事线（lines=[]）或节点本身无归属线（lineTags=[]）时，
+    // 路由到纯视图兜底泳道 UNASSIGNED_LINE_ID，确保已有场景清晰可见而不回退空态。
+    const matchedLineTags = lineTags.filter((t) => lineExists.has(t));
+    const validLineTags =
+      matchedLineTags.length > 0
+        ? matchedLineTags
+        : graph.lines.length === 0 || lineTags.length === 0
+          ? (ensureUnassignedRow(), [UNASSIGNED_LINE_ID])
+          : [];
     const multiline = validLineTags.length > 1;
     const primaryLine = validLineTags[0];
     let range = resolveSceneChapterRange(node, episodeById, episodeByIndex);
@@ -497,10 +544,13 @@ export function deriveWorkbenchLayout(
         const keyed = [...arr].sort((a, b) => {
           const at = storyTimeByNode.get(a.nodeId) ?? 0;
           const bt = storyTimeByNode.get(b.nodeId) ?? 0;
-          return at - bt
-            || (arrayIndexByNode.get(a.nodeId) ?? 0) - (arrayIndexByNode.get(b.nodeId) ?? 0);
+          return (
+            at - bt || (arrayIndexByNode.get(a.nodeId) ?? 0) - (arrayIndexByNode.get(b.nodeId) ?? 0)
+          );
         });
-        keyed.forEach((card, i) => { card.subIndex = i; });
+        keyed.forEach((card, i) => {
+          card.subIndex = i;
+        });
         arr.length = 0;
         arr.push(...keyed);
       } else {
@@ -514,9 +564,8 @@ export function deriveWorkbenchLayout(
   // primaryCell 的 subIndex 回填为重排后的真实位次（桶 key 由端点行/列可复算）。
   for (const [nodeId, ep] of primaryCellByNode) {
     const key = `${ep.lineId}|${ep.colValue}`;
-    const arr = ep.colValue === PENDING_COLUMN_SENTINEL
-      ? causalPending.get(key)
-      : causalSlots.get(key);
+    const arr =
+      ep.colValue === PENDING_COLUMN_SENTINEL ? causalPending.get(key) : causalSlots.get(key);
     const idx = arr?.findIndex((c) => c.nodeId === nodeId) ?? -1;
     if (idx >= 0) ep.subIndex = idx;
     else primaryCellByNode.delete(nodeId); // defensive — 不应发生（同源插入）

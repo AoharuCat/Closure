@@ -1,0 +1,189 @@
+/* Feedback primitives (Wave 15) */
+
+.closure-alert-banner__motion {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.closure-alert-banner.fui-MessageBar {
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: auto;
+  height: auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: start;
+  padding: var(--space-sm) var(--space-md);
+  gap: var(--space-2xs) var(--space-xs);
+  border-radius: var(--radius-md);
+  white-space: normal;
+}
+
+.closure-alert-banner--compact.fui-MessageBar {
+  padding: var(--space-xs) var(--space-sm);
+}
+.closure-alert-banner.fui-MessageBar .fui-MessageBar__icon {
+  margin: 2px 0 0;
+  font-size: 16px;
+}
+
+.closure-alert-banner__body.fui-MessageBarBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.closure-alert-banner__title.fui-MessageBarTitle {
+  font-weight: 600;
+  margin-right: 0;
+}
+
+.closure-alert-banner__content,
+.closure-inline-notice__text,
+.closure-field-error__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.closure-alert-banner__actions.fui-MessageBarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  min-width: 0;
+  margin: var(--space-2xs) 0 0;
+}
+
+.closure-inline-notice,
+.closure-field-error,
+.closure-status-indicator {
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fontSizeBase200, 12px);
+}
+
+.closure-inline-notice,
+.closure-field-error {
+  display: flex;
+  align-items: flex-start;
+}
+
+.closure-inline-notice {
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+  line-height: 1.45;
+}
+
+.closure-inline-notice--compact {
+  padding: var(--space-2xs) var(--space-xs);
+}
+
+.closure-inline-notice--warning {
+  background: color-mix(in srgb, var(--warning-bg) 52%, var(--surface-container-low));
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--border-subtle));
+}
+
+.closure-inline-notice--success {
+  background: color-mix(in srgb, var(--diff-add-bg) 52%, var(--surface-container-low));
+  border-color: color-mix(in srgb, var(--success) 32%, var(--border-subtle));
+}
+
+.closure-inline-notice--info {
+  background: color-mix(in srgb, var(--notice-bg) 70%, var(--surface-container-low));
+}
+
+.closure-inline-notice__icon,
+.closure-field-error__icon,
+.closure-status-indicator__glyph,
+.closure-status-indicator__icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: 14px;
+}
+
+.closure-inline-notice__icon {
+  margin-top: 2px;
+  color: var(--info);
+}
+
+.closure-inline-notice--warning .closure-inline-notice__icon,
+.closure-status-indicator--warning .closure-status-indicator__icon,
+.closure-status-indicator--pending .closure-status-indicator__icon {
+  color: var(--warning);
+}
+
+.closure-inline-notice--success .closure-inline-notice__icon,
+.closure-status-indicator--success .closure-status-indicator__icon {
+  color: var(--success);
+}
+
+.closure-inline-notice--neutral .closure-inline-notice__icon {
+  color: var(--on-surface-variant);
+}
+
+.closure-inline-notice__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs);
+  min-width: 0;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.closure-inline-notice__title {
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.closure-inline-notice__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.closure-field-error {
+  gap: var(--space-2xs);
+  color: var(--error);
+  line-height: 1.4;
+}
+.closure-field-error__icon {
+  margin-top: 1px;
+}
+
+.closure-status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  line-height: 1.35;
+  color: var(--on-surface-variant);
+}
+
+.closure-status-indicator--error .closure-status-indicator__icon {
+  color: var(--error);
+}
+
+.closure-status-indicator__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closure-status-indicator__count {
+  flex-shrink: 0;
+}

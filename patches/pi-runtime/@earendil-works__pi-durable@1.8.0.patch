@@ -1,0 +1,1365 @@
+--- /dev/null
++++ b/CLOSURE-MODIFICATIONS.json
+@@ -0,0 +1,32 @@
++{
++  "upstream": "@earendil-works/pi-durable@1.8.0",
++  "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
++  "license": "MIT",
++  "modifiedBy": "Closure",
++  "modifiedFiles": [
++    "dist/harness/agent.js",
++    "dist/harness/compaction.d.ts",
++    "dist/harness/compaction.js",
++    "dist/harness/generation.d.ts",
++    "dist/harness/generation.js",
++    "dist/harness/harness.js",
++    "dist/harness/scheduler.js",
++    "dist/harness/submissions.d.ts",
++    "dist/harness/submissions.js",
++    "dist/harness/types.d.ts",
++    "dist/index.d.ts",
++    "dist/index.js"
++  ],
++  "contracts": [
++    "D-PORT-01",
++    "D-PORT-02",
++    "D-PORT-03",
++    "D-PORT-05"
++  ],
++  "reviewFixes": [
++    "selectCut: exclude role===\"system\" messages from keepRecentTokens budget and non-empty pre-cut check so oversized pi.system baselines do not prematurely halt backward cut selection or trigger no-op/wipeout compactions",
++    "selectCut: add optional keepRecentBytes UTF-8 byte cap (plus harness resolveKeepRecentBytes resolver) intersected with keepRecentTokens so AGY ACP CJK compactions keep a bounded recent byte window without changing non-AGY token-only selection",
++    "generation.js: forward keepRecentBytes to selectCut in thresholdCompaction and overflow classify, and add optional resolveThresholdBytes (backgroundBytes/blockingBytes) UTF-8 watermark trigger",
++    "compaction.js: add optional maxSummaryPromptBytes / resolveMaxSummaryPromptBytes with <session_state> stripping, deterministic tool tightening, and durable multi-chunk rolling summarization"
++  ]
++}
+--- a/dist/harness/agent.js
++++ b/dist/harness/agent.js
+@@ -149,7 +149,7 @@
+     const overrides = Object.entries(modelOverrides).map(([key, override]) => [key, compactionFields(override)]);
+     return { ...compactionFields(policy), modelOverrides: Object.fromEntries(overrides) };
+ }
+-const TOKEN_FIELDS = ["reserveTokens", "keepRecentTokens", "backgroundTokens"];
++const TOKEN_FIELDS = ["reserveTokens", "keepRecentTokens", "keepRecentBytes", "maxSummaryPromptBytes", "backgroundTokens"];
+ /** The set fields of `policy`; throws a `RangeError` for a token count that is not an integer `0` or more. */
+ function compactionFields(policy) {
+     const fields = policy.enabled === undefined ? {} : { enabled: policy.enabled };
+--- a/dist/harness/compaction.d.ts
++++ b/dist/harness/compaction.d.ts
+@@ -16,6 +16,11 @@
+     tail: EntryId;
+     /** First entry kept verbatim; the summary's `head`. */
+     firstKept: EntryId;
++    maxSummaryPromptBytes?: number;
++    chunkIndex?: number;
++    chunkTotal?: number;
++    chunkAttempt?: number;
++    rollingSummary?: string;
+ };
+ export type CompactionCheckpoint = {
+     phase: "select";
+@@ -49,7 +54,7 @@
+  * that entry: an entry whose contribution starts with a user or assistant message, never a tool result, and never a
+  * user entry that a result of the preceding assistant's calls still follows.
+  */
+-export declare function selectCut(view: ContextView, keepRecentTokens: number): number | undefined;
++export declare function selectCut(view: ContextView, keepRecentTokens: number, keepRecentBytes?: number): number | undefined;
+ /** Model messages of the entries before `cut`: the head marker first, ordered like model context (spec §2.1). */
+ export declare function summarizedMessages(view: ContextView, cut: number): Message[];
+ /**
+@@ -58,6 +63,14 @@
+  * every message.
+  */
+ export declare function estimateContext(view: ContextView, extra: readonly Message[]): number;
++/** Total non-system UTF-8 bytes of `view` followed by `extra`. */
++export declare function estimateContextUtf8Bytes(view: ContextView, extra?: readonly Message[]): number;
++/** Build a deterministic UTF-8 bounded compaction plan (single-shot or multi-chunk rolling). */
++export declare function buildCompactionSummaryPlan(messages: readonly Message[], instructions: string | undefined, maxSummaryPromptBytes: number): {
++    readonly chunks: readonly string[];
++    readonly instructionsText: string;
++    readonly isRolling: boolean;
++};
+ /**
+  * Messages as plain text, so the summarizer reads a transcript instead of continuing it. System messages are omitted.
+  * Thinking is omitted too: providers return summaries of the real reasoning, and replayed thinking is often not part of
+--- a/dist/harness/compaction.js
++++ b/dist/harness/compaction.js
+@@ -3,6 +3,7 @@
+ import { CompactionEntry } from "../entries.js";
+ import { defineTask } from "../tasks.js";
+ import { orderToolResults } from "./context.js";
++import { invocationMetadata } from "./generation.js";
+ import { addCompactionStatus, compactionStatus, cutOffCount, cutOffTooOften, failCompactionStatus, LiveDoc, removeCompactionStatus, } from "./live.js";
+ import { ensureProviderSessionId } from "./provider.js";
+ import { admitSubmission } from "./submissions.js";
+@@ -67,8 +68,9 @@
+             if (ref === undefined || model === undefined)
+                 return failNoModel(runtime, ref, context);
+             const policy = compactionPolicy(settings, ref, agent.compaction);
++            const keepRecentBytes = policy.keepRecentBytes ?? settings.compaction.resolveKeepRecentBytes?.({ conversationId, model: ref });
+             const view = await runtime.context(conversationId, context);
+-            const cut = selectCut(view, policy.keepRecentTokens);
++            const cut = selectCut(view, policy.keepRecentTokens, keepRecentBytes);
+             if (cut === undefined)
+                 return complete(runtime, context);
+             const firstKept = view.entries[cut].id;
+@@ -89,6 +91,11 @@
+                 return complete(runtime, context);
+             if (decision?.kind === "summary")
+                 return place(runtime, firstKept, decision.summary, context);
++            const resolvedSummaryCap = policy.maxSummaryPromptBytes ??
++                settings.compaction.resolveMaxSummaryPromptBytes?.({ conversationId, model: ref });
++            const frozenSummaryCap = typeof resolvedSummaryCap === "number" && Number.isFinite(resolvedSummaryCap) && resolvedSummaryCap > 0
++                ? Math.floor(resolvedSummaryCap)
++                : undefined;
+             const request = {
+                 attempt: 1,
+                 model: ref,
+@@ -97,6 +104,7 @@
+                 maxTokens: Math.min(Math.floor(0.8 * policy.reserveTokens), model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY),
+                 tail: view.entries.reduce((tail, entry) => (entry.id > tail ? entry.id : tail), firstKept),
+                 firstKept,
++                ...(frozenSummaryCap === undefined ? {} : { maxSummaryPromptBytes: frozenSummaryCap }),
+             };
+             await runtime.commit(() => ({ status: "running", checkpoint: { phase: "summarize", ...request } }), context);
+         },
+@@ -111,12 +119,37 @@
+             // The context at `tail` is immutable, so this is the range `select` chose.
+             const view = await runtime.context(runtime.conversationId, context, { at: tail });
+             const cut = view.entries.findIndex((entry) => entry.id === firstKept);
++            const agent = await runtime.agent(context);
++            const compPolicy = compactionPolicy(runtime.settings, ref, agent.compaction);
++            const maxSummaryPromptBytes = request.maxSummaryPromptBytes ??
++                (request.chunkTotal === undefined
++                    ? compPolicy.maxSummaryPromptBytes ??
++                        runtime.settings.compaction.resolveMaxSummaryPromptBytes?.({ conversationId: runtime.conversationId, model: ref })
++                    : undefined);
++            const hasPromptByteCap = typeof maxSummaryPromptBytes === "number" && Number.isFinite(maxSummaryPromptBytes) && maxSummaryPromptBytes > 0;
++            const frozenPromptCap = hasPromptByteCap ? Math.floor(maxSummaryPromptBytes) : undefined;
++            const toSummarize = summarizedMessages(view, cut);
++            let promptText;
++            let chunkIndex = 0;
++            let chunkTotal = 1;
++            let isRolling = false;
++            if (frozenPromptCap !== undefined) {
++                const plan = buildCompactionSummaryPlan(toSummarize, task.input.instructions, frozenPromptCap);
++                chunkTotal = plan.chunks.length;
++                isRolling = plan.isRolling && chunkTotal > 1;
++                chunkIndex = Math.min(request.chunkIndex ?? 0, Math.max(0, chunkTotal - 1));
++                promptText = buildRollingSummaryPrompt(plan.chunks[chunkIndex] ?? "", chunkIndex, chunkTotal, request.rollingSummary, plan.instructionsText, frozenPromptCap);
++            }
++            else {
++                promptText = summaryPrompt(toSummarize, task.input.instructions);
++            }
++            const hasMoreChunks = isRolling && chunkIndex < chunkTotal - 1;
+             const now = runtime.now();
+             const messages = [
+                 { role: "system", content: SUMMARIZATION_SYSTEM_PROMPT, timestamp: now },
+                 {
+                     role: "user",
+-                    content: [{ type: "text", text: summaryPrompt(summarizedMessages(view, cut), task.input.instructions) }],
++                    content: [{ type: "text", text: promptText }],
+                     timestamp: now,
+                 },
+             ];
+@@ -129,27 +162,63 @@
+                 telemetry: context.telemetry,
+                 sessionId: await ensureProviderSessionId(runtime, context),
+                 ...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
++                // D-PORT-01 (Closure patch): the summary request carries its own trusted invocation identity.
++                metadata: invocationMetadata(streamOptions, runtime, "compaction-summary", {
++                    attempt,
++                    firstKept,
++                    model: ref,
++                    ...(isRolling ? { summaryChunk: { index: chunkIndex, total: chunkTotal } } : {}),
++                }),
+             };
+             const message = await runtime.models.completeSimple(model, { messages }, options);
+             // An abort mark or close: the abort invocation or the reopened task handles the committed state.
+             runtime.signal.throwIfAborted();
+             const summary = summaryText(message);
+             const policy = runtime.settings.retry;
++            const chunkAttempt = isRolling ? (request.chunkAttempt ?? 1) : attempt;
+             const retry = message.stopReason === "error" &&
+                 isRetryableAssistantError(message) &&
+                 policy.enabled &&
+-                attempt <= policy.maxRetries;
+-            const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
++                chunkAttempt <= policy.maxRetries;
++            const until = retry ? runtime.now() + retryDelayMs(policy, chunkAttempt) : 0;
+             await runtime.commit(async (tx, current) => {
+                 await recordUsage(tx, runtime.conversationId, "models", `${message.provider}/${message.model}`, message.usage);
+                 const live = await tx.doc(LiveDoc, runtime.conversationId);
+-                if (summary !== undefined)
++                if (summary !== undefined) {
++                    if (hasMoreChunks) {
++                        const nextAttempt = attempt + 1;
++                        const status = compactionStatus(live, runtime.taskId);
++                        if (status !== undefined) {
++                            status.attempt = nextAttempt;
++                            delete status.retry;
++                        }
++                        return {
++                            status: "running",
++                            checkpoint: {
++                                phase: "summarize",
++                                ...request,
++                                ...(frozenPromptCap === undefined ? {} : { maxSummaryPromptBytes: frozenPromptCap }),
++                                attempt: nextAttempt,
++                                chunkAttempt: 1,
++                                chunkIndex: chunkIndex + 1,
++                                chunkTotal,
++                                rollingSummary: summary,
++                            },
++                        };
++                    }
+                     return placeSummary(tx, runtime, current, live, firstKept, summary);
++                }
+                 if (retry) {
+                     const status = compactionStatus(live, runtime.taskId);
+                     if (status !== undefined)
+                         status.retry = { at: until, error: message.errorMessage ?? "" };
+-                    const checkpoint = { phase: "retry", ...request, until };
++                    const checkpoint = {
++                        phase: "retry",
++                        ...request,
++                        ...(frozenPromptCap === undefined ? {} : { maxSummaryPromptBytes: frozenPromptCap }),
++                        ...(isRolling ? { chunkIndex, chunkTotal, chunkAttempt } : {}),
++                        until,
++                    };
+                     return { status: "sleeping", checkpoint, until };
+                 }
+                 const text = summaryFailure(message);
+@@ -168,13 +237,22 @@
+             if (until > runtime.now())
+                 return runtime.sleepUntil(until, task.state.checkpoint, context);
+             const attempt = request.attempt + 1;
++            const chunkAttempt = request.chunkTotal !== undefined ? (request.chunkAttempt ?? 1) + 1 : undefined;
+             await runtime.commit(async (tx) => {
+                 const status = compactionStatus(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
+                 if (status !== undefined) {
+                     status.attempt = attempt;
+                     delete status.retry;
+                 }
+-                return { status: "running", checkpoint: { phase: "summarize", ...request, attempt } };
++                return {
++                    status: "running",
++                    checkpoint: {
++                        phase: "summarize",
++                        ...request,
++                        attempt,
++                        ...(chunkAttempt === undefined ? {} : { chunkAttempt }),
++                    },
++                };
+             }, context);
+         },
+     },
+@@ -213,10 +291,14 @@
+         conversation,
+     ];
+     const field = (name) => layers.find((layer) => layer?.[name] !== undefined)?.[name] ?? harness[name];
++    const keepRecentBytes = field("keepRecentBytes");
++    const maxSummaryPromptBytes = field("maxSummaryPromptBytes");
+     return {
+         enabled: conversationModel?.enabled ?? (conversation?.enabled === false ? false : field("enabled")),
+         reserveTokens: field("reserveTokens"),
+         keepRecentTokens: field("keepRecentTokens"),
++        ...(keepRecentBytes === undefined ? {} : { keepRecentBytes }),
++        ...(maxSummaryPromptBytes === undefined ? {} : { maxSummaryPromptBytes }),
+         backgroundTokens: field("backgroundTokens"),
+     };
+ }
+@@ -226,7 +308,50 @@
+  * that entry: an entry whose contribution starts with a user or assistant message, never a tool result, and never a
+  * user entry that a result of the preceding assistant's calls still follows.
+  */
+-export function selectCut(view, keepRecentTokens) {
++const ESTIMATED_IMAGE_UTF8_BYTES = 4800;
++function utf8ByteLength(text) {
++    if (!text)
++        return 0;
++    if (typeof Buffer !== "undefined")
++        return Buffer.byteLength(text, "utf8");
++    return new TextEncoder().encode(text).byteLength;
++}
++function safeJsonStringify(value) {
++    try {
++        return JSON.stringify(value) ?? "undefined";
++    }
++    catch {
++        return "[unserializable]";
++    }
++}
++function estimateContentUtf8Bytes(content) {
++    if (typeof content === "string")
++        return utf8ByteLength(content);
++    let bytes = 0;
++    for (const block of content)
++        bytes += block.type === "text" ? utf8ByteLength(block.text) : ESTIMATED_IMAGE_UTF8_BYTES;
++    return bytes;
++}
++function estimateMessageUtf8Bytes(message) {
++    if (message.role === "system")
++        return 0;
++    if (message.role === "user" || message.role === "toolResult")
++        return estimateContentUtf8Bytes(message.content);
++    let bytes = 0;
++    for (const block of message.content) {
++        if (block.type === "text") {
++            bytes += utf8ByteLength(block.text);
++        }
++        else if (block.type === "thinking") {
++            bytes += utf8ByteLength(block.thinking);
++        }
++        else {
++            bytes += utf8ByteLength(block.name) + utf8ByteLength(safeJsonStringify(block.arguments));
++        }
++    }
++    return bytes;
++}
++export function selectCut(view, keepRecentTokens, keepRecentBytes) {
+     const { contributions } = view;
+     const start = view.head === undefined ? 0 : 1;
+     const candidates = [];
+@@ -234,12 +359,21 @@
+         if (isCandidate(contributions, index))
+             candidates.push(index);
+     }
++    const hasByteCap = typeof keepRecentBytes === "number" && Number.isFinite(keepRecentBytes) && keepRecentBytes >= 0;
+     let kept = 0;
++    let keptBytes = 0;
+     let cut;
+     for (let index = contributions.length - 1; index >= start; index--) {
+-        for (const message of contributions[index])
++        // Closure patch: exclude role==="system" messages (e.g. pi.system baseline carrying instructions + toolsAdded)
++        // from the keepRecentTokens and optional keepRecentBytes budgets so oversized system baselines do not halt backward walk prematurely.
++        for (const message of contributions[index]) {
++            if (message.role === "system")
++                continue;
+             kept += estimateMessageTokens(message);
+-        if (kept < keepRecentTokens)
++            if (hasByteCap)
++                keptBytes += estimateMessageUtf8Bytes(message);
++        }
++        if (kept < keepRecentTokens && (!hasByteCap || keptBytes < keepRecentBytes))
+             continue;
+         cut = candidates.find((candidate) => candidate >= index) ?? candidates.at(-1);
+         break;
+@@ -247,7 +381,7 @@
+     if (cut === undefined)
+         return undefined;
+     for (let index = start; index < cut; index++)
+-        if (contributions[index].length > 0)
++        if (contributions[index].some((message) => message.role !== "system"))
+             return cut;
+     return undefined;
+ }
+@@ -303,6 +437,14 @@
+         tokens += estimateMessageTokens(message);
+     return tokens;
+ }
++export function estimateContextUtf8Bytes(view, extra = []) {
++    let bytes = 0;
++    for (const message of view.messages)
++        bytes += estimateMessageUtf8Bytes(message);
++    for (const message of extra)
++        bytes += estimateMessageUtf8Bytes(message);
++    return bytes;
++}
+ /** The summary of a clean `stop` with text and no tool call; anything else is not a summary. */
+ function summaryText(message) {
+     if (message.stopReason !== "stop" || message.content.some((content) => content.type === "toolCall"))
+@@ -322,6 +464,284 @@
+     if (message.content.some((content) => content.type === "toolCall"))
+         return "Summarization attempted to call a tool";
+     return "Summarization produced no text";
++}
++const ROLLING_CHUNK_DEFAULT_MAX_BYTES = 115_000;
++const ROLLING_SUMMARY_MAX_CARRY_BYTES = 16_000;
++const MAX_COMPACTION_ROLLING_CHUNKS = 96;
++const SESSION_STATE_BLOCK_RE = /(?:\[session state note[^\r\n]*\]\r?\n)?<session_state(?:\s[^>]*)?>[\s\S]*?(?:<\/session_state>|$)/gi;
++const SESSION_STATE_LINE_RE = /^\[session state note[^\r\n]*\]\s*$/gim;
++const ROLLING_INTERMEDIATE_PROMPT = `The conversation segment above is part of a longer history being compacted in stages. Merge it with any <previous_summary> above into an updated concise checkpoint summary. Preserve goals, author constraints/taboos verbatim, completed work, key decisions, file paths, and open issues. Do NOT answer questions or continue the conversation. Output ONLY the updated summary.`;
++function stripCompactionSystemNotes(text) {
++    if (!text)
++        return "";
++    return text.replace(SESSION_STATE_BLOCK_RE, "").replace(SESSION_STATE_LINE_RE, "").replace(/\n{3,}/g, "\n\n").trim();
++}
++function utf8PrefixEnd(text, start, maxBytes) {
++    let bytes = 0;
++    let i = start;
++    while (i < text.length) {
++        const code = text.charCodeAt(i);
++        const isPair = (code & 0xfc00) === 0xd800 && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00;
++        const units = isPair ? 2 : 1;
++        const charBytes = isPair ? 4 : code <= 0x7f ? 1 : code <= 0x7ff ? 2 : 3;
++        if (bytes + charBytes > maxBytes)
++            break;
++        bytes += charBytes;
++        i += units;
++    }
++    return i;
++}
++function clipUtf8Text(text, maxBytes, suffix = "") {
++    if (!text || maxBytes <= 0)
++        return "";
++    if (utf8ByteLength(text) <= maxBytes)
++        return text;
++    const suffixBytes = utf8ByteLength(suffix);
++    if (maxBytes <= suffixBytes)
++        return text.slice(0, utf8PrefixEnd(text, 0, maxBytes));
++    const end = utf8PrefixEnd(text, 0, maxBytes - suffixBytes);
++    return `${text.slice(0, end)}${suffix}`;
++}
++function clipUtf8HeadTail(text, maxBytes) {
++    if (!text || maxBytes <= 0)
++        return "";
++    if (utf8ByteLength(text) <= maxBytes)
++        return text;
++    const marker = "\n[... truncated for compaction budget ...]\n";
++    const markerBytes = utf8ByteLength(marker);
++    if (maxBytes <= markerBytes + 64)
++        return clipUtf8Text(text, maxBytes);
++    const bodyBudget = maxBytes - markerBytes;
++    const headBudget = Math.floor(bodyBudget * 0.7);
++    const tailBudget = bodyBudget - headBudget;
++    const headEnd = utf8PrefixEnd(text, 0, headBudget);
++    let tailBytes = 0;
++    let tailStart = text.length;
++    while (tailStart > headEnd) {
++        const prev = tailStart - 1;
++        const code = text.charCodeAt(prev);
++        const isLow = (code & 0xfc00) === 0xdc00 && prev > headEnd && (text.charCodeAt(prev - 1) & 0xfc00) === 0xd800;
++        const step = isLow ? 2 : 1;
++        const cBytes = isLow ? 4 : code <= 0x7f ? 1 : code <= 0x7ff ? 2 : 3;
++        if (tailBytes + cBytes > tailBudget)
++            break;
++        tailBytes += cBytes;
++        tailStart -= step;
++    }
++    return `${text.slice(0, headEnd)}${marker}${text.slice(tailStart)}`;
++}
++function splitUtf8SafeChunks(text, maxBytes) {
++    if (!text || maxBytes <= 0)
++        return [];
++    if (utf8ByteLength(text) <= maxBytes)
++        return [text];
++    const out = [];
++    let offset = 0;
++    while (offset < text.length) {
++        let end = utf8PrefixEnd(text, offset, maxBytes);
++        if (end <= offset) {
++            const code = text.charCodeAt(offset);
++            const isPair = (code & 0xfc00) === 0xd800 && offset + 1 < text.length && (text.charCodeAt(offset + 1) & 0xfc00) === 0xdc00;
++            end = offset + (isPair ? 2 : 1);
++        }
++        else if (end < text.length) {
++            const floor = offset + Math.floor((end - offset) * 0.5);
++            const para = text.lastIndexOf("\n\n", end - 2);
++            const line = para >= floor ? para + 2 : text.lastIndexOf("\n", end - 1) + 1;
++            if (line > floor && line <= end)
++                end = line;
++        }
++        const piece = text.slice(offset, end);
++        if (piece.length > 0)
++            out.push(piece);
++        offset = end;
++    }
++    return out;
++}
++function formatToolCallArgsClean(args) {
++    if (args !== null && typeof args === "object" && !Array.isArray(args)) {
++        return Object.entries(args)
++            .map(([key, value]) => `${key}=${safeJsonStringify(value)}`)
++            .join(", ");
++    }
++    return args === undefined ? "" : safeJsonStringify(args);
++}
++function serializeConversationClean(messages) {
++    const parts = [];
++    for (const message of messages) {
++        if (message.role === "user") {
++            const text = stripCompactionSystemNotes(contentText(message.content));
++            if (text.length > 0)
++                parts.push(`[User]: ${text}`);
++        }
++        else if (message.role === "assistant") {
++            const text = message.content
++                .flatMap((content) => (content.type === "text" ? [stripCompactionSystemNotes(content.text)] : []))
++                .filter((s) => s.length > 0);
++            const calls = message.content.flatMap((content) => content.type === "toolCall"
++                ? [`${content.name}(${formatToolCallArgsClean(content.arguments)})`]
++                : []);
++            if (text.length > 0)
++                parts.push(`[Assistant]: ${text.join("\n")}`);
++            if (calls.length > 0)
++                parts.push(`[Assistant tool calls]: ${calls.join("; ")}`);
++        }
++        else if (message.role === "toolResult") {
++            const text = stripCompactionSystemNotes(contentText(message.content));
++            if (text.length > 0)
++                parts.push(`[Tool result]: ${truncate(text, TOOL_RESULT_MAX_CHARS)}`);
++        }
++    }
++    return parts;
++}
++function serializeConversationBudgeted(messages, toolResultMaxBytes, oldToolResultMaxBytes, toolCallArgsMaxBytes) {
++    const parts = [];
++    const recentStart = Math.max(0, messages.length - Math.max(6, Math.ceil(messages.length * 0.2)));
++    for (let idx = 0; idx < messages.length; idx++) {
++        const message = messages[idx];
++        const isRecent = idx >= recentStart;
++        if (message.role === "user") {
++            const text = stripCompactionSystemNotes(contentText(message.content));
++            if (text.length > 0)
++                parts.push(`[User]: ${text}`);
++        }
++        else if (message.role === "assistant") {
++            const text = message.content
++                .flatMap((content) => (content.type === "text" ? [stripCompactionSystemNotes(content.text)] : []))
++                .filter((s) => s.length > 0);
++            const calls = message.content.flatMap((content) => {
++                if (content.type !== "toolCall")
++                    return [];
++                const args = content.arguments;
++                const rawArgs = args !== null && typeof args === "object" && !Array.isArray(args)
++                    ? Object.entries(args)
++                        .map(([key, value]) => `${key}=${clipUtf8Text(safeJsonStringify(value), toolCallArgsMaxBytes, "…")}`)
++                        .join(", ")
++                    : args === undefined
++                        ? ""
++                        : clipUtf8Text(safeJsonStringify(args), toolCallArgsMaxBytes, "…");
++                return [`${content.name}(${clipUtf8Text(rawArgs, toolCallArgsMaxBytes * 2, "…")})`];
++            });
++            if (text.length > 0)
++                parts.push(`[Assistant]: ${text.join("\n")}`);
++            if (calls.length > 0)
++                parts.push(`[Assistant tool calls]: ${clipUtf8Text(calls.join("; "), Math.max(800, toolCallArgsMaxBytes * 4), "…")}`);
++        }
++        else if (message.role === "toolResult") {
++            const cleaned = stripCompactionSystemNotes(contentText(message.content));
++            if (cleaned.length > 0) {
++                const cap = isRecent ? toolResultMaxBytes : oldToolResultMaxBytes;
++                if (cap > 0)
++                    parts.push(`[Tool result]: ${clipUtf8HeadTail(cleaned, cap)}`);
++            }
++        }
++    }
++    return parts;
++}
++function packPartsIntoChunks(parts, chunkBodyMaxBytes) {
++    const cap = Math.max(64, chunkBodyMaxBytes);
++    const expanded = [];
++    for (const part of parts) {
++        if (utf8ByteLength(part) <= cap)
++            expanded.push(part);
++        else
++            expanded.push(...splitUtf8SafeChunks(part, cap));
++    }
++    const chunks = [];
++    let current = "";
++    let currentBytes = 0;
++    for (const piece of expanded) {
++        const pieceBytes = utf8ByteLength(piece);
++        if (current.length === 0) {
++            current = piece;
++            currentBytes = pieceBytes;
++        }
++        else if (currentBytes + 2 + pieceBytes <= cap) {
++            current = `${current}\n\n${piece}`;
++            currentBytes += 2 + pieceBytes;
++        }
++        else {
++            chunks.push(current);
++            current = piece;
++            currentBytes = pieceBytes;
++        }
++    }
++    if (current.length > 0)
++        chunks.push(current);
++    return chunks.length > 0 ? chunks : ["(empty conversation segment)"];
++}
++function boundRollingChunks(chunks, messages, chunkBodyMaxBytes) {
++    if (chunks.length <= MAX_COMPACTION_ROLLING_CHUNKS)
++        return chunks;
++    const tighter = packPartsIntoChunks(serializeConversationBudgeted(messages, 400, 120, 120), chunkBodyMaxBytes);
++    if (tighter.length <= MAX_COMPACTION_ROLLING_CHUNKS)
++        return tighter;
++    const minimal = packPartsIntoChunks(serializeConversationBudgeted(messages, 160, 0, 80), chunkBodyMaxBytes);
++    if (minimal.length <= MAX_COMPACTION_ROLLING_CHUNKS)
++        return minimal;
++    const headCount = Math.max(1, Math.floor((MAX_COMPACTION_ROLLING_CHUNKS - 1) * 0.25));
++    const tailCount = Math.max(1, MAX_COMPACTION_ROLLING_CHUNKS - 1 - headCount);
++    const omitted = minimal.length - headCount - tailCount;
++    const marker = clipUtf8Text(`[... ${omitted} middle conversation segment(s) omitted to stay within the ${MAX_COMPACTION_ROLLING_CHUNKS}-chunk compaction cap ...]`, Math.max(64, chunkBodyMaxBytes));
++    return [...minimal.slice(0, headCount), marker, ...minimal.slice(minimal.length - tailCount)];
++}
++function resolveSafeUserPromptMaxBytes(maxSummaryPromptBytes) {
++    const rawCap = Math.max(0, Math.floor(maxSummaryPromptBytes));
++    return Math.max(0, rawCap - utf8ByteLength(SUMMARIZATION_SYSTEM_PROMPT));
++}
++export function buildCompactionSummaryPlan(messages, instructions, maxSummaryPromptBytes) {
++    const safeUserMax = resolveSafeUserPromptMaxBytes(maxSummaryPromptBytes);
++    const maxInstructionsBytes = Math.min(16_000, Math.floor(safeUserMax * 0.2));
++    const rawInstructions = instructions === undefined ? "" : stripCompactionSystemNotes(instructions);
++    const instructionsText = rawInstructions.length > 0
++        ? clipUtf8Text(rawInstructions, maxInstructionsBytes, "\n[... instructions clipped ...]")
++        : "";
++    const focus = instructionsText.length === 0 ? "" : `\n\nAdditional focus: ${instructionsText}`;
++    const normalTranscript = serializeConversationClean(messages).join("\n\n");
++    const normalSinglePrompt = `<conversation>\n${normalTranscript}\n</conversation>\n\n${SUMMARIZATION_PROMPT}${focus}`;
++    if (utf8ByteLength(normalSinglePrompt) <= safeUserMax) {
++        return { chunks: [normalTranscript], instructionsText, isRolling: false };
++    }
++    const parts = serializeConversationBudgeted(messages, 1_200, 400, 320);
++    const fullTranscript = parts.join("\n\n");
++    const singlePrompt = `<conversation>\n${fullTranscript}\n</conversation>\n\n${SUMMARIZATION_PROMPT}${focus}`;
++    if (utf8ByteLength(singlePrompt) <= safeUserMax) {
++        return { chunks: [fullTranscript], instructionsText, isRolling: false };
++    }
++    const carryBudget = Math.min(ROLLING_SUMMARY_MAX_CARRY_BYTES, Math.floor(safeUserMax * 0.2));
++    const overhead = Math.max(utf8ByteLength(SUMMARIZATION_PROMPT), utf8ByteLength(ROLLING_INTERMEDIATE_PROMPT)) +
++        utf8ByteLength(focus) + 256;
++    const rawChunkBudget = Math.max(256, safeUserMax - overhead - carryBudget);
++    const chunkBodyMaxBytes = Math.min(ROLLING_CHUNK_DEFAULT_MAX_BYTES, safeUserMax > 0 ? Math.min(rawChunkBudget, safeUserMax) : 256);
++    const chunks = boundRollingChunks(packPartsIntoChunks(parts, chunkBodyMaxBytes), messages, chunkBodyMaxBytes);
++    return { chunks, instructionsText, isRolling: chunks.length > 1 };
++}
++function buildRollingSummaryPrompt(chunkText, chunkIndex, chunkTotal, rollingSummary, instructionsText, maxSummaryPromptBytes) {
++    const safeUserMax = resolveSafeUserPromptMaxBytes(maxSummaryPromptBytes);
++    const focus = instructionsText.length === 0 ? "" : `\n\nAdditional focus: ${instructionsText}`;
++    if (chunkTotal <= 1) {
++        const prefix = "<conversation>\n";
++        const suffix = `\n</conversation>\n\n${SUMMARIZATION_PROMPT}${focus}`;
++        const bodyBudget = Math.max(0, safeUserMax - utf8ByteLength(prefix) - utf8ByteLength(suffix));
++        const assembled = `${prefix}${clipUtf8HeadTail(chunkText, bodyBudget)}${suffix}`;
++        return utf8ByteLength(assembled) <= safeUserMax ? assembled : clipUtf8Text(assembled, safeUserMax);
++    }
++    const carryBudget = Math.min(ROLLING_SUMMARY_MAX_CARRY_BYTES, Math.floor(safeUserMax * 0.2));
++    const boundedPrev = rollingSummary && rollingSummary.trim().length > 0
++        ? clipUtf8HeadTail(rollingSummary.trim(), carryBudget)
++        : "";
++    const prevBlock = boundedPrev.length > 0
++        ? `<previous_summary>\n${boundedPrev}\n</previous_summary>\n\n`
++        : "";
++    const isFinal = chunkIndex >= chunkTotal - 1;
++    const stageLine = `[Compaction rolling chunk ${chunkIndex + 1}/${chunkTotal}]\n`;
++    const tail = isFinal
++        ? `\n</conversation>\n\n${SUMMARIZATION_PROMPT}${focus}`
++        : `\n</conversation>\n\n${ROLLING_INTERMEDIATE_PROMPT}${focus}`;
++    const head = `${stageLine}${prevBlock}<conversation>\n`;
++    const bodyBudget = Math.max(0, safeUserMax - utf8ByteLength(head) - utf8ByteLength(tail));
++    const assembled = `${head}${clipUtf8HeadTail(chunkText, bodyBudget)}${tail}`;
++    return utf8ByteLength(assembled) <= safeUserMax ? assembled : clipUtf8Text(assembled, safeUserMax);
+ }
+ /** The summarizer's user message: the serialized conversation, the prompt, and any instructions. */
+ function summaryPrompt(messages, instructions) {
+@@ -398,7 +818,7 @@
+     };
+     const result = current.owner === undefined
+         ? {
+-            submissionId: (await admitSubmission(tx, runtime.conversationId, { type: "write", requestId: `compaction:${runtime.taskId}`, entry }, runtime.now(), runtime.settings)).id,
++            submissionId: (await admitSubmission(tx, runtime.conversationId, { type: "write", requestId: `compaction:${runtime.taskId}`, entry }, runtime.now(), runtime.settings, undefined, runtime.domainBoundary)).id,
+         }
+         : { entryId: (await tx.appendEntry(runtime.conversationId, entry)).id };
+     return { status: "terminal", outcome: { status: "completed", result } };
+--- a/dist/harness/generation.d.ts
++++ b/dist/harness/generation.d.ts
+@@ -1,9 +1,9 @@
+ import type { Draft } from "@earendil-works/chord/delta";
+-import type { DeferredHandle, ModelThinkingLevel } from "@earendil-works/pi-ai";
++import type { AssistantMessage, DeferredHandle, ModelThinkingLevel } from "@earendil-works/pi-ai";
+ import type { ConversationId, EntryId, SubmissionId, Task, TaskId, Tx } from "../types.ts";
+ import { type LiveState } from "./live.ts";
+ import { type ToolTaskResult } from "./tool.ts";
+-import type { CompactionResult, ConversationStreamOptions, GenerationHooks, ModelRef, RunSummary } from "./types.ts";
++import type { CompactionResult, ConversationStreamOptions, DomainBoundaryDecision, DomainBoundaryResult, GenerationHooks, ModelRef, RunSummary } from "./types.ts";
+ export type GenerationInput = Record<string, never>;
+ export type GenerationCheckpoint = {
+     phase: "prepare";
+@@ -114,4 +114,26 @@
+ }): Promise<void>;
+ /** Hand run control from `from` to `to`; the run's inputs move with it. */
+ export declare function handOver(live: Draft<LiveState>, from: TaskId, to: TaskId): void;
++/**
++ * D-PORT-03 (Closure patch): resolve a host domain gate decision; an absent gate is stock `proceed`, and a configured
++ * gate fails closed on anything but an explicit `proceed` (`end` completes the run; `wait`/`hold` hold the barrier).
++ */
++export declare function decideBoundary(gate: undefined | ((decision: DomainBoundaryDecision) => DomainBoundaryResult | undefined | void), decision: DomainBoundaryDecision): DomainBoundaryResult;
++/**
++ * D-PORT-01 (Closure patch): the trusted invocation identity attached to every model request's options metadata; a
++ * caller-set `org.closure.invocation` in `streamOptions.metadata` wins.
++ */
++export declare function invocationMetadata(streamOptions: ConversationStreamOptions | undefined, runtime: {
++    conversationId: ConversationId;
++    taskId: TaskId;
++}, phase: "generation" | "generation-poll" | "compaction-summary", extra: {
++    attempt?: number;
++    cutoff?: EntryId;
++    firstKept?: EntryId;
++    model: ModelRef;
++    summaryChunk?: {
++        readonly index: number;
++        readonly total: number;
++    };
++}): Record<string, unknown>;
+ //# sourceMappingURL=generation.d.ts.map
+\ No newline at end of file
+--- a/dist/harness/generation.js
++++ b/dist/harness/generation.js
+@@ -5,7 +5,7 @@
+ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.js";
+ import { defineTask } from "../tasks.js";
+ import { addTools, agentHooks, sectionExtension } from "./agent.js";
+-import { compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
++import { compactionPolicy, createCompaction, estimateContext, estimateContextUtf8Bytes, selectCut } from "./compaction.js";
+ import { applyBoundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
+ import { cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
+ import { PartialChanges } from "./partial-changes.js";
+@@ -86,8 +86,11 @@
+                 ...optionalExtension(sectionExtension(agent, section.key)),
+             }), context);
+             const entries = planSystemEntries(view, desired, agent.tools, runtime.now());
++            const policy = compactionPolicy(settings, model, agent.compaction);
++            const keepRecentBytes = policy.keepRecentBytes ?? settings.compaction.resolveKeepRecentBytes?.({ conversationId, model });
++            const thresholdBytes = settings.compaction.resolveThresholdBytes?.({ conversationId, model });
+             const threshold = compacted === undefined
+-                ? thresholdCompaction(view, entries, resolved.contextWindow, compactionPolicy(settings, model, agent.compaction))
++                ? thresholdCompaction(view, entries, resolved.contextWindow, policy, keepRecentBytes, thresholdBytes)
+                 : undefined;
+             if (threshold === "blocking") {
+                 // Compact first and prepare again; the transcript is unchanged until the compaction appends.
+@@ -151,6 +154,7 @@
+                 telemetry: context.telemetry,
+                 sessionId: await ensureProviderSessionId(runtime, context),
+                 ...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
++                metadata: invocationMetadata(streamOptions, runtime, "generation", { attempt, cutoff, model: ref }),
+                 onPayload: (payload) => providerPayload(runtime, model, payload, context),
+             };
+             const message = await streamResponse(runtime, model, messages, options, attempt, context);
+@@ -195,6 +199,7 @@
+             if (model === undefined)
+                 return failNoModel(runtime, ref, context);
+             const message = await runtime.models.fetchDeferred(model, handle, {
++                metadata: invocationMetadata(undefined, runtime, "generation-poll", { attempt, cutoff, model: ref }),
+                 signal: runtime.signal,
+                 telemetry: context.telemetry,
+             });
+@@ -348,14 +353,31 @@
+  * `contextWindow - reserveTokens`, `background` above the background threshold, and only when range selection finds a
+  * cut. The caller starts a background one only while no compaction is listed.
+  */
+-function thresholdCompaction(view, planned, contextWindow, policy) {
+-    if (!policy.enabled || contextWindow <= 0)
++function thresholdCompaction(view, planned, contextWindow, policy, keepRecentBytes, thresholdBytes) {
++    if (!policy.enabled || (contextWindow <= 0 && thresholdBytes === undefined))
+         return undefined;
+-    const tokens = estimateContext(view, planned.flatMap((entry) => entry.model ?? []));
+-    const blocking = contextWindow - policy.reserveTokens;
+-    const background = blocking - policy.backgroundTokens;
+-    const over = tokens > blocking ? "blocking" : policy.backgroundTokens > 0 && tokens > background ? "background" : undefined;
+-    if (over === undefined || selectCut(view, policy.keepRecentTokens) === undefined)
++    const extra = planned.flatMap((entry) => entry.model ?? []);
++    let over;
++    if (contextWindow > 0) {
++        const tokens = estimateContext(view, extra);
++        const blocking = contextWindow - policy.reserveTokens;
++        const background = blocking - policy.backgroundTokens;
++        over = tokens > blocking ? "blocking" : policy.backgroundTokens > 0 && tokens > background ? "background" : undefined;
++    }
++    if (thresholdBytes !== undefined) {
++        const bytes = estimateContextUtf8Bytes(view, extra);
++        const blockingBytes = thresholdBytes.blockingBytes;
++        const backgroundBytes = thresholdBytes.backgroundBytes;
++        const byteOver = typeof blockingBytes === "number" && Number.isFinite(blockingBytes) && blockingBytes > 0 && bytes > blockingBytes
++            ? "blocking"
++            : typeof backgroundBytes === "number" && Number.isFinite(backgroundBytes) && backgroundBytes > 0 && bytes > backgroundBytes
++                ? "background"
++                : undefined;
++        if (byteOver === "blocking" || (byteOver === "background" && over === undefined)) {
++            over = byteOver;
++        }
++    }
++    if (over === undefined || selectCut(view, policy.keepRecentTokens, keepRecentBytes) === undefined)
+         return undefined;
+     return over;
+ }
+@@ -653,8 +675,9 @@
+         ? compactionPolicy(settings, ref, (await runtime.agent(context)).compaction)
+         : undefined;
+     if (compaction?.enabled === true) {
++        const keepRecentBytes = compaction.keepRecentBytes ?? settings.compaction.resolveKeepRecentBytes?.({ conversationId, model: ref });
+         const view = await runtime.context(conversationId, context, { at: cutoff });
+-        if (selectCut(view, compaction.keepRecentTokens) !== undefined) {
++        if (selectCut(view, compaction.keepRecentTokens, keepRecentBytes) !== undefined) {
+             const text = message.errorMessage ?? "Context overflow";
+             await runtime.commit(async (tx) => {
+                 const live = await tx.doc(LiveDoc, conversationId);
+@@ -705,6 +728,46 @@
+  * `afterRun` hooks selected the run waits for the tasks they ask for, in `finish` and `drain`, before the final
+  * boundary; without, selected user items start the next run now.
+  */
++/**
++ * D-PORT-03 (Closure patch): resolve a host domain gate decision. An absent gate is stock `proceed`. A configured
++ * gate only ever continues on an explicit `proceed` (`end` completes the run; `wait`/`hold` hold the barrier; for
++ * admissions, every non-`proceed` outcome is `hold`). A gate returning nothing usable fails closed, never open; a
++ * gate that throws fails the calling operation with zero writes.
++ */
++export function decideBoundary(gate, decision) {
++    if (gate === undefined)
++        return { action: "proceed" };
++    const result = gate(decision);
++    const action = result?.action;
++    if (decision.kind === "admission")
++        return action === "proceed"
++            ? { action: "proceed" }
++            : { action: "hold", reason: action === "wait" || action === "hold" ? result.reason : "domain-gate-invalid" };
++    if (action === "proceed" || action === "end")
++        return { action };
++    if (action === "wait" || action === "hold")
++        return { action: "wait", reason: result.reason };
++    return { action: "wait", reason: "domain-gate-invalid" };
++}
++/**
++ * D-PORT-01 (Closure patch): the trusted invocation identity attached to every model request's options metadata, so
++ * the host Models wrapper can bind admission, budget, and receipts to the exact conversation/task/attempt without
++ * guessing from message content or ambient state. A caller-set `org.closure.invocation` in `streamOptions.metadata`
++ * wins, for host-side fixture control.
++ */
++export function invocationMetadata(streamOptions, runtime, phase, extra) {
++    const carrier = {
++        conversationId: runtime.conversationId,
++        task: runtime.taskId,
++        phase,
++        ...(extra.attempt === undefined ? {} : { attempt: extra.attempt }),
++        ...(extra.cutoff === undefined ? {} : { cutoff: extra.cutoff }),
++        ...(extra.firstKept === undefined ? {} : { firstKept: extra.firstKept }),
++        ...(extra.summaryChunk === undefined ? {} : { summaryChunk: extra.summaryChunk }),
++        model: { provider: extra.model.provider, modelId: extra.model.modelId },
++    };
++    return { "org.closure.invocation": carrier, ...(streamOptions?.metadata ?? {}) };
++}
+ async function answer(runtime, message, context) {
+     let decided = false;
+     let continuation;
+@@ -722,6 +785,35 @@
+             continuation = decision.continue;
+     });
+     const conversationId = runtime.conversationId;
++    // D-PORT-03 (Closure patch): the host domain gate decides, with the full answer in hand, whether a successor
++    // (boundary continuation, queued input, or reset) may start at all.
++    const decision = decideBoundary(runtime.domainBoundary, {
++        kind: "final",
++        conversationId,
++        taskId: runtime.taskId,
++        message,
++    });
++    if (decision.action === "wait" || decision.action === "end") {
++        await runtime.commit(async (tx) => {
++            const live = await tx.doc(LiveDoc, conversationId);
++            const entry = await appendAssistant(tx, conversationId, message);
++            const result = { status: "terminal", outcome: { status: "completed", result: { entryId: entry.id } } };
++            if (decision.action === "wait") {
++                // The domain barrier holds: the run ends unanswered and every queued item stays in `pi.inbox`
++                // unconsumed, for a later admission the gate authorizes to flush.
++                endRun(tx, live, runtime.taskId, {
++                    status: "unanswered",
++                    reason: "domain-wait",
++                    ...(decision.reason === undefined ? {} : { detail: decision.reason }),
++                });
++                return result;
++            }
++            // The domain completes the run itself; no boundary is applied and no successor starts.
++            endRun(tx, live, runtime.taskId, { status: "done", answer: entry.id });
++            return result;
++        }, context);
++        return;
++    }
+     if (prepared.length > 0) {
+         // The answer waits for its deciders: appended, no boundary, the inputs still open.
+         await runtime.commit(async (tx) => {
+@@ -1007,15 +1099,41 @@
+     const added = ordered.flatMap((control) => control?.addTools ?? []);
+     // The last handoff in call order wins.
+     const handoff = ordered.findLast((control) => control?.handoff !== undefined)?.handoff;
++    // D-PORT-03 (Closure patch): with the whole round paired durably, the host domain gate decides whether the run
++    // may continue at all — through a successor generation, a boundary flush, or a reset.
++    const decision = decideBoundary(runtime.domainBoundary, {
++        kind: "tools",
++        conversationId,
++        taskId: runtime.taskId,
++        assistant,
++        results,
++        terminate,
++        handoff: handoff !== undefined,
++    });
+     // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
+     const maxTurns = (await runtime.agent(context)).maxTurns;
+     const afterRun = terminate && (await asksAfterRun(runtime, context));
+     await runtime.commit(async (tx) => {
+         const boundary = await prepareBoundary(tx, conversationId, runtime.settings);
++        // Tool additions are control application, not continuation: they take effect in every branch.
+         if (added.length > 0)
+             await addTools(tx, conversationId, added);
+         const live = await tx.doc(LiveDoc, conversationId);
+         const now = runtime.now();
++        if (decision.action === "wait") {
++            // The domain barrier holds: the run ends unanswered and queued intent stays unconsumed.
++            endRun(tx, live, runtime.taskId, {
++                status: "unanswered",
++                reason: "domain-wait",
++                ...(decision.reason === undefined ? {} : { detail: decision.reason }),
++            });
++            return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
++        }
++        if (decision.action === "end") {
++            // The domain completes the run itself; no boundary is applied and no successor starts.
++            endRun(tx, live, runtime.taskId, { status: "done", answer: assistant });
++            return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
++        }
+         // The run's last entry so far: the newest result, or the assistant when no result has an entry.
+         let last = results.reduce((newest, id) => (id > newest ? id : newest), assistant);
+         if (handoff !== undefined) {
+--- a/dist/harness/harness.js
++++ b/dist/harness/harness.js
+@@ -139,6 +139,8 @@
+             gated: gatedCall,
+             settleOutcome: settleSchedulerOutcome,
+             withdrawInputs: withdrawAbortedInputs,
++            // D-PORT-03 (Closure patch): the host domain gate reaches generation and compaction runtimes.
++            domainBoundary: options.domainBoundary,
+             conversation: async (id, binding, callContext) => {
+                 const record = await this.readOnLine((line) => line.conversation(id, callContext));
+                 return record === undefined ? undefined : boundConversation(id, binding, this.#submissions, this.#tasks);
+@@ -146,7 +148,7 @@
+             context: withoutAbortSignal(context),
+             readOnly: options.readOnly === true,
+         });
+-        this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry);
++        this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry, options.domainBoundary);
+         this.#taskGraph = new TaskGraphView(this, {
+             blocked: (record) => this.#tasks.blockedReason(record),
+             subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),
+--- a/dist/harness/scheduler.js
++++ b/dist/harness/scheduler.js
+@@ -200,6 +200,7 @@
+     #closed = new AbortController();
+     #dirty = false;
+     #draining = false;
++    #domainBoundary;
+     constructor(options) {
+         this.#telemetry = options.telemetry ?? NOOP_TELEMETRY_CONTEXT;
+         const metrics = createTypedMetrics(this.#telemetry.metrics ?? NOOP_TELEMETRY_METRICS, [DURABLE_TELEMETRY_SCHEMA]);
+@@ -225,6 +226,7 @@
+         this.#conversation = options.conversation;
+         this.#context = options.context;
+         this.#readOnly = options.readOnly === true;
++        this.#domainBoundary = options.domainBoundary;
+     }
+     /**
+      * Load live tasks and change surviving `running` tasks back to `pending`, counting the restart. Dispatches nothing;
+@@ -2601,6 +2603,7 @@
+             taskId: invocation.taskId,
+             conversationId: invocation.conversationId,
+             signal: invocation.controller.signal,
++            domainBoundary: this.#domainBoundary,
+             get models() {
+                 return models();
+             },
+--- a/dist/harness/submissions.d.ts
++++ b/dist/harness/submissions.d.ts
+@@ -3,7 +3,7 @@
+ import type { SessionImpl } from "../session/session.ts";
+ import type { ConversationId, SubmissionId, SubmissionRecord, Tx } from "../types.ts";
+ import { type QueueModes } from "./inbox.ts";
+-import type { SettledSubmissionRecord, Submission, SubmissionDraft } from "./types.ts";
++import type { DomainBoundaryHook, SettledSubmissionRecord, Submission, SubmissionDraft } from "./types.ts";
+ type AbortResult = "aborted" | "already_placed" | "settled";
+ type Admission = {
+     readonly id: SubmissionId;
+@@ -12,7 +12,7 @@
+ /** Admission, waits, and withdrawal of the durable submissions of one Harness. */
+ export declare class Submissions {
+     #private;
+-    constructor(session: SessionImpl, now: () => number, queueModes: () => QueueModes, resume: () => void, telemetry?: TelemetryContext);
++    constructor(session: SessionImpl, now: () => number, queueModes: () => QueueModes, resume: () => void, telemetry?: TelemetryContext, domainBoundary?: DomainBoundaryHook);
+     /** Admit a submission in one commit; see `admitSubmission()`. */
+     submit(conversationId: ConversationId, draft: SubmissionDraft, context: Context): Promise<Submission>;
+     /**
+@@ -39,6 +39,6 @@
+  * input's own) and starts a run, and an idle write appends its entry and settles `done`, or `stale` when its head
+  * reaches before the active range.
+  */
+-export declare function admitSubmission(tx: Tx, conversationId: ConversationId, draft: SubmissionDraft, now: number, queueModes: QueueModes, span?: TelemetrySpan): Promise<Admission>;
++export declare function admitSubmission(tx: Tx, conversationId: ConversationId, draft: SubmissionDraft, now: number, queueModes: QueueModes, span?: TelemetrySpan, domainBoundary?: DomainBoundaryHook): Promise<Admission>;
+ export {};
+ //# sourceMappingURL=submissions.d.ts.map
+\ No newline at end of file
+--- a/dist/harness/submissions.js
++++ b/dist/harness/submissions.js
+@@ -3,7 +3,7 @@
+ import { createTypedSpanStarter, NOOP_TELEMETRY_CONTEXT, } from "@earendil-works/pi-telemetry";
+ import { ConversationBusy, ConversationIdle, ReadAfterWrite } from "../errors.js";
+ import { isSettled } from "../signals.js";
+-import { startRun } from "./generation.js";
++import { decideBoundary, startRun } from "./generation.js";
+ import { appendInput, applyBoundary, hasQueuedReset, InboxDoc, isDisplayOnly, isStale, pickInputEntry, prepareBoundary, removeInboxItem, } from "./inbox.js";
+ import { LiveDoc } from "./live.js";
+ import { DURABLE_TELEMETRY_SCHEMA } from "./telemetry.js";
+@@ -17,14 +17,17 @@
+     #queueModes;
+     /** Enable task scheduling; submitting or waiting asks for progress. */
+     #resume;
++    /** D-PORT-03 (Closure patch): host domain gate, read at each admission. */
++    #domainBoundary;
+     #waiters = new Waiters();
+     #closed = false;
+-    constructor(session, now, queueModes, resume, telemetry = NOOP_TELEMETRY_CONTEXT) {
++    constructor(session, now, queueModes, resume, telemetry = NOOP_TELEMETRY_CONTEXT, domainBoundary) {
+         this.#telemetry = telemetry;
+         this.#session = session;
+         this.#now = now;
+         this.#queueModes = queueModes;
+         this.#resume = resume;
++        this.#domainBoundary = domainBoundary;
+         session.followCommits((publication) => this.#observe(publication));
+         session.subscribeClose(() => {
+             this.#closed = true;
+@@ -33,7 +36,7 @@
+     }
+     /** Admit a submission in one commit; see `admitSubmission()`. */
+     async submit(conversationId, draft, context) {
+-        const { id } = await this.#traced(conversationId, draft, context, (span) => this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span), withTelemetry(span, context)));
++        const { id } = await this.#traced(conversationId, draft, context, (span) => this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span, this.#domainBoundary), withTelemetry(span, context)));
+         return new SubmissionHandle(id, this);
+     }
+     /**
+@@ -46,7 +49,7 @@
+         // Enforced on every path: admission reads tables only on some (request IDs, an idle boundary, a steer's trace).
+         if (tx.hasTableWrite)
+             throw new ReadAfterWrite("submit(tx, draft)");
+-        const admission = await this.#traced(conversationId, draft, tx.context, (span) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span));
++        const admission = await this.#traced(conversationId, draft, tx.context, (span) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span, this.#domainBoundary));
+         return admission.id;
+     }
+     /** Run one admission in its `pi.durable.submit` span, asking for progress first, as the run it starts needs it. */
+@@ -165,7 +168,7 @@
+  * input's own) and starts a run, and an idle write appends its entry and settles `done`, or `stale` when its head
+  * reaches before the active range.
+  */
+-export async function admitSubmission(tx, conversationId, draft, now, queueModes, span) {
++export async function admitSubmission(tx, conversationId, draft, now, queueModes, span, domainBoundary) {
+     if (draft.type === "input" && draft.entry !== undefined)
+         checkInputEntry(draft.entry);
+     if (draft.requestId !== undefined) {
+@@ -174,6 +177,7 @@
+             if (existing.type !== draft.type) {
+                 throw new Error(`Request ${draft.requestId} already identifies a submission of type ${existing.type}`);
+             }
++            await assertSameSubmissionPayload(tx, conversationId, existing, draft);
+             return { id: existing.id, status: existing.status === "unanswered" ? "done" : existing.status };
+         }
+     }
+@@ -190,6 +194,9 @@
+         const write = { ...fields, type: "write", status: "done", entry: entry.id };
+         return { id: (await tx.createSubmission(write)).id, status: "done" };
+     }
++    // D-PORT-03 (Closure patch): a gate that holds the admission queues the submission without consuming boundaries
++    // or starting a run. Display-only writes stay ungated: they change nothing the model sees and start no run.
++    const held = decideBoundary(domainBoundary, { kind: "admission", conversationId, submission: draft }).action === "hold";
+     const live = await tx.doc(LiveDoc, conversationId);
+     const busy = live.run !== undefined;
+     if (draft.type === "input" &&
+@@ -206,7 +213,7 @@
+         throw new ConversationIdle(conversationId);
+     if (draft.type === "continue") {
+         // Never queued: whether a run can continue depends on how the current one ends. Rejected before any write.
+-        if (busy)
++        if (busy || held)
+             throw new ConversationBusy(conversationId);
+         const boundary = await prepareBoundary(tx, conversationId, queueModes);
+         const { id } = await tx.createSubmission({ ...fields, type: "continue", status: "placed" });
+@@ -218,7 +225,7 @@
+     }
+     // A boundary reads the table, so it is prepared before the first table write; a busy one needs none.
+     const boundary = busy ? undefined : await prepareBoundary(tx, conversationId, queueModes);
+-    if (boundary === undefined || boundary.inbox.items.length > 0) {
++    if (held || boundary === undefined || boundary.inbox.items.length > 0) {
+         const { id } = await tx.createSubmission({
+             ...fields,
+             type: draft.type,
+@@ -237,7 +244,7 @@
+             const entry = draft.entry === undefined ? {} : { entry: pickInputEntry(draft.entry) };
+             items.push({ id, mode, content, ...entry, ...(draft.onAbort === "keep" ? { onAbort: "keep" } : {}) });
+         }
+-        if (boundary === undefined)
++        if (held || boundary === undefined)
+             return { id, status: "queued" };
+         const { users, first } = await applyBoundary(tx, boundary, "final", now);
+         if (users.length > 0)
+@@ -262,4 +269,76 @@
+     await startRun(tx, conversationId, live, { inputs: [id], first: entry.id });
+     return { id, status: "placed" };
+ }
++/**
++ * D-PORT-02 (Closure patch): a known `requestId` reuses its submission only when the full payload is identical. The
++ * payload is recovered from wherever its stage keeps it — the inbox item while queued, the placed or settled entry
++ * otherwise — and compared canonically (key-sorted, `undefined` omitted). Inputs compare their content and, on 1.3.0+
++ * input entries, the picked `kind`/`data` projection (a placed default `pi.user` entry is the no-entry draft).
++ * Submissions whose payload is no longer recoverable (`unanswered`, or a vanished entry) fail closed: reuse requires
++ * a fresh `requestId`.
++ */
++async function assertSameSubmissionPayload(tx, conversationId, existing, draft) {
++    const mismatch = () => new Error(`submission-payload-conflict: request ${draft.requestId} in conversation ${conversationId} identifies submission ${existing.id} with a different payload`);
++    if (existing.status === "queued") {
++        const inbox = await tx.doc(InboxDoc, conversationId);
++        const item = inbox.items.find((item) => item.id === existing.id);
++        if (item === undefined)
++            throw mismatch();
++        if (draft.type === "write") {
++            if (item.mode !== "write" || canonicalSubmissionPayload(submissionEntryShape(item.entry)) !== canonicalSubmissionPayload(submissionEntryShape(draft.entry)))
++                throw mismatch();
++        }
++        else if (item.mode === "write" || canonicalSubmissionPayload(inputPayloadShape(item.content, item.entry)) !== canonicalSubmissionPayload(draftInputShape(draft)))
++            throw mismatch();
++        return;
++    }
++    if (draft.type === "continue") {
++        if (existing.status !== "placed" && existing.status !== "done")
++            throw mismatch();
++        return;
++    }
++    if ((existing.status !== "placed" && existing.status !== "done") || existing.entry === undefined)
++        throw mismatch();
++    const entry = await tx.entry(existing.entry);
++    if (entry === undefined)
++        throw mismatch();
++    if (draft.type === "write") {
++        const expected = submissionEntryShape(draft.entry, draft.entry.head === "self" ? entry.id : draft.entry.head);
++        if (canonicalSubmissionPayload(submissionEntryShape(entry)) !== canonicalSubmissionPayload(expected))
++            throw mismatch();
++    }
++    else if (canonicalSubmissionPayload(inputPayloadShape(entry.model?.[0]?.content, entry.kind === undefined || entry.kind === "pi.user" ? undefined : pickInputEntry(entry))) !== canonicalSubmissionPayload(draftInputShape(draft))) {
++        throw mismatch();
++    }
++}
++/** Draft-comparable projection of an input payload: its content plus, when placed as one, its picked entry. */
++function draftInputShape(draft) {
++    return { ...(draft.entry === undefined ? {} : { entry: pickInputEntry(draft.entry) }), content: draft.content };
++}
++/** Stage-side projection of an input payload: the stored content plus the queued `item.entry`, when it has one. */
++function inputPayloadShape(content, entry) {
++    return { ...(entry === undefined ? {} : { entry }), content };
++}
++/** Draft-comparable projection of an entry payload; `head: "self"` resolves to `resolvedHead` when known. */
++function submissionEntryShape(entry, resolvedHead) {
++    return {
++        kind: entry.kind,
++        model: entry.model,
++        data: entry.data,
++        head: resolvedHead ?? entry.head,
++        edits: entry.edits,
++    };
++}
++/** Canonical JSON projection for payload identity: object keys sorted, `undefined` properties omitted. */
++function canonicalSubmissionPayload(value) {
++    if (value === undefined || value === null)
++        return "null";
++    if (Array.isArray(value))
++        return `[${value.map(canonicalSubmissionPayload).join(",")}]`;
++    if (typeof value === "object") {
++        const keys = Object.keys(value).filter((key) => value[key] !== undefined).sort();
++        return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalSubmissionPayload(value[key])}`).join(",")}}`;
++    }
++    return JSON.stringify(value);
++}
+ //# sourceMappingURL=submissions.js.map
+\ No newline at end of file
+--- a/dist/harness/types.d.ts
++++ b/dist/harness/types.d.ts
+@@ -592,6 +592,12 @@
+     headers?: Record<string, string>;
+     metadata?: JsonObject;
+     cacheRetention?: CacheRetention;
++    /**
++     * D-PORT-05 (Closure patch): ask pi-ai for a true non-streaming JSON response on the same codec/provider
++     * (`stream:false` on the wire, one complete JSON body). Forwarded to generation and compaction requests;
++     * providers without a nonstream branch reject the request.
++     */
++    responseMode?: "json";
+     deferred?: boolean | {
+         window?: "15m" | "1h" | "24h";
+     };
+@@ -611,8 +617,17 @@
+     reserveTokens: number;
+     /** Approximate size of the recent context a summary keeps verbatim. */
+     keepRecentTokens: number;
++    /** Optional Closure UTF-8 byte cap intersected with `keepRecentTokens` (omitted preserves token-only selection). */
++    keepRecentBytes?: number;
++    /** Optional Closure UTF-8 byte cap for each compaction summary prompt; oversized histories roll across chunks. */
++    maxSummaryPromptBytes?: number;
+     /** Background compaction starts `backgroundTokens` below the blocking threshold; `0` disables it. */
+     backgroundTokens: number;
++};
++/** Optional UTF-8 byte watermarks for automatic background and blocking pre-compaction. */
++export type CompactionThresholdBytes = {
++    readonly backgroundBytes?: number;
++    readonly blockingBytes?: number;
+ };
+ /**
+  * Compaction settings of the harness (`HarnessSettings.compaction`) or of one conversation (`AgentState.compaction`).
+@@ -621,6 +636,21 @@
+  */
+ export type CompactionSettings = Partial<CompactionPolicy> & {
+     readonly modelOverrides?: Readonly<Record<string, Partial<CompactionPolicy>>>;
++};
++/** Harness-level compaction settings, including optional per-conversation/model UTF-8 byte cap resolver. */
++export type HarnessCompactionSettings = CompactionSettings & {
++    readonly resolveKeepRecentBytes?: (info: {
++        readonly conversationId: ConversationId;
++        readonly model: ModelRef;
++    }) => number | undefined;
++    readonly resolveThresholdBytes?: (info: {
++        readonly conversationId: ConversationId;
++        readonly model: ModelRef;
++    }) => CompactionThresholdBytes | undefined;
++    readonly resolveMaxSummaryPromptBytes?: (info: {
++        readonly conversationId: ConversationId;
++        readonly model: ModelRef;
++    }) => number | undefined;
+ };
+ /**
+  * How often running progress is committed, and how long it may wait in memory before it is stored. Progress commits are
+@@ -655,7 +685,7 @@
+     readonly extensions?: readonly Extension[];
+     readonly stream?: ConversationStreamOptions;
+     readonly retry?: Partial<ConversationRetryPolicy>;
+-    readonly compaction?: CompactionSettings;
++    readonly compaction?: HarnessCompactionSettings;
+     readonly progress?: Partial<ProgressPolicy>;
+     readonly toolExecution?: ToolExecutionMode;
+     readonly steeringMode?: QueueMode;
+@@ -701,7 +731,7 @@
+     readonly stream: ConversationStreamOptions;
+     readonly retry: ConversationRetryPolicy;
+     /** Harness-wide policy over the defaults; per-model overrides apply where the model is known. */
+-    readonly compaction: CompactionPolicy & Pick<CompactionSettings, "modelOverrides">;
++    readonly compaction: CompactionPolicy & Pick<HarnessCompactionSettings, "modelOverrides" | "resolveKeepRecentBytes" | "resolveThresholdBytes" | "resolveMaxSummaryPromptBytes">;
+     readonly progress: ProgressPolicy;
+     readonly toolExecution: ToolExecutionMode;
+     readonly steeringMode: QueueMode;
+@@ -718,7 +748,58 @@
+     readonly cwd?: string;
+     readonly read: DocumentReader;
+ };
++/**
++ * D-PORT-03 (Closure patch): what the host domain gate is asked about. `final` is a completed assistant answer,
++ * `tools` is a completed, fully paired tool round (every result durable), and `admission` is a submission about to
++ * cross the idle barrier and possibly start a run.
++ */
++export type DomainBoundaryDecision = {
++    readonly kind: "final";
++    readonly conversationId: ConversationId;
++    readonly taskId: TaskId;
++    readonly message: AssistantMessage;
++} | {
++    readonly kind: "tools";
++    readonly conversationId: ConversationId;
++    readonly taskId: TaskId;
++    readonly assistant: EntryId;
++    /** Durable results of the round, paired 1:1 with the assistant's tool calls. */
++    readonly results: readonly EntryId[];
++    readonly terminate: boolean;
++    readonly handoff: boolean;
++} | {
++    readonly kind: "admission";
++    readonly conversationId: ConversationId;
++    readonly submission: SubmissionDraft;
++};
++/**
++ * D-PORT-03: the host's decision. `proceed` continues stock behavior; `end` completes the run without a successor
++ * (generation input settles `done` with the assistant entry as its answer); `wait` ends the run `unanswered` with the
++ * reason, keeping queued intent unconsumed for a later authorized admission; `hold` (admission only) queues the
++ * submission in `pi.inbox` without starting a run.
++ */
++export type DomainBoundaryResult = {
++    readonly action: "proceed";
++} | {
++    readonly action: "end";
++} | {
++    readonly action: "wait";
++    readonly reason: string;
++} | {
++    readonly action: "hold";
++    readonly reason: string;
++};
++/**
++ * D-PORT-03: a host-owned gate on every barrier crossing — completed answers, completed fully paired tool rounds, and
++ * submission admissions that would start or continue a run. Not an extension: it cannot be removed by selection, and
++ * it is synchronous because admission runs on the Session line inside the admission commit. An absent gate is stock
++ * behavior; a configured gate that returns nothing usable fails closed (`wait`/`hold`), and a throw fails the
++ * operation with zero writes.
++ */
++export type DomainBoundaryHook = (decision: DomainBoundaryDecision) => DomainBoundaryResult | undefined | void;
+ export type HarnessOptions<Tool extends ToolRegistration = ToolRegistration> = {
++    /** Closure D-PORT-03: host-owned fail-closed domain boundary. */
++    readonly domainBoundary?: DomainBoundaryHook;
+     /** Host-owned adapter for content-free admission/phase telemetry; propagation and metrics are optional. */
+     readonly telemetry?: TelemetryContext;
+     /**
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -5,7 +5,7 @@
+ export { AgentDoc, configure, DEFAULT_COMPACTION_POLICY, DEFAULT_PROGRESS_POLICY, DEFAULT_RESTART_LIMIT, DEFAULT_RETRY_POLICY, } from "./harness/agent.ts";
+ export { type CompactionCheckpoint, type CompactionInput, CompactionTask, type SummaryRequest, } from "./harness/compaction.ts";
+ export { defineExtension, defineTool, hook, hookTask, section, wrapSection, wrapTool } from "./harness/define.ts";
+-export { type GenerationCheckpoint, type GenerationInput, type GenerationResult, GenerationTask, } from "./harness/generation.ts";
++export { type GenerationCheckpoint, type GenerationInput, type GenerationResult, GenerationTask, decideBoundary, invocationMetadata, } from "./harness/generation.ts";
+ export { DEFAULT_HARNESS_IDENTITY, Harness } from "./harness/harness.ts";
+ export { InboxDoc, type InboxItem, type InboxState } from "./harness/inbox.ts";
+ export { type CompactionFailure, type CompactionStatus, LiveDoc, type LiveRun, type LiveState, type NestedToolSlot, type NestedToolSummary, type RunFailure, type RunFailureReason, type ToolSlot, } from "./harness/live.ts";
+@@ -17,7 +17,7 @@
+ export { DURABLE_TELEMETRY_SCHEMA } from "./harness/telemetry.ts";
+ export { NestedCallDoc, type NestedCallState, ToolTask, type ToolTaskCheckpoint, type ToolTaskInput, type ToolTaskResult, } from "./harness/tool.ts";
+ export { ConversationTranscript, type ConversationTranscriptOptions, type EntryLoader, type TranscriptItem, type TranscriptView, } from "./harness/transcript.ts";
+-export type { AfterFailedRun, AfterToolsDecision, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, HookTask, InputEntry, InputSubmissionDraft, ModelRef, NestedToolCall, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration, UserInput, Wake, Wrap, YieldDecision, } from "./harness/types.ts";
++export type { AfterFailedRun, AfterToolsDecision, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, DomainBoundaryDecision, DomainBoundaryHook, DomainBoundaryResult, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, HookTask, InputEntry, InputSubmissionDraft, ModelRef, NestedToolCall, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration, UserInput, Wake, Wrap, YieldDecision, } from "./harness/types.ts";
+ export { UsageDoc, type UsageState } from "./harness/usage.ts";
+ export type { ConversationView, ConversationWindow } from "./harness/view.ts";
+ export { createSession } from "./session/session.ts";
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4,7 +4,7 @@
+ export { AgentDoc, configure, DEFAULT_COMPACTION_POLICY, DEFAULT_PROGRESS_POLICY, DEFAULT_RESTART_LIMIT, DEFAULT_RETRY_POLICY, } from "./harness/agent.js";
+ export { CompactionTask, } from "./harness/compaction.js";
+ export { defineExtension, defineTool, hook, hookTask, section, wrapSection, wrapTool } from "./harness/define.js";
+-export { GenerationTask, } from "./harness/generation.js";
++export { GenerationTask, decideBoundary, invocationMetadata, } from "./harness/generation.js";
+ export { DEFAULT_HARNESS_IDENTITY, Harness } from "./harness/harness.js";
+ export { InboxDoc } from "./harness/inbox.js";
+ export { LiveDoc, } from "./harness/live.js";
+--- /dev/null
++++ b/LICENSE
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 Earendil Inc.
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+\ No newline at end of file

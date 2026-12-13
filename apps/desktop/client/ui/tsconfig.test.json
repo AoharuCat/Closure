@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "test/setup.ts",
+    "test/wave4-cr-fixes-ui.test.tsx",
+    "test/wave4UiReviewFixes.test.tsx",
+    "test/wave3eWritingDrawerAndRescue.test.tsx",
+    "test/LintPanel.test.tsx",
+    "test/designSystemGuards.test.ts",
+    "test/writingChapterLayoutLock.test.ts"
+  ],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

@@ -21,7 +21,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(),
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(async () => []),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
 }));
@@ -34,14 +34,14 @@ import type { AgentStreamEvent } from '../src/shared/api/agent';
 
 describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch 双 patch 路由', () => {
   const emitStreamEvent = (event: AgentStreamEvent): void => {
-  // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
-  const s = useAppStore.getState();
-  handleAgentStreamEvent(useAppStore, {
-    ...event,
-    sessionId: s.agentSessionId ?? '',
-    projectPath: s.currentProject?.path,
-  });
-};
+    // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
+    const s = useAppStore.getState();
+    handleAgentStreamEvent(useAppStore, {
+      ...event,
+      sessionId: s.agentSessionId ?? '',
+      projectPath: s.currentProject?.path,
+    });
+  };
 
   beforeEach(() => {
     __clearAgentEventTracks();
@@ -50,7 +50,7 @@ describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch
     apiMocks.createAgentSession.mockResolvedValue({ id: 'session-1', messages: [] });
     apiMocks.streamAgentMessage.mockImplementation(async () => ({ status: 'completed' }));
     (globalThis as any).window = globalThis.window ?? {};
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
 
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'P', path: '/proj', type: 'novel' },
@@ -61,7 +61,7 @@ describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch
       agentError: null,
       agentMode: 'suggest',
       pendingPatchBySession: {},
-                  fieldMetadata: {},
+      fieldMetadata: {},
       pausedReviewBySession: {},
       reviewResuming: false,
       resolvedLocale: 'zh-CN',
@@ -86,7 +86,8 @@ describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch
             {
               toolCallId: 'call_gc_1',
               toolName: 'genre_contract_update',
-              output: 'GenreContract update prepared (genre_tags (1), commitments (1), world_constitution (1)).',
+              output:
+                'GenreContract update prepared (genre_tags (1), commitments (1), world_constitution (1)).',
               metadata: {
                 type: 'field_patch',
                 field: 'creative_brief',
@@ -114,27 +115,22 @@ describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    expect(pending!.patches).toHaveLength(2);
-
-    const cbEntry = pending!.patches.find((p) => p.field === 'creative_brief');
-    expect(cbEntry).toBeDefined();
-    expect(cbEntry!.action).toBe('set');
-    expect(cbEntry!.generatedBy).toBe('genre_contract_update');
-    expect(cbEntry!.fieldVersion).toBe(1);
-    expect((cbEntry!.data as { genre_tags: string[] }).genre_tags).toEqual(['仙侠']);
-
-    // 关键断言：world_setting patch 不被 field_patch 分支的 continue 静默丢弃。
-    const wsEntry = pending!.patches.find((p) => p.field === 'world_setting');
-    expect(wsEntry).toBeDefined();
-    expect(wsEntry!.action).toBe('set');
-    expect(wsEntry!.generatedBy).toBe('genre_contract_update');
-    expect(wsEntry!.fieldVersion).toBe(1);
-    expect((wsEntry!.data as { world_constitution: string[] }).world_constitution).toEqual(['无现代科技']);
+    const sid = useAppStore.getState().agentSessionId ?? '';
+    expect(useAppStore.getState().pendingPatchBySession[sid]).toBeUndefined();
+    const retained = useAppStore.getState().agentMessages.find((m) => m.id === 'tool-msg-gc-1');
+    expect(retained?.toolResults?.[0]?.metadata).toMatchObject({
+      type: 'field_patch',
+      field: 'creative_brief',
+      data: { genre_tags: ['仙侠'] },
+      worldConstitutionPatch: {
+        type: 'field_patch',
+        field: 'world_setting',
+        data: { world_constitution: ['无现代科技'] },
+      },
+    });
   });
 
-  it('genre_contract_update 仅产 creative_brief field_patch（无 world_constitution）-> 只 surface creative_brief', async () => {
+  it('genre_contract_update 仅产 creative_brief field_patch（无 world_constitution）-> 保留事实历史且不合成 pendingPatch', async () => {
     const sending = useAppStore.getState().sendAgentMessage('帮我加题材标签');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -166,16 +162,19 @@ describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    expect(pending!.patches).toHaveLength(1);
-    expect(pending!.patches[0].field).toBe('creative_brief');
-    // 无 world_setting patch。
-    const wsEntry = pending!.patches.find((p) => p.field === 'world_setting');
-    expect(wsEntry).toBeUndefined();
+    const sid = useAppStore.getState().agentSessionId ?? '';
+    expect(useAppStore.getState().pendingPatchBySession[sid]).toBeUndefined();
+    const retained = useAppStore.getState().agentMessages.find((m) => m.id === 'tool-msg-gc-2');
+    expect(retained?.toolResults?.[0]?.metadata).toMatchObject({
+      type: 'field_patch',
+      field: 'creative_brief',
+    });
+    expect(
+      (retained?.toolResults?.[0]?.metadata as Record<string, unknown>)?.worldConstitutionPatch,
+    ).toBeUndefined();
   });
 
-  it('genre_contract_update 仅产 world_setting field_patch（无 creative_brief 字段）-> 只 surface world_setting', async () => {
+  it('genre_contract_update 仅产 world_setting field_patch（无 creative_brief 字段）-> 保留事实历史且不合成 pendingPatch', async () => {
     const sending = useAppStore.getState().sendAgentMessage('帮我定世界规则');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -207,20 +206,18 @@ describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    expect(pending!.patches).toHaveLength(1);
-    expect(pending!.patches[0].field).toBe('world_setting');
-    // 无 creative_brief patch。
-    const cbEntry = pending!.patches.find((p) => p.field === 'creative_brief');
-    expect(cbEntry).toBeUndefined();
+    const sid = useAppStore.getState().agentSessionId ?? '';
+    expect(useAppStore.getState().pendingPatchBySession[sid]).toBeUndefined();
+    const retained = useAppStore.getState().agentMessages.find((m) => m.id === 'tool-msg-gc-3');
+    expect(retained?.toolResults?.[0]?.metadata).toMatchObject({
+      type: 'field_patch',
+      field: 'world_setting',
+    });
   });
 
-  // BMad CR-007：write_chapter chapter_accept 路径产 metadata.type='field_patch'（field='chapter_candidate'）
-  // + 无条件挂 infoReleasePatch / emotionCurvePatch（write-chapter.ts:985-1042）。agentSessionSlice field_patch
-  // 分支的 continue 原会静默丢这两个 sub-patch（pre-existing bug，CR-007 顺带修——移进 field_patch 分支内）。
-  // paused 路径（chapter_review）走独立块不受影响（既有 infoReleasePatchRouting.test 覆盖）。
-  it('BMad CR-007：write_chapter chapter_accept（field_patch）+ infoReleasePatch + emotionCurvePatch -> 三 patch 都 surface（不静默丢）', async () => {
+  // 退役旧 field_patch 晋升后，write_chapter 的 chapter_accept + infoReleasePatch + emotionCurvePatch
+  // 载荷完整保留在事实工具消息上，不再由前端事件流合成 pendingPatch。
+  it('BMad CR-007：write_chapter chapter_accept（field_patch）+ infoReleasePatch + emotionCurvePatch -> 三载荷完整保留于事实消息', async () => {
     const sending = useAppStore.getState().sendAgentMessage('写第一章');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -260,10 +257,13 @@ describe('Story 2.5 - genre_contract_update field_patch + worldConstitutionPatch
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    // chapter_candidate + info_release_map + emotion_curve 三 patch 都在（CR-007：continue 不再丢 sub-patch）。
-    const fields = pending!.patches.map((p) => p.field).sort();
-    expect(fields).toEqual(['chapter_candidate', 'emotion_curve', 'info_release_map']);
+    const sid = useAppStore.getState().agentSessionId ?? '';
+    expect(useAppStore.getState().pendingPatchBySession[sid]).toBeUndefined();
+    const retained = useAppStore.getState().agentMessages.find((m) => m.id === 'tool-msg-gc-4');
+    expect(retained?.toolResults?.[0]?.metadata).toMatchObject({
+      field: 'chapter_candidate',
+      infoReleasePatch: { field: 'info_release_map' },
+      emotionCurvePatch: { field: 'emotion_curve' },
+    });
   });
 });

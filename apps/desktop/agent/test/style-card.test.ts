@@ -27,7 +27,7 @@ import {
   type StyleCardSection,
 } from '../src/tool/style-card';
 import { buildStyleCardActions, injectStyleStatsBlock } from '../src/tool/dispatch-style-analyzer';
-import { applySettingMdActions } from '@orison/shared-contracts';
+import { applySettingMdActions } from '@closure/shared-contracts';
 
 /** 完整 14 节卡 fixture（宁缺毋滥全节在场形态；节选文本可注入）。 */
 function fullCard(excerptText: string, appendixText = '完整原文附录正文……'): string {
@@ -92,7 +92,8 @@ function fullCard(excerptText: string, appendixText = '完整原文附录正文�
 }
 
 /** 短节选（< cap）。 */
-const SHORT_EXCERPT = '他推门进来，风先到。桌上的茶凉了半盏，他没有喝，只是站着看了一会儿，然后转身走了。';
+const SHORT_EXCERPT =
+  '他推门进来，风先到。桌上的茶凉了半盏，他没有喝，只是站着看了一会儿，然后转身走了。';
 
 describe('style-card：buildStyleContext（全量版四态）', () => {
   it('有卡全量：intro + ①-⑫ 节全量（CR-003 含⑫禁则）+ 节选 fenced 块；不含 ⑭ 原文附录', () => {
@@ -100,8 +101,20 @@ describe('style-card：buildStyleContext（全量版四态）', () => {
     // 开场说明在场（写作本位口吻）。
     expect(context).toContain('模仿的文风');
     // ①-⑫ 各节标题 + 内容在场（含 ② 机械统计 + ⑫ 禁则——CR-003 拍板 3a 纳入全量版）。
-    for (const heading of ['① 声音画像', '② 机械统计', '③ 句法与文字节奏', '④ 叙事节奏', '⑤ 对话',
-      '⑥ 描写的取舍', '⑦ 意象与比喻思维', '⑧ 情绪手法', '⑨ 信息处理', '⑩ 人物呈现法', '⑪ 期待管理', '⑫ 禁则']) {
+    for (const heading of [
+      '① 声音画像',
+      '② 机械统计',
+      '③ 句法与文字节奏',
+      '④ 叙事节奏',
+      '⑤ 对话',
+      '⑥ 描写的取舍',
+      '⑦ 意象与比喻思维',
+      '⑧ 情绪手法',
+      '⑨ 信息处理',
+      '⑩ 人物呈现法',
+      '⑪ 期待管理',
+      '⑫ 禁则',
+    ]) {
       expect(context).toContain(`## ${heading}`);
     }
     expect(context).toContain('零修饰短句收束');
@@ -149,7 +162,10 @@ describe('style-card：buildStyleContext（全量版四态）', () => {
   });
 
   it('fenced 缺失（⑬ 节无代码块）：回落 mainParts（①-⑫）截断 + 说明行；⑭/卡头不混入（CR-010）', () => {
-    const brokenCard = fullCard(SHORT_EXCERPT, '附录原文不应出现').replace(/```text\n[\s\S]*?```\n\n## ⑭/, '（节选原文被手删了）\n\n## ⑭');
+    const brokenCard = fullCard(SHORT_EXCERPT, '附录原文不应出现').replace(
+      /```text\n[\s\S]*?```\n\n## ⑭/,
+      '（节选原文被手删了）\n\n## ⑭',
+    );
     const context = buildStyleContext(brokenCard);
     // 回落说明行在场（诚实告知供给形态变化）。
     expect(context).toContain('未找到节选原文块');
@@ -171,7 +187,10 @@ describe('style-card：buildStyleContext（全量版四态）', () => {
       '叙述者冷静旁观，对人物带一点悲悯。',
       `叙述者冷静旁观。${'手加的长内容。'.repeat(600)}`,
     );
-    const brokenCard = bigFirst.replace(/```text\n[\s\S]*?```\n\n## ⑭/, '（节选原文被手删了）\n\n## ⑭');
+    const brokenCard = bigFirst.replace(
+      /```text\n[\s\S]*?```\n\n## ⑭/,
+      '（节选原文被手删了）\n\n## ⑭',
+    );
     const context = buildStyleContext(brokenCard);
     expect(context).toContain('未找到节选原文块');
     expect(context).toContain('风格卡要点超 2000 字上限');
@@ -182,7 +201,9 @@ describe('style-card：buildStyleContext（全量版四态）', () => {
   });
 
   it('fenced 缺失 + 要点全缺（无可识别节）→ 空串零注入（不产 intro 空壳，CR-010）', () => {
-    const unrecognizable = ['# 风格卡片', '', '> 只有卡头与自由文本，没有任何可识别节。', ''].join('\n');
+    const unrecognizable = ['# 风格卡片', '', '> 只有卡头与自由文本，没有任何可识别节。', ''].join(
+      '\n',
+    );
     expect(buildStyleContext(unrecognizable)).toBe('');
   });
 
@@ -207,7 +228,16 @@ describe('style-card：buildStyleBrief（精简版四节配方，D7）', () => {
   });
 
   it('缺节省略（宁缺毋滥同款）：卡只有 ① → brief 只含声音画像', () => {
-    const partial = ['# 风格卡片', '', '## ① 声音画像', '冷静旁观。', '', '## ③ 句法与文字节奏', '长短交替。', ''].join('\n');
+    const partial = [
+      '# 风格卡片',
+      '',
+      '## ① 声音画像',
+      '冷静旁观。',
+      '',
+      '## ③ 句法与文字节奏',
+      '长短交替。',
+      '',
+    ].join('\n');
     const brief = buildStyleBrief(partial);
     expect(brief).toContain('## ① 声音画像');
     expect(brief).toContain('冷静旁观。');
@@ -227,24 +257,54 @@ describe('style-card：节解析与节选提取（纯机械）', () => {
     const sections = parseStyleSections(fullCard(SHORT_EXCERPT));
     const keys = sections.map((s: StyleCardSection) => s.key);
     expect(keys).toEqual([
-      'voice', 'stats', 'syntax', 'narrative', 'dialogue', 'description', 'imagery',
-      'emotion', 'info', 'character', 'expectation', 'prohibitions', 'excerpt', 'appendix',
+      'voice',
+      'stats',
+      'syntax',
+      'narrative',
+      'dialogue',
+      'description',
+      'imagery',
+      'emotion',
+      'info',
+      'character',
+      'expectation',
+      'prohibitions',
+      'excerpt',
+      'appendix',
     ]);
     // 未识别节保留（key=null），不误删作者手加的节。
     const withCustom = `${fullCard(SHORT_EXCERPT)}\n## 附：自定义节\n内容。\n`;
     const parsed = parseStyleSections(withCustom);
-    expect(parsed.some((s: StyleCardSection) => s.key === null && s.heading.includes('自定义节'))).toBe(true);
+    expect(
+      parsed.some((s: StyleCardSection) => s.key === null && s.heading.includes('自定义节')),
+    ).toBe(true);
     // 手改编号变体（阿拉伯数字/无分隔）照常命中。
     const renumbered = ['# 风格卡片', '', '## 1. 声音画像', '内容。', ''].join('\n');
     expect(parseStyleSections(renumbered)[0]!.key).toBe('voice');
   });
 
   it('CR-009：标题零空白容忍（`##①声音画像` 无空格形态命中——与 A 路 STATS_HEADING_RE \\s* 同语义）；`### ` 仍不切节', () => {
-    const noSpace = ['# 风格卡片', '', '##①声音画像', '内容一。', '## ⑫ 禁则', '不用感叹号。', ''].join('\n');
+    const noSpace = [
+      '# 风格卡片',
+      '',
+      '##①声音画像',
+      '内容一。',
+      '## ⑫ 禁则',
+      '不用感叹号。',
+      '',
+    ].join('\n');
     const sections = parseStyleSections(noSpace);
     expect(sections.map((s: StyleCardSection) => s.key)).toEqual(['voice', 'prohibitions']);
     // 放宽为 \s* 后 `### ` 及以下不得误切节（(?!#) 前瞻）——手编卡的三级子标题留在所属节内。
-    const withSub = ['# 风格卡片', '', '## ① 声音画像', '正文。', '### 子标题', '子标题内容。', ''].join('\n');
+    const withSub = [
+      '# 风格卡片',
+      '',
+      '## ① 声音画像',
+      '正文。',
+      '### 子标题',
+      '子标题内容。',
+      '',
+    ].join('\n');
     const sub = parseStyleSections(withSub);
     expect(sub).toHaveLength(1);
     expect(sub[0]!.key).toBe('voice');
@@ -254,16 +314,21 @@ describe('style-card：节解析与节选提取（纯机械）', () => {
 
   it('CR-008：fenced 围栏内 `## ` 行不切节（⑬/⑭ 内嵌小说原文含章节标记不误切）+ 围栏行留节内容', () => {
     const card = [
-      '# 风格卡片', '',
-      '## ① 声音画像', '冷静旁观。', '',
-      '## ⑬ 节选（few-shot）', '',
+      '# 风格卡片',
+      '',
+      '## ① 声音画像',
+      '冷静旁观。',
+      '',
+      '## ⑬ 节选（few-shot）',
+      '',
       '```text',
       '正文开头。',
       '## 第十二章 旧宅',
       '他推门进来，风先到。',
       '```',
       '',
-      '## ⑭ 原文附录', '',
+      '## ⑭ 原文附录',
+      '',
       '```text',
       '## 第一章',
       '附录正文。',
@@ -274,7 +339,9 @@ describe('style-card：节解析与节选提取（纯机械）', () => {
     // 无围栏感知时 `## 第十二章`/`## 第一章` 会各切成假节——现在 14 节模型只切真标题。
     expect(sections.map((s: StyleCardSection) => s.key)).toEqual(['voice', 'excerpt', 'appendix']);
     // ⑬ 节选 fenced 内容逐字提取（内嵌 `## ` 行原样保留——few-shot 完整性）。
-    const excerpt = extractFewShotExcerpt(sections.find((s: StyleCardSection) => s.key === 'excerpt'));
+    const excerpt = extractFewShotExcerpt(
+      sections.find((s: StyleCardSection) => s.key === 'excerpt'),
+    );
     expect(excerpt).toBe('正文开头。\n## 第十二章 旧宅\n他推门进来，风先到。');
     // 全量版消费端不产假节：完整节选（含内嵌 ## 行）原样进 fenced 块——被误切时此处会缺尾巴。
     const context = buildStyleContext(card);
@@ -283,12 +350,18 @@ describe('style-card：节解析与节选提取（纯机械）', () => {
 
   it('extractFewShotExcerpt：fenced 内容逐字提取（含语言标注容忍）；无块/空块 → undefined', () => {
     const sections = parseStyleSections(fullCard(SHORT_EXCERPT));
-    const excerpt = extractFewShotExcerpt(sections.find((s: StyleCardSection) => s.key === 'excerpt'));
+    const excerpt = extractFewShotExcerpt(
+      sections.find((s: StyleCardSection) => s.key === 'excerpt'),
+    );
     expect(excerpt).toBe(SHORT_EXCERPT);
     expect(extractFewShotExcerpt(undefined)).toBeUndefined();
-    const noFence = parseStyleSections(['## ⑬ 节选（few-shot）', '直接裸文本没有围栏。', ''].join('\n'))[0]!;
+    const noFence = parseStyleSections(
+      ['## ⑬ 节选（few-shot）', '直接裸文本没有围栏。', ''].join('\n'),
+    )[0]!;
     expect(extractFewShotExcerpt(noFence)).toBeUndefined();
-    const emptyFence = parseStyleSections(['## ⑬ 节选（few-shot）', '```text', '   ', '```', ''].join('\n'))[0]!;
+    const emptyFence = parseStyleSections(
+      ['## ⑬ 节选（few-shot）', '```text', '   ', '```', ''].join('\n'),
+    )[0]!;
     expect(extractFewShotExcerpt(emptyFence)).toBeUndefined();
   });
 });
@@ -364,7 +437,12 @@ function yamlSectionHeadings(): string[] {
 /** 按 A yaml 契约构造样例卡：全部节标题从 yaml 提取；② 只写标题（统计由系统注入）、
  * ⑬/⑭ fenced 块、其余节各一行内容（宁缺毋滥形态由其他 describe 覆盖，此处测全节形态）。 */
 function contractSampleCard(excerptText: string): string {
-  const parts: string[] = ['# 风格卡片', '', '> 本卡管「像谁」（正面画像）；llmlint 管「不像 AI」（负面清单）——两者互补。', ''];
+  const parts: string[] = [
+    '# 风格卡片',
+    '',
+    '> 本卡管「像谁」（正面画像）；llmlint 管「不像 AI」（负面清单）——两者互补。',
+    '',
+  ];
   for (const heading of yamlSectionHeadings()) {
     parts.push(`## ${heading}`);
     if (heading.startsWith('②')) continue; // 契约：分析者只写标题，统计块由系统机械注入。
@@ -382,24 +460,50 @@ function contractSampleCard(excerptText: string): string {
 }
 
 describe('A↔B 跨路接缝：yaml 契约样例卡 → 统计注入 → envelope → 落盘 → 消费编译', () => {
-  const SEAM_EXCERPT = '风从街口灌进来，他缩了缩脖子，没有回头。灯影在墙上晃了两晃，像有人跟在身后，其实没有。';
+  const SEAM_EXCERPT =
+    '风从街口灌进来，他缩了缩脖子，没有回头。灯影在墙上晃了两晃，像有人跟在身后，其实没有。';
   const SEAM_STATS = '- 字数（非空白字符）：951｜句长分布：短句（≤10字） 61.5%';
 
   it('seam 1：yaml 实文件提得出 14 节标题，B parseStyleSections 逐节全中（无未识别节）', () => {
     const headings = yamlSectionHeadings();
     // 提取面 sanity：14 条、编号 ①→⑭ 序与 yaml 第三步一致（漂移即红——这是接缝的事实源断言）。
     expect(headings).toEqual([
-      '① 声音画像', '② 机械统计', '③ 句法与文字节奏', '④ 叙事节奏', '⑤ 对话',
-      '⑥ 描写的取舍', '⑦ 意象与比喻思维', '⑧ 情绪手法', '⑨ 信息处理', '⑩ 人物呈现法',
-      '⑪ 期待管理', '⑫ 禁则', '⑬ 节选（few-shot）', '⑭ 原文附录',
+      '① 声音画像',
+      '② 机械统计',
+      '③ 句法与文字节奏',
+      '④ 叙事节奏',
+      '⑤ 对话',
+      '⑥ 描写的取舍',
+      '⑦ 意象与比喻思维',
+      '⑧ 情绪手法',
+      '⑨ 信息处理',
+      '⑩ 人物呈现法',
+      '⑪ 期待管理',
+      '⑫ 禁则',
+      '⑬ 节选（few-shot）',
+      '⑭ 原文附录',
     ]);
     const sections = parseStyleSections(contractSampleCard(SEAM_EXCERPT));
     expect(sections.map((s: StyleCardSection) => s.key)).toEqual([
-      'voice', 'stats', 'syntax', 'narrative', 'dialogue', 'description', 'imagery',
-      'emotion', 'info', 'character', 'expectation', 'prohibitions', 'excerpt', 'appendix',
+      'voice',
+      'stats',
+      'syntax',
+      'narrative',
+      'dialogue',
+      'description',
+      'imagery',
+      'emotion',
+      'info',
+      'character',
+      'expectation',
+      'prohibitions',
+      'excerpt',
+      'appendix',
     ]);
     // ⑬ fenced 节选提取逐字成功（seam 1 的 fenced 约定——yaml ```text 包裹 ↔ B extractFewShotExcerpt）。
-    expect(extractFewShotExcerpt(sections.find((s: StyleCardSection) => s.key === 'excerpt'))).toBe(SEAM_EXCERPT);
+    expect(extractFewShotExcerpt(sections.find((s: StyleCardSection) => s.key === 'excerpt'))).toBe(
+      SEAM_EXCERPT,
+    );
   });
 
   it('seam 1/2：brief 四节全中 + 无 few-shot；统计注入后的 ② 节仍解析为 stats 并进全量版', () => {

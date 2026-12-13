@@ -1,49 +1,102 @@
 /**
- * 「手艺」页（E10.2b W5，独立左导航页；design §3 mockup 定稿三视图）。
+ * 「全局知识与预设中心 / 手艺」页（Wave 10 Batch 10.2 全面升级，兼容 E10.2b 全部 4 视图）。
  *
- * 结构：工具栏（标题 + 四 tab：待阅队列/全部卡/废弃区/词表管理 + 刷新）/ 统计头（待审·
- * 已核·驳回·待并词目·分歧——card-list + term-list 客户端聚合，零额外 IPC）/ 过滤 chips
- * （材料 + tags——R10 人审侧标签面）/ 运行中材料条（相位 + 耗时——progress 事件驱动）/
- * 视图切换（卡详情/并排对比覆盖态优先；tab 内容态）。
+ * 布局纪律：外层 `.materials-page-host.closure-detail-host` 为 flex 行宿主，左侧主内容为
+ * `<PanelShell surface="chrome">`，右侧 `<DetailPane>` 与 `<PanelShell>` 严格同级（零嵌套 PanelShell）。
  *
- * 数据流（事件刷新三件套，spec/ui/state-management——craftSlice）：
- * - 读 = 五清单 mount 装载（loaded 旗去重）；
- * - 刷新 = craft:distill-progress 终态事件（150ms 聚合窗 + 可见面门控）+ 关→开 force
- *   补偿（App.tsx 接线 onCraftSurfacesVisibility）；
- * - 写 = card-patch/card-review/merge-review-resolve/term-approve/merge（slice 持久化
- *   + 成功回读）。
- *
- * 批量蒸馏入口（CR-2b-20——R9 批量队列的 UI 生产者）：材料池组件本地直调 listMaterials
- * （视图局部瞬态——mirror CraftMergeReviewView getCraftCard 先例，不扩 slice）∩ 台账过滤
- * （无行 = 未蒸馏 / failed 行 = 重试；done/pending/running 跳过）→ 目标清单交队列头按钮；
- * 入队走 slice runCraftDistill（相位/终态反馈 = 既有 progress 事件链）。
+ * 七大视图分区：
+ * - 官方指南与题材库（guides）：内置 34 篇 craft-kb + AI research/ + 用户覆写，双轨 allowAdult 过滤，
+ *   支持实时搜索、craft_type / 来源筛选、应用内 Markdown 预览、在线覆写保存、一键还原默认、置顶到当前书；
+ * - 写作方法论（skills）：9 份内置方法论技能（含 character-architect / world-system-architect 及 references/*.md）；
+ * - 跨书个人预设包（packs）：文风 / 护栏 / 节奏标尺 / 设定卡 / 系统表 / 拆书整包 / 反套话词库，支持筛选、详情、导出与删除；
+ * - 保留原有 E10.2b 四视图：待阅队列（queue）/ 全部卡（all）/ 废弃区（rejected）/ 词表管理（terms），
+ *   补齐实时搜索框与 Fluent v9「手动新建手艺卡」弹窗。
  */
-import { useCallback, useEffect, useState } from 'react';
-import type { CraftDistillSkipReason, MaterialSummary } from '@orison/shared-contracts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  resolveGenrePresetBundle,
+  type CraftDistillSkipReason,
+  type CraftKbDocSummary,
+  type CraftKbSkillSummary,
+  type MaterialSummary,
+  type PresetHubPackRecord,
+} from '@closure/shared-contracts';
+import type { ExpertProfileCatalogItem } from '@closure/shared-contracts/renderer';
+import {
+  Badge,
+  Button,
+  FluentIcon,
+  Input,
+  Tab,
+  TabList,
+  Tooltip,
+} from '../../shared/components/fluent';
+import { DetailPane, createDetailPaneStore } from '../../shared/components/detail-pane';
+import {
+  PanelBody,
+  PanelEmpty,
+  PanelError,
+  PanelHeader,
+  PanelLoading,
+  PanelShell,
+  PanelToolbar,
+} from '../../shared/components/panel';
+import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
-import { Tooltip } from '../../shared/components/Tooltip';
 import { listMaterials } from '../../shared/api/materials';
+import { presetHubApi } from '../../shared/api/presetHubApi';
 import type { CraftTab } from '../../shared/store/craftSlice';
+import { craftPhaseLabelKey, craftStats, filterCraftCards, formatElapsedMs } from './craftView';
 import {
-  craftPhaseLabelKey,
-  craftStats,
-  filterCraftCards,
-  formatElapsedMs,
-} from './craftView';
+  consumeCraftHubTab,
+  extractPinnedCraftGuideIds,
+  MAX_PINNED_CRAFT_GUIDES,
+  migrateLegacyPinnedCraftGuides,
+  normalizeProjectKey,
+  readLegacyPinnedCraftGuides,
+  resolveUiAllowAdult,
+  subscribeCraftHubTab,
+  togglePinnedCraftGuide,
+  type CraftHubExtraTab,
+} from './craftHubNavigation';
 import { CraftQueueView } from './CraftQueueView';
 import { CraftCardRow } from './CraftCardRow';
 import { CraftCardDetail } from './CraftCardDetail';
 import { CraftMergeReviewView } from './CraftMergeReviewView';
 import { CraftTermsView } from './CraftTermsView';
+import { CraftGuidesView, craftDocTypeLabel } from './CraftGuidesView';
+import { CraftGuideDetail } from './CraftGuideDetail';
+import { CraftSkillsView } from './CraftSkillsView';
+import { CraftSkillDetail } from './CraftSkillDetail';
+import { CraftPacksView } from './CraftPacksView';
+import { CraftPackDetail } from './CraftPackDetail';
+import { NewCraftCardDialog } from './NewCraftCardDialog';
+import { LearnSkillDialog } from './LearnSkillDialog';
+import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 
-const CRAFT_TABS: ReadonlyArray<{ id: CraftTab; labelKey: string }> = [
+type AnyCraftPageTab = CraftTab | CraftHubExtraTab;
+
+const CRAFT_ALL_TABS: ReadonlyArray<{ id: AnyCraftPageTab; labelKey: string }> = [
+  { id: 'guides', labelKey: 'craft.tabs.guides' },
+  { id: 'skills', labelKey: 'craft.tabs.skills' },
+  { id: 'packs', labelKey: 'craft.tabs.packs' },
   { id: 'queue', labelKey: 'craft.tabs.queue' },
   { id: 'all', labelKey: 'craft.tabs.all' },
   { id: 'rejected', labelKey: 'craft.tabs.rejected' },
   { id: 'terms', labelKey: 'craft.tabs.terms' },
 ];
+
+function isHubExtraTab(tab: string): tab is CraftHubExtraTab {
+  return tab === 'guides' || tab === 'skills' || tab === 'packs';
+}
+
+export const craftDetailPaneStore = createDetailPaneStore({
+  tabs: ['detail'] as const,
+  defaultTab: 'detail',
+  width: { default: 500, min: 360, max: 760 },
+});
 
 export function CraftPage() {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
@@ -57,15 +110,19 @@ export function CraftPage() {
   const cards = useAppStore((s) => s.craftCards);
   const cardsLoading = useAppStore((s) => s.craftCardsLoading);
   const cardsError = useAppStore((s) => s.craftCardsError);
+  const cardsLoaded = useAppStore((s) => s.craftCardsLoaded);
   const terms = useAppStore((s) => s.craftTerms);
   const mergeReviews = useAppStore((s) => s.craftMergeReviews);
   const materialNames = useAppStore((s) => s.craftMaterialNames);
   const progress = useAppStore((s) => s.craftDistillProgress);
   const ledgers = useAppStore((s) => s.craftDistillLedgers);
+  const ledgersLoaded = useAppStore((s) => s.craftDistillLedgersLoaded);
   const cardDetailId = useAppStore((s) => s.craftCardDetailId);
   const activeReviewId = useAppStore((s) => s.craftActiveReviewId);
   const loadCraftCard = useAppStore((s) => s.loadCraftCard);
+  const clearCraftCard = useAppStore((s) => s.clearCraftCard);
   const openCraftMergeReview = useAppStore((s) => s.openCraftMergeReview);
+  const closeCraftMergeReview = useAppStore((s) => s.closeCraftMergeReview);
   const loadCraftCards = useAppStore((s) => s.loadCraftCards);
   const loadCraftTerms = useAppStore((s) => s.loadCraftTerms);
   const loadCraftMergeReviews = useAppStore((s) => s.loadCraftMergeReviews);
@@ -73,50 +130,303 @@ export function CraftPage() {
   const loadCraftMaterialNames = useAppStore((s) => s.loadCraftMaterialNames);
   const runCraftDistill = useAppStore((s) => s.runCraftDistill);
   const currentProject = useAppStore((s) => s.currentProject);
+  const creativeFields = useAppStore((s) => s.creativeFields);
+  const updateField = useAppStore((s) => s.updateField);
+  const projectDocumentHydrated = useAppStore((s) => s.projectDocumentHydrated);
+  const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
+  const loadProjectWritingRulesConfig = useAppStore((s) => s.loadProjectWritingRulesConfig);
   const showToast = useToastStore((s) => s.showToast);
+  const detailPane = craftDetailPaneStore.useState();
 
-  // 初装装载（loaded 旗去重归 slice；关→开 force 补偿归 App visibility 接线）。
+  const [hubTab, setHubTab] = useState<CraftHubExtraTab | null>(() => consumeCraftHubTab());
+  const [cardSearchQuery, setCardSearchQuery] = useState('');
+  const [newCardDialogOpen, setNewCardDialogOpen] = useState(false);
+  const [learnDialogOpen, setLearnDialogOpen] = useState(false);
+  const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
+
+  // ── Hub 资产本地状态（guides / skills / experts / packs）──
+  const [guides, setGuides] = useState<CraftKbDocSummary[]>([]);
+  const [guidesLoading, setGuidesLoading] = useState(false);
+  const [guidesError, setGuidesError] = useState<string | null>(null);
+  const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
+
+  const [skills, setSkills] = useState<CraftKbSkillSummary[]>([]);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
+
+  const [expertProfiles, setExpertProfiles] = useState<ExpertProfileCatalogItem[]>([]);
+  const [expertsLoading, setExpertsLoading] = useState(false);
+  const [expertsError, setExpertsError] = useState<string | null>(null);
+
+  const [packs, setPacks] = useState<PresetHubPackRecord[]>([]);
+  const [packsLoading, setPacksLoading] = useState(false);
+  const [packsError, setPacksError] = useState<string | null>(null);
+  const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
+
+  const [pinRevision, setPinRevision] = useState(0);
+  const migratedPinProjectRef = useRef<string | null>(null);
+
+  // 订阅跨页直达 Tab 意图（如设置页「知识库索引」一键跳转）。
+  useEffect(() => {
+    const requested = consumeCraftHubTab();
+    if (requested !== null) setHubTab(requested);
+    return subscribeCraftHubTab((nextTab) => {
+      setHubTab(consumeCraftHubTab() ?? nextTab);
+    });
+  }, []);
+
+  // 外部（材料页/拆书页）触发 openCraftForMaterial 或 setCraftTab 时切回对应手艺卡 Tab。
+  const prevCraftTabRef = useRef(craftTab);
+  const prevMaterialFilterRef = useRef(materialFilter);
+  useEffect(() => {
+    if (
+      prevCraftTabRef.current !== craftTab ||
+      (materialFilter !== null && prevMaterialFilterRef.current !== materialFilter)
+    ) {
+      setHubTab(null);
+    }
+    prevCraftTabRef.current = craftTab;
+    prevMaterialFilterRef.current = materialFilter;
+  }, [craftTab, materialFilter]);
+
+  const projectPath = currentProject?.path ?? null;
+  const pinnedDocIds = useMemo(() => {
+    void pinRevision;
+    if (!projectPath) return [];
+    const persisted = extractPinnedCraftGuideIds(creativeFields);
+    if (persisted !== undefined) return persisted;
+    return readLegacyPinnedCraftGuides(projectPath);
+  }, [creativeFields, pinRevision, projectPath]);
+
+  useEffect(() => {
+    if (projectPath && typeof loadProjectWritingRulesConfig === 'function') {
+      void loadProjectWritingRulesConfig(projectPath);
+    }
+  }, [projectPath, loadProjectWritingRulesConfig]);
+
+  // Wave 19C: one-time migration of legacy localStorage pins into creative_preferences.pinnedCraftGuideIds.
+  useEffect(() => {
+    if (!projectPath || !projectDocumentHydrated || isSandboxShowcase) return;
+    const normKey = normalizeProjectKey(projectPath);
+    if (!normKey || migratedPinProjectRef.current === normKey) return;
+    migratedPinProjectRef.current = normKey;
+    const migrated = migrateLegacyPinnedCraftGuides(projectPath, {
+      creativeFields,
+      updateField,
+    });
+    if (migrated !== null) {
+      setPinRevision((n) => n + 1);
+    }
+  }, [creativeFields, isSandboxShowcase, projectDocumentHydrated, projectPath, updateField]);
+
+  const allowAdult = useMemo(
+    () => resolveUiAllowAdult(currentProject, projectWritingRulesByPath),
+    [currentProject, projectWritingRulesByPath],
+  );
+
+  const projectGenreTags = useMemo<string[]>(() => {
+    const brief = creativeFields?.creative_brief as { genre_tags?: unknown } | undefined;
+    if (!Array.isArray(brief?.genre_tags)) return [];
+    return brief.genre_tags.filter(
+      (g): g is string => typeof g === 'string' && g.trim().length > 0,
+    );
+  }, [creativeFields]);
+
+  const recommendedDocIds = useMemo(() => {
+    if (projectGenreTags.length === 0) return new Set<string>();
+    try {
+      const bundle = resolveGenrePresetBundle(projectGenreTags, allowAdult);
+      return new Set<string>(bundle.playbookIds);
+    } catch {
+      return new Set<string>();
+    }
+  }, [projectGenreTags, allowAdult]);
+
+  const mountedRef = useRef(true);
+  const guidesReqSeqRef = useRef(0);
+  const skillsReqSeqRef = useRef(0);
+  const expertsReqSeqRef = useRef(0);
+  const packsReqSeqRef = useRef(0);
+  const batchPoolReqSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      guidesReqSeqRef.current += 1;
+      skillsReqSeqRef.current += 1;
+      expertsReqSeqRef.current += 1;
+      packsReqSeqRef.current += 1;
+      batchPoolReqSeqRef.current += 1;
+    };
+  }, []);
+
+  const loadGuides = useCallback(async () => {
+    const reqSeq = ++guidesReqSeqRef.current;
+    setGuidesLoading(true);
+    setGuidesError(null);
+    try {
+      const res = await presetHubApi.listDocs({ allowAdult, locale: resolvedLocale });
+      if (!mountedRef.current || guidesReqSeqRef.current !== reqSeq) return;
+      // 客户端双轨防御兜底：全龄模式下绝不展示 adult_only 文档
+      const safeDocs = allowAdult
+        ? res.docs
+        : res.docs.filter((doc) => doc.ratingScope === 'general');
+      setGuides(safeDocs);
+    } catch (err) {
+      if (!mountedRef.current || guidesReqSeqRef.current !== reqSeq) return;
+      setGuidesError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mountedRef.current && guidesReqSeqRef.current === reqSeq) {
+        setGuidesLoading(false);
+      }
+    }
+  }, [allowAdult, resolvedLocale]);
+
+  const loadSkills = useCallback(async () => {
+    const reqSeq = ++skillsReqSeqRef.current;
+    setSkillsLoading(true);
+    setSkillsError(null);
+    try {
+      const res = await presetHubApi.listSkills();
+      if (!mountedRef.current || skillsReqSeqRef.current !== reqSeq) return;
+      setSkills(res.skills);
+    } catch (err) {
+      if (!mountedRef.current || skillsReqSeqRef.current !== reqSeq) return;
+      setSkillsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mountedRef.current && skillsReqSeqRef.current === reqSeq) {
+        setSkillsLoading(false);
+      }
+    }
+  }, []);
+
+  const loadExpertProfiles = useCallback(async () => {
+    const reqSeq = ++expertsReqSeqRef.current;
+    const listFn = window.closureDesktop?.deepInquiry?.listExpertProfiles;
+    if (typeof listFn !== 'function') {
+      setExpertProfiles([]);
+      setExpertsError(null);
+      setExpertsLoading(false);
+      return;
+    }
+    setExpertsLoading(true);
+    setExpertsError(null);
+    try {
+      const res = await listFn({
+        ...(projectPath ? { projectPath } : {}),
+        includeBlocked: true,
+      });
+      if (!mountedRef.current || expertsReqSeqRef.current !== reqSeq) return;
+      if (res?.ok === false) {
+        setExpertProfiles([]);
+        setExpertsError(res.error ?? 'list-expert-profiles-failed');
+      } else {
+        setExpertProfiles(Array.isArray(res?.profiles) ? res.profiles : []);
+      }
+    } catch (err) {
+      if (!mountedRef.current || expertsReqSeqRef.current !== reqSeq) return;
+      setExpertsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mountedRef.current && expertsReqSeqRef.current === reqSeq) {
+        setExpertsLoading(false);
+      }
+    }
+  }, [projectPath]);
+
+  const loadPacks = useCallback(async () => {
+    const reqSeq = ++packsReqSeqRef.current;
+    setPacksLoading(true);
+    setPacksError(null);
+    try {
+      const res = await presetHubApi.listPacks({ allowAdult });
+      if (!mountedRef.current || packsReqSeqRef.current !== reqSeq) return;
+      const safePacks = allowAdult
+        ? res.packs
+        : res.packs.filter((p) => p.ratingScope === 'general');
+      setPacks(safePacks);
+    } catch (err) {
+      if (!mountedRef.current || packsReqSeqRef.current !== reqSeq) return;
+      setPacksError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mountedRef.current && packsReqSeqRef.current === reqSeq) {
+        setPacksLoading(false);
+      }
+    }
+  }, [allowAdult]);
+
+  // 初装装载 E10.2b 清单与全局知识库资产（切项目时按 projectId 刷新项目材料名缓存）。
   useEffect(() => {
     void loadCraftCards(false);
     void loadCraftTerms(false);
     void loadCraftMergeReviews(false);
     void loadCraftDistillLedgers(false);
     void loadCraftMaterialNames(false);
-  }, [loadCraftCards, loadCraftTerms, loadCraftMergeReviews, loadCraftDistillLedgers, loadCraftMaterialNames]);
+  }, [
+    loadCraftCards,
+    loadCraftTerms,
+    loadCraftMergeReviews,
+    loadCraftDistillLedgers,
+    loadCraftMaterialNames,
+    currentProject?.projectId,
+  ]);
 
-  // 批量蒸馏材料池（CR-2b-20——组件本地瞬态直调，mirror CraftMergeReviewView 先例）：
-  // 两车道清单合并取「材料就绪」（ready/low-confidence——pending/failed 材料不可蒸，
-  // not-ready 契约客户端面）；失败静默置空（按钮置灰不谎报）。刷新钮一并重载。
+  useEffect(() => {
+    void loadGuides();
+    void loadSkills();
+    void loadExpertProfiles();
+    void loadPacks();
+  }, [loadGuides, loadSkills, loadExpertProfiles, loadPacks]);
+
+  // 切回全龄项目时清理可能指向 adult_only 指南的选中详情。
+  useEffect(() => {
+    if (!allowAdult && selectedGuideId !== null) {
+      const hit = guides.find((g) => g.id === selectedGuideId);
+      if (hit && hit.ratingScope !== 'general') {
+        setSelectedGuideId(null);
+      }
+    }
+  }, [allowAdult, guides, selectedGuideId]);
+
+  // 批量蒸馏材料池（保留原有 CR-2b-20 / F8 CR-6 行为）。
   const [batchPool, setBatchPool] = useState<MaterialSummary[] | null>(null);
+  const [batchPoolKnown, setBatchPoolKnown] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const projectId = currentProject?.projectId ?? null;
   const loadBatchPool = useCallback(async () => {
+    const reqSeq = ++batchPoolReqSeqRef.current;
+    setBatchPoolKnown(false);
     try {
       const rows = await listMaterials({ scope: 'global' });
+      if (!mountedRef.current || batchPoolReqSeqRef.current !== reqSeq) return;
       const merged = [...rows];
       if (projectId !== null) {
         const projectRows = await listMaterials({ scope: 'project', projectId });
+        if (!mountedRef.current || batchPoolReqSeqRef.current !== reqSeq) return;
         merged.push(...projectRows);
       }
-      // 两车道合并且按 materialId 去重（车道互斥是契约事实——Map 防御性归一）。
       const byId = new Map<string, MaterialSummary>();
       for (const m of merged) byId.set(m.materialId, m);
       setBatchPool(
         [...byId.values()].filter((m) => m.status === 'ready' || m.status === 'low-confidence'),
       );
+      setBatchPoolKnown(true);
     } catch {
+      if (!mountedRef.current || batchPoolReqSeqRef.current !== reqSeq) return;
       setBatchPool([]);
+      setBatchPoolKnown(false);
     }
   }, [projectId]);
   useEffect(() => {
     void loadBatchPool();
   }, [loadBatchPool]);
 
-  /** 批量目标 = 池内「未蒸馏（无台账行）/ 蒸馏失败（failed 行 = 重试）」材料（CR-2b-20）。 */
   const batchTargets = (batchPool ?? []).flatMap((m) => {
     const ledger = ledgers.find((l) => l.materialId === m.materialId);
     return ledger === undefined || ledger.status === 'failed' ? [m.materialId] : [];
   });
+  const batchKnown = batchPoolKnown && cardsLoaded && ledgersLoaded;
 
   const handleBatchDistill = async () => {
     if (batchBusy || batchTargets.length === 0) return;
@@ -125,17 +435,25 @@ export function CraftPage() {
       const result = await runCraftDistill(batchTargets);
       if (result.ok) {
         if (result.queued.length > 0) {
-          showToast(t('craft.distill.batchQueuedToast', { count: result.queued.length }), 'success');
+          showToast(
+            t('craft.distill.batchQueuedToast', { count: result.queued.length }),
+            'success',
+          );
         }
         for (const skip of result.skipped) {
           showToast(t(`craft.distill.skip.${skip.reason as CraftDistillSkipReason}`), 'warning');
         }
       } else {
-        showToast(t('craft.distill.failedToast', { message: result.message ?? result.error }), 'error');
+        showToast(
+          t('craft.distill.failedToast', { message: result.message ?? result.error }),
+          'error',
+        );
       }
     } catch (err) {
       showToast(
-        t('craft.distill.failedToast', { message: err instanceof Error ? err.message : String(err) }),
+        t('craft.distill.failedToast', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         'error',
       );
     } finally {
@@ -143,12 +461,61 @@ export function CraftPage() {
     }
   };
 
+  const userManualCards = useMemo(
+    () => guides.filter((g) => g.source === 'user_overlay'),
+    [guides],
+  );
+
   const stats = craftStats(cards, terms);
-  const filter = { tags: tagFilter, materialId: materialFilter ?? undefined };
+  // 仅保留非零行动待办（待审 / 待并词目 / 分歧），常态隐藏全 0 统计墙与已完成计数。
+  const actionableStats = [
+    stats.pending > 0
+      ? {
+          key: 'pending',
+          color: 'warning' as const,
+          labelKey: 'craft.stats.pending',
+          count: stats.pending,
+        }
+      : null,
+    stats.pendingTerms > 0
+      ? {
+          key: 'pendingTerms',
+          color: 'informative' as const,
+          labelKey: 'craft.stats.pendingTerms',
+          count: stats.pendingTerms,
+        }
+      : null,
+    stats.dispute > 0
+      ? {
+          key: 'dispute',
+          color: 'danger' as const,
+          labelKey: 'craft.stats.dispute',
+          count: stats.dispute,
+        }
+      : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
+  const renderStatLabel = (labelKey: string, count: number) => {
+    const marker = '__METRIC__';
+    const raw = t(labelKey, { count: marker });
+    const idx = raw.indexOf(marker);
+    if (idx < 0) return t(labelKey, { count });
+    return (
+      <>
+        {raw.slice(0, idx)}
+        <AnimatedMetric value={count} format={{ useGrouping: false }} />
+        {raw.slice(idx + marker.length)}
+      </>
+    );
+  };
+  const activeTab: AnyCraftPageTab = hubTab ?? craftTab;
+  const filter = {
+    tags: tagFilter,
+    materialId: materialFilter ?? undefined,
+    query: cardSearchQuery,
+  };
   const runningEntries = Object.values(progress).filter(
     (e) => e.status === 'running' || e.status === 'pending',
   );
-  // 台账兜底：progress 图缺事件的运行中材料（事件可丢）也上运行条（elapsed 未知显 0）。
   for (const ledger of ledgers) {
     if (
       (ledger.status === 'running' || ledger.status === 'pending') &&
@@ -164,12 +531,207 @@ export function CraftPage() {
     }
   }
 
+  const clearHubSelections = useCallback(() => {
+    setSelectedGuideId(null);
+    setSelectedSkillId(null);
+    setSelectedPackId(null);
+  }, []);
+
+  const handleSelectTab = (next: AnyCraftPageTab) => {
+    if (isHubExtraTab(next)) {
+      setHubTab(next);
+      clearCraftCard();
+      closeCraftMergeReview();
+      if (next !== 'guides') setSelectedGuideId(null);
+      if (next !== 'skills') setSelectedSkillId(null);
+      if (next !== 'packs') setSelectedPackId(null);
+    } else {
+      setHubTab(null);
+      clearHubSelections();
+      setCraftTab(next);
+    }
+  };
+
   const openCard = (cardId: string) => {
+    clearHubSelections();
     void loadCraftCard(cardId, false);
   };
 
+  const openMergeReview = (reviewId: string) => {
+    clearHubSelections();
+    openCraftMergeReview(reviewId);
+  };
+
+  const handleSelectGuide = (docId: string) => {
+    clearCraftCard();
+    closeCraftMergeReview();
+    setSelectedSkillId(null);
+    setSelectedPackId(null);
+    setSelectedGuideId(docId);
+  };
+
+  const handleSelectSkill = (skillId: string) => {
+    clearCraftCard();
+    closeCraftMergeReview();
+    setSelectedGuideId(null);
+    setSelectedPackId(null);
+    setSelectedSkillId(skillId);
+  };
+
+  const handleSelectPack = (packId: string) => {
+    clearCraftCard();
+    closeCraftMergeReview();
+    setSelectedGuideId(null);
+    setSelectedSkillId(null);
+    setSelectedPackId(packId);
+  };
+
+  const handleTogglePinGuide = (docId: string) => {
+    if (!currentProject?.path) {
+      showToast(t('craft.hub.guides.pinNeedsProject'), 'warning');
+      return;
+    }
+    if (isSandboxShowcase) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
+    const { pinned, limitReached } = togglePinnedCraftGuide(currentProject.path, docId, {
+      creativeFields,
+      updateField,
+    });
+    if (limitReached) {
+      showToast(t('craft.hub.guides.pinLimitReached', { max: MAX_PINNED_CRAFT_GUIDES }), 'warning');
+      return;
+    }
+    setPinRevision((n) => n + 1);
+    showToast(
+      pinned
+        ? t('craft.hub.guides.pinnedToast', { project: currentProject.name })
+        : t('craft.hub.guides.unpinnedToast', { project: currentProject.name }),
+      'success',
+    );
+  };
+
+  const selectedGuide = useMemo(
+    () =>
+      selectedGuideId !== null ? (guides.find((g) => g.id === selectedGuideId) ?? null) : null,
+    [guides, selectedGuideId],
+  );
+  const selectedSkill = useMemo(
+    () =>
+      selectedSkillId !== null ? (skills.find((s) => s.skillId === selectedSkillId) ?? null) : null,
+    [skills, selectedSkillId],
+  );
+  const selectedPack = useMemo(
+    () =>
+      selectedPackId !== null ? (packs.find((p) => p.packId === selectedPackId) ?? null) : null,
+    [packs, selectedPackId],
+  );
+
+  const closeActiveDetail = () => {
+    if (cardDetailId !== null) clearCraftCard();
+    else if (activeReviewId !== null) closeCraftMergeReview();
+    else clearHubSelections();
+  };
+
+  const detailMeta = (() => {
+    if (cardDetailId !== null) {
+      return {
+        open: true,
+        label: t('craft.detail.label'),
+        title: t('craft.detail.label'),
+        anchor: `card:${cardDetailId}`,
+      };
+    }
+    if (activeReviewId !== null) {
+      return {
+        open: true,
+        label: t('craft.merge.title'),
+        title: t('craft.merge.title'),
+        anchor: `merge:${activeReviewId}`,
+      };
+    }
+    if (selectedGuideId !== null) {
+      return {
+        open: true,
+        label: t('craft.hub.guides.detailLabel'),
+        title: selectedGuide?.title ?? t('craft.hub.guides.detailLabel'),
+        anchor: `guide:${selectedGuideId}`,
+      };
+    }
+    if (selectedSkillId !== null) {
+      return {
+        open: true,
+        label: t('craft.hub.skills.detailLabel'),
+        title: selectedSkill?.name ?? t('craft.hub.skills.detailLabel'),
+        anchor: `skill:${selectedSkillId}`,
+      };
+    }
+    if (selectedPack !== null) {
+      return {
+        open: true,
+        label: t('craft.hub.packs.detailLabel'),
+        title: selectedPack.name,
+        anchor: `pack:${selectedPack.packId}`,
+      };
+    }
+    return { open: false, label: '', title: '', anchor: '' };
+  })();
+
+  const isLegacyCardTab = !isHubExtraTab(activeTab);
+
   const renderTab = () => {
-    switch (craftTab) {
+    switch (activeTab) {
+      case 'guides':
+        return (
+          <CraftGuidesView
+            docs={guides}
+            loading={guidesLoading}
+            error={guidesError}
+            selectedDocId={selectedGuideId}
+            pinnedDocIds={pinnedDocIds}
+            recommendedDocIds={recommendedDocIds}
+            hasProject={currentProject !== null}
+            onSelectDoc={handleSelectGuide}
+            onTogglePin={handleTogglePinGuide}
+            onRetry={() => {
+              void loadGuides();
+            }}
+          />
+        );
+      case 'skills':
+        return (
+          <CraftSkillsView
+            skills={skills}
+            loading={skillsLoading}
+            error={skillsError}
+            selectedSkillId={selectedSkillId}
+            onSelectSkill={handleSelectSkill}
+            onRetry={() => {
+              void loadSkills();
+            }}
+            expertProfiles={expertProfiles}
+            expertsLoading={expertsLoading}
+            expertsError={expertsError}
+            onRetryExperts={() => {
+              void loadExpertProfiles();
+            }}
+            onOpenLearnDialog={() => setLearnDialogOpen(true)}
+          />
+        );
+      case 'packs':
+        return (
+          <CraftPacksView
+            packs={packs}
+            loading={packsLoading}
+            error={packsError}
+            selectedPackId={selectedPackId}
+            onSelectPack={handleSelectPack}
+            onRetry={() => {
+              void loadPacks();
+            }}
+          />
+        );
       case 'queue':
         return (
           <CraftQueueView
@@ -180,106 +742,323 @@ export function CraftPage() {
             progress={progress}
             tagFilter={tagFilter}
             materialFilter={materialFilter}
+            searchQuery={cardSearchQuery}
+            selectedCardId={cardDetailId}
+            selectedReviewId={activeReviewId}
             onOpenCard={openCard}
-            onOpenReview={openCraftMergeReview}
+            onOpenReview={openMergeReview}
             onToggleTag={toggleCraftTagFilter}
             batchTargets={batchTargets}
-            batchBusy={batchBusy}
-            onBatchDistill={() => { void handleBatchDistill(); }}
+            batchPoolKnown={batchPoolKnown}
+            batchListsKnown={cardsLoaded && ledgersLoaded}
+            distillRunningCount={runningEntries.length}
           />
         );
       case 'all':
       case 'rejected': {
-        // 全部卡 / 废弃区共用行渲染（rejected 含驳回理由 tooltip + 救回入口在详情视图）。
-        const status = craftTab === 'rejected' ? ('rejected' as const) : undefined;
-        const rows = filterCraftCards(cards, { ...filter, ...(status !== undefined ? { status } : {}) });
+        const status = activeTab === 'rejected' ? ('rejected' as const) : undefined;
+        const rows = filterCraftCards(cards, {
+          ...filter,
+          ...(status !== undefined ? { status } : {}),
+        });
+        const q = cardSearchQuery.trim().toLowerCase();
+        // BUG-W9B-P2-05：手动新建的手艺卡保存到全局 user_overlay，同步在「全部卡」中展示并计入总数，
+        // 避免点击「新建手艺卡」保存后「全部卡」仍显 0 让作者误以为保存失败。
+        const manualRows =
+          activeTab === 'all' && materialFilter === null
+            ? userManualCards.filter((doc) => {
+                if (tagFilter.length > 0 && !tagFilter.every((tg) => doc.tags.includes(tg))) {
+                  return false;
+                }
+                if (!q) return true;
+                return (
+                  doc.title.toLowerCase().includes(q) ||
+                  (doc.summary?.toLowerCase().includes(q) ?? false) ||
+                  doc.tags.some((tg) => tg.toLowerCase().includes(q))
+                );
+              })
+            : [];
+        const totalVisibleRows = rows.length + manualRows.length;
+        const listStateKey =
+          cardsError !== null
+            ? 'error'
+            : cardsLoading && totalVisibleRows === 0
+              ? 'loading'
+              : totalVisibleRows === 0
+                ? 'empty'
+                : 'ready';
         return (
-          <div className="materials-listwrap">
+          <PanelBody flush fadeEdges={false} className="materials-listwrap" stateKey={listStateKey}>
             {cardsError !== null && (
-              <div className="materials-empty materials-empty--error" data-craft-empty="error">
-                {t('craft.list.error', { message: cardsError })}
-              </div>
-            )}
-            {cardsLoading && rows.length === 0 && <div className="materials-empty">{t('craft.list.loading')}</div>}
-            {!cardsLoading && cardsError === null && rows.length === 0 && (
-              <div className="materials-empty" data-craft-empty={craftTab}>
-                {t(craftTab === 'rejected' ? 'craft.rejected.empty' : 'craft.list.empty')}
-              </div>
-            )}
-            {rows.map((card) => (
-              <CraftCardRow
-                key={card.cardId}
-                card={card}
-                terms={terms}
-                tagFilter={tagFilter}
-                onOpen={() => openCard(card.cardId)}
-                onToggleTag={toggleCraftTagFilter}
+              <PanelError
+                className="materials-state"
+                data-craft-empty="error"
+                title={t('craft.list.error', { message: cardsError })}
               />
-            ))}
-          </div>
+            )}
+            {cardsLoading && totalVisibleRows === 0 && (
+              <PanelLoading
+                className="materials-state"
+                rows={4}
+                twoLine
+                label={t('craft.list.loading')}
+              />
+            )}
+            {!cardsLoading && cardsError === null && totalVisibleRows === 0 && (
+              <PanelEmpty
+                className="materials-state"
+                data-craft-empty={activeTab}
+                iconName={activeTab === 'rejected' ? 'delete' : 'library'}
+                decorated={
+                  activeTab === 'all' &&
+                  cards.length === 0 &&
+                  userManualCards.length === 0 &&
+                  cardSearchQuery.trim() === ''
+                }
+                title={
+                  cardSearchQuery.trim().length > 0
+                    ? t('craft.list.searchEmpty')
+                    : t(activeTab === 'rejected' ? 'craft.rejected.empty' : 'craft.list.empty')
+                }
+                actions={
+                  activeTab === 'all' && cardSearchQuery.trim() === '' ? (
+                    <Button
+                      type="button"
+                      size="small"
+                      appearance="primary"
+                      icon={<FluentIcon name="add" />}
+                      onClick={() => setNewCardDialogOpen(true)}
+                    >
+                      {t('craft.action.newCard')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
+            {totalVisibleRows > 0 && (
+              <div className="materials-list">
+                {manualRows.map((doc) => (
+                  <div
+                    key={`manual:${doc.id}`}
+                    role="button"
+                    tabIndex={0}
+                    className={`materials-row craft-row${selectedGuideId === doc.id ? ' is-selected' : ''}`}
+                    data-craft-manual-card={doc.id}
+                    onClick={() => handleSelectGuide(doc.id)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectGuide(doc.id);
+                      }
+                    }}
+                  >
+                    <div className="materials-cell materials-cell--title">
+                      <span className="materials-name">{doc.title}</span>
+                      {doc.summary && <span className="materials-preview">{doc.summary}</span>}
+                    </div>
+                    <div className="materials-cell">
+                      <span className="materials-badge materials-badge--ok">
+                        {t('craft.hub.source.user_overlay')}
+                      </span>
+                    </div>
+                    <div className="materials-cell">
+                      <span className="materials-badge">{craftDocTypeLabel(doc.craftType, t)}</span>
+                    </div>
+                    <div className="materials-cell materials-cell--tags">
+                      {doc.tags.map((tg) => (
+                        <Button
+                          key={tg}
+                          type="button"
+                          size="small"
+                          appearance="subtle"
+                          className={`materials-chip materials-crafttag${tagFilter.includes(tg) ? ' is-active' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCraftTagFilter(tg);
+                          }}
+                        >
+                          #{tg}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {rows.map((card) => (
+                  <CraftCardRow
+                    key={card.cardId}
+                    card={card}
+                    terms={terms}
+                    tagFilter={tagFilter}
+                    selected={cardDetailId === card.cardId}
+                    onOpen={() => openCard(card.cardId)}
+                    onToggleTag={toggleCraftTagFilter}
+                  />
+                ))}
+              </div>
+            )}
+          </PanelBody>
         );
       }
       case 'terms':
-        return <CraftTermsView />;
+        return <CraftTermsView searchQuery={cardSearchQuery} />;
     }
   };
 
+  const headerCount = (() => {
+    if (activeTab === 'guides') return guides.length;
+    if (activeTab === 'skills') {
+      return skills.filter((s) => !/^(?:search-boost-|internal-|debug-)/i.test(s.skillId)).length;
+    }
+    if (activeTab === 'packs') return packs.length;
+    if (activeTab === 'all') {
+      return cardsLoaded || userManualCards.length > 0
+        ? cards.length + userManualCards.length
+        : undefined;
+    }
+    return cardsLoaded ? cards.length : undefined;
+  })();
+
   return (
-    <div className="materials-page" data-craft-page="true">
-      {/* 覆盖态优先：卡详情 / 并排对比（back 落回 tab 内容态）。 */}
-      {cardDetailId !== null ? (
-        <CraftCardDetail cardId={cardDetailId} />
-      ) : activeReviewId !== null ? (
-        <CraftMergeReviewView reviewId={activeReviewId} />
-      ) : (
-        <>
-          <div className="materials-toolbar">
-            <h2 className="materials-title">{t('craft.title')}</h2>
-            <div className="materials-scopetabs" role="tablist">
-              {CRAFT_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={craftTab === tab.id}
-                  className={`materials-scopetab${craftTab === tab.id ? ' is-active' : ''}`}
-                  onClick={() => setCraftTab(tab.id)}
-                  data-craft-tab={tab.id}
+    <div className="materials-page-host closure-detail-host" data-craft-page="true">
+      <PanelShell
+        as="div"
+        surface="chrome"
+        className="materials-page materials-page--shell craft-page"
+      >
+        <PanelHeader
+          className="materials-header craft-header"
+          title={t('craft.title')}
+          count={headerCount}
+          extra={
+            <>
+              <Button
+                type="button"
+                appearance="secondary"
+                size="small"
+                icon={<FluentIcon name="add" />}
+                onClick={() => setNewCardDialogOpen(true)}
+                data-craft-action="new-card"
+              >
+                {t('craft.action.newCard')}
+              </Button>
+              {isLegacyCardTab && (
+                <Tooltip
+                  label={
+                    !batchKnown
+                      ? t('craft.distill.batchPoolUnknown')
+                      : batchTargets.length === 0
+                        ? t('craft.distill.batchEmpty')
+                        : t('craft.distill.batchRunHint', { count: batchTargets.length })
+                  }
+                  placement="top"
                 >
-                  {t(tab.labelKey)}
-                </button>
+                  <Button
+                    type="button"
+                    appearance="primary"
+                    size="small"
+                    icon={<FluentIcon name="dataUsage" />}
+                    disabled={batchBusy || !batchKnown || batchTargets.length === 0}
+                    onClick={() => {
+                      void handleBatchDistill();
+                    }}
+                    data-craft-action="batch-distill"
+                  >
+                    {t('craft.distill.batchRun')}
+                  </Button>
+                </Tooltip>
+              )}
+              <Tooltip label={t('craft.action.refresh')} placement="top">
+                <Button
+                  type="button"
+                  appearance="subtle"
+                  size="small"
+                  icon={<FluentIcon name="refresh" />}
+                  className="materials-iconbtn"
+                  aria-label={t('craft.action.refresh')}
+                  onClick={() => {
+                    void loadCraftCards(true);
+                    void loadCraftTerms(true);
+                    void loadCraftMergeReviews(true);
+                    void loadCraftDistillLedgers(true);
+                    void loadBatchPool();
+                    void loadGuides();
+                    void loadSkills();
+                    void loadExpertProfiles();
+                    void loadPacks();
+                  }}
+                />
+              </Tooltip>
+            </>
+          }
+        />
+
+        <PanelToolbar className="materials-toolbar materials-toolbar--bar craft-toolbar">
+          <TabList
+            key={resolvedLocale}
+            size="small"
+            className="materials-scopetabs craft-hub-tabs"
+            selectedValue={activeTab}
+            onTabSelect={(_, data) => handleSelectTab(data.value as AnyCraftPageTab)}
+          >
+            {CRAFT_ALL_TABS.map((tab) => (
+              <Tab
+                key={tab.id}
+                value={tab.id}
+                className={`materials-scopetab${activeTab === tab.id ? ' is-active' : ''}`}
+                data-craft-tab={tab.id}
+              >
+                {t(tab.labelKey)}
+              </Tab>
+            ))}
+          </TabList>
+          <span className="materials-toolbar-spacer" />
+          {isLegacyCardTab && actionableStats.length > 0 && (
+            <div className="craft-stats" data-craft-stats="true">
+              {actionableStats.map((item) => (
+                <Badge
+                  key={item.key}
+                  size="small"
+                  appearance="tint"
+                  color={item.color}
+                  className="craft-stats-badge"
+                  data-craft-stat={item.key}
+                >
+                  {renderStatLabel(item.labelKey, item.count)}
+                </Badge>
               ))}
             </div>
-            <span style={{ flex: 1 }} />
-            <Tooltip label={t('craft.action.refresh')} placement="top">
-              <button
-                type="button"
-                className="materials-iconbtn"
-                aria-label={t('craft.action.refresh')}
-                onClick={() => {
-                  void loadCraftCards(true);
-                  void loadCraftTerms(true);
-                  void loadCraftMergeReviews(true);
-                  void loadCraftDistillLedgers(true);
-                  void loadBatchPool();
-                }}
-              >
-                <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
-              </button>
-            </Tooltip>
-          </div>
+          )}
+        </PanelToolbar>
 
-          {/* 统计头（card-list + term-list 聚合——省的面：单次装载零额外 IPC）。 */}
-          <div className="craft-stats" data-craft-stats="true">
-            <span>{t('craft.stats.pending', { count: stats.pending })}</span>
-            <span>{t('craft.stats.verified', { count: stats.verified })}</span>
-            <span>{t('craft.stats.rejected', { count: stats.rejected })}</span>
-            <span>{t('craft.stats.pendingTerms', { count: stats.pendingTerms })}</span>
-            <span>{t('craft.stats.dispute', { count: stats.dispute })}</span>
-          </div>
+        <div className="materials-main-col craft-main-col">
+          {/* 实时搜索框（保留给原有四手艺卡/词表视图；guides/skills/packs 各自自带搜索与筛选栏）。 */}
+          {isLegacyCardTab && (
+            <div className="craft-hub-filterbar">
+              <Input
+                size="small"
+                className="craft-hub-search"
+                contentBefore={<FluentIcon name="search" />}
+                placeholder={t('craft.list.searchPlaceholder')}
+                value={cardSearchQuery}
+                onChange={(_e, data) => setCardSearchQuery(data.value)}
+                data-craft-search="true"
+              />
+              {cardSearchQuery.trim().length > 0 && (
+                <Button
+                  type="button"
+                  size="small"
+                  appearance="subtle"
+                  onClick={() => setCardSearchQuery('')}
+                >
+                  {t('craft.list.clearSearch')}
+                </Button>
+              )}
+            </div>
+          )}
 
           {/* 运行中材料条（运行阶段可见性硬要求——相位 + 耗时；台账兜底覆盖事件丢失）。 */}
-          {runningEntries.length > 0 && (
+          {isLegacyCardTab && runningEntries.length > 0 && (
             <div className="materials-cell" data-craft-running={runningEntries.length}>
               {runningEntries.map((entry) => (
                 <Tooltip
@@ -288,8 +1067,7 @@ export function CraftPage() {
                   placement="top"
                 >
                   <span className="materials-badge materials-badge--amber">
-                    {materialNames[entry.materialId] ?? `${entry.materialId.slice(0, 8)}…`}
-                    ·
+                    {materialNames[entry.materialId] ?? `${entry.materialId.slice(0, 8)}…`}·
                     {entry.status === 'pending'
                       ? t('craft.distill.pendingBadge')
                       : `${t(craftPhaseLabelKey(entry.phase ?? 'extracting'))}·${formatElapsedMs(entry.elapsedMs)}`}
@@ -300,35 +1078,114 @@ export function CraftPage() {
           )}
 
           {/* 过滤 chips（材料页 N 卡跳转 + R10 标签过滤的可见态/清除面）。 */}
-          {(materialFilter !== null || tagFilter.length > 0) && (
+          {isLegacyCardTab && (materialFilter !== null || tagFilter.length > 0) && (
             <div className="materials-cell" data-craft-filters="true">
               {materialFilter !== null && (
-                <button
+                <Button
                   type="button"
+                  size="small"
+                  appearance="subtle"
                   className="materials-chip materials-crafttag is-active"
                   onClick={clearCraftFilters}
                   data-craft-filter-material={materialFilter}
                 >
                   {materialNames[materialFilter] ?? `${materialFilter.slice(0, 8)}…`} ×
-                </button>
+                </Button>
               )}
               {tagFilter.map((tag) => (
-                <button
+                <Button
                   key={tag}
                   type="button"
+                  size="small"
+                  appearance="subtle"
                   className="materials-chip materials-crafttag is-active"
                   onClick={() => toggleCraftTagFilter(tag)}
                   data-craft-filter-tag={tag}
                 >
                   #{tag} ×
-                </button>
+                </Button>
               ))}
             </div>
           )}
 
-          {renderTab()}
-        </>
+          <ContentTransition transitionKey={activeTab} className="craft-tab-stage">
+            {renderTab()}
+          </ContentTransition>
+        </div>
+      </PanelShell>
+
+      {/* 右侧独立 DetailPane：与 PanelShell 严格同级，零嵌套 PanelShell。 */}
+      {detailMeta.open && (
+        <DetailPane
+          open
+          onClose={closeActiveDetail}
+          label={detailMeta.label}
+          closeLabel={t('craft.detail.close')}
+          resizeLabel={t('craft.detail.resize')}
+          width={detailPane.width}
+          onResize={craftDetailPaneStore.resizeBy}
+          title={<span className="materials-detail-heading">{detailMeta.title}</span>}
+          data-craft-detail-pane={detailMeta.anchor}
+        >
+          {cardDetailId !== null ? (
+            <CraftCardDetail key={cardDetailId} cardId={cardDetailId} />
+          ) : activeReviewId !== null ? (
+            <CraftMergeReviewView key={activeReviewId} reviewId={activeReviewId} />
+          ) : selectedGuideId !== null ? (
+            <CraftGuideDetail
+              key={selectedGuideId}
+              docId={selectedGuideId}
+              allowAdult={allowAdult}
+              isPinned={pinnedDocIds.includes(selectedGuideId)}
+              hasProject={currentProject !== null}
+              onTogglePin={handleTogglePinGuide}
+              onDocMutated={(removed) => {
+                if (removed) setSelectedGuideId(null);
+                void loadGuides();
+              }}
+            />
+          ) : selectedSkillId !== null ? (
+            <CraftSkillDetail key={selectedSkillId} skillId={selectedSkillId} />
+          ) : selectedPack !== null ? (
+            <CraftPackDetail
+              key={selectedPack.packId}
+              pack={selectedPack}
+              onDeleted={() => {
+                setSelectedPackId(null);
+                void loadPacks();
+              }}
+            />
+          ) : null}
+        </DetailPane>
       )}
+
+      <NewCraftCardDialog
+        open={newCardDialogOpen}
+        allowAdult={allowAdult}
+        onClose={() => setNewCardDialogOpen(false)}
+        onCreated={(doc, id) => {
+          if (doc) {
+            setGuides((prev) => [doc, ...prev.filter((g) => g.id !== doc.id)]);
+          }
+          void loadGuides();
+          if (activeTab !== 'all') {
+            setHubTab('guides');
+          }
+          handleSelectGuide(id);
+        }}
+      />
+
+      <LearnSkillDialog
+        open={learnDialogOpen}
+        projectPath={projectPath}
+        isSandboxShowcase={isSandboxShowcase}
+        onClose={() => setLearnDialogOpen(false)}
+        onCrystallized={() => {
+          void loadSkills();
+          void loadExpertProfiles();
+          void useAppStore.getState().loadAgentSkills?.();
+        }}
+      />
     </div>
   );
 }

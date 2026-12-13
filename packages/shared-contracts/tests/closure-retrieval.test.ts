@@ -109,9 +109,29 @@ describe('chapterChunkSchema — 分块器输出形态（S2 chunkChapter 契约�
   });
 
   it('负数 / 缺字段 / 非整数 → reject（span 数学约定由 schema 钉住）', () => {
-    expect(() => chapterChunkSchema.parse({ index: -1, paraStart: 0, paraEnd: 1, charStart: 0, charEnd: 10, text: 'x' })).toThrow();
-    expect(() => chapterChunkSchema.parse({ index: 0, paraStart: 0, paraEnd: 1, charStart: 0, charEnd: 10 })).toThrow();
-    expect(() => chapterChunkSchema.parse({ index: 1.5, paraStart: 0, paraEnd: 1, charStart: 0, charEnd: 10, text: 'x' })).toThrow();
+    expect(() =>
+      chapterChunkSchema.parse({
+        index: -1,
+        paraStart: 0,
+        paraEnd: 1,
+        charStart: 0,
+        charEnd: 10,
+        text: 'x',
+      }),
+    ).toThrow();
+    expect(() =>
+      chapterChunkSchema.parse({ index: 0, paraStart: 0, paraEnd: 1, charStart: 0, charEnd: 10 }),
+    ).toThrow();
+    expect(() =>
+      chapterChunkSchema.parse({
+        index: 1.5,
+        paraStart: 0,
+        paraEnd: 1,
+        charStart: 0,
+        charEnd: 10,
+        text: 'x',
+      }),
+    ).toThrow();
   });
 });
 

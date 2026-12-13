@@ -1,0 +1,357 @@
+[
+  {
+    "id": "closure.adult-greasy.cringe-male-euphemism",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：禁用“巨龙凶器”雅称",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "R18双禁原则：严禁用“巨龙/凶器/大宝贝/小兄弟/那话儿”等廉价羞耻代称绕圈子；直白档请坦诚准确直呼并嵌入动作反馈链，文学档请聚焦温度与呼吸张力。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:cringe-male-euphemism",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "(?:胯下|腿间|身下)(?:狰狞的|滚烫的|硕大的|昂扬的)?(?:巨龙|凶器|大宝贝|小兄弟|巨物|肉杵)",
+        "(?:苏醒|抬头|咆哮)的巨龙",
+        "那话儿|那活儿"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "滚烫绷紧的性器",
+        "抵在腰腹间灼人的热度",
+        "早已绷到极点的滚烫轮廓",
+        "极具侵略性的炽热躯体",
+        "隔着衣料也藏不住的滚烫硬热"
+      ]
+    },
+    "suggestions": [
+      "滚烫绷紧的性器",
+      "抵在腰腹间灼人的热度",
+      "早已绷到极点的滚烫轮廓",
+      "极具侵略性的炽热躯体",
+      "隔着衣料也藏不住的滚烫硬热"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.cringe-female-euphemism",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：禁用“蜜洞桃源”雅称",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "R18双禁原则：严禁用“蜜洞/桃源/花蕊/小可爱/秘密花园/芳泽”等过时艳俗代称；正常身体感官词汇不拦截。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:cringe-female-euphemism",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "(?:神秘的|泥泞的|幽深的|湿润的)?(?:蜜洞|桃源|秘密花园|羞处|芳泽|幽谷)",
+        "胸前(?:那对)?(?:大白兔|傲人凶器|雪白双峰)",
+        "娇嫩的花蕊"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "温热紧致的深处",
+        "随呼吸微微战栗的敏感处",
+        "濡湿温软的寸寸肌理",
+        "随喘息剧烈起伏的温软胸口",
+        "烫得惊人的细腻肌肤"
+      ]
+    },
+    "suggestions": [
+      "温热紧致的深处",
+      "随呼吸微微战栗的敏感处",
+      "濡湿温软的寸寸肌理",
+      "随喘息剧烈起伏的温软胸口",
+      "烫得惊人的细腻肌肤"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.clinical-medical-report",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：冰冷医院解剖腔",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "R18双禁原则：亲密戏不是外科查房报告，禁止使用医学化验单术语破坏氛围。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:clinical-anatomy",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "海绵体充血(?:膨胀)?",
+        "黏膜(?:剧烈)?充血分泌",
+        "括约肌(?:剧烈)?收缩",
+        "交感神经极度兴奋",
+        "体液大量分泌润滑"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "紧绷的身体顺着掌心温度一点点软了下来",
+        "湿热的潮意顺着相贴的指尖悄然漫开",
+        "细密的战栗顺着尾椎一路窜上后颈",
+        "不受控制地收紧了几分，连呼吸都跟着发颤",
+        "滚烫的体温隔着汗意紧紧贴合在一处"
+      ]
+    },
+    "suggestions": [
+      "紧绷的身体顺着掌心温度一点点软了下来",
+      "湿热的潮意顺着相贴的指尖悄然漫开",
+      "细密的战栗顺着尾椎一路窜上后颈",
+      "不受控制地收紧了几分，连呼吸都跟着发颤",
+      "滚烫的体温隔着汗意紧紧贴合在一处"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.oily-ceo-pickup-lines",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：古早霸总油腻套话",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "all" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:oily-ceo",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "女人，你在玩火",
+        "女人，你成功引起了我的注意",
+        "你这个磨人的小妖精",
+        "嘴上说不要，身体倒是很诚实嘛"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "他没再退让半步，扣住她的手腕压低声音：“现在反悔，晚了。”",
+        "他垂眼看着她抓紧自己衣襟的指尖，低笑了一声没拆穿",
+        "呼吸贴近耳侧，嗓音哑得厉害：“再看我一眼，我就当你是默许了。”",
+        "他替她拨开汗湿的碎发，语气克制却不容置疑：“看着我。”"
+      ]
+    },
+    "suggestions": [
+      "他没再退让半步，扣住她的手腕压低声音：“现在反悔，晚了。”",
+      "他垂眼看着她抓紧自己衣襟的指尖，低笑了一声没拆穿",
+      "呼吸贴近耳侧，嗓音哑得厉害：“再看我一眼，我就当你是默许了。”",
+      "他替她拨开汗湿的碎发，语气克制却不容置疑：“看着我。”"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.puddle-of-spring-water",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：“化作一滩春水”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:spring-water",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["化作(?:了)?一滩春水", "软成(?:了)?一滩春水", "瘫软如一滩烂泥"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "膝盖发软，只能攥紧他的肩头衣料勉强借力",
+        "浑身力气像是被抽空了，额头抵在他锁骨上轻轻喘气",
+        "腰肢软得撑不住力，顺着床沿滑进他怀里",
+        "连抬起手指推拒的力气都散尽了",
+        "整个人脱力地靠在他怀里，连指尖都在微微发颤"
+      ]
+    },
+    "suggestions": [
+      "膝盖发软，只能攥紧他的肩头衣料勉强借力",
+      "浑身力气像是被抽空了，额头抵在他锁骨上轻轻喘气",
+      "腰肢软得撑不住力，顺着床沿滑进他怀里",
+      "连抬起手指推拒的力气都散尽了",
+      "整个人脱力地靠在他怀里，连指尖都在微微发颤"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.roaring-beast-instinct",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：“化身发情野兽”",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:roaring-beast",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "化身(?:为)?不知餍足的野兽",
+        "像发情的野兽(?:一般|般)?低吼",
+        "原始的兽性彻底吞噬了理智",
+        "原始本能疯狂叫嚣着占有"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "一贯克制的呼吸彻底乱了章法，扣在她腰侧的掌心收得极紧",
+        "埋在她颈侧重重喘了口气，再没留半点退让的余地",
+        "眼尾烧得通红，平日里那副冷静自持的架子碎得干干净净",
+        "压抑多时的力道终于不再收着，贴着她的唇角哑声低唤",
+        "肩背肌理紧绷如弓，连溢出的闷哼都带着失控的滚烫"
+      ]
+    },
+    "suggestions": [
+      "一贯克制的呼吸彻底乱了章法，扣在她腰侧的掌心收得极紧",
+      "埋在她颈侧重重喘了口气，再没留半点退让的余地",
+      "眼尾烧得通红，平日里那副冷静自持的架子碎得干干净净",
+      "压抑多时的力道终于不再收着，贴着她的唇角哑声低唤",
+      "肩背肌理紧绷如弓，连溢出的闷哼都带着失控的滚烫"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.exaggerated-ahegao-faint",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：空洞巅峰套话壳",
+    "level": "low",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "避免用千篇一律的空洞套话一笔带过巅峰体验，建议结合当前玩法（温存/博弈/调教臣服）写出具体的呼吸、指尖抓握或微表情细节。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:exaggerated-spasm",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "高潮迭起，两人双双昏死过去",
+        "攀上了快乐的巅峰，双双失去了意识",
+        "一阵灭顶的快感袭来，大脑瞬间一片空白"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "眼尾泛起一抹湿红，生理性的泪意洇湿了眼睫",
+        "仰起脖颈急促地喘息，五指无意识抓皱了身下的床单",
+        "眼前阵阵发白，连溢出的尾音都碎在了喉咙里",
+        "缓了好半晌才找回焦距，攀着他肩膀的手指还在轻颤",
+        "倦极地合上眼睫，呼吸绵长而温热地拂在他胸口"
+      ]
+    },
+    "suggestions": [
+      "眼尾泛起一抹湿红，生理性的泪意洇湿了眼睫",
+      "仰起脖颈急促地喘息，五指无意识抓皱了身下的床单",
+      "眼前阵阵发白，连溢出的尾音都碎在了喉咙里",
+      "缓了好半晌才找回焦距，攀着他肩膀的手指还在轻颤",
+      "倦极地合上眼睫，呼吸绵长而温热地拂在他胸口"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.piston-fast-forward",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：“大战三百回合”快进",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:fast-forward- clichés",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["大战(?:了)?三百回合", "不知疲倦地耕耘了一整夜", "索取无度直到东方既白"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "不知过了多久，窗外夜色渐沉，急促的喘息才一点点平复下来",
+        "汗湿的额发黏在鬓角，他俯身吻去她眼角的湿意，替她拉高了被角",
+        "直到体力彻底耗尽，两人才十指交扣地陷进凌乱温热的床褥里",
+        "夜风从窗缝溜进来吹散满室燥热，谁也懒得再动弹分毫"
+      ]
+    },
+    "suggestions": [
+      "不知过了多久，窗外夜色渐沉，急促的喘息才一点点平复下来",
+      "汗湿的额发黏在鬓角，他俯身吻去她眼角的湿意，替她拉高了被角",
+      "直到体力彻底耗尽，两人才十指交扣地陷进凌乱温热的床褥里",
+      "夜风从窗缝溜进来吹散满室燥热，谁也懒得再动弹分毫"
+    ]
+  },
+  {
+    "id": "closure.adult-greasy.male-feminine-misassign",
+    "namespace": "adult.anti-greasy",
+    "title": "R18去油：男角误套柔媚词",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "性别体态词库分派保护：避免大模型在亲密戏中对高大男性角色误套“娇躯一震/柔若无骨/妩媚娇嗔”。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "adult-greasy:male-trope-misassign",
+      "importedFrom": "closure-r18-cleanroom"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "(?:男人|少年|他)(?:不禁)?娇躯一震",
+        "他柔若无骨地依偎在",
+        "男人发出一声娇媚入骨的娇嗔"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "他肩背肌肉骤然绷紧，呼吸重了一瞬",
+        "高大的身形微僵，喉间溢出一声压抑的低哑闷哼",
+        "他不自然地偏开视线，耳廓罕见地漫上一层薄红",
+        "撑在床沿的手臂青筋微凸，克制地闭了闭眼"
+      ]
+    },
+    "suggestions": [
+      "他肩背肌肉骤然绷紧，呼吸重了一瞬",
+      "高大的身形微僵，喉间溢出一声压抑的低哑闷哼",
+      "他不自然地偏开视线，耳廓罕见地漫上一层薄红",
+      "撑在床沿的手臂青筋微凸，克制地闭了闭眼"
+    ]
+  }
+]

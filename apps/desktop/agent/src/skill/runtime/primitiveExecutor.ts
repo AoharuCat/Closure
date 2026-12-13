@@ -5,13 +5,28 @@ import type { WorkflowExecutionContext, WorkflowExecutionResult } from './workfl
 import { logger } from '../../logger';
 
 export interface PrimitiveExecutorOptions {
-  executePrompt: (prompt: string, skill: NormalizedSkill, context: WorkflowExecutionContext) => Promise<string>;
-  requestConfirmation: (toolName: string, input: unknown, context: WorkflowExecutionContext) => Promise<{
+  executePrompt: (
+    prompt: string,
+    skill: NormalizedSkill,
+    context: WorkflowExecutionContext,
+  ) => Promise<string>;
+  requestConfirmation: (
+    toolName: string,
+    input: unknown,
+    context: WorkflowExecutionContext,
+  ) => Promise<{
     approved: boolean;
     pending: WorkflowExecutionResult['pendingConfirmations'][number];
   }>;
-  executeSkill: (skillName: string, context: WorkflowExecutionContext) => Promise<WorkflowExecutionResult>;
-  dispatchAgent?: (agentType: string, prompt: string, context: WorkflowExecutionContext) => Promise<{
+  executeSkill: (
+    skillName: string,
+    context: WorkflowExecutionContext,
+  ) => Promise<WorkflowExecutionResult>;
+  dispatchAgent?: (
+    agentType: string,
+    prompt: string,
+    context: WorkflowExecutionContext,
+  ) => Promise<{
     content: string;
     status: 'completed';
   }>;
@@ -45,11 +60,17 @@ export async function executeLoadReferenceNode(
     referencePath: node.path,
     mode: node.mode,
     cache: context.skillContext?.referenceCache,
+    ...(context.referenceReader
+      ? { scoped: { skillName: skill.name, reader: context.referenceReader } }
+      : {}),
   });
   if (context.skillContext) {
     context.skillContext.resolvedReferences.push(payload);
   } else {
-    logger.warn({ refPath: node.path, skill: skill.name }, 'load_reference: skillContext unavailable, reference discarded');
+    logger.warn(
+      { refPath: node.path, skill: skill.name },
+      'load_reference: skillContext unavailable, reference discarded',
+    );
   }
 }
 
@@ -76,10 +97,14 @@ export async function executeAskUserNode(
   options: PrimitiveExecutorOptions,
   accumulator: PrimitiveExecutionAccumulator,
 ): Promise<void> {
-  const confirmation = await options.requestConfirmation('ask_user', {
-    question: node.question,
-    choices: node.choices,
-  }, context);
+  const confirmation = await options.requestConfirmation(
+    'ask_user',
+    {
+      question: node.question,
+      choices: node.choices,
+    },
+    context,
+  );
   accumulator.pendingConfirmations.push(confirmation.pending);
 }
 

@@ -1,4 +1,4 @@
-import type { GenerationMessage } from '@orison/shared-contracts';
+import type { GenerationMessage } from '@closure/shared-contracts';
 
 // ── Antigravity CLI turn 组装（09-12 agy provider，design §3.4）──
 //
@@ -56,12 +56,15 @@ export interface InstructionBlockOptions {
 
 /** 指令块（恒为第 0 段；system 缺席时仍保留输出要求块——段位不变式）。 */
 export function composeInstructionBlock(system: string, opts?: InstructionBlockOptions): string {
-  const directive = opts?.outputDirective === undefined ? CLI_OUTPUT_DIRECTIVE : opts.outputDirective;
+  const directive =
+    opts?.outputDirective === undefined ? CLI_OUTPUT_DIRECTIVE : opts.outputDirective;
   const trimmed = system.trim();
   const directiveBlock = directive !== null ? `\n\n【输出要求】\n${directive}` : '';
   return trimmed
     ? `【系统指令】\n${trimmed}${directiveBlock}`
-    : (directiveBlock !== '' ? `【输出要求】\n${directive}` : '');
+    : directiveBlock !== ''
+      ? `【输出要求】\n${directive}`
+      : '';
 }
 
 /**

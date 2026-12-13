@@ -40,7 +40,7 @@ beforeEach(() => {
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     activeSessionRunning: false,
-      agentRunStates: {},
+    agentRunStates: {},
     agentSessionId: 'session-1',
     sendAgentMessage: vi.fn(),
     truncateAgentMessages: vi.fn(),
@@ -63,13 +63,31 @@ describe('切历史会话落底（dogfood 2026-08-21）', () => {
     expect(setScrollTop).toHaveBeenCalledWith(5000);
   });
 
-  it('同会话追加消息不强制落底（既有 stick-to-bottom 行为不变）', () => {
+  it('同会话增量追加非会话切换：unpinned（上滚让位）时追加不落底', () => {
     const { rerender } = render(
       <AgentMessages messages={historyMessages(6)} loading={false} error={null} />,
     );
-    instrumentContainer();
-    // 追加一条（messages.length 变化走旧闸门：离底 4600 > 120 → 不滚）。
-    rerender(<AgentMessages messages={historyMessages(7)} loading={false} error={null} />);
+    const el = instrumentContainer();
+    // F-504 复查后的增量语义：pinned（贴底）时增量追加由跟随通道 scrollTop 落底
+    //（agentMessagesPinFollow.test.tsx 回归锚）；本用例模拟用户已上滚读历史——
+    // scroll 事件里离底 4600px 超阈值 → unpinned——追加既不走会话切换跳底、也不走
+    // 贴底跟随（让位语义），scrollTop spy 零调用。
+    el.dispatchEvent(new Event('scroll'));
+    rerender(
+      <AgentMessages
+        messages={[
+          ...historyMessages(6),
+          {
+            id: 'm-extra',
+            role: 'assistant',
+            content: '补充',
+            createdAt: 1700000006,
+          } as AgentMessage,
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
     expect(setScrollTop).not.toHaveBeenCalled();
   });
 

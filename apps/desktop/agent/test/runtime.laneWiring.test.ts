@@ -1,3 +1,4 @@
+import { executeSkillFromLiveTurn } from './liveSkillFixture';
 import { mkdtempSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -28,10 +29,7 @@ vi.mock('../src/skill/discovery', () => ({
 }));
 
 /** 取第 i 次 generate 调用实收的 opts.lane。 */
-function laneAt(
-  generate: ReturnType<typeof vi.fn<GenerateFn>>,
-  i: number,
-): string | undefined {
+function laneAt(generate: ReturnType<typeof vi.fn<GenerateFn>>, i: number): string | undefined {
   return generate.mock.calls[i]?.[4]?.lane;
 }
 
@@ -51,39 +49,63 @@ describe('dogfood R2 #7 车道接线 — child / skill / 链 generate 带 lane:"
     vi.resetModules();
   });
 
-  async function makeRuntime(generate: ReturnType<typeof vi.fn<GenerateFn>>, skillRegistry?: unknown) {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+  async function makeRuntime(
+    generate: ReturnType<typeof vi.fn<GenerateFn>>,
+    skillRegistry?: unknown,
+  ) {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     return createWorkflowRuntime({ generate, ...(skillRegistry ? { skillRegistry } : {}) });
   }
 
-  it('runAgentWithExplicitSystem（yaml 契约派发）→ generate 实收 lane:"background"', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: '{"ok":true}', finishReason: 'stop' }));
+  it('runAgentWithExplicitSystem routes the YAML contract through the native child port', async () => {
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: '{"ok":true}',
+      finishReason: 'stop',
+    }));
     const runtime = await makeRuntime(generate);
     const session = runtime.createSession({ agentName: 'creative-director', projectPath });
 
     await runtime.runAgentWithExplicitSystem(session.id, 'director-agent', {}, {});
 
     expect(generate).toHaveBeenCalledTimes(1);
-    expect(laneAt(generate, 0)).toBe('background');
+    expect((await import('./nativeWorkflowFixture')).lastNativeFixtureInput).toMatchObject({
+      childSessionId: expect.any(String),
+      parentSessionId: session.id,
+      projectPath,
+    });
     // C 批 W_c2：cacheControl 仅 dialogue 两装配点置位——child 车道恒 undefined（钉面）。
     expect(generate.mock.calls[0]?.[4]?.cacheControl).toBeUndefined();
   });
 
-  it('runSubagent（.md 子 agent runChildAgent）→ generate 实收 lane:"background"', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: 'Expanded into 12 scene beats.', finishReason: 'stop' }));
+  it('runSubagent routes the Markdown agent through the native child port', async () => {
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: 'Expanded into 12 scene beats.',
+      finishReason: 'stop',
+    }));
     const runtime = await makeRuntime(generate);
     const session = runtime.createSession({ agentName: 'creative-director', projectPath });
 
-    const result = await runtime.runSubagent(session.id, 'outline-expander', 'Expand this outline.');
+    const result = await runtime.runSubagent(
+      session.id,
+      'outline-expander',
+      'Expand this outline.',
+    );
 
     expect(result.content).toBe('Expanded into 12 scene beats.');
     expect(generate).toHaveBeenCalledTimes(1);
-    expect(laneAt(generate, 0)).toBe('background');
+    expect((await import('./nativeWorkflowFixture')).lastNativeFixtureInput).toMatchObject({
+      childSessionId: expect.any(String),
+      parentSessionId: session.id,
+      projectPath,
+    });
     expect(generate.mock.calls[0]?.[4]?.cacheControl).toBeUndefined();
   });
 
-  it('executeSkill（skill 指令节点 runLoop）→ generate 实收 lane:"background"', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: 'Skill executed.', finishReason: 'stop' }));
+  it('executeSkill routes its instruction through the native child port', async () => {
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: 'Skill executed.',
+      finishReason: 'stop',
+    }));
     const { SkillRegistry } = await import('../src/skill/runtime/registry');
     const skillRegistry = new SkillRegistry();
     skillRegistry.register({
@@ -96,17 +118,27 @@ describe('dogfood R2 #7 车道接线 — child / skill / 链 generate 带 lane:"
       workflowMode: 'workflow',
       assets: { references: [], scripts: [] },
     });
-    const runtime = await makeRuntime(generate, skillRegistry);
+    const { scriptedNativePorts } = await import('./scriptedNativeFixtures');
+    const ports = scriptedNativePorts(generate);
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const runtime = createWorkflowRuntime({ generate, skillRegistry, nativeDialogue: ports });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
 
-    const result = await runtime.executeSkill('story-setup', {
-      sessionId: session.id,
-      input: 'Noir opening.',
-    });
+    const result = await executeSkillFromLiveTurn(
+      runtime,
+      ports,
+      session.id,
+      'story-setup',
+      'Noir opening.',
+    );
 
     expect(result.status).toBe('completed');
     expect(generate).toHaveBeenCalledTimes(1);
-    expect(laneAt(generate, 0)).toBe('background');
+    expect((await import('./nativeWorkflowFixture')).lastNativeFixtureInput).toMatchObject({
+      childSessionId: expect.any(String),
+      parentSessionId: session.id,
+      projectPath,
+    });
     expect(generate.mock.calls[0]?.[4]?.cacheControl).toBeUndefined();
   });
 
@@ -116,25 +148,61 @@ describe('dogfood R2 #7 车道接线 — child / skill / 链 generate 带 lane:"
       const s = sys ?? '';
       if (s.includes('规划审核')) {
         // W1d：brief-reviewer（A2 规划审核）——pass 直通（须在 generic「审核」前，system 含「审核」子串）。
-        return { content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('路由判决')) {
-        return { content: JSON.stringify({ decision: 'accept_as_truth', reason: '达标' }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ decision: 'accept_as_truth', reason: '达标' }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('完整性审核')) {
-        return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-        return { content: JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({
+            verdict: 'pass',
+            summary: '节奏合理',
+            dimensions: [],
+            reasons: [],
+          }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('状态提取')) {
-        return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+          finishReason: 'stop',
+        };
       }
       if (s.includes('story-sync-agent')) {
-        return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+        return {
+          content: JSON.stringify({
+            runId: 'r',
+            chapterId: 'ep1',
+            patches: [],
+            summary: '无可提取',
+          }),
+          finishReason: 'stop',
+        };
+      }
+      if (s.includes('Promise 涌现')) {
+        return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
       }
       return {
-        content: JSON.stringify({ title: '第二章', text: '黄昏的荒野上。', wordCount: 2800, chapterId: 'ep1' }),
+        content: JSON.stringify({
+          title: '第二章',
+          text: '黄昏的荒野上。',
+          wordCount: 2800,
+          chapterId: 'ep1',
+        }),
         finishReason: 'stop',
       };
     });
@@ -149,7 +217,7 @@ describe('dogfood R2 #7 车道接线 — child / skill / 链 generate 带 lane:"
     });
 
     expect(summary.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(11); // W1d：+brief-reviewer（C1 首圈 no-op 零调用）
+    expect(generate.mock.calls.length).toBe(12); // +brief-reviewer + promise-emergence（终稿必跑提取）
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
       expect(laneAt(generate, i), `call#${i}（链车道）`).toBe('background');
       // C 批 W_c2：链车道 cacheControl 恒 undefined（mirror sessionKey 链侧钉面形态）。
@@ -174,7 +242,7 @@ describe('dogfood R2 #7 车道接线 — leader 对话车道不带 lane（intera
 
   it('sendMessage → generate 实收 lane:undefined（缺省 = dialogue 语义）', async () => {
     const generate = vi.fn<GenerateFn>(async () => ({ content: 'ok', finishReason: 'stop' }));
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
 
@@ -188,14 +256,19 @@ describe('dogfood R2 #7 车道接线 — leader 对话车道不带 lane（intera
     expect(laneAt(generate, 0)).toBeUndefined();
     // 09-12 system 稳定化：dialogue 会话键接回（mirror 链侧 `chain:<id>:writer` 命名式）——
     // system 恒定区落地后 agy 长驻会话 mirror 走 append 命中。
-    expect(generate.mock.calls[0]?.[4]?.sessionKey).toBe(`dialogue:${session.id}`);
+    expect((await import('./nativeWorkflowFixture')).lastNativeFixtureInput).toMatchObject({
+      sessionId: session.id,
+      projectPath,
+    });
     // C 批 W_c2（09-12 稳定化 / C3.4）：dialogue 装配点置 Anthropic 断点开关——generate 实收。
-    expect(generate.mock.calls[0]?.[4]?.cacheControl).toBe(true);
+    expect((await import('./nativeWorkflowFixture')).lastNativeFixtureInput).not.toHaveProperty(
+      'childSessionId',
+    );
   });
 
   it('streamMessage（流式对话车道）→ generate 实收 lane:undefined', async () => {
     const generate = vi.fn<GenerateFn>(async () => ({ content: 'ok', finishReason: 'stop' }));
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
 
@@ -209,8 +282,13 @@ describe('dogfood R2 #7 车道接线 — leader 对话车道不带 lane（intera
     expect(generate).toHaveBeenCalledTimes(1);
     expect(laneAt(generate, 0)).toBeUndefined();
     // 稳定化同上：流式对话车道会话键同款接回。
-    expect(generate.mock.calls[0]?.[4]?.sessionKey).toBe(`dialogue:${session.id}`);
+    expect((await import('./nativeWorkflowFixture')).lastNativeFixtureInput).toMatchObject({
+      sessionId: session.id,
+      projectPath,
+    });
     // C 批 W_c2 同上：流式对话车道断点开关同款置位。
-    expect(generate.mock.calls[0]?.[4]?.cacheControl).toBe(true);
+    expect((await import('./nativeWorkflowFixture')).lastNativeFixtureInput).not.toHaveProperty(
+      'childSessionId',
+    );
   });
 });

@@ -27,7 +27,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { CraftPage } from '../src/features/craft/CraftPage';
 import { useAppStore } from '../src/shared/store/appStore';
-import type { CraftCard } from '@orison/shared-contracts';
+import type { CraftCard } from '@closure/shared-contracts';
 
 function deconCardFixture(teachings: CraftCard['teachings']): CraftCard {
   return {
@@ -47,7 +47,9 @@ function deconCardFixture(teachings: CraftCard['teachings']): CraftCard {
   };
 }
 
-function teachingFixture(over: Partial<CraftCard['teachings'][number]> = {}): CraftCard['teachings'][number] {
+function teachingFixture(
+  over: Partial<CraftCard['teachings'][number]> = {},
+): CraftCard['teachings'][number] {
   return {
     teachingId: 'tea-aaaaaaaaaaaa',
     materialId: 'mat-aaaaaaaaaaaa',
@@ -62,7 +64,9 @@ function teachingFixture(over: Partial<CraftCard['teachings'][number]> = {}): Cr
   };
 }
 
-const getCardSpy = vi.fn(async (): Promise<CraftCard | null> => deconCardFixture([teachingFixture()]));
+const getCardSpy = vi.fn(
+  async (): Promise<CraftCard | null> => deconCardFixture([teachingFixture()]),
+);
 const listCardsSpy = vi.fn(async () => []);
 const listTermsSpy = vi.fn(async () => []);
 const listMergeReviewsSpy = vi.fn(async () => []);
@@ -70,14 +74,16 @@ const distillStatusSpy = vi.fn(async () => []);
 const listMaterialsSpy = vi.fn(async () => []);
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    craftCardList: listCardsSpy,
-    craftCardGet: getCardSpy,
-    craftMergeReviewList: listMergeReviewsSpy,
-    craftTermList: listTermsSpy,
-    craftDistillStatus: distillStatusSpy,
-    onCraftDistillProgress: () => () => {},
-    listMaterials: listMaterialsSpy,
+  (window as any).closureDesktop = {
+    craft: {
+      craftCardList: listCardsSpy,
+      craftCardGet: getCardSpy,
+      craftMergeReviewList: listMergeReviewsSpy,
+      craftTermList: listTermsSpy,
+      craftDistillStatus: distillStatusSpy,
+      onCraftDistillProgress: () => () => {},
+    },
+    assets: { listMaterials: listMaterialsSpy },
   };
 }
 
@@ -123,11 +129,15 @@ describe('来源徽章（originKind additive）', () => {
     await act(async () => {
       render(<CraftPage />);
     });
-    const badge = query('[data-craft-teaching="tea-decon1111111"] [data-craft-origin="decon_instance"]');
+    const badge = query(
+      '[data-craft-teaching="tea-decon1111111"] [data-craft-origin="decon_instance"]',
+    );
     expect(badge.textContent).toBe('craft.card.originDecon');
     expect(badge.getAttribute('data-craft-origin-book')).toBe('灵气复苏');
     // 书名缺省：无书名形（data-craft-origin-book 不带）。
-    const noTitle = query('[data-craft-teaching="tea-decon2222222"] [data-craft-origin="decon_instance"]');
+    const noTitle = query(
+      '[data-craft-teaching="tea-decon2222222"] [data-craft-origin="decon_instance"]',
+    );
     expect(noTitle.textContent).toBe('craft.card.originDeconNoTitle');
     expect(noTitle.getAttribute('data-craft-origin-book')).toBeNull();
   });
@@ -193,28 +203,35 @@ describe('来源三级徽章（originTier additive——E10.4 W3）', () => {
       render(<CraftPage />);
     });
     expect(
-      query('[data-craft-teaching="tea-tier111111111"] [data-craft-origin-tier="community"]').textContent,
+      query('[data-craft-teaching="tea-tier111111111"] [data-craft-origin-tier="community"]')
+        .textContent,
     ).toBe('craft.card.tierCommunity');
     expect(
-      query('[data-craft-teaching="tea-tier222222222"] [data-craft-origin-tier="criticism"]').textContent,
+      query('[data-craft-teaching="tea-tier222222222"] [data-craft-origin-tier="criticism"]')
+        .textContent,
     ).toBe('craft.card.tierCriticism');
     expect(
-      query('[data-craft-teaching="tea-tier333333333"] [data-craft-origin-tier="original"]').textContent,
+      query('[data-craft-teaching="tea-tier333333333"] [data-craft-origin-tier="original"]')
+        .textContent,
     ).toBe('craft.card.tierOriginal');
     // CR-16 三色 class 钉死：original=muted（中性事实非成功态，不用 --ok）/ community=info /
     // criticism=amber。
-    expect(query('[data-craft-teaching="tea-tier111111111"] [data-craft-origin-tier="community"]').className).toContain(
-      'materials-badge--info',
-    );
-    expect(query('[data-craft-teaching="tea-tier222222222"] [data-craft-origin-tier="criticism"]').className).toContain(
-      'materials-badge--amber',
-    );
-    expect(query('[data-craft-teaching="tea-tier333333333"] [data-craft-origin-tier="original"]').className).toContain(
-      'materials-badge--muted',
-    );
-    expect(query('[data-craft-teaching="tea-tier333333333"] [data-craft-origin-tier="original"]').className).not.toContain(
-      'materials-badge--ok',
-    );
+    expect(
+      query('[data-craft-teaching="tea-tier111111111"] [data-craft-origin-tier="community"]')
+        .className,
+    ).toContain('materials-badge--info');
+    expect(
+      query('[data-craft-teaching="tea-tier222222222"] [data-craft-origin-tier="criticism"]')
+        .className,
+    ).toContain('materials-badge--amber');
+    expect(
+      query('[data-craft-teaching="tea-tier333333333"] [data-craft-origin-tier="original"]')
+        .className,
+    ).toContain('materials-badge--muted');
+    expect(
+      query('[data-craft-teaching="tea-tier333333333"] [data-craft-origin-tier="original"]')
+        .className,
+    ).not.toContain('materials-badge--ok');
     // 并列同位：同一讲法行 originKind 徽章与 tier 徽章并存。
     const row = query('[data-craft-teaching="tea-tier444444444"]');
     expect(row.querySelector('[data-craft-origin="decon_instance"]')).not.toBeNull();
@@ -227,7 +244,11 @@ describe('来源三级徽章（originTier additive——E10.4 W3）', () => {
         teachingFixture({ teachingId: 'tea-legacy2222222' }), // 旧行 absent
         teachingFixture({ teachingId: 'tea-doc2222222222', originKind: 'doc_claim' }), // 教程主张无 tier
         // decon 讲法无 tier（m6——拆书管线零改动，originKind 徽章已是 decon 来源标记）。
-        teachingFixture({ teachingId: 'tea-decon3333333', originKind: 'decon_instance', bookTitle: null }),
+        teachingFixture({
+          teachingId: 'tea-decon3333333',
+          originKind: 'decon_instance',
+          bookTitle: null,
+        }),
       ]),
     );
     resetStore();

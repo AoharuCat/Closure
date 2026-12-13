@@ -76,16 +76,48 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
       run: makeRun({ artifacts: { chapter_brief_input: { episodeId: 'ep1' } } }),
       requirement: '',
     });
-    const artifact = result.artifact as { episodeId: string; ok: boolean; reason: string; summary: string };
+    const artifact = result.artifact as {
+      episodeId: string;
+      ok: boolean;
+      reason: string;
+      summary: string;
+    };
     expect(artifact.episodeId).toBe('ep1');
     expect(artifact.ok).toBe(false);
     expect(artifact.reason).toBe('tool_not_registered');
     expect(artifact.summary).toContain('tool not registered');
   });
 
+  const mockNativeOperationAndGateway = () => {
+    vi.doMock('../src/nodes/native-chapter-operation', () => ({
+      currentNativeChapterOperation: () => ({
+        projectPath: '/test-project',
+        readToolContext: () => ({
+          projectPath: '/test-project',
+          sessionId: 'unit-chapter-summary-session',
+          abort: new AbortController().signal,
+        }),
+      }),
+    }));
+    vi.doMock('../src/gateway', () => ({
+      executeChainToolCall: async ({
+        tool,
+        params,
+        ctx,
+      }: {
+        tool: {
+          execute: (p: Record<string, unknown>, c: { projectPath: string }) => Promise<unknown>;
+        };
+        params: Record<string, unknown>;
+        ctx: { projectPath: string };
+      }) => tool.execute(params, ctx),
+    }));
+  };
+
   // ── graceful 态 3：execute 抛错 / ok:false ──
 
   it('degrades (warn + ok:false artifact) when tool execute throws — chain continues, no {error:true}', async () => {
+    mockNativeOperationAndGateway();
     vi.doMock('../src/tool/registry', () => ({
       registry: {
         get: (id: string) => {
@@ -102,7 +134,9 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
       },
     }));
 
-    const { createChapterSummaryNode: createNodeFresh } = await import('../src/nodes/chapter-summary-node');
+    const { createChapterSummaryNode: createNodeFresh } = await import(
+      '../src/nodes/chapter-summary-node'
+    );
     const node = createNodeFresh();
     const result = await node.run({
       run: makeRun({ artifacts: { chapter_brief_input: { episodeId: 'ep1' } } }),
@@ -119,6 +153,7 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
   });
 
   it('degrades when handler returns ok:false (invalid params / project not registered)', async () => {
+    mockNativeOperationAndGateway();
     vi.doMock('../src/tool/registry', () => ({
       registry: {
         get: () => ({
@@ -134,7 +169,9 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
       },
     }));
 
-    const { createChapterSummaryNode: createNodeFresh } = await import('../src/nodes/chapter-summary-node');
+    const { createChapterSummaryNode: createNodeFresh } = await import(
+      '../src/nodes/chapter-summary-node'
+    );
     const node = createNodeFresh();
     const result = await node.run({
       run: makeRun({ artifacts: { chapter_brief_input: { episodeId: 'ep1' } } }),
@@ -148,6 +185,7 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
   // ── 正常路径：mock registry 工具返 ok:true → artifact 计数断言 ──
 
   it('materializes: tool called with {episodeId} + run.projectPath, artifact carries handler counts', async () => {
+    mockNativeOperationAndGateway();
     const calls: Array<{ params: Record<string, unknown>; projectPath: string }> = [];
     vi.doMock('../src/tool/registry', () => ({
       registry: {
@@ -181,7 +219,9 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
       },
     }));
 
-    const { createChapterSummaryNode: createNodeFresh } = await import('../src/nodes/chapter-summary-node');
+    const { createChapterSummaryNode: createNodeFresh } = await import(
+      '../src/nodes/chapter-summary-node'
+    );
     const node = createNodeFresh();
     const result = await node.run({
       run: makeRun({
@@ -216,6 +256,7 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
   });
 
   it('ok:true without degradedNote → artifact omits degradedNote (no fabricated note)', async () => {
+    mockNativeOperationAndGateway();
     vi.doMock('../src/tool/registry', () => ({
       registry: {
         get: () => ({
@@ -238,7 +279,9 @@ describe('chapter-summary-node (Story 8.1 design §2)', () => {
       },
     }));
 
-    const { createChapterSummaryNode: createNodeFresh } = await import('../src/nodes/chapter-summary-node');
+    const { createChapterSummaryNode: createNodeFresh } = await import(
+      '../src/nodes/chapter-summary-node'
+    );
     const node = createNodeFresh();
     const result = await node.run({
       run: makeRun({ artifacts: { chapter_brief_input: { episodeId: 'ep2' } } }),

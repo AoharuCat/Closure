@@ -4,23 +4,31 @@
  * Mirror assetCardsHandlers.test.ts / curveHandlers.test.ts：partial merge 语义
  * （undefined 不覆盖 / rawRequirement 保真与 '' 兜底 / defaults 补齐）、safeParse 拒坏值
  * （本次 updates 坏值 vs 盘上既有坏数据两态）、field_patch envelope 形态、autoApply 双档
- * （onFieldEdited 直落 vs envelope 人审）+ locked 拒降级（提议不丢）、genre-contract 领地
- * 字段忽略 + 路由提示（防双写通道）。
+ * （onFieldEdited 直落 vs envelope 人审）+ locked 拒降级（提议不丢）、genre_tags/world_constitution
+ * 领地字段忽略 + 路由提示（防双写通道；e9-followup D-B1 后 commitments 已入 allowlist——
+ * merge 三态 + 零路由提示）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../main/db/index', () => ({
+  closeDb: () => undefined,
+  getDb: () => {
+    throw new Error('pure projection test has no DB');
+  },
+}));
 
 // loadProject / onFieldEdited are imported dynamically inside the handler; mock
 // at top level and control per-test via vi.mocked. Default loadProject = a valid
 // project doc with NO creative_brief field（absent → rawRequirement:'' 兜底是正确基底）；
 // default onFieldEdited = a successful agent landing（autoApply 档）。
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
+import { loadProject, onFieldEdited } from '../main/sync';
+import { projectDocumentSchema } from '@closure/shared-contracts';
 import { creativeBriefUpdateHandler } from '../main/ipc/toolHandlers/creativeBriefHandlers';
 
 const ctx = (params: Record<string, unknown>) => ({
@@ -68,9 +76,11 @@ describe('creativeBriefUpdateHandler partial merge（suggest 档 field_patch 路
   });
 
   it('absent creative_brief（新项目）→ rawRequirement "" 兜底起步 + defaults 补齐，产 field_patch envelope', async () => {
-    const res = await creativeBriefUpdateHandler(ctx({
-      updates: { rawRequirement: '我想写一个关于记忆商人的故事', tone: '温柔而哀伤' },
-    }));
+    const res = await creativeBriefUpdateHandler(
+      ctx({
+        updates: { rawRequirement: '我想写一个关于记忆商人的故事', tone: '温柔而哀伤' },
+      }),
+    );
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.field).toBe('creative_brief');
@@ -85,7 +95,10 @@ describe('creativeBriefUpdateHandler partial merge（suggest 档 field_patch 路
   });
 
   it('undefined 字段不覆盖——updates 只给 tone 时既有 genre / rawRequirement 原样保留', async () => {
-    vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, creative_brief: EXISTING_BRIEF } as any);
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: EXISTING_BRIEF,
+    } as any);
     const res = await creativeBriefUpdateHandler(ctx({ updates: { tone: '热血' } }));
     const data = res.metadata?.data as Record<string, unknown>;
     expect(data.tone).toBe('热血');
@@ -94,10 +107,15 @@ describe('creativeBriefUpdateHandler partial merge（suggest 档 field_patch 路
   });
 
   it('CR-005：trim 后空串视为未提供——rawRequirement/theme 空串不清空既有值（防静默丢灵感原文）', async () => {
-    vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, creative_brief: EXISTING_BRIEF } as any);
-    const res = await creativeBriefUpdateHandler(ctx({
-      updates: { rawRequirement: '', theme: '   ', tone: '热血' },
-    }));
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: EXISTING_BRIEF,
+    } as any);
+    const res = await creativeBriefUpdateHandler(
+      ctx({
+        updates: { rawRequirement: '', theme: '   ', tone: '热血' },
+      }),
+    );
     const data = res.metadata?.data as Record<string, unknown>;
     // 空串 / 纯空白串不覆盖（视为未提供）——灵感原文与既有 theme 保留。
     expect(data.rawRequirement).toBe('一个群岛世界的复仇故事');
@@ -110,7 +128,9 @@ describe('creativeBriefUpdateHandler partial merge（suggest 档 field_patch 路
       ...ABSENT_DOC,
       creative_brief: { ...EXISTING_BRIEF, taboos: ['虐主'], userConstraints: ['每章 3000 字'] },
     } as any);
-    const res = await creativeBriefUpdateHandler(ctx({ updates: { taboos: [], userConstraints: ['每章 5000 字'] } }));
+    const res = await creativeBriefUpdateHandler(
+      ctx({ updates: { taboos: [], userConstraints: ['每章 5000 字'] } }),
+    );
     const data = res.metadata?.data as Record<string, unknown>;
     expect(data.taboos).toEqual([]); // 显式空数组 = intentional clear（CR-005 只拦空**串**）
     expect(data.userConstraints).toEqual(['每章 5000 字']);
@@ -127,21 +147,76 @@ describe('creativeBriefUpdateHandler partial merge（suggest 档 field_patch 路
     expect(data.genre).toBe('科幻');
   });
 
-  it('genre-contract 领地字段（genre_tags/commitments/world_constitution）不进本工具——忽略 + 路由提示', async () => {
-    // 只有领地字段 = 无可更新字段 → skip + 提示走 genre_contract_update。
-    const res = await creativeBriefUpdateHandler(ctx({ updates: { genre_tags: ['仙侠'] } }));
-    expect(res.metadata).toBeUndefined();
-    expect(res.output).toContain('已跳过');
-    expect(res.output).toContain('genre_contract_update');
+  it('world_constitution 仍是 genre_contract_update 领地——忽略 + 路由提示；genre_tags 已入 allowlist 正常写入', async () => {
+    // 只有 world_constitution = 无可更新字段 → skip + 提示走 genre_contract_update。
+    const resOnlyWorld = await creativeBriefUpdateHandler(
+      ctx({ updates: { world_constitution: ['绝无重生'] } }),
+    );
+    expect(resOnlyWorld.metadata).toBeUndefined();
+    expect(resOnlyWorld.output).toContain('已跳过');
+    expect(resOnlyWorld.output).toContain('genre_contract_update');
 
-    // 混入合法字段 → 合法字段照常 merge，领地字段被忽略且输出有路由提示。
-    const res2 = await creativeBriefUpdateHandler(ctx({
-      updates: { tone: '轻松', commitments: [{ type: 'HE', content: '大团圆' }] },
-    }));
+    // genre_tags 已入本工具 allowlist（Wave U3 对齐 PreWriteReadinessValve）→ 正常合并落入 field_patch，零路由提示。
+    const resTags = await creativeBriefUpdateHandler(
+      ctx({ updates: { genre_tags: ['仙侠', '热血'] } }),
+    );
+    expect(resTags.metadata?.type).toBe('field_patch');
+    expect((resTags.metadata?.data as Record<string, unknown>).genre_tags).toEqual([
+      '仙侠',
+      '热血',
+    ]);
+    expect(resTags.output).not.toContain('genre_contract_update');
+
+    // 混入合法字段 + world_constitution → 合法字段照常 merge，world_constitution 被忽略且输出有路由提示。
+    const res2 = await creativeBriefUpdateHandler(
+      ctx({
+        updates: { tone: '轻松', genre_tags: ['都市奇幻'], world_constitution: ['绝无重生'] },
+      }),
+    );
     const data = res2.metadata?.data as Record<string, unknown>;
     expect(data.tone).toBe('轻松');
-    expect(data.commitments).toEqual([]); // 领地字段未被写入（schema default []）
+    expect(data.genre_tags).toEqual(['都市奇幻']);
+    expect(data.world_constitution).toBeUndefined(); // 领地字段未写入（世界规则种子归 genre_contract_update）
     expect(res2.output).toContain('genre_contract_update');
+  });
+
+  it('D-B1：commitments 已入本工具 allowlist——merge 生效且零路由提示', async () => {
+    const res = await creativeBriefUpdateHandler(
+      ctx({
+        updates: { tone: '轻松', commitments: [{ type: '爽点底线', content: '每三章一个打脸' }] },
+      }),
+    );
+    const data = res.metadata?.data as Record<string, unknown>;
+    expect(data.tone).toBe('轻松');
+    expect(data.commitments).toEqual([{ type: '爽点底线', content: '每三章一个打脸' }]);
+    expect(res.output).not.toContain('genre_contract_update');
+    expect(res.output).not.toContain('领地');
+  });
+
+  it('D-B1 commitments 三态：既有保留（undefined 不覆盖）/ 显式 [] 合法清空 / 坏条目 safeParse 拒', async () => {
+    // 既有 commitments + updates 不带该字段 → 原样保留（字段级 undefined 不覆盖）。
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: { ...EXISTING_BRIEF, commitments: [{ type: 'HE', content: '大团圆' }] },
+    } as any);
+    const r1 = await creativeBriefUpdateHandler(ctx({ updates: { tone: '热血' } }));
+    expect((r1.metadata?.data as Record<string, unknown>).commitments).toEqual([
+      { type: 'HE', content: '大团圆' },
+    ]);
+
+    // 显式 [] = 合法清空（CR-005 只拦空串，数组不受影响——mirror genre 通道 intentional clear）。
+    const r2 = await creativeBriefUpdateHandler(ctx({ updates: { commitments: [] } }));
+    expect((r2.metadata?.data as Record<string, unknown>).commitments).toEqual([]);
+
+    // 全垃圾（条目缺 content）→ safeParse 拒 + 指认本次更新。
+    const r3 = await creativeBriefUpdateHandler(
+      ctx({
+        updates: { commitments: [{ type: '缺content' }] },
+      }),
+    );
+    expect(r3.metadata).toBeUndefined();
+    expect(r3.output).toContain('被拒');
+    expect(r3.output).toContain('本次更新');
   });
 
   it('updates 空对象 / 非 updates 键 → 友好 skip 不产零变更 patch（P16 mirror）', async () => {
@@ -158,7 +233,9 @@ describe('creativeBriefUpdateHandler partial merge（suggest 档 field_patch 路
     expect(res1.output).toContain('被拒');
     expect(res1.output).toContain('本次更新');
 
-    const res2 = await creativeBriefUpdateHandler(ctx({ updates: { structure_pattern: 'bogus-pattern' } }));
+    const res2 = await creativeBriefUpdateHandler(
+      ctx({ updates: { structure_pattern: 'bogus-pattern' } }),
+    );
     expect(res2.metadata).toBeUndefined();
     expect(res2.output).toContain('被拒');
     expect(res2.output).toContain('本次更新');
@@ -203,68 +280,127 @@ describe('creativeBriefUpdateHandler partial merge（suggest 档 field_patch 路
 // ── autoApply 双档（mirror assetCardsHandlers WP-D）──
 describe('creativeBriefUpdateHandler autoApply 双档', () => {
   beforeEach(() => {
-    vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, creative_brief: EXISTING_BRIEF } as any);
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: EXISTING_BRIEF,
+    } as any);
     vi.mocked(onFieldEdited).mockReset();
   });
 
-  it('autoApply=true → onFieldEdited(source=agent) 落盘 merged 全量 → 返 applied metadata + 字段摘要', async () => {
-    const res = await creativeBriefUpdateHandler(ctxParams({
-      autoApply: true,
-      updates: { rawRequirement: '记忆商人新灵感', genre: '都市异能' },
-    }));
-
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    const [pDir, field, data, options] = vi.mocked(onFieldEdited).mock.calls[0];
-    expect(pDir).toBe('/proj');
-    expect(field).toBe('creative_brief');
-    expect(options).toEqual({ source: 'agent', reason: '创作简报更新（auto 档）' });
-    // 落盘的是 merged 全量（updates 覆盖 + 既有保留）。
-    expect(data).toMatchObject({
-      rawRequirement: '记忆商人新灵感',
-      genre: '都市异能',
-      tone: '冷峻',
+  it('creativeBriefUpdateHandler: model flags and claimed authority never grant a formal write', async () => {
+    const res = await creativeBriefUpdateHandler({
+      params: {
+        ...{ updates: { tone: 'Changed' } },
+        autoApply: true,
+        selfReviewConfirmed: true,
+        source: 'user',
+        workbenchAuthority: { state: 'execution' },
+      },
+      projectDir: '/proj',
+      sessionId: 's1',
+      abort: new AbortController().signal,
     });
-
-    // applied metadata（非 field_patch envelope）。
-    expect(res.metadata?.type).toBeUndefined();
-    expect(res.metadata).toMatchObject({ ok: true, applied: true });
-    expect(res.output).toContain('已直接生效');
-    expect(res.output).toContain('rawRequirement');
-  });
-
-  it('locked field 拒（onFieldEdited throw）→ 降级 field_patch envelope + 说明（提议不丢，人审）', async () => {
-    vi.mocked(onFieldEdited).mockImplementation(() => {
-      throw new Error('Field creative_brief is locked and cannot be edited');
-    });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await creativeBriefUpdateHandler(ctxParams({
-      autoApply: true,
-      updates: { tone: '热血' },
-    }));
-    warn.mockRestore();
-
-    expect(res.metadata?.type).toBe('field_patch');
-    expect(res.metadata?.field).toBe('creative_brief');
-    expect(res.metadata?.action).toBe('set');
-    expect((res.metadata?.data as Record<string, unknown>).tone).toBe('热血');
-    // 降级说明：拒因 + 不丢提议 + 呈作者裁决（说人话）。
-    expect(res.output).toContain('自动生效被拒');
-    expect(res.output).toContain('没有丢失');
-    expect(res.output).toContain('由作者决定是否采纳');
-  });
-
-  it('autoApply=true + 计算失败（loadProject null）→ 拒绝消息原样返回，不落盘不降级 envelope', async () => {
-    vi.mocked(loadProject).mockReturnValue(null);
-    const res = await creativeBriefUpdateHandler(ctxParams({ autoApply: true, updates: { tone: 'x' } }));
     expect(onFieldEdited).not.toHaveBeenCalled();
-    expect(res.metadata).toBeUndefined();
-    expect(res.output).toContain('无法读取');
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      type: 'workbench-effect-refused',
+    });
+    expect(res.metadata?.type).not.toBe('field_patch');
+    expect(res.effectEvidence).toBeUndefined();
   });
 
   it('显式 autoApply=false → envelope 路径不变 + 不落盘（backward compat 显式档）', async () => {
-    const res = await creativeBriefUpdateHandler(ctxParams({ autoApply: false, updates: { tone: '热血' } }));
+    const res = await creativeBriefUpdateHandler(
+      ctxParams({ autoApply: false, updates: { tone: '热血' } }),
+    );
     expect(onFieldEdited).not.toHaveBeenCalled();
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.field).toBe('creative_brief');
+  });
+});
+
+describe('creativeBriefUpdateHandler Wave 8 P0-02 商业卖点与预留 V3 字段放行', () => {
+  beforeEach(() => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: EXISTING_BRIEF,
+    } as any);
+    vi.mocked(onFieldEdited).mockReset();
+  });
+
+  it('放行 core_selling_point / reader_desire_substitute / primary_plot_modes 写入与保真', async () => {
+    const res = await creativeBriefUpdateHandler(
+      ctx({
+        updates: {
+          core_selling_point: '废柴杂役觉醒古剑碑，三招越阶斩天骄',
+          reader_desire_substitute: '隐忍反杀与人前显圣的极致爽感',
+          primary_plot_modes: ['升级打脸', '秘境夺宝', '身份掉马'],
+        },
+      }),
+    );
+    expect(res.metadata?.type).toBe('field_patch');
+    const data = res.metadata?.data as Record<string, unknown>;
+    expect(data.core_selling_point).toBe('废柴杂役觉醒古剑碑，三招越阶斩天骄');
+    expect(data.reader_desire_substitute).toBe('隐忍反杀与人前显圣的极致爽感');
+    expect(data.primary_plot_modes).toEqual(['升级打脸', '秘境夺宝', '身份掉马']);
+    // 原有字段保留
+    expect(data.genre).toBe('奇幻');
+    expect(data.rawRequirement).toBe('一个群岛世界的复仇故事');
+  });
+
+  it('放行并保真预留可选字段 structure_strictness 与 plot_ruler_profile，同时拦截非法值', async () => {
+    const okRes = await creativeBriefUpdateHandler(
+      ctx({
+        updates: {
+          structure_strictness: 'balanced_organic',
+          plot_ruler_profile: { presetId: 'xianxia-growth', payoffIntervalRange: [2, 5] },
+        },
+      }),
+    );
+    expect(okRes.metadata?.type).toBe('field_patch');
+    const data = okRes.metadata?.data as Record<string, unknown>;
+    expect(data.structure_strictness).toBe('balanced_organic');
+    expect(data.plot_ruler_profile).toEqual({
+      presetId: 'xianxia-growth',
+      payoffIntervalRange: [2, 5],
+    });
+
+    // M-1 回归：通过真源 projectDocumentSchema.parse 落盘/读盘循环不静默剥离
+    const roundTripped = projectDocumentSchema.parse({
+      meta: {
+        id: 'p-m1',
+        name: 'P',
+        version: 1,
+        type: 'novel',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      storyboard: { shots: [] },
+      creative_brief: data,
+    });
+    expect(roundTripped.creative_brief?.structure_strictness).toBe('balanced_organic');
+    expect(roundTripped.creative_brief?.plot_ruler_profile).toEqual({
+      presetId: 'xianxia-growth',
+      payoffIntervalRange: [2, 5],
+    });
+
+    const badStrictness = await creativeBriefUpdateHandler(
+      ctx({
+        updates: { structure_strictness: 'ultra_rigid_invalid' },
+      }),
+    );
+    expect(badStrictness.metadata).toBeUndefined();
+    expect(badStrictness.output).toContain('被拒');
+    expect(badStrictness.output).toContain('本次更新');
+
+    const badModes = await creativeBriefUpdateHandler(
+      ctx({
+        updates: { primary_plot_modes: 'not-an-array' },
+      }),
+    );
+    expect(badModes.metadata).toBeUndefined();
+    expect(badModes.output).toContain('被拒');
+    expect(badModes.output).toContain('本次更新');
   });
 });

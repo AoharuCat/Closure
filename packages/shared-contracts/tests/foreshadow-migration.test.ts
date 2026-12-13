@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  foreshadowRegistrySchema,
-  transformForeshadowToPromise,
-  type ForeshadowRegistry,
-} from '../src';
+import { type ForeshadowRegistry } from '../src';
+import { foreshadowRegistrySchema, transformForeshadowToPromise } from '../src/server';
 import { promiseRegistrySchema } from '../src';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -25,7 +22,12 @@ function makeEntry(overrides: Record<string, unknown> = {}): ForeshadowRegistry[
 /** 构造 registry（多 entry）。 */
 function makeRegistry(entries: Array<Record<string, unknown>>): ForeshadowRegistry {
   return foreshadowRegistrySchema.parse({
-    items: entries.map((e, i) => ({ id: `f${i + 1}`, title: `T${i + 1}`, content: `C${i + 1}`, ...e })),
+    items: entries.map((e, i) => ({
+      id: `f${i + 1}`,
+      title: `T${i + 1}`,
+      content: `C${i + 1}`,
+      ...e,
+    })),
     version: 7,
     updatedBy: 'user',
   });
@@ -55,11 +57,13 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
   });
 
   it('status=resolved → Promise status=fulfilled + plant beat + payoff beat', () => {
-    const reg = makeRegistry([{
-      status: 'resolved',
-      plant_ref: 'scene_1',
-      actual_resolve_ref: 'scene_20',
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'resolved',
+        plant_ref: 'scene_1',
+        actual_resolve_ref: 'scene_20',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     expect(result.promises[0].status).toBe('fulfilled');
     expect(result.beats).toHaveLength(2);
@@ -72,22 +76,26 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
   });
 
   it('status=resolved 无 actual_resolve_ref → payoff 用 target_resolve_ref fallback', () => {
-    const reg = makeRegistry([{
-      status: 'resolved',
-      plant_ref: 'scene_1',
-      target_resolve_ref: 'scene_target',
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'resolved',
+        plant_ref: 'scene_1',
+        target_resolve_ref: 'scene_target',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     const payoffBeat = result.beats.find((b) => b.kind === 'payoff')!;
     expect(payoffBeat.sceneRef).toBe('scene_target');
   });
 
   it('status=partially_resolved → Promise status=fulfilled（同 resolved 映射）', () => {
-    const reg = makeRegistry([{
-      status: 'partially_resolved',
-      plant_ref: 'scene_1',
-      actual_resolve_ref: 'scene_15',
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'partially_resolved',
+        plant_ref: 'scene_1',
+        actual_resolve_ref: 'scene_15',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     expect(result.promises[0].status).toBe('fulfilled');
     expect(result.beats).toHaveLength(2);
@@ -128,29 +136,35 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
   });
 
   it('零删数据：related_foreshadow_ids → related_promise_ids（id 保持，字段改名）', () => {
-    const reg = makeRegistry([{
-      status: 'pending',
-      related_foreshadow_ids: ['f2', 'f3'],
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'pending',
+        related_foreshadow_ids: ['f2', 'f3'],
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     expect(result.promises[0].related_promise_ids).toEqual(['f2', 'f3']);
   });
 
   it('零删数据：related_asset_ids 保留', () => {
-    const reg = makeRegistry([{
-      status: 'pending',
-      related_asset_ids: ['prop_red_key'],
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'pending',
+        related_asset_ids: ['prop_red_key'],
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     expect(result.promises[0].related_asset_ids).toEqual(['prop_red_key']);
   });
 
   it('零删数据：tags 迁移 + 原 category 追加为 fs:<category> tag', () => {
-    const reg = makeRegistry([{
-      status: 'pending',
-      tags: ['主线', '关键'],
-      category: 'item',
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'pending',
+        tags: ['主线', '关键'],
+        category: 'item',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     expect(result.promises[0].tags).toContain('主线');
     expect(result.promises[0].tags).toContain('关键');
@@ -158,15 +172,17 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
   });
 
   it('零删数据：hint_text/resolution_text/resolution_notes 拼进 notes', () => {
-    const reg = makeRegistry([{
-      status: 'resolved',
-      plant_ref: 's1',
-      actual_resolve_ref: 's2',
-      notes: '手动备注',
-      hint_text: '钥匙发光暗示',
-      resolution_text: '开塔场景',
-      resolution_notes: '兑现顺利',
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'resolved',
+        plant_ref: 's1',
+        actual_resolve_ref: 's2',
+        notes: '手动备注',
+        hint_text: '钥匙发光暗示',
+        resolution_text: '开塔场景',
+        resolution_notes: '兑现顺利',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     const notes = result.promises[0].notes!;
     expect(notes).toContain('手动备注');
@@ -218,11 +234,13 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
 
   it('边界：plant_ref==resolve_ref（同 Scene plant+payoff）→ 一 beat（payoff 覆盖 plant）', () => {
     // 罕见：foreshadow 在同场既 plant 又 resolve。system.md:199「同 Scene+Promise 一 beat」→ payoff 覆盖。
-    const reg = makeRegistry([{
-      status: 'resolved',
-      plant_ref: 'same_scene',
-      actual_resolve_ref: 'same_scene',
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'resolved',
+        plant_ref: 'same_scene',
+        actual_resolve_ref: 'same_scene',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     expect(result.beats).toHaveLength(1);
     expect(result.beats[0].kind).toBe('payoff');
@@ -244,11 +262,13 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
   });
 
   it('beat id 用自然键 ${promiseId}::${sceneRef}（与 projector 一致）', () => {
-    const reg = makeRegistry([{
-      id: 'custom_id',
-      status: 'pending',
-      plant_ref: 'scene_x',
-    }]);
+    const reg = makeRegistry([
+      {
+        id: 'custom_id',
+        status: 'pending',
+        plant_ref: 'scene_x',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     expect(result.beats[0].id).toBe('custom_id::scene_x');
     expect(result.beats[0].promiseId).toBe('custom_id');
@@ -294,10 +314,7 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
 
   it('E5：全坏条目 → 空 registry（不抛）', () => {
     const raw = {
-      items: [
-        { id: 'bad1', title: 'X' /* 缺 content */ },
-        { id: 'bad2' /* 缺 title + content */ },
-      ],
+      items: [{ id: 'bad1', title: 'X' /* 缺 content */ }, { id: 'bad2' /* 缺 title + content */ }],
     };
     const result = transformForeshadowToPromise(raw);
     expect(result.promises).toEqual([]);
@@ -324,7 +341,10 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
 
   it('E5：1 坏 + 19 好 → 19 好条目迁移（不丢全 registry）', () => {
     const goodItems = Array.from({ length: 19 }, (_, i) => ({
-      id: `g${i}`, title: `T${i}`, content: `C${i}`, status: 'pending',
+      id: `g${i}`,
+      title: `T${i}`,
+      content: `C${i}`,
+      status: 'pending',
     }));
     const raw = {
       items: [{ id: 'bad' /* 缺 title + content */ }, ...goodItems],
@@ -363,28 +383,32 @@ describe('transformForeshadowToPromise（Story 6.5 迁移 transform）', () => {
   // ── B4：payoff beat created_at 用 resolved_at（非 planted_at）──
 
   it('B4：payoff beat created_at 用 resolved_at（plant 用 planted_at）', () => {
-    const reg = makeRegistry([{
-      status: 'resolved',
-      plant_ref: 'scene_1',
-      actual_resolve_ref: 'scene_20',
-      planted_at: '2026-01-01T00:00:00Z',
-      resolved_at: '2026-06-01T00:00:00Z',
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'resolved',
+        plant_ref: 'scene_1',
+        actual_resolve_ref: 'scene_20',
+        planted_at: '2026-01-01T00:00:00Z',
+        resolved_at: '2026-06-01T00:00:00Z',
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     const plantBeat = result.beats.find((b) => b.kind === 'plant')!;
     const payoffBeat = result.beats.find((b) => b.kind === 'payoff')!;
-    expect(plantBeat.created_at).toBe('2026-01-01T00:00:00Z');  // plant 用 planted_at
+    expect(plantBeat.created_at).toBe('2026-01-01T00:00:00Z'); // plant 用 planted_at
     expect(payoffBeat.created_at).toBe('2026-06-01T00:00:00Z'); // payoff 用 resolved_at
   });
 
   it('B4：payoff beat 无 resolved_at → fallback planted_at', () => {
-    const reg = makeRegistry([{
-      status: 'resolved',
-      plant_ref: 'scene_1',
-      actual_resolve_ref: 'scene_20',
-      planted_at: '2026-01-01T00:00:00Z',
-      // 无 resolved_at
-    }]);
+    const reg = makeRegistry([
+      {
+        status: 'resolved',
+        plant_ref: 'scene_1',
+        actual_resolve_ref: 'scene_20',
+        planted_at: '2026-01-01T00:00:00Z',
+        // 无 resolved_at
+      },
+    ]);
     const result = transformForeshadowToPromise(reg);
     const payoffBeat = result.beats.find((b) => b.kind === 'payoff')!;
     expect(payoffBeat.created_at).toBe('2026-01-01T00:00:00Z'); // fallback planted_at

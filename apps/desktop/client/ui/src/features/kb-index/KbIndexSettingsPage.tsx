@@ -1,25 +1,48 @@
-/**
- *「知识库索引」settings page (Story 2.7 B段). Mirrors the settings-page shell
- * (settings-page / settings-page-header / form-field-* classes) used by the
- * other SettingsDialog pages. Surfaces derived-index status (craft global +
- * current-project story) + manual rebuild buttons:
- *
- * - craft rebuild → orphan 2.1 `closure:rebuild-craft-kb` finally wired to UI.
- * - story rebuild → Story 2.7 `closure:rebuild-story-index` (reindexAll +
- *   reindexAssetCards).
- *
- * Reads kb-index state + actions from the kb-index slice directly (self-
- * contained feature); receives `t` from SettingsDialog per the i18n convention.
- * The watcher's fire-and-forget backfill toast is handled centrally in
- * useToolEvents (C段); this page handles only its own manual-rebuild result
- * toasts (via the slice).
- */
-import { useEffect } from 'react';
+import { DatabaseRegular } from '@fluentui/react-icons';
+import {
+  Button,
+  FluentIcon,
+  Badge,
+  MessageBar,
+  MessageBarBody,
+} from '../../shared/components/fluent';
+import {
+  SettingsCard,
+  SettingsGroup,
+  SettingsPageHeader,
+} from '../../shared/components/settings/SettingsCard';
+import { useCallback, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
-import type { IndexStatus } from '@orison/shared-contracts';
+import type { EmbeddingSettingsStatus, IndexStatus } from '@closure/shared-contracts';
+import { presetHubApi } from '../../shared/api/presetHubApi';
+import { requestCraftHubTab, resolveUiAllowAdult } from '../craft/craftHubNavigation';
+import { formatEmbeddingErrorCode } from '../model-settings/EmbeddingSettingsSection';
+import { GlobalMaterialBudgetCard } from '../model-settings/GlobalMaterialBudgetCard';
+import { SdkNwmSettingsSection } from './SdkNwmSettingsSection';
+import {
+  formatEmbeddingModelDisplayName,
+  resolveStoryVectorModelDisplay,
+} from './sdkNwmController';
 
-type Props = { t: (key: string, vars?: Record<string, string | number>) => string };
+type Props = {
+  t: (key: string, vars?: Record<string, string | number>) => string;
+  onOpenModels?: () => void;
+};
+
+interface KnowledgeOverviewStats {
+  bundledGuides: number | null;
+  researchDocs: number | null;
+  personalOverlays: number | null;
+  presetPacks: number | null;
+}
+
+const EMPTY_KNOWLEDGE_OVERVIEW: KnowledgeOverviewStats = {
+  bundledGuides: null,
+  researchDocs: null,
+  personalOverlays: null,
+  presetPacks: null,
+};
 
 function ModelCell({
   t,
@@ -30,25 +53,57 @@ function ModelCell({
   model: string | null | undefined;
   pending?: number;
 }) {
-  // dogfood #39：这格显示的是「已落向量的模型」（closure_entry.model 的 provenance），
-  // 不是「配置的模型」。向量一条没落（dim 降级 / 重建前）时 model 为 null——直译
-  // 「未配置」会误导已配置的用户（实录：配了 Qwen3-Embedding-8B 却显示未配置）。
-  // pending>0 时改口「待补向量」把注意力引向真实欠账；pending 也为 0 才是真空。
+  if (model === undefined)
+    return <span className="kb-index-meta-empty">{t('embeddingSettings.indexUnknown')}</span>;
   if (!model) {
     return (
       <span className="kb-index-meta-empty">
-        {pending && pending > 0 ? t('kbIndex.modelPending', { n: pending }) : t('kbIndex.modelNone')}
+        {pending && pending > 0
+          ? t('kbIndex.modelPending', { n: pending })
+          : t('kbIndex.modelNone')}
       </span>
     );
   }
   return (
     <span className="kb-index-meta-value" title={model}>
-      {model}
+      {formatEmbeddingModelDisplayName(model)}
     </span>
   );
 }
 
-/** dogfood #42：数字统计瓦片——大数字 + 小标签 + 待补徽标，替代裸文本行。 */
+function StoryModelCell({
+  t,
+  model,
+  pending,
+  configuredModelId,
+  embeddingStatus,
+}: {
+  t: Props['t'];
+  model: string | null | undefined;
+  pending?: number;
+  configuredModelId: string | null | undefined;
+  embeddingStatus: EmbeddingSettingsStatus | null | undefined;
+}) {
+  if (model === undefined) {
+    return <span className="kb-index-meta-empty">{t('embeddingSettings.indexUnknown')}</span>;
+  }
+  const resolved = resolveStoryVectorModelDisplay({
+    t,
+    storedModel: model,
+    pending,
+    configuredModelId,
+    embeddingStatus,
+  });
+  return (
+    <span
+      className={resolved.tone === 'ready' ? 'kb-index-meta-value' : 'kb-index-meta-empty'}
+      title={resolved.title ?? model ?? configuredModelId ?? undefined}
+    >
+      {resolved.text}
+    </span>
+  );
+}
+
 function CountTile({
   t,
   labelKey,
@@ -57,12 +112,12 @@ function CountTile({
 }: {
   t: Props['t'];
   labelKey: string;
-  value: number;
+  value: number | undefined;
   pending?: number;
 }) {
   return (
     <div className="kb-index-tile">
-      <span className="kb-index-tile-value">{value}</span>
+      <span className="kb-index-tile-value">{value ?? t('embeddingSettings.unknown')}</span>
       <span className="kb-index-tile-label">{t(labelKey)}</span>
       {pending !== undefined && pending > 0 ? (
         <span className="kb-index-tile-pending">{t('kbIndex.pendingHint', { n: pending })}</span>
@@ -71,15 +126,25 @@ function CountTile({
   );
 }
 
-/** dogfood #39（T2 C2）：向量臂降级横幅。degraded 由 shell 判定（isVectorArmDegraded
- * 单源——与启动自动重建同一谓词），本页只渲染不推导；重建进行中不显示（计数在实时
- * 下降，横幅只会闪）。
- *
- * CR-T2-006（2026-08-25）：mismatch 明细改**纯渲染** shell 的 `storedModels`（DISTINCT
- * 全量）——旧写法用五源 LIMIT 1 回退链 model 本地重算，混合态（某源已迁新模型、某源仍旧
- * 模型）零 pending 时横幅只剩标题+指引无因可陈。现在：单一旧模型 → 单模型不符行；多个
- * 存量模型 → 「存量含多模型版本」行。storedModels 缺席（旧 shell/fixture）→ 无 mismatch 行
- * （degraded 可能由 pending 单独触发，语义仍完整）。 */
+function OverviewTile({
+  t,
+  labelKey,
+  value,
+  testId,
+}: {
+  t: Props['t'];
+  labelKey: string;
+  value: number | null;
+  testId: string;
+}) {
+  return (
+    <div className="kb-index-tile" data-kb-overview={testId}>
+      <span className="kb-index-tile-value">{value === null ? '—' : value}</span>
+      <span className="kb-index-tile-label">{t(labelKey)}</span>
+    </div>
+  );
+}
+
 function DegradedBanner({
   t,
   pending,
@@ -96,18 +161,22 @@ function DegradedBanner({
   const mixed = models.length > 1 && others.length > 0;
   return (
     <div className="kb-index-degraded" role="status">
-      <span className="material-symbols-outlined" aria-hidden="true">warning</span>
+      <FluentIcon name="warning" />
       <div className="kb-index-degraded-body">
         <span className="kb-index-degraded-title">{t('kbIndex.degradedTitle')}</span>
         {mixed ? (
-          <span className="kb-index-degraded-line">{t('kbIndex.degradedMixed', { n: models.length })}</span>
+          <span className="kb-index-degraded-line">
+            {t('kbIndex.degradedMixed', { n: models.length })}
+          </span>
         ) : others.length === 1 ? (
           <span className="kb-index-degraded-line">
             {t('kbIndex.degradedModel', { stored: others[0], configured: configuredModelId ?? '' })}
           </span>
         ) : null}
         {pending > 0 ? (
-          <span className="kb-index-degraded-line">{t('kbIndex.degradedPending', { n: pending })}</span>
+          <span className="kb-index-degraded-line">
+            {t('kbIndex.degradedPending', { n: pending })}
+          </span>
         ) : null}
         <span className="kb-index-degraded-line">{t('kbIndex.degradedAction')}</span>
       </div>
@@ -118,49 +187,97 @@ function DegradedBanner({
 function CraftSection({
   t,
   status,
+  overview,
   configuredModelId,
   rebuilding,
   onRebuild,
+  onOpenPresetHub,
 }: {
   t: Props['t'];
   status: IndexStatus['craft'] | undefined;
+  overview: KnowledgeOverviewStats;
   configuredModelId: string | null | undefined;
   rebuilding: boolean;
   onRebuild: () => void;
+  onOpenPresetHub: () => void;
 }) {
   return (
-    <section className="kb-index-section">
-      <header className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('kbIndex.craftTitle')}</h3>
-          <p className="settings-page-subtitle">{t('kbIndex.craftSubtitle')}</p>
+    <SettingsGroup
+      className="kb-index-section"
+      title={t('kbIndex.craftTitle')}
+      description={t('kbIndex.craftSubtitle')}
+      actions={
+        <>
+          <Button
+            type="button"
+            appearance="primary"
+            icon={<FluentIcon name="library" />}
+            onClick={onOpenPresetHub}
+            data-kb-action="open-preset-hub"
+          >
+            {t('kbIndex.openPresetHub')}
+          </Button>
+          <Button
+            type="button"
+            appearance="secondary"
+            icon={<FluentIcon name="refresh" />}
+            onClick={onRebuild}
+            disabled={rebuilding}
+          >
+            {rebuilding ? t('kbIndex.rebuilding') : t('kbIndex.rebuildCraft')}
+          </Button>
+        </>
+      }
+    >
+      <SettingsCard className="kb-index-stats" data-kb-overview-card="true">
+        {status?.degraded && !rebuilding ? (
+          <DegradedBanner
+            t={t}
+            pending={status.pending}
+            storedModels={status.storedModels}
+            configuredModelId={configuredModelId}
+          />
+        ) : null}
+        <div className="kb-index-meta-grid kb-index-meta-grid--five">
+          <OverviewTile
+            t={t}
+            labelKey="kbIndex.overviewBundled"
+            value={overview.bundledGuides}
+            testId="bundled"
+          />
+          <OverviewTile
+            t={t}
+            labelKey="kbIndex.overviewResearch"
+            value={overview.researchDocs}
+            testId="research"
+          />
+          <OverviewTile
+            t={t}
+            labelKey="kbIndex.overviewOverlays"
+            value={overview.personalOverlays}
+            testId="overlays"
+          />
+          <OverviewTile
+            t={t}
+            labelKey="kbIndex.overviewPacks"
+            value={overview.presetPacks}
+            testId="packs"
+          />
+          <CountTile
+            t={t}
+            labelKey="kbIndex.count"
+            value={status?.count}
+            pending={status?.pending}
+          />
         </div>
-        <button
-          type="button"
-          className="settings-save-button"
-          onClick={onRebuild}
-          disabled={rebuilding}
-        >
-          <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
-          {rebuilding ? t('kbIndex.rebuilding') : t('kbIndex.rebuildCraft')}
-        </button>
-      </header>
-      {status?.degraded && !rebuilding ? (
-        <DegradedBanner
-          t={t}
-          pending={status.pending}
-          storedModels={status.storedModels}
-          configuredModelId={configuredModelId}
-        />
-      ) : null}
-      <div className="kb-index-meta-grid">
-        <CountTile t={t} labelKey="kbIndex.count" value={status?.count ?? 0} pending={status?.pending} />
-      </div>
-      <div className="kb-index-model-row">
-        <span className="form-field-label">{t('kbIndex.model')}</span>
-        <ModelCell t={t} model={status?.model} pending={status?.pending} />
-      </div>
-    </section>
+      </SettingsCard>
+      <SettingsCard
+        className="kb-index-model-card"
+        icon={<DatabaseRegular />}
+        header={t('kbIndex.model')}
+        action={<ModelCell t={t} model={status?.model} pending={status?.pending} />}
+      />
+    </SettingsGroup>
   );
 }
 
@@ -168,6 +285,7 @@ function StorySection({
   t,
   status,
   configuredModelId,
+  embeddingStatus,
   hasProject,
   rebuilding,
   onRebuild,
@@ -175,132 +293,338 @@ function StorySection({
   t: Props['t'];
   status: IndexStatus['story'] | undefined;
   configuredModelId: string | null | undefined;
+  embeddingStatus: EmbeddingSettingsStatus | null | undefined;
   hasProject: boolean;
   rebuilding: boolean;
   onRebuild: () => void;
 }) {
+  const rebuildButton = (
+    <Button
+      type="button"
+      appearance="secondary"
+      icon={<FluentIcon name="refresh" />}
+      onClick={onRebuild}
+      disabled={rebuilding || !hasProject}
+    >
+      {rebuilding ? t('kbIndex.rebuilding') : t('kbIndex.rebuildStory')}
+    </Button>
+  );
   return (
-    <section className="kb-index-section">
-      <header className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('kbIndex.storyTitle')}</h3>
-          <p className="settings-page-subtitle">{t('kbIndex.storySubtitle')}</p>
-        </div>
-        <button
-          type="button"
-          className="settings-save-button"
-          onClick={onRebuild}
-          disabled={rebuilding || !hasProject}
-        >
-          <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
-          {rebuilding ? t('kbIndex.rebuilding') : t('kbIndex.rebuildStory')}
-        </button>
-      </header>
+    <SettingsGroup
+      className="kb-index-section"
+      title={t('kbIndex.storyTitle')}
+      description={t('kbIndex.storySubtitle')}
+      actions={rebuildButton}
+    >
       {!hasProject ? (
-        <p className="kb-index-empty-hint">{t('kbIndex.noProjectHint')}</p>
+        <SettingsCard className="kb-index-stats">
+          <p className="kb-index-empty-hint">{t('kbIndex.noProjectHint')}</p>
+        </SettingsCard>
       ) : (
         <>
-          {status?.degraded && !rebuilding ? (
-            <DegradedBanner
-              t={t}
-              pending={status.pending}
-              storedModels={status.storedModels}
-              configuredModelId={configuredModelId}
-            />
-          ) : null}
-          <div className="kb-index-meta-grid">
-            <CountTile t={t} labelKey="kbIndex.projectAssets" value={status?.projectAssets ?? 0} />
-            <CountTile t={t} labelKey="kbIndex.assetCards" value={status?.assetCards ?? 0} />
-            <CountTile t={t} labelKey="kbIndex.settingMd" value={status?.settingMd ?? 0} />
-            <CountTile t={t} labelKey="kbIndex.chapterChunks" value={status?.chapterChunks ?? 0} />
-            <CountTile t={t} labelKey="kbIndex.chapterSummaries" value={status?.chapterSummaries ?? 0} />
-            <CountTile t={t} labelKey="kbIndex.pending" value={status?.pending ?? 0} />
-          </div>
-          <div className="kb-index-model-row">
-            <span className="form-field-label">{t('kbIndex.model')}</span>
-            <ModelCell t={t} model={status?.model} pending={status?.pending} />
-          </div>
+          <SettingsCard className="kb-index-stats">
+            {status?.degraded && !rebuilding ? (
+              <DegradedBanner
+                t={t}
+                pending={status.pending}
+                storedModels={status.storedModels}
+                configuredModelId={configuredModelId}
+              />
+            ) : null}
+            <div className="kb-index-meta-grid">
+              <CountTile t={t} labelKey="kbIndex.projectAssets" value={status?.projectAssets} />
+              <CountTile t={t} labelKey="kbIndex.assetCards" value={status?.assetCards} />
+              <CountTile t={t} labelKey="kbIndex.settingMd" value={status?.settingMd} />
+              <CountTile t={t} labelKey="kbIndex.chapterChunks" value={status?.chapterChunks} />
+              <CountTile
+                t={t}
+                labelKey="kbIndex.chapterSummaries"
+                value={status?.chapterSummaries}
+              />
+              <CountTile t={t} labelKey="kbIndex.pending" value={status?.pending} />
+            </div>
+          </SettingsCard>
+          <SettingsCard
+            className="kb-index-model-card"
+            icon={<DatabaseRegular />}
+            header={t('kbIndex.model')}
+            action={
+              <StoryModelCell
+                t={t}
+                model={status?.model}
+                pending={status?.pending}
+                configuredModelId={configuredModelId}
+                embeddingStatus={embeddingStatus}
+              />
+            }
+          />
         </>
       )}
-    </section>
+    </SettingsGroup>
   );
 }
 
-export function KbIndexSettingsPage({ t }: Props) {
+export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
   const {
     indexStatus,
+    embeddingStatus,
+    watchEmbedding,
     indexLoading,
+    indexError,
+    projectId,
+    projectPath,
+    currentProject,
+    projectWritingRulesByPath,
     indexRebuilding,
     fetchIndexStatus,
     rebuildCraftIndex,
     rebuildStoryIndex,
+    setActivePage,
+    setSettingsDialogOpen,
     hasProject,
+    resolvedLocale,
   } = useAppStore(
     useShallow((s) => ({
       indexStatus: s.indexStatus,
+      embeddingStatus: s.localEmbeddingStatus,
+      watchEmbedding: s.watchLocalEmbedding,
       indexLoading: s.indexLoading,
+      indexError: s.indexError,
+      projectId: s.currentProject?.projectId ?? s.currentProject?.path ?? null,
+      projectPath: s.currentProject?.path,
+      currentProject: s.currentProject,
+      projectWritingRulesByPath: s.projectWritingRulesByPath,
       indexRebuilding: s.indexRebuilding,
       fetchIndexStatus: s.fetchIndexStatus,
       rebuildCraftIndex: s.rebuildCraftIndex,
       rebuildStoryIndex: s.rebuildStoryIndex,
+      setActivePage: s.setActivePage,
+      setSettingsDialogOpen: s.setSettingsDialogOpen,
       hasProject: !!s.currentProject,
+      resolvedLocale: s.resolvedLocale,
     })),
   );
 
-  // Fetch on mount so the counts reflect the current state when the page opens.
-  // The slice's project-reset clears `indexStatus` on switch, so navigating away
-  // and back always refetches (no stale cross-project counts).
+  const allowAdult = resolveUiAllowAdult(currentProject, projectWritingRulesByPath);
+  const [overview, setOverview] = useState<KnowledgeOverviewStats>(EMPTY_KNOWLEDGE_OVERVIEW);
+
+  const loadOverview = useCallback(async () => {
+    const hasCraftKb = presetHubApi.isCraftKbAvailable();
+    const hasPresetHub = presetHubApi.isPresetHubAvailable();
+    if (!hasCraftKb && !hasPresetHub) {
+      setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
+      return;
+    }
+    const [docsRes, packsRes] = await Promise.all([
+      hasCraftKb
+        ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
+        : Promise.resolve(null),
+      hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
+    ]);
+    setOverview({
+      bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
+      researchDocs: docsRes
+        ? docsRes.docs.filter((d) => d.source === 'user_research').length
+        : null,
+      personalOverlays: docsRes ? docsRes.overlayCount : null,
+      presetPacks: packsRes ? packsRes.packs.length : null,
+    });
+  }, [allowAdult, resolvedLocale]);
+
+  const handleOpenPresetHub = useCallback(() => {
+    requestCraftHubTab('guides');
+    setSettingsDialogOpen(false);
+    setActivePage('craft');
+  }, [setActivePage, setSettingsDialogOpen]);
+
+  useEffect(() => watchEmbedding(), [watchEmbedding]);
+
   useEffect(() => {
     void fetchIndexStatus();
-  }, [fetchIndexStatus]);
+  }, [
+    fetchIndexStatus,
+    projectPath,
+    embeddingStatus?.activeSelectionRevision,
+    embeddingStatus?.activation.phase,
+    embeddingStatus?.vectorAdmission,
+  ]);
 
-  // dogfood #42：重建进行中每 2s 轮询——「待补向量」等计数实时下降，而非等整段
-  // 重建（可能数分钟）结束才一次性刷新。rebuilding 归 null（完成/失败）停表；
-  // slice 的 rebuild 收尾自身还会 fetch 一次终态。
-  //
-  // CR-T2-014（2026-08-25）：后台扫在途（status.sweepInflight——启动 reconcile /
-  // save-model 迁移扫，与 CR-T2-005 扫闸同源）并入「重建中」面。否则 indexRebuilding 为
-  // null（非本页发起），降级横幅随 2s 轮询闪进闪出 + role=status 每次播报；并入后横幅
-  // 抑制 + 轮询照跑 + 按钮置「重建中…」（此时点击会被 shell 闸以 sweep-in-progress 拒）。
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const hasCraftKb = presetHubApi.isCraftKbAvailable();
+      const hasPresetHub = presetHubApi.isPresetHubAvailable();
+      if (!hasCraftKb && !hasPresetHub) {
+        if (active) setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
+        return;
+      }
+      const [docsRes, packsRes] = await Promise.all([
+        hasCraftKb
+          ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
+          : Promise.resolve(null),
+        hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
+      ]);
+      if (!active) return;
+      setOverview({
+        bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
+        researchDocs: docsRes
+          ? docsRes.docs.filter((d) => d.source === 'user_research').length
+          : null,
+        personalOverlays: docsRes ? docsRes.overlayCount : null,
+        presetPacks: packsRes ? packsRes.packs.length : null,
+      });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [allowAdult, resolvedLocale]);
+
   const sweepInflight = indexStatus?.sweepInflight === true;
   const rebuilding = indexRebuilding !== null || sweepInflight;
+  const totalPending = (indexStatus?.craft.pending ?? 0) + (indexStatus?.story.pending ?? 0);
   useEffect(() => {
     if (!rebuilding) return;
+    let disposed = false;
+    let pollInFlight = false;
     const timer = setInterval(() => {
-      void fetchIndexStatus();
+      if (disposed || pollInFlight) return;
+      pollInFlight = true;
+      void Promise.resolve(fetchIndexStatus()).finally(() => {
+        pollInFlight = false;
+      });
     }, 2000);
-    return () => clearInterval(timer);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
   }, [rebuilding, fetchIndexStatus]);
 
   return (
     <div className="settings-page kb-index-page">
-      <header className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('settings.kbIndex')}</h3>
-          <p className="settings-page-subtitle">{t('kbIndex.pageSubtitle')}</p>
-        </div>
-      </header>
+      <SettingsPageHeader
+        title={t('settings.kbIndex')}
+        description={t('kbIndex.pageSubtitle')}
+        actions={
+          <>
+            <Button
+              icon={<FluentIcon name="refresh" />}
+              onClick={() => {
+                void fetchIndexStatus();
+                void loadOverview();
+              }}
+              disabled={indexLoading}
+            >
+              {t('embeddingSettings.refreshIndex')}
+            </Button>
+            {onOpenModels ? (
+              <Button onClick={onOpenModels}>{t('embeddingSettings.openModels')}</Button>
+            ) : null}
+          </>
+        }
+      />
+      <MessageBar intent="info">
+        <MessageBarBody>{t('embeddingSettings.indexSeparate')}</MessageBarBody>
+      </MessageBar>
+      {sweepInflight ? (
+        <MessageBar intent="info" data-kb-rebuilding-banner="true">
+          <MessageBarBody>
+            {totalPending > 0
+              ? `${t('kbIndex.errorSweepInProgress')} (${t('kbIndex.pendingHint', { n: totalPending })})`
+              : t('kbIndex.errorSweepInProgress')}
+          </MessageBarBody>
+        </MessageBar>
+      ) : null}
+      {indexError ? (
+        <MessageBar intent="error">
+          <MessageBarBody>{t('kbIndex.statusLoadFailed', { reason: indexError })}</MessageBarBody>
+        </MessageBar>
+      ) : null}
 
       {indexLoading && !indexStatus ? (
         <p className="kb-index-empty-hint">{t('kbIndex.loading')}</p>
       ) : null}
 
+      <SettingsCard
+        header={t('embeddingSettings.targetActivation')}
+        description={
+          embeddingStatus?.activation.phase === 'provider-active'
+            ? `${t('embeddingSettings.activeSummary', { backend: embeddingStatus?.activeBackend ? t(`embeddingSettings.${embeddingStatus.activeBackend}`) : t('embeddingSettings.noActiveBackend') })} · ${t('embeddingSettings.providerActiveHint')}`
+            : t('embeddingSettings.activeSummary', {
+                backend: embeddingStatus?.activeBackend
+                  ? t(`embeddingSettings.${embeddingStatus.activeBackend}`)
+                  : t('embeddingSettings.noActiveBackend'),
+              })
+        }
+        action={
+          <Badge
+            appearance="tint"
+            title={
+              embeddingStatus?.activeSelectionRevision
+                ? t('embeddingSettings.activeSelection', {
+                    revision: embeddingStatus.activeSelectionRevision,
+                  })
+                : undefined
+            }
+          >
+            {t(
+              `embeddingSettings.activationPhase.${embeddingStatus?.activation.phase ?? 'unknown'}`,
+            )}
+          </Badge>
+        }
+      >
+        {embeddingStatus?.activation.phase === 'retiring' ? (
+          <MessageBar intent="info">
+            <MessageBarBody>{t('embeddingSettings.retiringHint')}</MessageBarBody>
+          </MessageBar>
+        ) : null}
+        {embeddingStatus?.activation.phase === 'cleanup-failed' ? (
+          <MessageBar intent="error">
+            <MessageBarBody>
+              {t('embeddingSettings.cleanupFailedHint', {
+                reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
+              })}
+            </MessageBarBody>
+          </MessageBar>
+        ) : embeddingStatus?.activation.errorCode ? (
+          <MessageBar intent="error">
+            <MessageBarBody>
+              {t('embeddingSettings.activationError', {
+                reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
+              })}
+            </MessageBarBody>
+          </MessageBar>
+        ) : null}
+      </SettingsCard>
+
       <CraftSection
         t={t}
         status={indexStatus?.craft}
+        overview={overview}
         configuredModelId={indexStatus?.embeddingConfiguredModelId}
         rebuilding={indexRebuilding === 'craft' || sweepInflight}
         onRebuild={() => void rebuildCraftIndex()}
+        onOpenPresetHub={handleOpenPresetHub}
       />
 
       <StorySection
         t={t}
         status={indexStatus?.story}
         configuredModelId={indexStatus?.embeddingConfiguredModelId}
+        embeddingStatus={embeddingStatus}
         hasProject={hasProject}
         rebuilding={indexRebuilding === 'story' || sweepInflight}
         onRebuild={() => void rebuildStoryIndex()}
       />
+
+      <SdkNwmSettingsSection projectId={projectId} t={t} />
+
+      <SettingsGroup
+        className="kb-index-maintenance-group"
+        title={t('kbIndex.maintenanceTitle')}
+        description={t('kbIndex.maintenanceSubtitle')}
+      >
+        <GlobalMaterialBudgetCard t={t} />
+      </SettingsGroup>
     </div>
   );
 }

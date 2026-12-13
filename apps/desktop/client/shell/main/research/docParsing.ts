@@ -1,49 +1,45 @@
 /**
- * Builtin document-parsing fallback (Story 3.6 WP6, R10 / design D11).
- *
- * The NO-endpoint path of `parse_document` (and the degrade target when a
- * configured endpoint fails): pure local extraction with zero network —
- *
- *   - PDF  : pdfjs-dist LEGACY build text layer (`getTextContent()` per page,
- *     items joined in page order). Per-page non-whitespace char count under
- *     {@link SCANNED_PAGE_CHAR_THRESHOLD} marks an image-only page; a whole
- *     document averaging under the threshold is reported as `kind:'scanned'` —
- *     the handler then steers to the vision path (analyze_image) or to a
- *     configured MinerU/docling endpoint instead of returning near-empty text.
- *   - DOCX : mammoth `extractRawText` (already a shell dep, 1.9.0). docx is
- *     parsed LOCALLY even when an endpoint is configured — mammoth's raw-text
- *     quality is sufficient for research use and the parse is free/offline;
- *     the endpoint tier is reserved for PDF (where OCR/layout actually matter).
- *   - txt/md : direct utf-8 read (BOM stripped) — done inline by the handler.
- *   - EPUB : jszip + xhtml→text (Story 10.1 Wave B / prd R1-D4). Stored-zip
- *     walk: META-INF/container.xml → OPF spine order → block-level tags to
- *     paragraph breaks (`<br>` = inline single-\n line breaks, CR-004) + tag
- *     strip. Corrupt archive / DRM encryption manifest /
- *     missing container|OPF → typed throw (handler degrades to a structured
- *     parse-failed). An image-heavy epub (avg non-ws chars per spine text
- *     document under SCANNED_PAGE_CHAR_THRESHOLD) is honestly degraded: the
- *     extractable text is returned WITH a scanned verdict (quality signal),
- *     not rejected. ToC/nav chapter-boundary priors are a recorded follow-up
- *     (plan F-17) — spine order + the chapter-splitting regex covers V1.
- *
- * All functions are pure Node (no electron import) — table-testable under plain
- * vitest with fixture buffers. The HANDLER (parseDocumentHandlers.ts) owns the
- * never-throws contract (R8); these kernels throw typed errors on corrupt
- * input for the handler to catch and degrade.
+ * Local document kernels: built-in PDF text layer (`pdfjs-dist` fallback when
+ * MinerU is unavailable), DOCX (`mammoth`), EPUB (`jszip` + `node-html-parser`),
+ * PPTX/XLSX (`jszip` OOXML), CSV/TSV, HTML (`node-html-parser` + `turndown`),
+ * and UTF-8 text.
  */
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { isUtf8 } from 'node:buffer';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseHtml } from 'node-html-parser';
+import { decodeFileToUtf8 } from '../fs/decodeText';
 
 // ── Document-kind dispatch (pure, exported for tests) ──
 
-export type DocumentKind = 'pdf' | 'docx' | 'text' | 'epub' | 'unsupported';
+export type DocumentKind =
+  | 'pdf'
+  | 'docx'
+  | 'text'
+  | 'epub'
+  | 'pptx'
+  | 'xlsx'
+  | 'csv'
+  | 'html'
+  | 'image'
+  | 'unsupported';
 
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const PPTX_MIME =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** EPUB mime（OPC 包；分类与端点无关——epub 恒走内置 jszip 路径，纯代码无网络）。 */
 export const EPUB_MIME = 'application/epub+zip';
+
+const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
+const IMAGE_MIMES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/bmp',
+  'image/x-ms-bmp',
+]);
 
 /**
  * Map a file name (+ optional declared mime) to the parse dispatch kind.
@@ -52,29 +48,41 @@ export const EPUB_MIME = 'application/epub+zip';
  */
 export function classifyDocumentKind(fileName: string, mime?: string): DocumentKind {
   const ext = path.extname(fileName).toLowerCase();
+  if (ext === '.pdf') return 'pdf';
+  if (ext === '.docx') return 'docx';
+  if (ext === '.txt' || ext === '.md' || ext === '.markdown') return 'text';
+  if (ext === '.epub') return 'epub';
+  if (ext === '.pptx') return 'pptx';
+  if (ext === '.xlsx') return 'xlsx';
+  if (ext === '.csv' || ext === '.tsv') return 'csv';
+  if (ext === '.html' || ext === '.htm') return 'html';
+  if (IMAGE_EXTENSIONS.has(ext)) return 'image';
+
   const m = (mime ?? '').split(';')[0].trim().toLowerCase();
-  if (ext === '.pdf' || m === 'application/pdf') return 'pdf';
-  if (ext === '.docx' || m === DOCX_MIME) return 'docx';
-  if (ext === '.txt' || ext === '.md' || ext === '.markdown' || m === 'text/plain' || m === 'text/markdown') {
-    return 'text';
-  }
-  if (ext === '.epub' || m === EPUB_MIME) return 'epub';
+  if (m === 'application/pdf') return 'pdf';
+  if (m === DOCX_MIME) return 'docx';
+  if (m === 'text/plain' || m === 'text/markdown') return 'text';
+  if (m === EPUB_MIME) return 'epub';
+  if (m === PPTX_MIME) return 'pptx';
+  if (m === XLSX_MIME) return 'xlsx';
+  if (m === 'text/csv' || m === 'text/tab-separated-values') return 'csv';
+  if (m === 'text/html' || m === 'application/xhtml+xml') return 'html';
+  if (IMAGE_MIMES.has(m)) return 'image';
   return 'unsupported';
 }
 
-/** Decode a txt/md buffer as utf-8, stripping a leading BOM if present. */
+/** Decode txt/md/csv/html with UTF-8 fast path and UTF-16/GBK/GB18030 fallback via `decodeFileToUtf8`. */
 export function decodeTextDocument(buffer: Buffer): string {
-  const text = buffer.toString('utf-8');
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  if (buffer.length === 0) return '';
+  if (!buffer.includes(0x00) && isUtf8(buffer)) {
+    return buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf
+      ? buffer.toString('utf-8', 3)
+      : buffer.toString('utf-8');
+  }
+  return decodeFileToUtf8(buffer);
 }
 
-/**
- * Replacement-char (U+FFFD) ratio among the utf-8-decoded characters (P20,
- * CR 2026-08-15): Node's utf-8 decoder substitutes every undecodable byte
- * sequence with U+FFFD, so a high ratio means the file is almost certainly
- * NOT utf-8 (GBK/GB18030 read as utf-8 = silent mojibake) — the handler adds
- * a conversion hint instead of handing the LLM garbage.
- */
+/** Replacement-char (U+FFFD) ratio among utf-8-decoded characters (P20 mojibake detector). */
 export const NON_UTF8_SUSPECT_RATIO = 0.03;
 
 export function utf8ReplacementCharRatio(buffer: Buffer): number {
@@ -96,100 +104,162 @@ export function utf8ReplacementCharRatio(buffer: Buffer): number {
  */
 export const SCANNED_PAGE_CHAR_THRESHOLD = 50;
 
-// ── PDF text layer (pdfjs-dist legacy build) ──
+/**
+ * Built-in PDF text-layer scanned-document threshold: a PDF averaging fewer
+ * than 30 non-whitespace characters per page is treated as a scanned/image-only
+ * candidate and triggers OCR fallback when MinerU is unavailable.
+ */
+export const PDF_SCANNED_CHAR_THRESHOLD = 30;
 
-export interface PdfTextExtraction {
-  kind: 'text' | 'scanned';
-  pages: number;
-  /** Page-order concatenated text layer (meaningful only for kind='text'). */
+export interface PdfTextLayerExtraction {
+  /** Concatenated clean page texts separated by blank lines. */
   text: string;
-  /** Whole-document average of non-whitespace chars per page (scan verdict). */
+  /** Total PDF page count. */
+  pages: number;
+  /** Per-page extracted text (1-to-1 with PDF pages). */
+  pageTexts: string[];
+  /** Total non-whitespace characters across all pages. */
+  totalChars: number;
+  /** Average non-whitespace characters per page. */
   avgCharsPerPage: number;
-  /** 1-based page numbers under the per-page threshold (image-only pages). */
+  /** 1-based page numbers whose non-whitespace char count < PDF_SCANNED_CHAR_THRESHOLD. */
   scannedPages: number[];
+  /** True when pages === 0 or avgCharsPerPage < PDF_SCANNED_CHAR_THRESHOLD. */
+  isScannedCandidate: boolean;
+}
+
+export async function readPdfPageCount(
+  buffer: Buffer,
+): Promise<{ pageCount: number } | { reason: 'pdf-metadata-unavailable' }> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: false });
+  try {
+    const doc = await task.promise;
+    return Number.isSafeInteger(doc.numPages) && doc.numPages > 0
+      ? { pageCount: doc.numPages }
+      : { reason: 'pdf-metadata-unavailable' };
+  } catch {
+    return { reason: 'pdf-metadata-unavailable' };
+  } finally {
+    await task.destroy();
+  }
 }
 
 /**
- * Extract the PDF text layer page by page. Throws on a corrupt/undecodable PDF
- * or a zero-page document — the handler catches and degrades friendly (R8).
- * The pdfjs module is imported dynamically so it stays out of every consumer's
- * load path (only PDF parses pay the import cost).
+ * Built-in instant PDF text-layer extraction via `pdfjs-dist`.
+ * Accepts a file path or raw bytes (`Buffer` / `Uint8Array`); copies bytes so
+ * `pdfjs-dist` worker transfer never detaches the caller's underlying `ArrayBuffer`.
  */
-export async function extractPdfTextLayer(buffer: Buffer): Promise<PdfTextExtraction> {
-  // Legacy build = the Node-compatible bundle (no DOM/canvas assumptions).
+export async function extractPdfTextLayer(
+  input: string | Uint8Array | Buffer,
+): Promise<PdfTextLayerExtraction> {
+  const rawBytes = typeof input === 'string' ? await readFile(input) : input;
+  const data = new Uint8Array(rawBytes.byteLength);
+  data.set(new Uint8Array(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength));
+
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const task = pdfjs.getDocument({
-    data: new Uint8Array(buffer),
-    // Standard-14 font data (Helvetica & co): pdf.js wants it for glyph
-    // mapping on non-embedded fonts; without it extraction still works for
-    // WinAnsi text but logs a warning — resolve the bundled dir when we can.
-    standardFontDataUrl: resolveStandardFontDataUrl(),
-  });
+  const task = pdfjs.getDocument({ data, useSystemFonts: false });
   try {
     const doc = await task.promise;
-    if (doc.numPages <= 0) throw new Error('PDF 无可读页面');
-
-    const perPage: string[] = [];
+    const pages = Number.isSafeInteger(doc.numPages) && doc.numPages > 0 ? doc.numPages : 0;
+    const pageTexts: string[] = [];
     const scannedPages: number[] = [];
     let totalChars = 0;
-    for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
+
+    for (let pageNum = 1; pageNum <= pages; pageNum += 1) {
       const page = await doc.getPage(pageNum);
       try {
-        const content = await page.getTextContent();
-        let pageText = '';
-        for (const item of content.items) {
-          if ('str' in item && typeof item.str === 'string') pageText += item.str;
-          if ('hasEOL' in item && item.hasEOL) pageText += '\n';
+        const textContent = await page.getTextContent();
+        const lines: string[] = [];
+        let currentLine = '';
+        let lastY: number | null = null;
+        let lastEndX: number | null = null;
+
+        for (const rawItem of textContent.items as Array<Record<string, unknown>>) {
+          if (typeof rawItem.str !== 'string') continue;
+          const str = rawItem.str;
+          const transform = Array.isArray(rawItem.transform) ? rawItem.transform : null;
+          const x = transform && typeof transform[4] === 'number' ? transform[4] : null;
+          const y = transform && typeof transform[5] === 'number' ? transform[5] : null;
+          const width = typeof rawItem.width === 'number' ? rawItem.width : 0;
+          const fontHeight =
+            transform && typeof transform[3] === 'number' && Math.abs(transform[3]) > 0
+              ? Math.abs(transform[3])
+              : 10;
+
+          if (
+            lastY !== null &&
+            y !== null &&
+            Math.abs(y - lastY) > Math.max(2, fontHeight * 0.45)
+          ) {
+            const trimmed = currentLine.replace(/[ \t]+$/g, '');
+            if (trimmed) lines.push(trimmed);
+            currentLine = '';
+            lastEndX = null;
+          } else if (
+            currentLine.length > 0 &&
+            str.length > 0 &&
+            lastEndX !== null &&
+            x !== null &&
+            x - lastEndX > fontHeight * 0.35 &&
+            !/\s$/.test(currentLine) &&
+            !/^\s/.test(str) &&
+            /[A-Za-z0-9]$/.test(currentLine) &&
+            /^[A-Za-z0-9]/.test(str)
+          ) {
+            currentLine += ' ';
+          }
+
+          currentLine += str;
+          if (rawItem.hasEOL === true) {
+            const trimmed = currentLine.replace(/[ \t]+$/g, '');
+            if (trimmed) lines.push(trimmed);
+            currentLine = '';
+            lastY = null;
+            lastEndX = null;
+          } else {
+            if (y !== null) lastY = y;
+            if (x !== null) lastEndX = x + Math.max(0, width);
+          }
         }
-        perPage.push(pageText);
-        const chars = pageText.replace(/\s+/g, '').length;
-        totalChars += chars;
-        if (chars < SCANNED_PAGE_CHAR_THRESHOLD) scannedPages.push(pageNum);
+
+        const trailing = currentLine.replace(/[ \t]+$/g, '');
+        if (trailing) lines.push(trailing);
+
+        const pageText = lines.join('\n').trim();
+        pageTexts.push(pageText);
+        const nonWs = pageText.replace(/\s+/g, '').length;
+        totalChars += nonWs;
+        if (nonWs < PDF_SCANNED_CHAR_THRESHOLD) {
+          scannedPages.push(pageNum);
+        }
       } finally {
         page.cleanup();
       }
     }
 
-    const avgCharsPerPage = totalChars / doc.numPages;
+    const avgCharsPerPage = pages > 0 ? totalChars / pages : 0;
+    const isScannedCandidate = pages === 0 || avgCharsPerPage < PDF_SCANNED_CHAR_THRESHOLD;
+    const text = pageTexts
+      .filter((t) => t.length > 0)
+      .join('\n\n')
+      .trim();
+
     return {
-      kind: avgCharsPerPage < SCANNED_PAGE_CHAR_THRESHOLD ? 'scanned' : 'text',
-      pages: doc.numPages,
-      text: perPage.join('\n\n').trim(),
+      text,
+      pages,
+      pageTexts,
+      totalChars,
       avgCharsPerPage,
       scannedPages,
+      isScannedCandidate,
     };
   } finally {
-    await task.destroy().catch(() => undefined);
+    await task.destroy();
   }
 }
 
-/**
- * Locate pdfjs-dist's bundled `standard_fonts/` dir as a URL-ish string
- * (forward slashes + trailing slash — pdf.js validates exactly that shape).
- * Best-effort: any failure returns undefined and extraction continues with
- * pdf.js's built-in glyph fallbacks (verified: WinAnsi text extracts fine).
- */
-function resolveStandardFontDataUrl(): string | undefined {
-  try {
-    let pkgPath: string | undefined;
-    try {
-      // vitest / ESM: import.meta.url is this module's file URL.
-      pkgPath = createRequire(import.meta.url).resolve('pdfjs-dist/package.json');
-    } catch {
-      // electron-vite CJS bundle: __dirname points at dist/main (or the source
-      // dir in dev); pdfjs-dist is externalized so it resolves from there.
-      if (typeof __dirname === 'string') {
-        pkgPath = createRequire(path.join(__dirname, 'main.cjs')).resolve('pdfjs-dist/package.json');
-      }
-    }
-    if (!pkgPath) return undefined;
-    const dir = path.join(path.dirname(pkgPath), 'standard_fonts');
-    if (!existsSync(dir)) return undefined;
-    return `${dir.split(path.sep).join('/')}/`;
-  } catch {
-    return undefined;
-  }
-}
+export const extractPdfText = extractPdfTextLayer;
 
 // ── DOCX (mammoth, local-first — see module doc for the rationale) ──
 
@@ -202,26 +272,22 @@ function resolveStandardFontDataUrl(): string | undefined {
 export async function extractDocxText(buffer: Buffer): Promise<string> {
   const mammothMod = await import('mammoth');
   const mammoth = (mammothMod as { default?: unknown }).default ?? mammothMod;
-  const { value } = await (mammoth as {
-    extractRawText: (input: { buffer: Buffer }) => Promise<{ value: string }>;
-  }).extractRawText({ buffer });
+  const { value } = await (
+    mammoth as {
+      extractRawText: (input: { buffer: Buffer }) => Promise<{ value: string }>;
+    }
+  ).extractRawText({ buffer });
   return value;
 }
 
 // ── EPUB (jszip + node-html-parser, Story 10.1 Wave B / design §4.1) ──
 
-/** spine 文本文档（xhtml/html）之外的内容类型不计入扫描判定分母（图片/CSS/字体非正文文档）。 */
 const EPUB_TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set(['application/xhtml+xml', 'text/html']);
-
-/**
- * spine 中**已知合法的非正文**内容类型（图片/字体/样式/导航/媒体——跳过属正常，不 note）。
- * 未知/缺 media-type 的 spine item 可能是被静默丢掉的章内容——必须 note（CR-022）。
- */
 const EPUB_KNOWN_NON_TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set([
   'text/css',
-  'application/x-dtbncx+xml', // NCX 目录（EPUB2 nav）
+  'application/x-dtbncx+xml',
   'application/oebps-page-map+xml',
-  'application/smil+xml', // 媒体-overlay 朗读同步
+  'application/smil+xml',
   'application/vnd.ms-opentype',
   'application/font-woff',
   'application/x-font-ttf',
@@ -231,8 +297,6 @@ const EPUB_KNOWN_NON_TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set([
   'font/woff2',
 ]);
 const EPUB_KNOWN_NON_TEXT_MEDIA_PREFIXES = ['image/', 'audio/', 'video/'];
-
-/** 已知非正文（合法跳过）；未知/缺失返回 false（须 note，防章内容静默丢失）。 */
 function isKnownNonTextMediaType(mediaType: string): boolean {
   return (
     EPUB_TEXT_MEDIA_TYPES.has(mediaType) ||
@@ -240,33 +304,54 @@ function isKnownNonTextMediaType(mediaType: string): boolean {
     EPUB_KNOWN_NON_TEXT_MEDIA_PREFIXES.some((p) => mediaType.startsWith(p))
   );
 }
-
-/** 不产正文的元素（head 内 title 与 epub 内嵌脚本/样式全部跳过）。 */
 const EPUB_SKIP_TAGS: ReadonlySet<string> = new Set([
-  'script', 'style', 'head', 'title', 'svg', 'noscript', 'template',
+  'script',
+  'style',
+  'head',
+  'title',
+  'svg',
+  'noscript',
+  'template',
 ]);
-
-/**
- * 块级标签族：进入/离开各 flush 一行（块间以空行分隔——与 chunkChapter/splitChapters 的
- * 「段落 = 空行分块」基面一致，epub 材料 downstream 的段落号/分章正则吃到同构布局）。
- */
 const EPUB_BLOCK_TAGS: ReadonlySet<string> = new Set([
-  'address', 'article', 'aside', 'blockquote', 'body', 'details', 'dd', 'div', 'dl', 'dt',
-  'figcaption', 'figure', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li',
-  'main', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead',
-  'tr', 'ul',
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'body',
+  'details',
+  'dd',
+  'div',
+  'dl',
+  'dt',
+  'figcaption',
+  'figure',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hr',
+  'li',
+  'main',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'table',
+  'tbody',
+  'td',
+  'tfoot',
+  'th',
+  'thead',
+  'tr',
+  'ul',
 ]);
-
-/**
- * 防解压炸弹上限（Story 10.1 Wave B 防御面）：累计提取正文超过该字符量的 spine 文档不再
- * 读取，诚实 note「已截断」——50MB zip 可膨胀出数 GB 文本，主进程不可无界物化。
- */
 export const EPUB_MAX_TEXT_CHARS = 20_000_000;
-
-/**
- * UTF-8 每个 UTF-16 code unit 的最大字节数（CJK 3 字节/字；4 字节码点拆两个 unit = 2 字节/
- * unit）：声明解压字节 > cap×3 ⇒ 文本字符必然超 cap——CR-020 inflate 前预检的无假阳性阈值。
- */
 const EPUB_UTF8_MAX_BYTES_PER_UNIT = 3;
 
 /** node-html-parser 节点的最小结构面（避免依赖其内部类型导出形状）。 */
@@ -341,63 +426,141 @@ interface EpubManifestItem {
   mediaType: string;
 }
 
+export const DOC_ZIP_MAX_ENTRIES = 4_000;
+export const DOC_ZIP_MAX_METADATA_ENTRY_BYTES = 4 * 1024 * 1024;
+export const DOC_ZIP_MAX_SINGLE_ENTRY_BYTES = 32 * 1024 * 1024;
+export const DOC_ZIP_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+
+export interface DocZipLimitsOptions {
+  maxTextChars?: number;
+  maxZipEntries?: number;
+  maxMetadataEntryBytes?: number;
+  maxEntryBytes?: number;
+  maxTotalUncompressedBytes?: number;
+}
+
 /** jszip 条目的最小结构面（避免依赖其类型导出形状——interop 形态跨 CJS/ESM 稳定）。 */
 interface EpubZipEntryLike {
+  dir?: boolean;
+  name?: string;
   async(type: 'string'): Promise<string>;
+  nodeStream?(type: 'nodebuffer'): NodeJS.ReadableStream;
 }
 
 /** jszip 实例的最小结构面。 */
 interface EpubZipLike {
+  files: Record<string, EpubZipEntryLike>;
   file(name: string): EpubZipEntryLike | null;
 }
 
-/**
- * 条目**声明**的解压尺寸（字节；中央目录元数据，inflate 前可得——jszip 内部 `_data.
- * uncompressedSize`，公开 API 不暴露故试探性读取）。缺省/未知/异常形态返回 null，不阻塞
- * 主流程（CR-020 解压炸弹预检的尽力面；真防线是提取后累计上限）。
- */
+function readZipEntryBoundedUtf8(
+  entry: EpubZipEntryLike,
+  maxBytes: number,
+  label: string,
+): Promise<Buffer> {
+  if (typeof entry.nodeStream !== 'function') {
+    return entry.async('string').then((text) => {
+      const buf = Buffer.from(text, 'utf8');
+      if (buf.byteLength > maxBytes)
+        throw new Error(
+          `ZIP_BOMB_LIMIT_EXCEEDED: 条目 "${label}" 实际解压字节超过防炸上限 (${maxBytes} B)`,
+        );
+      return buf;
+    });
+  }
+  return new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const stream = entry.nodeStream!('nodebuffer');
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      try {
+        stream.pause();
+        (stream as { destroy?: () => void }).destroy?.();
+      } catch {
+        /* ignore */
+      }
+      reject(err);
+    };
+    stream.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        fail(
+          new Error(
+            `ZIP_BOMB_LIMIT_EXCEEDED: 条目 "${label}" 实际解压字节超过防炸上限 (${maxBytes} B)`,
+          ),
+        );
+        return;
+      }
+      chunks.push(chunk);
+    });
+    stream.on('error', (err: Error) => fail(err));
+    stream.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks, total));
+    });
+  });
+}
+
+interface BoundedDocZipReader {
+  readText(entry: EpubZipEntryLike, kind: 'metadata' | 'content', label?: string): Promise<string>;
+}
+
+function createBoundedZipReader(zip: EpubZipLike, opts: DocZipLimitsOptions): BoundedDocZipReader {
+  const maxEntries = opts.maxZipEntries ?? DOC_ZIP_MAX_ENTRIES;
+  const maxMetaBytes = opts.maxMetadataEntryBytes ?? DOC_ZIP_MAX_METADATA_ENTRY_BYTES;
+  const maxEntryBytes = opts.maxEntryBytes ?? DOC_ZIP_MAX_SINGLE_ENTRY_BYTES;
+  const maxTotalBytes = opts.maxTotalUncompressedBytes ?? DOC_ZIP_MAX_TOTAL_BYTES;
+  const entryCount = Object.keys(zip.files).length;
+  if (entryCount > maxEntries) {
+    throw new Error(
+      `ZIP_BOMB_LIMIT_EXCEEDED: ZIP 条目总数 (${entryCount}) 超过防炸上限 (${maxEntries})`,
+    );
+  }
+  let totalReadBytes = 0;
+  return {
+    async readText(entry, kind, label): Promise<string> {
+      const remaining = maxTotalBytes - totalReadBytes;
+      if (remaining <= 0) {
+        throw new Error(
+          `ZIP_BOMB_LIMIT_EXCEEDED: 累计实际解压字节超过防炸上限 (${maxTotalBytes} B)`,
+        );
+      }
+      const cap = Math.min(kind === 'metadata' ? maxMetaBytes : maxEntryBytes, remaining);
+      const buf = await readZipEntryBoundedUtf8(entry, cap, label ?? entry.name ?? 'zip-entry');
+      totalReadBytes += buf.byteLength;
+      return buf.toString('utf8');
+    },
+  };
+}
+
 function declaredUncompressedSize(entry: EpubZipEntryLike): number | null {
   const data = (entry as { _data?: unknown })._data;
   const size = (data as { uncompressedSize?: unknown } | null | undefined)?.uncompressedSize;
   return typeof size === 'number' && Number.isFinite(size) && size >= 0 ? size : null;
 }
 
-/**
- * Extract EPUB text in spine order. Throws typed errors on a corrupt archive,
- * a DRM encryption manifest, or missing container/OPF/empty-spine structures —
- * the handler catches and degrades to a structured parse-failed result.
- * Bomb defense (CR-020): per-entry declared-size pre-check before inflate +
- * streamed accumulate-and-break after each entry (never materialize the corpus
- * past the cap); URI-encoded container full-path tolerated (CR-021); spine
- * items with unknown/missing media-type are skipped WITH a note (CR-022).
- */
+/** Extract EPUB text in spine order with streaming ZIP-bomb & entry-count guards. */
 export async function extractEpubText(
   buffer: Buffer,
-  opts: { maxTextChars?: number } = {},
+  opts: DocZipLimitsOptions = {},
 ): Promise<EpubTextExtraction> {
-  // CR-020 测试缝：上限可注入（生产恒 EPUB_MAX_TEXT_CHARS——注入只为小上限覆盖同一防线）。
   const maxTextChars = opts.maxTextChars ?? EPUB_MAX_TEXT_CHARS;
-  // 动态引入 mirror pdfjs/mammoth（只让 epub 解析路径付 jszip 加载成本）。
-  const jszipMod = await import('jszip');
-  const JSZip = ((jszipMod as { default?: unknown }).default ?? jszipMod) as {
-    loadAsync(data: Buffer): Promise<EpubZipLike>;
-  };
-  let zip: EpubZipLike;
-  try {
-    zip = await JSZip.loadAsync(buffer);
-  } catch (err) {
-    throw new Error(`zip 结构损坏（${err instanceof Error ? err.message : String(err)}）`);
-  }
+  const zip = await loadZipArchive(buffer);
+  const reader = createBoundedZipReader(zip, opts);
 
   if (zip.file('META-INF/encryption.xml')) {
     throw new Error('含加密清单（DRM 保护），无法本地解析');
   }
-
   const containerFile = zip.file('META-INF/container.xml');
   if (!containerFile) {
     throw new Error('缺少 META-INF/container.xml（EPUB 结构不完整）');
   }
-  const container = await containerFile.async('string');
+  const container = await reader.readText(containerFile, 'metadata', 'META-INF/container.xml');
   const containerRoot = parseHtml(container) as unknown as HtmlNodeLike;
   const seekRootfile = (node: HtmlNodeLike): string | null => {
     if (node.nodeType === 1 && (node.tagName ?? '').toLowerCase() === 'rootfile') {
@@ -419,9 +582,6 @@ export async function extractEpubText(
   let resolvedOpfPath = opfPath;
   let opfFile = zip.file(opfPath);
   if (!opfFile) {
-    // CR-021：full-path 可能是 URI 编码形态（`OEBPS/My%20Book/content.opf`）——按原样未命中
-    // 时 decode 再试一次；坏编码保持原样走缺档报错。**命中后以解码路径为基**（manifest href
-    // 相对 OPF 目录解析——用编码形态会拼出 `%20` 幽灵目录）。
     try {
       const decodedOpfPath = decodeURIComponent(opfPath);
       if (decodedOpfPath !== opfPath) {
@@ -429,13 +589,13 @@ export async function extractEpubText(
         opfFile = zip.file(decodedOpfPath);
       }
     } catch {
-      // 坏 URI 编码：维持未命中（下面统一报缺 OPF）。
+      /* bad URI encoding falls through to missing OPF error */
     }
   }
   if (!opfFile) {
     throw new Error(`缺少 OPF 包文件（${opfPath}）`);
   }
-  const opf = await opfFile.async('string');
+  const opf = await reader.readText(opfFile, 'metadata', resolvedOpfPath);
   const opfRoot = parseHtml(opf) as unknown as HtmlNodeLike;
   const opfDir = path.posix.dirname(resolvedOpfPath);
 
@@ -501,18 +661,16 @@ export async function extractEpubText(
       missingRefs += 1;
       continue;
     }
-    // CR-020 预检：中央目录**声明**的解压字节 > cap×3（UTF-8 每 UTF-16 unit 最多 3 字节——
-    // CJK；4 字节代理对拆两 unit=2）⇒ 文本字符数必然超 cap（数学下界，跳过无假阳性）→ 不
-    // inflate 直接停读。声明介于 cap 与 cap×3 的条目可能合法（CJK 密集）——放行由下方提取后
-    // 累计防线截断（有界物化 ≤ cap×3 字符，可控）；声明不可得（null）同样退由累计防线兜底。
     const declaredBytes = declaredUncompressedSize(docFile);
     const declaredBombLimit = maxTextChars * EPUB_UTF8_MAX_BYTES_PER_UNIT;
     if (declaredBytes !== null && declaredBytes > declaredBombLimit) {
       truncated = true;
-      notes.push(`spine 文档 ${item.zipPath} 声明解压 ${declaredBytes} 字节超过 ${declaredBombLimit} 字节防炸上限，已跳过解压（防解压炸弹）。`);
+      notes.push(
+        `spine 文档 ${item.zipPath} 声明解压 ${declaredBytes} 字节超过 ${declaredBombLimit} 字节防炸上限，已跳过解压（防解压炸弹）。`,
+      );
       break;
     }
-    const docText = epubHtmlToText(await docFile.async('string'));
+    const docText = epubHtmlToText(await reader.readText(docFile, 'content', item.zipPath));
     docs.push(docText);
     totalChars += docText.replace(/\s+/g, '').length;
     if (totalChars > maxTextChars) {
@@ -527,7 +685,9 @@ export async function extractEpubText(
     notes.push(`解压文本超过 ${maxTextChars} 字符上限，已截断至前 ${docs.length} 个文档。`);
   }
   if (docs.length === 0) {
-    throw new Error(missingRefs > 0 ? 'spine 无可读文本文档（引用全部缺失）' : 'spine 无文本文档（xhtml/html）');
+    throw new Error(
+      missingRefs > 0 ? 'spine 无可读文本文档（引用全部缺失）' : 'spine 无文本文档（xhtml/html）',
+    );
   }
 
   const text = docs
@@ -542,4 +702,586 @@ export async function extractEpubText(
     avgCharsPerDoc,
     notes,
   };
+}
+
+// ── Shared OOXML / Markdown table helpers (PPTX, XLSX, CSV/TSV) ──
+
+function decodeXmlEntities(raw: string): string {
+  return raw.replace(/&(#x[0-9a-fA-F]+|#\d+|quot|apos|lt|gt|amp);/g, (full, body: string) => {
+    if (body === 'quot') return '"';
+    if (body === 'apos') return "'";
+    if (body === 'lt') return '<';
+    if (body === 'gt') return '>';
+    if (body === 'amp') return '&';
+    if (body.startsWith('#')) {
+      const isHex = body[1] === 'x' || body[1] === 'X';
+      const cp = Number.parseInt(body.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+      if (Number.isFinite(cp) && cp > 0) {
+        try {
+          return String.fromCodePoint(cp);
+        } catch {
+          return full;
+        }
+      }
+    }
+    return full;
+  });
+}
+
+function decodeOoxmlUnderscoreEscapes(text: string): string {
+  // Excel/OOXML escapes control chars as _xHHHH_ (e.g. _x000D_).
+  return text.replace(/_x([0-9A-Fa-f]{4})_/g, (full, hex: string) => {
+    const code = Number.parseInt(hex, 16);
+    if (!Number.isFinite(code) || code === 0) return '';
+    if (code === 0x0d) return '';
+    return String.fromCharCode(code);
+  });
+}
+
+function xmlAttr(attrs: string, name: string): string | undefined {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^|\\s)${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
+  const m = re.exec(attrs);
+  if (!m) return undefined;
+  return decodeXmlEntities(m[1] ?? m[2] ?? '');
+}
+
+function escapeMarkdownTableCell(cell: string): string {
+  return cell.replace(/\r\n?/g, '\n').replace(/\|/g, '\\|').replace(/\n+/g, '<br>').trim();
+}
+
+function formatMarkdownTable(rows: readonly (readonly string[])[]): string {
+  const trimmedRows = rows
+    .map((row) => {
+      const copy = [...row];
+      while (copy.length > 0 && copy[copy.length - 1]!.trim() === '') copy.pop();
+      return copy;
+    })
+    .filter((row) => row.some((c) => c.trim() !== ''));
+
+  if (trimmedRows.length === 0) return '';
+  const colCount = Math.max(1, ...trimmedRows.map((r) => r.length));
+  const normalized = trimmedRows.map((row) =>
+    Array.from({ length: colCount }, (_, idx) => escapeMarkdownTableCell(row[idx] ?? '')),
+  );
+
+  const header = `| ${normalized[0]!.join(' | ')} |`;
+  const divider = `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`;
+  const body = normalized.slice(1).map((r) => `| ${r.join(' | ')} |`);
+  return [header, divider, ...body].join('\n');
+}
+
+async function loadZipArchive(buffer: Buffer): Promise<EpubZipLike> {
+  const jszipMod = await import('jszip');
+  const JSZip = ((jszipMod as { default?: unknown }).default ?? jszipMod) as {
+    loadAsync(data: Buffer): Promise<EpubZipLike>;
+  };
+  try {
+    return await JSZip.loadAsync(buffer);
+  } catch (err) {
+    throw new Error(`zip 结构损坏（${err instanceof Error ? err.message : String(err)}）`);
+  }
+}
+
+// ── PPTX (jszip OOXML, zero extra dependencies) ──
+
+export interface PptxTextExtraction {
+  text: string;
+  slides: number;
+  notes: string[];
+}
+
+function extractDrawingMlParagraphs(xmlFragment: string): string[] {
+  const paragraphs: string[] = [];
+  const pRe = /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/gi;
+  let pm: RegExpExecArray | null;
+  while ((pm = pRe.exec(xmlFragment)) !== null) {
+    const inner = pm[1] ?? '';
+    let line = '';
+    const tokenRe = /<a:br\b[^>]*\/?>|<a:tab\b[^>]*\/?>|<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/gi;
+    let tm: RegExpExecArray | null;
+    while ((tm = tokenRe.exec(inner)) !== null) {
+      const tok = tm[0];
+      if (/^<a:br\b/i.test(tok)) line += '\n';
+      else if (/^<a:tab\b/i.test(tok)) line += '\t';
+      else line += decodeXmlEntities(tm[1] ?? '');
+    }
+    const cleaned = line
+      .split('\n')
+      .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+      .filter((l) => l.length > 0)
+      .join('\n');
+    if (cleaned) paragraphs.push(cleaned);
+  }
+  return paragraphs;
+}
+
+function extractPptxSlideBody(slideXml: string): string {
+  const blocks: string[] = [];
+  let cursor = 0;
+  const tblRe = /<a:tbl\b[^>]*>([\s\S]*?)<\/a:tbl>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = tblRe.exec(slideXml)) !== null) {
+    if (m.index > cursor) {
+      blocks.push(...extractDrawingMlParagraphs(slideXml.slice(cursor, m.index)));
+    }
+    const tblXml = m[1] ?? '';
+    const tableRows: string[][] = [];
+    const trRe = /<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/gi;
+    let trMatch: RegExpExecArray | null;
+    while ((trMatch = trRe.exec(tblXml)) !== null) {
+      const rowCells: string[] = [];
+      const tcRe = /<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/gi;
+      let tcMatch: RegExpExecArray | null;
+      while ((tcMatch = tcRe.exec(trMatch[1] ?? '')) !== null) {
+        const cellParas = extractDrawingMlParagraphs(tcMatch[1] ?? '');
+        rowCells.push(cellParas.join('\n'));
+      }
+      if (rowCells.length > 0) tableRows.push(rowCells);
+    }
+    const mdTable = formatMarkdownTable(tableRows);
+    if (mdTable) blocks.push(mdTable);
+    cursor = m.index + m[0].length;
+  }
+  if (cursor < slideXml.length) {
+    blocks.push(...extractDrawingMlParagraphs(slideXml.slice(cursor)));
+  }
+  return blocks.join('\n\n').trim();
+}
+
+async function resolveSlideNotesXml(
+  zip: EpubZipLike,
+  slideNumber: number,
+  declaredBombLimit: number,
+  reader: BoundedDocZipReader,
+): Promise<string | null> {
+  let notesTarget: string | null = null;
+  const relsPath = `ppt/slides/_rels/slide${slideNumber}.xml.rels`;
+  const relsEntry = zip.file(relsPath);
+  if (relsEntry) {
+    const relsXml = await reader.readText(relsEntry, 'metadata', relsPath);
+    const relRe = /<Relationship\b([^>]*?)\/?>/gi;
+    let rm: RegExpExecArray | null;
+    while ((rm = relRe.exec(relsXml)) !== null) {
+      const typeVal = xmlAttr(rm[1] ?? '', 'Type') ?? '';
+      const targetVal = xmlAttr(rm[1] ?? '', 'Target') ?? '';
+      if (typeVal.endsWith('/notesSlide') && targetVal) {
+        notesTarget = path.posix.normalize(
+          targetVal.startsWith('/') ? targetVal.slice(1) : path.posix.join('ppt/slides', targetVal),
+        );
+        break;
+      }
+    }
+  }
+  const candidatePath = notesTarget ?? `ppt/notesSlides/notesSlide${slideNumber}.xml`;
+  const notesEntry = zip.file(candidatePath);
+  if (!notesEntry) return null;
+  const declared = declaredUncompressedSize(notesEntry);
+  if (declared !== null && declared > declaredBombLimit) return null;
+  return reader.readText(notesEntry, 'content', candidatePath);
+}
+
+export async function extractPptxText(
+  buffer: Buffer,
+  opts: DocZipLimitsOptions = {},
+): Promise<PptxTextExtraction> {
+  const maxTextChars = opts.maxTextChars ?? EPUB_MAX_TEXT_CHARS;
+  const declaredBombLimit = maxTextChars * EPUB_UTF8_MAX_BYTES_PER_UNIT;
+  const zip = await loadZipArchive(buffer);
+  const reader = createBoundedZipReader(zip, opts);
+
+  if (zip.file('EncryptionInfo') || zip.file('EncryptedPackage')) {
+    throw new Error('PPTX 文档受密码加密保护，无法本地解析');
+  }
+
+  const slideEntries = Object.keys(zip.files)
+    .map((name) => {
+      const m = /^ppt\/slides\/slide(\d+)\.xml$/i.exec(name);
+      return m ? { name, slideNumber: Number.parseInt(m[1]!, 10) } : null;
+    })
+    .filter((item): item is { name: string; slideNumber: number } => item !== null)
+    .sort((a, b) => a.slideNumber - b.slideNumber);
+
+  if (slideEntries.length === 0) {
+    if (!zip.file('ppt/presentation.xml')) {
+      throw new Error('缺少 ppt/presentation.xml（非有效 PPTX 结构）');
+    }
+    return { text: '', slides: 0, notes: [] };
+  }
+
+  const notes: string[] = [];
+  const sections: string[] = [];
+  let totalChars = 0;
+
+  for (let i = 0; i < slideEntries.length; i += 1) {
+    const { name, slideNumber } = slideEntries[i]!;
+    const entry = zip.file(name);
+    if (!entry) continue;
+    const declared = declaredUncompressedSize(entry);
+    if (declared !== null && declared > declaredBombLimit) {
+      notes.push(`幻灯片 ${name} 声明解压 ${declared} 字节超过防炸上限，已截断。`);
+      break;
+    }
+    const slideXml = await reader.readText(entry, 'content', name);
+    const slideBody = extractPptxSlideBody(slideXml);
+
+    let notesText = '';
+    const notesXml = await resolveSlideNotesXml(zip, slideNumber, declaredBombLimit, reader);
+    if (notesXml) {
+      const rawParas = extractDrawingMlParagraphs(notesXml).filter(
+        (p) => p !== String(slideNumber) && p !== String(i + 1),
+      );
+      if (rawParas.length > 0) {
+        notesText = rawParas.map((p) => `> 备注：${p.replace(/\n/g, '\n> ')}`).join('\n');
+      }
+    }
+
+    if (!slideBody && !notesText) continue;
+    const parts = [`## 第 ${i + 1} 页`];
+    if (slideBody) parts.push(slideBody);
+    if (notesText) parts.push(notesText);
+    const section = parts.join('\n\n');
+    sections.push(section);
+    totalChars += section.replace(/\s+/g, '').length;
+    if (totalChars > maxTextChars) {
+      notes.push(`PPTX 提取文本超过 ${maxTextChars} 字符上限，已截断至前 ${sections.length} 页。`);
+      break;
+    }
+  }
+
+  return {
+    text: sections.join('\n\n').trim(),
+    slides: slideEntries.length,
+    notes,
+  };
+}
+
+// ── XLSX (jszip OOXML, zero extra dependencies) ──
+
+export interface XlsxTextExtraction {
+  text: string;
+  sheets: number;
+  notes: string[];
+}
+
+function excelColIndex(cellRef: string | undefined, fallbackCol: number): number {
+  if (!cellRef) return fallbackCol;
+  const m = /^([A-Za-z]+)/.exec(cellRef.trim());
+  if (!m) return fallbackCol;
+  const letters = m[1]!.toUpperCase();
+  let col = 0;
+  for (let i = 0; i < letters.length; i += 1) {
+    col = col * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return Math.max(0, col - 1);
+}
+
+function parseSharedStrings(xml: string): string[] {
+  const strings: string[] = [];
+  const siRe = /<si\b[^>]*>([\s\S]*?)<\/si>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = siRe.exec(xml)) !== null) {
+    // Strip phonetic ruby runs (<rPh>...</rPh>) so CJK furigana isn't duplicated.
+    const cleaned = (m[1] ?? '').replace(/<rPh\b[^>]*>[\s\S]*?<\/rPh>/gi, '');
+    let acc = '';
+    const tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gi;
+    let tm: RegExpExecArray | null;
+    while ((tm = tRe.exec(cleaned)) !== null) {
+      acc += decodeOoxmlUnderscoreEscapes(decodeXmlEntities(tm[1] ?? ''));
+    }
+    strings.push(acc);
+  }
+  return strings;
+}
+
+function resolveWorkbookSheets(
+  zip: EpubZipLike,
+  workbookXml: string | null,
+  relsXml: string | null,
+): Array<{ name: string; zipPath: string }> {
+  if (workbookXml && relsXml) {
+    const relTargets = new Map<string, string>();
+    const relRe = /<Relationship\b([^>]*?)\/?>/gi;
+    let rm: RegExpExecArray | null;
+    while ((rm = relRe.exec(relsXml)) !== null) {
+      const id = xmlAttr(rm[1] ?? '', 'Id');
+      const target = xmlAttr(rm[1] ?? '', 'Target');
+      if (id && target) {
+        const normalized = path.posix.normalize(
+          target.startsWith('/') ? target.slice(1) : path.posix.join('xl', target),
+        );
+        relTargets.set(id, normalized);
+      }
+    }
+
+    const sheets: Array<{ name: string; zipPath: string }> = [];
+    const sheetRe = /<sheet\b([^>]*?)\/?>/gi;
+    let sm: RegExpExecArray | null;
+    while ((sm = sheetRe.exec(workbookXml)) !== null) {
+      const attrs = sm[1] ?? '';
+      const state = xmlAttr(attrs, 'state');
+      if (state === 'veryHidden') continue;
+      const name = xmlAttr(attrs, 'name') || `Sheet${sheets.length + 1}`;
+      const rid = xmlAttr(attrs, 'r:id') ?? xmlAttr(attrs, 'id');
+      const target = rid ? relTargets.get(rid) : undefined;
+      if (target && zip.file(target)) {
+        sheets.push({ name, zipPath: target });
+      }
+    }
+    if (sheets.length > 0) return sheets;
+  }
+
+  return Object.keys(zip.files)
+    .map((name) => {
+      const m = /^xl\/worksheets\/sheet(\d+)\.xml$/i.exec(name);
+      return m ? { name: `Sheet${m[1]}`, zipPath: name, order: Number.parseInt(m[1]!, 10) } : null;
+    })
+    .filter((item): item is { name: string; zipPath: string; order: number } => item !== null)
+    .sort((a, b) => a.order - b.order)
+    .map(({ name, zipPath }) => ({ name, zipPath }));
+}
+
+function extractXlsxWorksheetRows(sheetXml: string, sharedStrings: readonly string[]): string[][] {
+  const rows: string[][] = [];
+  const rowRe = /<row\b([^>]*)(?:\/>|>([\s\S]*?)<\/row>)/gi;
+  let rm: RegExpExecArray | null;
+  while ((rm = rowRe.exec(sheetXml)) !== null) {
+    const rowInner = rm[2];
+    if (!rowInner) continue;
+    const cells: string[] = [];
+    let nextCol = 0;
+    const cellRe = /<c\b([^>]*)(?:\/>|>([\s\S]*?)<\/c>)/gi;
+    let cm: RegExpExecArray | null;
+    while ((cm = cellRe.exec(rowInner)) !== null) {
+      const attrs = cm[1] ?? '';
+      const cellInner = cm[2] ?? '';
+      const col = Math.min(excelColIndex(xmlAttr(attrs, 'r'), nextCol), 1_024);
+      nextCol = col + 1;
+      if (!cellInner) continue;
+
+      const cellType = xmlAttr(attrs, 't') ?? '';
+      let val = '';
+      if (cellType === 'inlineStr') {
+        const cleaned = cellInner.replace(/<rPh\b[^>]*>[\s\S]*?<\/rPh>/gi, '');
+        const tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gi;
+        let tm: RegExpExecArray | null;
+        while ((tm = tRe.exec(cleaned)) !== null) {
+          val += decodeOoxmlUnderscoreEscapes(decodeXmlEntities(tm[1] ?? ''));
+        }
+      } else {
+        const vm = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/i.exec(cellInner);
+        const rawV = vm ? decodeXmlEntities(vm[1] ?? '').trim() : '';
+        if (cellType === 's') {
+          const idx = Number.parseInt(rawV, 10);
+          val = Number.isSafeInteger(idx) && idx >= 0 ? (sharedStrings[idx] ?? '') : '';
+        } else if (cellType === 'b') {
+          val =
+            rawV === '1' || rawV.toLowerCase() === 'true' ? 'TRUE' : rawV === '0' ? 'FALSE' : rawV;
+        } else {
+          val = decodeOoxmlUnderscoreEscapes(rawV);
+        }
+      }
+
+      while (cells.length <= col) cells.push('');
+      cells[col] = val;
+    }
+    if (cells.some((c) => c.trim() !== '')) {
+      rows.push(cells);
+    }
+  }
+  return rows;
+}
+
+export async function extractXlsxText(
+  buffer: Buffer,
+  opts: DocZipLimitsOptions = {},
+): Promise<XlsxTextExtraction> {
+  const maxTextChars = opts.maxTextChars ?? EPUB_MAX_TEXT_CHARS;
+  const declaredBombLimit = maxTextChars * EPUB_UTF8_MAX_BYTES_PER_UNIT;
+  const zip = await loadZipArchive(buffer);
+  const reader = createBoundedZipReader(zip, opts);
+
+  if (zip.file('EncryptionInfo') || zip.file('EncryptedPackage')) {
+    throw new Error('XLSX 工作簿受密码加密保护，无法本地解析');
+  }
+
+  let sharedStrings: string[] = [];
+  const sstEntry = zip.file('xl/sharedStrings.xml');
+  if (sstEntry) {
+    const declared = declaredUncompressedSize(sstEntry);
+    if (declared !== null && declared > declaredBombLimit) {
+      throw new Error(`sharedStrings.xml 声明解压 ${declared} 字节超过防炸上限`);
+    }
+    sharedStrings = parseSharedStrings(
+      await reader.readText(sstEntry, 'content', 'xl/sharedStrings.xml'),
+    );
+  }
+
+  const workbookEntry = zip.file('xl/workbook.xml');
+  const relsEntry = zip.file('xl/_rels/workbook.xml.rels');
+  const workbookXml = workbookEntry
+    ? await reader.readText(workbookEntry, 'metadata', 'xl/workbook.xml')
+    : null;
+  const relsXml = relsEntry
+    ? await reader.readText(relsEntry, 'metadata', 'xl/_rels/workbook.xml.rels')
+    : null;
+  const sheets = resolveWorkbookSheets(zip, workbookXml, relsXml);
+
+  if (sheets.length === 0) {
+    throw new Error('缺少工作表结构（非有效 XLSX 工作簿）');
+  }
+
+  const notes: string[] = [];
+  const sections: string[] = [];
+  let totalChars = 0;
+
+  for (const sheet of sheets) {
+    const entry = zip.file(sheet.zipPath);
+    if (!entry) continue;
+    const declared = declaredUncompressedSize(entry);
+    if (declared !== null && declared > declaredBombLimit) {
+      notes.push(`工作表 ${sheet.name} 声明解压 ${declared} 字节超过防炸上限，已跳过。`);
+      break;
+    }
+    const rows = extractXlsxWorksheetRows(
+      await reader.readText(entry, 'content', sheet.zipPath),
+      sharedStrings,
+    );
+    const mdTable = formatMarkdownTable(rows);
+    if (!mdTable) continue;
+    const section = sheets.length > 1 || sheet.name ? `## ${sheet.name}\n\n${mdTable}` : mdTable;
+    sections.push(section);
+    totalChars += section.replace(/\s+/g, '').length;
+    if (totalChars > maxTextChars) {
+      notes.push(
+        `XLSX 提取文本超过 ${maxTextChars} 字符上限，已截断至前 ${sections.length} 张工作表。`,
+      );
+      break;
+    }
+  }
+
+  return {
+    text: sections.join('\n\n').trim(),
+    sheets: sheets.length,
+    notes,
+  };
+}
+
+// ── CSV / TSV (RFC-4180 quote-aware parser → Markdown table) ──
+
+export function parseDelimitedRows(text: string, delimiter: ',' | '\t'): string[][] {
+  const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (normalized[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"' && cell.length === 0) {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+export function extractCsvText(
+  buffer: Buffer,
+  opts: { delimiter?: ',' | '\t'; fileName?: string } = {},
+): string {
+  const raw = decodeTextDocument(buffer);
+  if (!raw.trim()) return '';
+  let delimiter = opts.delimiter;
+  if (!delimiter) {
+    const ext = opts.fileName ? path.extname(opts.fileName).toLowerCase() : '';
+    if (ext === '.tsv') {
+      delimiter = '\t';
+    } else {
+      const firstLine = raw.split(/\r?\n/, 1)[0] ?? '';
+      const tabs = (firstLine.match(/\t/g) ?? []).length;
+      const commas = (firstLine.match(/,/g) ?? []).length;
+      delimiter = tabs > commas ? '\t' : ',';
+    }
+  }
+  const rows = parseDelimitedRows(raw, delimiter);
+  return formatMarkdownTable(rows);
+}
+
+// ── HTML / HTM (node-html-parser + turndown → clean Markdown) ──
+
+const HTML_DOC_STRIP_SELECTOR = 'script, style, noscript, template, svg, iframe';
+
+export async function extractHtmlDocText(buffer: Buffer): Promise<string> {
+  const rawHtml = decodeTextDocument(buffer)
+    .replace(/<\?[\s\S]*?\?>/g, '')
+    .replace(/<!DOCTYPE[^>]*>/gi, '');
+  if (!rawHtml.trim()) return '';
+
+  const root = parseHtml(rawHtml);
+  for (const el of root.querySelectorAll(HTML_DOC_STRIP_SELECTOR)) {
+    el.remove();
+  }
+  const bodyNode = root.querySelector('body') ?? root;
+  const cleanHtml = bodyNode.innerHTML || bodyNode.toString();
+  if (!cleanHtml.trim()) return '';
+
+  const turndownMod = await import('turndown');
+  const TurndownService = ((turndownMod as { default?: unknown }).default ??
+    turndownMod) as typeof import('turndown');
+  const service = new TurndownService({
+    headingStyle: 'atx',
+    codeBlockStyle: 'fenced',
+    bulletListMarker: '-',
+  });
+  service.addRule('gfmTable', {
+    filter: 'table',
+    replacement: (_content, node) => {
+      const outer = (node as { outerHTML?: string }).outerHTML ?? '';
+      if (!outer) return _content;
+      const parsedTable = parseHtml(outer);
+      const tableRows: string[][] = [];
+      for (const tr of parsedTable.querySelectorAll('tr')) {
+        const cells = tr.querySelectorAll('th, td').map((c) => c.text.replace(/\s+/g, ' ').trim());
+        if (cells.some((c) => c.length > 0)) tableRows.push(cells);
+      }
+      const md = formatMarkdownTable(tableRows);
+      return md ? `\n\n${md}\n\n` : _content;
+    },
+  });
+
+  const md = service
+    .turndown(cleanHtml)
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return md;
 }

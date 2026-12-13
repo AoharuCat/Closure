@@ -42,9 +42,17 @@ const PASSAGE_INTENT = {
   change: { summary: '战斗改紧张点' },
   lockedItems: [{ field: '角色性格', authority: 'hard', evidence: '别动角色性格' }],
   rationale: { source: 'user-directive' as const, note: '用户选段指挥' },
-  provenance: { rawUserInstruction: '这段战斗改紧张点，别动角色性格', compilerNote: '锁定角色性格' },
+  provenance: {
+    rawUserInstruction: '这段战斗改紧张点，别动角色性格',
+    compilerNote: '锁定角色性格',
+  },
   scope: {
-    anchor: { quote: '战斗开始了', prefix: '前文。', suffix: '。后文', rangeHint: { from: 3, to: 8 } },
+    anchor: {
+      quote: '战斗开始了',
+      prefix: '前文。',
+      suffix: '。后文',
+      rangeHint: { from: 3, to: 8 },
+    },
   },
 };
 
@@ -198,7 +206,7 @@ describe('revision-guard 节点（Story 7.2 三层处置）', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it('L2 parse 失败（畸形 JSON 重试后仍失败）→ hard-violation fallback（永不假 clean）', async () => {
+  it('L2 parse 失败（畸形 JSON 重试后仍失败）→ soft-warn fallback（保留草稿，不误丢稿也不假 clean）', async () => {
     const generate = vi.fn<GenerateFn>(async () => ({
       content: '这不是 JSON，我也不会输出 JSON',
       finishReason: 'stop',
@@ -211,11 +219,23 @@ describe('revision-guard 节点（Story 7.2 三层处置）', () => {
     });
     const result = await node.run({ run, requirement: '' });
 
-    // escalate fallback → error artifact（hard-violation 语义，永不假 clean）。
+    // soft-warn fallback: does NOT emit { error: true } (preserves generated draft for author review/force-accept).
     expect(result.stateKey).toBe('revision_guard');
-    const artifact = result.artifact as { error?: boolean; message?: string };
-    expect(artifact.error).toBe(true);
-    expect(artifact.message).toContain('保义裁判失败');
+    const artifact = result.artifact as {
+      error?: boolean;
+      verdict?: string;
+      softWarnFallback?: boolean;
+      fallbackReason?: string;
+      beforeText?: string;
+      afterText?: string;
+      summary?: string;
+    };
+    expect(artifact.error).toBeUndefined();
+    expect(artifact.verdict).toBe('soft-violation');
+    expect(artifact.softWarnFallback).toBe(true);
+    expect(artifact.fallbackReason).toBe('l2-json-parse-failed');
+    expect(artifact.afterText).toBe(PASSAGE_DRAFT.passageText);
+    expect(artifact.summary).toContain('软告警并保留草稿');
     expect(generate).toHaveBeenCalledTimes(2); // MAX_ATTEMPTS=2（初试 + 重试）
   });
 
@@ -249,7 +269,12 @@ describe('revision-guard 节点（Story 7.2 三层处置）', () => {
         // pause 时产的 soft-violation guard（含 findings + before/after）
         verdict: 'soft-violation',
         findings: [
-          { pattern: 'tone-rhythm-cut', violatedScope: 'tone', authority: 'soft', evidence: { before: 'b', after: 'a', explanation: '删语气词' } },
+          {
+            pattern: 'tone-rhythm-cut',
+            violatedScope: 'tone',
+            authority: 'soft',
+            evidence: { before: 'b', after: 'a', explanation: '删语气词' },
+          },
         ],
         beforeText: '战斗开始了',
         afterText: '战斗惨烈地开始了', // 对齐 quote 无句号（splice quote→afterText 逐字替换）
@@ -418,7 +443,9 @@ describe('revision-guard 节点（Story 7.2 三层处置）', () => {
     expect(generate).not.toHaveBeenCalled();
     // return draft.initial 原样 + mutate revision_guard skipped 标记（零回归：flag 携带但不触发 L2）。
     expect(result.stateKey).toBe('draft.initial');
-    const guard = run.artifacts['revision_guard'] as { skipped?: boolean; verdict?: string } | undefined;
+    const guard = run.artifacts['revision_guard'] as
+      | { skipped?: boolean; verdict?: string }
+      | undefined;
     expect(guard?.skipped).toBe(true);
     expect(guard?.verdict).toBe('clean');
   });

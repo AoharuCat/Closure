@@ -1,207 +1,413 @@
-/**
- * Closure chapter-chain dogfood IPC (Story 4.0 §4.8 / implement.md 6.2).
- *
- * `closure:run-chapter-chain` is the workbench-free entry point for triggering the
- * write-chapter subgraph: dogfood (real-LLM run of《超时空辉夜姬》) + Step 7 e2e
- * tests. The leader `write_chapter` tool (agent) is the interactive mirror; both
- * share `assembleChapterChainArtifacts` so the artifact shape stays identical.
- *
- * Flow (mirror closureIndexIpc 模式 A for the no-project error, but throws on
- * chain failure so the dogfood caller sees the real error — unlike rebuild, which
- * reports stable error codes, this handler is dev/test-only):
- * 1. `loadProject(projectPath)` from local-bff (migration + schema-validated) → doc.
- * 2. Create a stub parent session (dogfood has no leader session; dispatchSubagent
- *    needs a parentSessionId for both adjudicator/revision-optimizer dispatch +
- *    runChapterChain).
- * 3. `assembleChapterChainArtifacts(doc, episodeId, chapterBrief)` → initialArtifacts.
- * 4. Readiness gate + `runtime.runChapterChain(parent.id, initialArtifacts)` → RunSnapshot summary.
- *
- * Runtime access: the singleton is created inside registerAgentIpc; this handler
- * imports `getAgentRuntime()` lazily (invoked well after registration).
- */
-import { ipcMain } from 'electron';
-import type { BrowserWindow } from 'electron';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
-import type {
-  ChapterDerivationStatusResult,
-  CompileRevisionIntentInput,
-  CompileRevisionIntentResult,
-  FieldPatchEntry,
-  NovelStorySyncPayload,
-  ReExtractChapterResult,
-  ResumeChapterChainInput,
-  RunChapterChainInput,
-  RunChapterChainSummary,
-} from '@orison/shared-contracts';
+import type { IpcMainInvokeEvent } from 'electron';
+import { emitChapterChainFailureIncident as emitChainFail } from '../observability/incidentSink';
+import type { CapturedNativeProjectAuthorization } from './nativeProjectAuthority';
 import {
-  assembleChapterChainArtifacts,
-  assertBriefReady,
+  assertNotShowcaseSandboxBilling,
+  assertSenderBoundToProject,
+  buildProjectChapterTrackMap,
+  isShowcaseSandboxReadonlyError,
+  isShowcaseSandboxTarget,
+  readProjectChapterTrackMetadata,
+  resolveProjectEffectiveRatingTrack,
+} from './showcaseExecutionPolicy';
+import { manualChapterOperation } from '../runtime/piDurable/nativeManualChapterAction';
+import {
+  readNativeManualChapterDetached,
+  readNativeManualChapterLandingDetached,
+} from '../runtime/piDurable/nativeManualChapterRead';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
+import { nativeSourceJson } from '../runtime/piDurable/nativeOperationTool';
+import {
   autoCreatedChapterFileContent,
-  BriefNotReadyError,
   buildAcceptStoryDecisions,
   buildChapterAccept,
-  buildCognitionSnapshot,
-  buildPresenceSignal,
   buildSelectionAnchor,
   chapterDerivationStatusInputSchema,
   compileRevisionIntentInputSchema,
-  computeReadiness,
+  creativeFieldKeys,
   describeAcceptSkip,
+  doesEffectiveRatingTrackAllowAdult,
+  extractProjectPostWriteDepth,
+  isWritingStyleEstablished,
+  normalizeChapterIdParam,
+  outlineDepthAxisSchema,
   parseAdjudication,
-  parseRevisionIntent,
   planAutoCreateChapter,
   reExtractChapterInputSchema,
   resolveChapterIdForEpisode,
   resolveEpisodeIdForChapter,
   resumeChapterChainInputSchema,
   runChapterChainInputSchema,
+  shouldExcludeChapterFromTrack,
+  staleChapterNoticeItemSchema,
+  stripChapterFrontmatter,
+  UNIFIED_RETRIEVAL_TOOL_IDS,
+  WORKBENCH_EXECUTION_QUESTION_PREFIX,
+  workbenchAuthoritySchema,
   type AdjudicationSuggestion,
   type ChapterAcceptArtifact,
   type ChapterAcceptResult,
   type ChapterAcceptSkipReason,
   type ChapterBrief,
-  type ChapterChainProjectInput,
-  type CognitionSnapshot,
-  type PresenceSignal,
+  type ChapterDerivationStatusResult,
+  type CompileRevisionIntentInput,
+  type CompileRevisionIntentResult,
+  type EffectiveRatingTrack,
+  type NovelStorySyncPayload,
+  type PostWriteDepthAxis,
+  type PreWriteCheckResult,
+  type PreWriteFailedCheck,
+  type PreWriteValveInput,
+  type PreWriteValveResult,
+  type ReExtractChapterResult,
   type ResolvableChapter,
   type ResolvableEpisode,
+  type ResumeChapterChainInput,
   type RevisionIntent,
-  type SceneGraph,
-  type StoryDecision,
-  type WorldStateSnapshot,
-} from '@orison/shared-contracts';
-// Story 4.3 Step 3：deriveCheckpointPolicy 从 agent 包导入（contracts/run.ts 落，index.ts 出）——shell 入口
-// 从 session.permissionMode 推 checkpoint 策略（design §3.1 / §4）。layering OK：shell → agent → shared-contracts。
-// Story 4.3 Step 6：CheckpointPolicy 类型同导入（handleEscalateAutoTrust 参数签名用）。
-// Story 2.2 WP-E（CR-08-16-201）：STORY_SYNC_REVIEW_CAP + formatStorySyncChapterLabel——resume 终态
-// story-sync 消费 mirror write_chapter applier 的档位判定与章节出处（单源，防两处 cap/文案漂移）。
-// 风格卡片 MVP CR-026（08-28 BMad CR auditor#3）：style_context 消费单源从 agent 包导入
-// （readStyleCardBody + buildStyleContext——与 leader write_chapter 路径同一对函数，layering OK：
-// shell → agent → shared-contracts，同 deriveCheckpointPolicy 先例）。
-import { deriveCheckpointPolicy, formatStorySyncChapterLabel, STORY_SYNC_REVIEW_CAP, CHAIN_RUN_SENTINEL_NODE_ID, readStyleCardBody, buildStyleContext, applyEditedDraft, type ChainCompletedEventPayload, type ChainStreamEvent, type CheckpointPolicy } from '@orison/desktop-agent';
-import { getAgentRuntime, acquireProjectRun, CHAIN_RUN_LEASE_ID, registerStreamAbortController, unregisterStreamAbortController } from './agentIpc';
-import { assertSafePath } from './pathGuard';
+  type RevisionScope,
+  type RunChapterChainInput,
+  type RunChapterChainSummary,
+  type StaleChapterNoticeItem,
+} from '@closure/shared-contracts';
+import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
+import {
+  hasRestrictedFrontmatterDocument,
+  hasRestrictedFrontmatterFileSync,
+  isRestrictedAdultRelativePath,
+  isRestrictedJsonRecord,
+  stripRestrictedTextBlocks,
+} from './toolHandlers/restrictedBlockSanitizer';
+import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
+import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
+import { registerGuardedIpc } from '../security/guardedIpc';
+import { runWithModelRetryObserver } from '../model/modelRetryContext';
+import type { SessionPermissionMode } from '@closure/desktop-agent';
+import type { BrowserWindow } from 'electron';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import {
+  chapterBriefSchema,
+  evaluatePreWriteReadinessValve,
+  parseRevisionIntent,
+} from '@closure/shared-contracts/agent-tools';
+import { readAtlasDocument } from '@closure/shared-contracts/atlas';
+import { readWritingRulesSync } from './toolHandlers/cardSchemaAndGraphHandlers';
+import {
+  captureAbortedPartialSwipeBestEffort,
+  consumeEphemeralRevisionNoteForChapter,
+} from '../fs/chapterSwipeCaptureHelper';
+import {
+  captureStorySyncBaselinesFromDisk,
+  recordStorySyncProjectDocBaseline,
+} from './toolHandlers/storySyncAuthorPreserve';
+import { installTemporalFactsChainArtifactInjector } from './toolHandlers/storySyncSurgicalBridge';
+import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
+import {
+  SHELL_EFFECT_EVIDENCE_ADAPTER,
+  deriveCheckpointPolicy,
+  CHAIN_RUN_SENTINEL_NODE_ID,
+  applyEditedDraft,
+  withProjectPersistenceAdmission,
+  summarizeRunSnapshot,
+  prepareChapterChainSession,
+  isAuthorizedDirectWriteMode,
+  getLintEngine,
+  projectLintReportForL2,
+  writeLintChapterLedger,
+  scanPlatformAuditRedlines,
+  runStandaloneChapterReview,
+  settleChapterProseAndEvolution,
+  registerPostWriteSelfEvolutionCallback,
+  type WorkflowRuntime,
+  type StandaloneChapterReviewInput,
+  type StandaloneChapterReviewMode,
+  type StandaloneChapterReviewResult,
+  type PostWriteSelfEvolutionCallbackResult,
+  type PostWriteSelfEvolutionRecordInput,
+  type ChainCompletedEventPayload,
+  type ChainStreamEvent,
+  type CheckpointPolicy,
+  type PrepareChapterChainSessionInput,
+  type PrepareChapterChainSessionResult,
+} from '@closure/desktop-agent';
+import {
+  getAgentRuntime,
+  acquireProjectRun,
+  CHAIN_RUN_LEASE_ID,
+  registerStreamAbortController,
+  unregisterStreamAbortController,
+  setChainRunStubSession,
+} from './agentIpc';
+import { installWorldSimV2ChainArtifactInjector } from './worldSimV2Ipc';
+import { installStyleRevisionPairsChainArtifactInjector } from '../runtime/cocreationRuntimeHooks';
+import {
+  installTavernSovereigntyChainArtifactInjector,
+  resolveTavernSovereigntyForChapterChain,
+} from '../runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
+export { installTavernSovereigntyChainArtifactInjector, resolveTavernSovereigntyForChapterChain };
+import {
+  assertNotInternalProjectMetadataPath,
+  assertSafePath,
+  assertStrictlyInside,
+  assertWithinProject,
+  assertWritableSafePath,
+  normalizeProjectKey,
+} from './pathGuard';
 import { getLogger } from '../logger';
-import { withProjectLock } from '../fs/projectWriteLock';
-// Story 2.2 WP-E（CR-08-16-201）：resume 终态直调 story-sync applier 的 shell handler（同进程，
-// 直调也吃 cap / 白名单 / merge-only / 版本锁机械门——「直调 handler 也拦」语义）。
-import { storySyncApplyHandler } from './toolHandlers/storySyncHandlers';
-// dogfood R2 #107 / R1.1：no-chapter 自动建章的落盘通道——直调 chapter_write 的 shell handler
-// （同进程，mirror storySyncApplyHandler 直调先例；handler 自带 snapshotToLocalHistory +
-// atomicWrite + 主动 notifyUI（chapter:changed + file:changed）→ renderer 300ms debounce →
-// derive → sync-chapters-meta 注册闭环现成）。
+import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
+import { saveProjectWithLockGuard } from './toolHandlers/projectHandlers';
+import { recordVerifiedChapterSelfEvolution as recordHindsightVerifiedChapterSelfEvolution } from '../runtime/hindsight/authorFeedbackAutoRetain';
+
+/** Shell Hindsight self-evolution callback registered on `@closure/desktop-agent`. */
+export function recordVerifiedChapterSelfEvolution(
+  input: PostWriteSelfEvolutionRecordInput,
+): PostWriteSelfEvolutionCallbackResult {
+  if (isShowcaseSandboxTarget(input.projectPath)) {
+    return { forwardedCount: 0, skippedCount: input.lessons.length, outcomes: [] };
+  }
+  const ratingTrack = resolveProjectEffectiveRatingTrack(input.projectPath, {
+    targetChapterId: input.chapterId,
+    ...(input.episodeId ? { targetEpisodeId: input.episodeId } : {}),
+  });
+  const summary = recordHindsightVerifiedChapterSelfEvolution(
+    input.projectPath,
+    input.lessons.map((lesson) => ({
+      lessonId: lesson.lessonId,
+      defectKind: lesson.defectKind,
+      patternSignature: lesson.patternSignature,
+      beforeExcerpt: lesson.beforeExcerpt,
+      afterExcerpt: lesson.afterExcerpt,
+      summary: lesson.rationale,
+      rationale: lesson.rationale,
+      verifiedImproved: lesson.verifiedImproved,
+      counterfactualDelta: lesson.counterfactualDelta,
+      chapterId: lesson.chapterId ?? input.chapterId,
+    })),
+    {
+      chapterId: input.chapterId,
+      ...(ratingTrack.allowAdult && ratingTrack.ratingScope === 'adult_only'
+        ? { ratingScopeOverride: 'adult_only' as const }
+        : {}),
+    },
+  );
+  return {
+    forwardedCount: summary.recordedCount,
+    skippedCount: summary.skippedCount,
+    outcomes: summary.outcomes.map((o, idx) => ({
+      lessonId: input.lessons[idx]?.lessonId ?? o.patternSignature,
+      patternSignature: o.patternSignature,
+      outcome: o.outcome,
+      proofCount: o.proofCount,
+    })),
+  };
+}
+
+const normalizeCandidateTitles = (raw: unknown): string[] =>
+  Array.isArray(raw)
+    ? [
+        ...new Set(
+          raw
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => x.trim())
+            .filter(Boolean),
+        ),
+      ]
+    : [];
+export async function persistCandidateTitlesForChapter(
+  projectPath: string,
+  chapterId: string | undefined,
+  candidateTitles: readonly string[] | undefined,
+): Promise<void> {
+  const cleanId = typeof chapterId === 'string' ? chapterId.trim() : '';
+  const cleanCandidates = normalizeCandidateTitles(candidateTitles);
+  if (!cleanId || cleanCandidates.length === 0) return;
+  try {
+    await withProjectLock(projectPath, async () => {
+      const { loadProject, saveProject } = await import('../sync');
+      const doc = loadProject(projectPath) as Record<string, unknown> | null;
+      const novel = doc?.novel as Record<string, unknown> | undefined;
+      if (!doc || !novel || !Array.isArray(novel.chapters)) return;
+      const matched = novel.chapters.find(
+        (ch) => ch && typeof ch === 'object' && (ch as Record<string, unknown>).id === cleanId,
+      ) as Record<string, unknown> | undefined;
+      if (!matched) return;
+      matched.candidate_titles = cleanCandidates;
+      const meta = (
+        doc.meta && typeof doc.meta === 'object' && !Array.isArray(doc.meta)
+          ? doc.meta
+          : (doc.meta = {})
+      ) as Record<string, unknown>;
+      meta.version =
+        (typeof meta.version === 'number' && Number.isFinite(meta.version) ? meta.version : 0) + 1;
+      meta.updated_at = new Date().toISOString();
+      saveProject(projectPath, doc as never);
+    });
+  } catch (err) {
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), projectPath, chapterId: cleanId },
+      '[closureChainIpc] best-effort candidate_titles sync skipped',
+    );
+  }
+}
+import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
-// Story 6.6 Phase D（8.1 Step 5 checkpoint 化）：world_state_snapshot 一致基底——shell 直调
-// worldStateRepository（同进程 db，无 IPC 往返，mirror queryStoryHandler 直调 reduceClosure* 的姿态）。
-// snapshot 注入 initialArtifacts 供 Reader-Audit 消费。
 import { getProject } from '../db/projectRepository';
-import { buildWorldSnapshotCheckpointed, listChapterSummaries, listWorldPatches } from '../db/worldStateRepository';
-// 链流程重排 W4（R6）：derivation-status 查询的持久 stale 判据（mention 降档 hook 在每次章正文写盘点
-// 追记的 degradedNote 文案——mentionLedgerRepository 单源，防两处字面量漂移）。
+import { listChapterSummaries } from '../db/worldStateRepository';
+import {
+  nativeChapterCandidateMutation,
+  nativeChapterSourceMutationSchema,
+  readNativeChapterProjectDocumentWithSha,
+} from '../runtime/nativeChapterSourceReceipt';
 import { MENTION_SYNOPSIS_STALE_NOTE } from '../db/mentionLedgerRepository';
+import { captureRoutedNativeOperation } from '../runtime/piDurable/nativeOneShotRouting';
+import {
+  currentNativeToolOccurrence,
+  nativeSourceHash,
+} from '../runtime/piDurable/nativeOperationTool';
 
-// ── 链流程重排 CR-14（09-13 CR 修复批）：leader-notify loopUnconverged 投影判据 ──
-//
-// 自审环 cap 耗尽的机械标记 = chainRunner 环 cap error 形态 `loop cap (<cap>) reached at
-// "<through 节点 id>"; forced escalate`——自审环 through = "route-agent"、规划环 through =
-// "brief-reviewer-node"。精确匹配 loop 节点 id（规划环 cap 不误报——resume 车道的规划环裁决
-// 采信非「环未收敛」语义）。🔁 平行实现纪律：单源 = agent write-chapter.ts isAuditLoopCapError
-// （agent index 未导出该 helper——簇文件边界，两处判据同步；mirror run.ts/ipc.ts 平行 type B01）。
-function isAuditLoopCapErrorIpc(error: string): boolean {
-  return error.includes('loop cap') && error.includes('"route-agent"');
-}
-
-// ── Story 6.6 Phase D（8.1 Step 5 checkpoint 化）：world_state_snapshot 一致基底 fetch（shell 直调 db）──
-//
-// mirror write_chapter agent 路径的 fetchWorldStateSnapshotViaTool（build_world_snapshot builtin → shell
-// buildWorldSnapshotCheckpointed）——shell 入口直调**同一 repository 函数**（同进程 db，无 IPC 往返，更高效）。
-// checkpoint-backed fold 与旧「listWorldSlices 全集 + buildWorldStateSnapshot 纯函数 fold」输出语义等价
-// （Step 2 repository 等价性测试锚；IPC 传输从 O(总 patches) 降为 O(snapshot)，design §6）。snapshot 在
-// chain 启动前取——此时 closure_world_state 仅含前章 events（本章提取器在 draft 后跑），故 snapshot 自然
-// 反映「已建立状态」基底。graceful：project 未注册 / 无数据 / 抛错 → undefined（不注入 artifact，
-// Reader-Audit buildPrompt 降级空段）。
-async function fetchWorldStateSnapshotForIpc(projectPath: string): Promise<WorldStateSnapshot | undefined> {
+export async function clearChapterStaleAfterReExtractBestEffort(
+  projectPath: string,
+  chapterId: string,
+): Promise<void> {
   try {
-    // CR-E4：path.resolve 对齐 worldStateHandlers.resolveProjectId（local_fingerprint == path.resolve(projectDir)，
-    // ensureProject 约定）。不 resolve 会致 getProject 查不到记录（路径形态不一致）→ snapshot 永远 undefined。
-    const projectId = getProject(path.resolve(projectPath))?.projectId;
-    if (!projectId) return undefined; // project 未注册到 db（首跑 / 未 ensureProject）→ graceful。
-    const snapshot = buildWorldSnapshotCheckpointed(projectId, undefined);
-    if (snapshot.subjects.length === 0) return undefined; // 首章 / 无前章状态 → graceful。
-    return snapshot;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    getLogger().warn(
-      { projectPath, err: msg },
-      'closure-chain-ipc: world_state_snapshot fetch failed → graceful skip (Reader-Audit degrades)',
+    const { observeSourceLive, resolveProjectWorkIdentity, sourceObserverPort } = await import(
+      '../fs/sourceObserver'
     );
-    return undefined;
+    const resolved = resolveProjectWorkIdentity(projectPath);
+    if (resolved.ok) {
+      const observed = observeSourceLive(projectPath, {
+        work: resolved.identity,
+        domain: 'chapter-file',
+        sourceId: chapterId,
+      });
+      if (observed.ok) {
+        await sourceObserverPort.reportSourceObservation({
+          ...observed.observation,
+          channel: 'tool-write',
+        });
+      }
+    }
+  } catch (err) {
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), projectPath, chapterId },
+      'closure:re-extract-chapter sourceObserver refresh skipped',
+    );
+  }
+
+  try {
+    const projectId = getProject(path.resolve(projectPath))?.projectId;
+    if (projectId) {
+      const { loadProject } = await import('../sync');
+      const doc = loadProject(projectPath) as Record<string, unknown> | null;
+      const rawEpisodes = doc?.episode_outlines;
+      const rawChapters = (doc?.novel as { chapters?: unknown } | undefined)?.chapters;
+      const episodes = Array.isArray(rawEpisodes)
+        ? rawEpisodes
+            .map((ep) => ep as { id?: unknown; index?: unknown })
+            .filter(
+              (ep): ep is ResolvableEpisode =>
+                typeof ep.id === 'string' && typeof ep.index === 'number',
+            )
+        : [];
+      const chapters = Array.isArray(rawChapters)
+        ? rawChapters
+            .map((ch) => ch as { id?: unknown; sort_order?: unknown })
+            .filter((ch): ch is ResolvableChapter => typeof ch.id === 'string')
+        : [];
+      const episodeId = resolveEpisodeIdForChapter(episodes, chapters, chapterId);
+      if (episodeId) {
+        const { getDb } = await import('../db/index');
+        const db = getDb();
+        const row = db
+          .prepare(
+            'SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+          )
+          .get(projectId, episodeId) as { summary?: string | null } | undefined;
+        if (row?.summary) {
+          const summaryObj = JSON.parse(row.summary) as Record<string, unknown>;
+          if (
+            typeof summaryObj.degradedNote === 'string' &&
+            summaryObj.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)
+          ) {
+            const cleaned = summaryObj.degradedNote
+              .split('；')
+              .filter(
+                (part) => part.trim().length > 0 && !part.includes(MENTION_SYNOPSIS_STALE_NOTE),
+              )
+              .join('；');
+            if (cleaned.length > 0) summaryObj.degradedNote = cleaned;
+            else delete summaryObj.degradedNote;
+            db.prepare(
+              'UPDATE closure_chapter_summary SET summary = ? WHERE project_id = ? AND episode_id = ?',
+            ).run(JSON.stringify(summaryObj), projectId, episodeId);
+          }
+        }
+      }
+    }
+  } catch {
+    // Isolated tests without SQLite instance ignore DB cleanup.
+  }
+
+  // 3A-3: Clear `derivationStale` in `project.sqlite:chapter_derivation_state` (`stale = 0`)
+  // without dirtying Git-tracked `project.yaml` (supersedes legacy YAML flags cleanly).
+  try {
+    if (!isShowcaseSandboxTarget(projectPath)) {
+      let hasLegacyYamlStale = false;
+      try {
+        const { loadProject } = await import('../sync');
+        const doc = loadProject(projectPath) as Record<string, any> | null;
+        const chapters = Array.isArray(doc?.novel?.chapters)
+          ? (doc!.novel.chapters as Array<Record<string, unknown>>)
+          : [];
+        hasLegacyYamlStale = chapters.some(
+          (ch) => ch && ch.id === chapterId && ch.derivationStale === true,
+        );
+      } catch {
+        // Ignore read error when checking legacy YAML flag.
+      }
+      const { clearChapterDerivationStale } = await import('../db/chapterDerivationState');
+      clearChapterDerivationStale(projectPath, chapterId, { forceRecordClear: hasLegacyYamlStale });
+    }
+  } catch (err) {
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), projectPath, chapterId },
+      'closure:re-extract-chapter sqlite derivationStale clear skipped',
+    );
+  }
+
+  try {
+    const { notifyUI } = await import('./toolNotify');
+    notifyUI({ type: 'chapter:changed', projectPath, chapterId });
+  } catch {
+    // Headless unit test without BrowserWindow ignores notification.
   }
 }
 
-// ── Story 6.2（8.1 Step 5 shell 侧投影）：cognition_snapshot 一致基底 fetch（mirror cognition 投影 handler）──
-//
-// mirror write_chapter agent 路径的 fetchCognitionSnapshotViaTool（build_world_snapshot {projection:'cognition'}）。
-// Step 3 handler 的 cognition 投影组合 = listWorldPatches 全量取回（in-process，免全集 IPC）→
-// buildCognitionSnapshot（shared-contracts 纯函数：filter cognitive + per-character reduceSubject +
-// projectBeliefStatus）——本入口直调**同一 repository 函数 + 同一纯函数**（与 handler 同组合，零逻辑复制）。
-// snapshot 在 chain 启动前取——此时 closure_world_state 仅含前章 events，故 snapshot 自然反映「截至本章前的
-// 角色认知状态」。graceful：project 未注册 / 无 cognitive patches / 抛错 → undefined（不注入 artifact，
-// Reader-Audit buildPrompt 降级空段）。
-async function fetchCognitionSnapshotForIpc(projectPath: string): Promise<CognitionSnapshot | undefined> {
-  try {
-    // CR-E4：path.resolve 对齐 worldStateHandlers.resolveProjectId（mirror fetchWorldStateSnapshotForIpc）。
-    const projectId = getProject(path.resolve(projectPath))?.projectId;
-    if (!projectId) return undefined; // project 未注册到 db（首跑 / 未 ensureProject）→ graceful。
-    const patches = listWorldPatches(projectId);
-    if (patches.length === 0) return undefined; // 首章 / 无前章状态 → graceful。
-    return buildCognitionSnapshot(patches);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    getLogger().warn(
-      { projectPath, err: msg },
-      'closure-chain-ipc: cognition_snapshot fetch failed → graceful skip (Reader-Audit degrades)',
-    );
-    return undefined;
-  }
+export const isAuditLoopCapErrorIpc = (error: string): boolean =>
+  error.includes('loop cap') &&
+  (error.includes('"route-agent"') || error.includes('"route-decide"'));
+export const isDraftPauseNodeId = (nodeId: string | null | undefined): boolean =>
+  nodeId === 'draft-writer-agent' || nodeId === 'draft-write';
+export function resolveEscalateReviseDraftNodeId(snapshot?: {
+  currentNodeId?: string | null;
+  completedNodes?: readonly string[];
+}): 'draft-write' | 'draft-writer-agent' {
+  const cur = snapshot?.currentNodeId;
+  if (
+    cur === 'route-decide' ||
+    cur === 'draft-write' ||
+    snapshot?.completedNodes?.includes('brief-plan')
+  )
+    return 'draft-write';
+  return !snapshot && /^(?:1|true)$/i.test(process.env.CLOSURE_CHAPTER_CHAIN_COMPACT?.trim() ?? '')
+    ? 'draft-write'
+    : 'draft-writer-agent';
 }
 
-// ── Story 6.4 D1（6.2 DW-1，8.1 Step 5 shell 侧投影）：presence_signal 在场性预筛 fetch ──
-//
-// mirror write_chapter agent 路径 fetchPresenceSignalViaTool（build_world_snapshot {projection:'presence'}）+
-// mirror fetchCognitionSnapshotForIpc——与 Step 3 handler presence 投影同一组合：listWorldPatches →
-// buildPresenceSignal（shared-contracts 纯函数：filter cognitive evidenceSceneId + reduce physical
-// presence_scene → 比对产「A 表现知情但不在 fact 揭露场」信号）。graceful：project 未注册/无 evidenceSceneId
-// cognitive/无 physical presence/抛错 → undefined（不注入，info-gap 降级 6.2 既有纯语义判路径，零回归）。
-// 范式判据：纯代码；裁判归 L2。
-async function fetchPresenceSignalForIpc(projectPath: string): Promise<PresenceSignal[] | undefined> {
-  try {
-    const projectId = getProject(path.resolve(projectPath))?.projectId;
-    if (!projectId) return undefined; // project 未注册 → graceful。
-    const patches = listWorldPatches(projectId);
-    if (patches.length === 0) return undefined;
-    const signals = buildPresenceSignal(patches);
-    return signals.length > 0 ? signals : undefined;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    getLogger().warn(
-      { projectPath, err: msg },
-      'closure-chain-ipc: presence_signal fetch failed → graceful skip (info-gap degrades to semantic-only)',
-    );
-    return undefined;
-  }
-}
-
-/**
- * Story 4.6：派发裁决器子 agent（多角度初审）+ parse 建议（mirror write_chapter agent 路径的 dispatchAdjudicator）。
- *
- * 流程：dispatch adjudicator（无工具纯判断，allowedTools=[]）→ parseAdjudication 解析 → 返建议。任何失败 → null
- * （graceful 降级 D5——裁决器是增强非硬约束，失败时 summary 仍带 findings grounding + route，链段不崩）。
- *
- * 两入口一致（design §3.8「两入口一致」）：agent write_chapter + dogfood IPC 同一裁决器派发模式 + 同一 parse 源
- * （共享 parseAdjudication，DRY）。layering OK：runtime.runAgentWithExplicitSystem（4.5 落地）经 IPC 可达。
- */
+/** Dispatch zero-tool adjudicator-agent and parse suggestion (degrades to null on error). */
 async function dispatchAdjudicatorForIpc(
   runtime: ReturnType<typeof getAgentRuntime>,
   parentSessionId: string,
@@ -233,41 +439,19 @@ async function dispatchAdjudicatorForIpc(
   }
 }
 
-/**
- * Story 7.1 Route 1：派 revision-optimizer 子 agent 编译改稿意图（mirror dispatchAdjudicatorForIpc）。
- *
- * B trigger 选区指挥精修——UI 用户选段 + 粗指令 → 本 helper 派 revision-optimizer-agent（allowedTools=
- * ['query_story'] 带只读查询帮判锁定项背景，mirror retrieval 4.5）→ parseRevisionIntent（shared-contracts
- * 三路径鲁棒）→ RevisionIntent。任何失败 → 不返 intent，返分因 outcome（graceful，mirror 裁决器 D5——
- * revision-optimizer 是增强非硬约束，失败不假信心编造意图；#90 起失败分因可观测：unavailable /
- * dispatch-failed / parse-failed，IPC 层据此出分因文案 + parse 失败 raw 落 warn 日志）。layering OK：
- * runtime.runAgentWithExplicitSystem 经 IPC 可达（同 retrieval/adjudicator）。
- *
- * 🔑 BMad CR F2（范式订正）：scope.anchor 由本 helper **纯代码构造**（buildSelectionAnchor，from/to +
- * draftText 切片），注入 intent.scope——LLM 不产 anchor（原 design 让 LLM 产 → 无 draft body/位置 →
- * hallucinate 空 prefix/suffix → 重复 quote 永远 ambiguous，blind-002/edge-002）。anchor = 非语义机械活
- * 归纯代码；LLM 只编译 change/locks/rationale/provenance。
- */
-// dogfood R2 #90：revision-optimizer 编译失败分因（observability）。此前 dispatchRevisionOptimizerForIpc
-// 三因（optimizer 不可用 / dispatch 抛错 / parse 失败）一律返 null——parse 失败路径完全静默（raw content
-// 无处可查、IPC error 文本三因混一句，用户实碰后无法归因）。现按实际失败因分类返回，IPC 层据此出可自诊文案。
+/** Compile selection revision intent via revision-optimizer-agent with code-built anchor. */
 type RevisionOptimizerOutcome =
   | { status: 'ok'; intent: RevisionIntent }
-  /** 旧 runtime 无 runAgentWithExplicitSystem / 未接线。 */
   | { status: 'optimizer-unavailable' }
-  /** runAgentWithExplicitSystem 抛错（dispatch 层失败；message 供 error 文本摘要）。 */
   | { status: 'dispatch-failed'; message: string }
-  /** optimizer 返了内容但过不了 revisionIntentSchema（raw 已截断记 warn 日志）。 */
   | { status: 'parse-failed'; contentLength: number };
 
-/** #90：parse 失败 warn 的 raw content 截断上限（~2000 字——防超长 assistant 输出分岔/打爆单条日志行）。 */
 const OPTIMIZER_RAW_LOG_CAP = 2000;
 
 async function dispatchRevisionOptimizerForIpc(
   runtime: ReturnType<typeof getAgentRuntime>,
   input: CompileRevisionIntentInput,
 ): Promise<RevisionOptimizerOutcome> {
-  // revision-optimizer 不可用（旧 runtime 无此方法 / 未接线）→ graceful：分类「不可用」（#90 分因）。
   if (typeof runtime.runAgentWithExplicitSystem !== 'function') {
     return { status: 'optimizer-unavailable' };
   }
@@ -283,12 +467,10 @@ async function dispatchRevisionOptimizerForIpc(
       input.sessionId,
       'revision-optimizer-agent',
       vars,
-      { allowedTools: ['query_story'] },
+      { allowedTools: [...UNIFIED_RETRIEVAL_TOOL_IDS, 'query_story'] },
     );
     const intent = parseRevisionIntent(result.content);
     if (!intent) {
-      // dogfood R2 #90：parse 失败此前完全静默。落 warn：raw content 截断（OPTIMIZER_RAW_LOG_CAP）+
-      // 原文全长——「optimizer 输出过不了 revisionIntentSchema」可从主进程日志归因（真实失败已发生过一次）。
       getLogger().warn(
         {
           sessionId: input.sessionId,
@@ -299,7 +481,6 @@ async function dispatchRevisionOptimizerForIpc(
       );
       return { status: 'parse-failed', contentLength: result.content.length };
     }
-    // F2：纯代码构造 scope.anchor 注入 intent（LLM 不产 scope）。caller 透传 from/to + draftText。
     const anchor = buildSelectionAnchor(
       input.draftText,
       input.selectedPassage,
@@ -318,23 +499,7 @@ async function dispatchRevisionOptimizerForIpc(
   }
 }
 
-/**
- * Story 4.3 Step 6：escalate mode-gating（design §3.8）——两 IPC 入口共用（run-chapter-chain + resume-chapter-chain）。
- *
- * route=escalate_user 时按 policy.escalateMode 分派：
- * - ask（半自动/微操）→ 不动（返原 summary + autoTrustAction=null；persistChapterAcceptIfNeeded 走 4.6 degrade）。
- * - auto-trust（全自动）→ 采信裁决器 recommendation（skip 人裁决）：
- *   · accept → 返原 summary（chapter_accept 已在）+ autoTrustAction='accept'（persist 真落盘，**复用 4.6 accept 路径**）。
- *   · revise → 触发改稿重跑（mirror redo：runChapterChain resume+redo，feedback=adjudication.analysis）→ 返 redo summary。
- *   · 裁决器 null（parse 失败/超时）→ graceful fallback（返原 summary + autoTrustAction=null，**不假 pass**）。
- *
- * 范式判据（ADR-3 / creative-vs-mechanical）：mode-gating 分派 + redo 触发 = 纯代码机械；recommendation = LLM 语义
- * （4.6 裁决器产，不改）；auto-trust 应用 recommendation = 机械执行 LLM 判定。与 write_chapter agent 路径对齐
- * （两入口一致）。chainRunner 不消费 escalateMode（escalate 处理在入口层，design §3.8）。
- *
- * @returns { summary, autoTrustAction }——caller 用 summary 继续（可能 redo 替换）；autoTrustAction='accept' 时
- *   caller 传 autoTrustAccept=true 给 persistChapterAcceptIfNeeded（让 escalate chapter_accept 真落盘）。
- */
+/** Handle escalate route according to policy.escalateMode (ask vs auto-trust). */
 async function handleEscalateAutoTrust(
   runtime: ReturnType<typeof getAgentRuntime>,
   parentSessionId: string,
@@ -349,15 +514,18 @@ async function handleEscalateAutoTrust(
   logTag: string,
   /** dogfood T1 Stage 6：auto-trust revise 的 redo 重跑同样流链事件（入口透传）。 */
   emitChainEvent?: (event: ChainStreamEvent) => void,
+  projectPostWriteDepth?: PostWriteDepthAxis,
 ): Promise<{ summary: RunChapterChainSummary; autoTrustAction: 'accept' | 'revise' | null }> {
-  // ask 模式 → 4.6 既有 IPC 路径（无裁决 UI → degrade 不落盘；**不派裁决器**保持 4.6 IPC 行为，免无消费者 LLM 调用）。
-  // auto-trust 模式才派裁决器（dogfood IPC 消费 recommendation auto-apply，design §3.8）。
   if (policy.escalateMode !== 'auto-trust') {
     return { summary, autoTrustAction: null };
   }
 
-  const adjudication = await dispatchAdjudicatorForIpc(runtime, parentSessionId, summary, chapterBrief);
-  // 裁决器无建议（parse 失败/超时/方法缺）→ graceful fallback（**不假 pass**，degrade 4.6 路径）。
+  const adjudication = await dispatchAdjudicatorForIpc(
+    runtime,
+    parentSessionId,
+    summary,
+    chapterBrief,
+  );
   if (!adjudication) {
     getLogger().warn(
       { parentSessionId },
@@ -367,28 +535,31 @@ async function handleEscalateAutoTrust(
   }
 
   if (adjudication.recommendation === 'accept') {
-    // 链重排 W1a（R4b auto-trust→链内继续）：escalate-pause 形态（summary.status='paused'——链停在
-    // route 后、E 段未跑、快照未清）下 accept 不能只采信落盘——resume 链内继续：E 段跑完 + 完成时
-    // onAccept 补产候选，caller persist 路径照常（autoTrustAccept=true → direct）。mirror leader 车道
-    // write_chapter 裁决 accept 的 resume 分派。终态 summary（历史形态 / redo 后再 escalate 的降级腿）
-    // 维持 4.6 直接采信行为不 resume（无暂停快照可续）。
     if (summary.status === 'paused') {
       try {
-        const acceptSummary = await runtime.runChapterChain(parentSessionId, {}, {
-          requirement: episodeId,
-          onAccept,
-          mode: policy,
-          resume: { fromSnapshot: true },
-          ...(emitChainEvent ? { emitChainEvent } : {}),
-        });
+        const acceptSummary = await runtime.runChapterChain(
+          parentSessionId,
+          {},
+          {
+            requirement: episodeId,
+            onAccept,
+            mode: policy,
+            resume: { fromSnapshot: true },
+            ...(projectPostWriteDepth ? { projectPostWriteDepth } : {}),
+            ...(emitChainEvent ? { emitChainEvent } : {}),
+          },
+        );
         getLogger().info(
-          { parentSessionId, recommendation: adjudication.recommendation, reason: adjudication.recommendationReason, resumedStatus: acceptSummary.status },
+          {
+            parentSessionId,
+            recommendation: adjudication.recommendation,
+            reason: adjudication.recommendationReason,
+            resumedStatus: acceptSummary.status,
+          },
           `${logTag}: auto-trust accept → resumed chain in-place (E segment runs, candidate produced on completion)`,
         );
         return { summary: acceptSummary, autoTrustAction: 'accept' };
       } catch (err) {
-        // resume 失败 → graceful fallback（不假 pass，mirror revise 分支 degrade 姿态）：链保持暂停，
-        // 不落盘不静默采信——caller 按 autoTrustAction=null 走 4.6 degrade 路径。
         const msg = err instanceof Error ? err.message : String(err);
         getLogger().warn(
           { err: msg, parentSessionId },
@@ -397,36 +568,42 @@ async function handleEscalateAutoTrust(
         return { summary, autoTrustAction: null };
       }
     }
-    // auto-trust accept（终态形态）：复用 4.6 accept 路径（chapter_accept → 持久化）；autoTrustAction='accept' 让 persist 落盘。
     getLogger().info(
-      { parentSessionId, recommendation: adjudication.recommendation, reason: adjudication.recommendationReason },
+      {
+        parentSessionId,
+        recommendation: adjudication.recommendation,
+        reason: adjudication.recommendationReason,
+      },
       `${logTag}: auto-trust accept → persisting chapter_accept per adjudicator recommendation`,
     );
     return { summary, autoTrustAction: 'accept' };
   }
 
-  // recommendation === 'revise' → 触发改稿重跑（mirror redo，design §3.8）。
-  // resume 读 chainSnapshot（verdict checkpoint 持久）+ redo 移除 draft-writer-agent 让其重跑 + feedback 注入。
-  // redo 再次 escalate 不再 auto-trust（caller 不再调本 helper；redo-escalate 走 persistChapterAcceptIfNeeded degrade）。
-  // CR-2c：redoFrom 落点 = resume 载荷（簇 1 workflow 消费：redo 边界节点移除 + redo 清理集；与
-  // options.redo 可共存）。本 helper 只在 route escalate（audit 环）下被调，规划环 pause 无
-  // routeDecision 不入此门 → redoFrom 恒 'draft-writer-agent'。
   try {
-    const redoSummary = await runtime.runChapterChain(parentSessionId, {}, {
-      requirement: episodeId,
-      onAccept,
-      mode: policy,
-      resume: { fromSnapshot: true, redoFrom: 'draft-writer-agent' },
-      redo: { nodeId: 'draft-writer-agent', feedback: adjudication.analysis },
-      ...(emitChainEvent ? { emitChainEvent } : {}),
-    });
+    const snap =
+      typeof runtime.getChainSnapshot === 'function'
+        ? runtime.getChainSnapshot(parentSessionId)
+        : undefined;
+    const draftNodeId = resolveEscalateReviseDraftNodeId(snap);
+    const redoSummary = await runtime.runChapterChain(
+      parentSessionId,
+      {},
+      {
+        requirement: episodeId,
+        onAccept,
+        mode: policy,
+        resume: { fromSnapshot: true, redoFrom: draftNodeId },
+        redo: { nodeId: draftNodeId, feedback: adjudication.analysis },
+        ...(projectPostWriteDepth ? { projectPostWriteDepth } : {}),
+        ...(emitChainEvent ? { emitChainEvent } : {}),
+      },
+    );
     getLogger().info(
       { parentSessionId, redoRoute: redoSummary.routeDecision?.decision },
       `${logTag}: auto-trust revise → redo chain rerun completed`,
     );
     return { summary: redoSummary, autoTrustAction: 'revise' };
   } catch (err) {
-    // redo 失败 → graceful fallback（不崩 IPC）：返原 escalate summary + autoTrustAction=null（degrade，**不假 pass**）。
     const msg = err instanceof Error ? err.message : String(err);
     getLogger().warn(
       { err: msg, parentSessionId },
@@ -436,157 +613,80 @@ async function handleEscalateAutoTrust(
   }
 }
 
-/**
- * Story 2.2 WP-E（CR-08-16-201）+ 链流程重排 W4（R6 / plan-review L5）：story-sync 反哺 patches 档位
- * 分流单源（resume 终态消费 applyStorySyncOnResume + 链外重提取 re-extract-chapter 双消费）。
- *
- * mirror applyStorySyncFeedback 档位判定（write_chapter 同源 cap `STORY_SYNC_REVIEW_CAP` + 出处 label
- * helper，防两处漂移）：
- *
- * - **auto 档**：story_sync_apply(autoApply=true) 直落（语义背书 = 接受正文为真相，同 leader 路径；
- *   超 cap 强转人审）→ {landed}（UI toast 告知，非静默）。
- * - **suggest / readonly 档**：投影 envelope 组 {review} 返 UI → PatchReview 人审（readonly 在无文字
- *   建议通道的路径同样进人审：PatchReview accept 是作者动作非 agent 写入）。
- * - 直调 storySyncApplyHandler（shell 同进程 handler；cap / 白名单 / merge-only / 版本锁机械门照常
- *   生效）。graceful：反哺失败只 warn 返 undefined（增强非硬约束）。
- *
- * @returns {landed} / {review} / undefined（全部被机械门拒——投影拒绝详情在 res.output，log 可查）。
- */
+/** Archive legacy story-sync output verbatim as excluded/unverified native draft history. */
 async function stageStorySyncFeedback(args: {
   patches: NovelStorySyncPayload['patches'];
+  producerOutput?: NovelStorySyncPayload;
   runId: string;
   chapterId: string;
   projectPath: string;
   sessionId: string;
-  permissionMode: 'readonly' | 'suggest' | 'auto';
-}): Promise<
-  | { kind: 'landed'; landed: { note: string; fields: string[] } }
-  | { kind: 'review'; review: { note: string; patches: FieldPatchEntry[] } }
-  | undefined
-> {
-  const { patches, projectPath, sessionId, permissionMode } = args;
-  const label = args.chapterId;
-  const note = `${formatStorySyncChapterLabel(label)} story-sync 提取`;
-  const overCap = patches.length > STORY_SYNC_REVIEW_CAP;
-  const autoApply = permissionMode === 'auto' && !overCap;
-
-  try {
-    const res = await storySyncApplyHandler({
-      params: {
-        runId: args.runId,
-        patches,
-        ...(autoApply ? { autoApply: true } : {}),
-        chapterNote: note,
-      },
-      projectDir: projectPath,
-      sessionId,
-      // repo 惯例占位（llm-node.ts:115 同款）——本 handler 不消费 abort。
-      abort: new AbortController().signal,
-    });
-    const meta = res.metadata as
-      | {
-          applied?: boolean;
-          appliedFields?: string[];
-          patches?: Array<{ field: string; action: string; data: unknown; fieldVersion?: number; note?: string }>;
-        }
-      | undefined;
-
-    if (meta?.applied === true) {
-      return { kind: 'landed', landed: { note, fields: meta.appliedFields ?? [] } };
-    }
-    const envelopes = Array.isArray(meta?.patches) ? meta!.patches! : [];
-    if (envelopes.length > 0) {
-      // mirror agentSessionSlice storySyncPatches 路由的 FieldPatchEntry 形态（generatedBy 标真实出处）。
-      return {
-        kind: 'review',
-        review: {
-          note,
-          patches: envelopes.map((e): FieldPatchEntry => ({
-            field: e.field as FieldPatchEntry['field'],
-            action: 'set',
-            data: e.data,
-            fieldVersion: typeof e.fieldVersion === 'number' ? e.fieldVersion : 0,
-            generatedBy: 'story-sync-agent',
-          })),
-        },
-      };
-    }
-    // 全部被机械门拒（applied=false 且零 envelope）：投影拒绝详情已在 res.output（log 可查）；
-    // 与 write_chapter「全拒=零事件」的文案面等价——不造静默 toast。
-    getLogger().info(
-      { projectPath, sessionId, note, output: res.output },
-      'closureChainIpc: story-sync patches all rejected in projection (feedback not staged)',
-    );
-    return undefined;
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath, sessionId },
-      'closureChainIpc: story-sync apply failed (feedback not landed, caller continues)',
-    );
-    return undefined;
-  }
+  permissionMode: SessionPermissionMode;
+}): Promise<{ kind: 'draft'; draft: import('@closure/shared-contracts').WorkbenchDraftRef }> {
+  // Legacy output becomes immutable native history, with no projection/application.
+  // This main-only ingress establishes a real archive conversation before stub cleanup.
+  if (!nativeDialoguePorts.archiveNativeWorkbenchLegacyReview)
+    throw new Error('workbench-legacy-archive-unavailable');
+  const draft = await nativeDialoguePorts.archiveNativeWorkbenchLegacyReview({
+    projectPath: args.projectPath,
+    originSessionId: args.sessionId,
+    runId: args.runId,
+    chapterId: args.chapterId,
+    content: JSON.parse(
+      JSON.stringify({
+        patches: args.patches,
+        permissionMode: args.permissionMode,
+        ...(args.producerOutput ? { producerOutput: args.producerOutput } : {}),
+      }),
+    ),
+  });
+  return { kind: 'draft', draft };
 }
 
-/**
- * Story 2.2 WP-E（CR-08-16-201）：resume 终态 story-sync 反哺消费（resume-chapter-chain 专用）。
- *
- * suggest 档（缺省档）链段必在 draft checkpoint pause——终态提取只经 resume IPC 回到落盘点，
- * write_chapter 的 applier 对 paused 早退（write-chapter.ts `isPaused → null`），不在此消费 =
- * 缺省档每章补丁静默丢弃（三层 reviewer 收敛的 HIGH）。档位分流单源 = stageStorySyncFeedback
- * （W4 抽出，与链外重提取共用；cap / 出处 label / 机械门零漂移）：
- *
- * - **gate**：completed + route 终态（accept_as_truth / escalate+放手采信 autoTrustAccept）才消费；
- *   再 pause → 下一轮 resume 处理；aborted/error / escalate 待裁决（ask 档）跳过——裁决材料呈现
- *   归 4.6，补丁数据留在 summary.storySync 随裁决可见（mirror write_chapter escalate 呈现形态）。
- */
-async function applyStorySyncOnResume(args: {
+/** Consume story-sync feedback when a resumed chapter chain reaches terminal completion. */
+export async function applyStorySyncOnResume(args: {
   summary: RunChapterChainSummary;
   projectPath: string;
   sessionId: string;
-  permissionMode: 'readonly' | 'suggest' | 'auto';
+  permissionMode: SessionPermissionMode;
   chapterId: string | undefined;
   autoTrustAccepted: boolean;
 }): Promise<void> {
   const { summary, projectPath, sessionId, permissionMode, chapterId, autoTrustAccepted } = args;
-  const patches = summary.storySync?.patches;
-  if (!patches || patches.length === 0) return;
+  const syncPayload = summary.storySync;
+  const patches = syncPayload?.patches ?? [];
+  const hasSettingMd = Boolean(
+    syncPayload?.settingMdPatches?.length || syncPayload?.failedSettingMdPatches?.length,
+  );
+  if (patches.length === 0 && !hasSettingMd) return;
   if (summary.status !== 'completed') return;
   const decision = summary.routeDecision?.decision;
-  const isTerminal =
-    decision === 'accept_as_truth' || (decision === 'escalate_user' && autoTrustAccepted);
-  if (!isTerminal) return;
+  if (decision !== 'accept_as_truth' && !(decision === 'escalate_user' && autoTrustAccepted)) {
+    return;
+  }
+  const resolvedCh = summary.chapter_accept?.chapterId ?? chapterId ?? syncPayload?.chapterId ?? '';
+  if (hasSettingMd && syncPayload && isAuthorizedDirectWriteMode(permissionMode)) {
+    await settleStorySyncSettingMdPatches(projectPath, resolvedCh, {
+      ok: true,
+      storySync: syncPayload,
+    });
+  }
+  if (patches.length === 0) return;
 
   const staged = await stageStorySyncFeedback({
     patches,
-    runId: summary.storySync?.runId ?? 'story-sync-resume',
-    chapterId: summary.chapter_accept?.chapterId ?? chapterId ?? summary.storySync?.chapterId ?? '',
+    producerOutput: summary.storySync,
+    runId: syncPayload?.runId ?? 'story-sync-resume',
+    chapterId: resolvedCh,
     projectPath,
     sessionId,
     permissionMode,
   });
-  if (staged?.kind === 'landed') {
-    summary.storySyncLanded = staged.landed;
-    return;
-  }
-  if (staged?.kind === 'review') {
-    summary.storySyncReview = staged.review;
-    return;
-  }
-  // 全拒（undefined）：投影拒绝详情已在 stageStorySyncFeedback log；与 write_chapter「全拒=零事件」
-  // 文案面等价——resume 路径无 leader 文字通道，不造静默 toast。
-  // dogfood R2 #93 已核隔离：本函数只消费 summary.storySync 反馈补丁，拒绝**不殃及**
-  // chapter_accept envelope（独立 key，review 档随 summary 返 UI 人审）——两股互不影响。
+  summary.storySyncDraft = staged.draft;
 }
 
-/**
- * #107 R1.1 自动建章判定的入口上下文（run/resume 两车道各自组装，persistChapterAcceptIfNeeded 消费）。
- *
- * - episodeId / episodeOutlines / novelChapters / directChapterId：判定输入（planAutoCreateChapter 单源）。
- * - runId：onAccept 闭包捕获的链段 runId（no-chapter skip 发生时留档）——补产 envelope 的
- *   last_run_id / StoryDecision id 源；闭包未跑（mock / paused-resume continue 路径 route 被跳过）
- *   → 调用方兜底 randomUUID。
- */
 interface ChapterAutoCreateContext {
+  sessionId: string;
   episodeId: string;
   episodeOutlines?: ReadonlyArray<ResolvableEpisode>;
   novelChapters?: ReadonlyArray<ResolvableChapter>;
@@ -594,44 +694,48 @@ interface ChapterAutoCreateContext {
   runId?: string;
 }
 
-/**
- * Story 4.3 Step 3：chapter_accept 持久化 + accept/escalate 文案 helper（run-chapter-chain + resume-chapter-chain 共用）。
- *
- * 抽自 run-chapter-chain 既有内联块（行为不变，DRY——两入口 resume 续跑 accept 也须持久化，否则 dogfood resume
- * 路径丢工作）。mutates summary.errors（持久化失败 / escalate 候选未落盘 / accept 章映射失败告知）。
- *
- * - **#107 R1.1 前置（dogfood R2 首章冷启动）**：no-chapter（skipReason 或兜底）+ 空位判定（planAutoCreateChapter
- *   单源：未显式传 chapterId + 0 命中 + R1.1d 落位守卫）+ draftText 在 → 经 chapterWriteHandler 建
- *   `chapters/<stem>.md`。**模式门（用户拍板）**：mode='direct' 建全文（正文=采信稿）；mode='review' 只建
- *   骨架（frontmatter+标题无正文——review「写内容须人批」语义不破）。建后补产 summary.chapter_accept
- *   envelope（chapterId=stem，candidate.content=完整文件形态保 frontmatter——accept 落盘整体覆盖写，
- *   body-only 会抹掉 order 致派生重排错位），含 storyDecisions（R1.1c：summary.routeDecision.deviation
- *   投影 + buildAcceptStoryDecisions 单源，不静默降级）。
- * - accept_as_truth + chapter_accept → acceptChapterCandidate（经 withProjectLock 串行，CR-4.1-03）写盘。
- *   **direct + 自动建章时容忍失败**：注册是 renderer 驱动（派生 300ms debounce 未至），acceptChapterCandidate
- *   在注册前调用必 throw「chapter not found」——文件即落点（与 #107 救场实录一致），注册等 app 打开项目后
- *   由派生补上；chapterPersisted=true 告知 UI 免二次 stage。
- * - escalate_user → 不落盘（dogfood IPC 无裁决 UI；正文在 summary.draftText，findings 在 escalateFindings），
- *   **除非** autoTrustAccept=true（Story 4.3 Step 6：全自动模式 auto-trust accept 复用 4.6 accept 路径真落盘）。
- * - accept 但 chapter_accept 缺省 → describeAcceptSkip 文案（CR-4.1-08）。
- *
- * dogfood R2 #93（P0-2，2026-08-28）`mode` 参数——resume 入口的落盘语义按会话档位分派：
- * - `'direct'`（run 入口恒用 / resume 入口 auto 档或 dogfood stub 会话——stub 车道无审核面板消费面，
- *   链卡 resume 钮不消费 envelope）：既有行为——accept 直落 chapters/（成功置
- *   `summary.chapterPersisted = true` 供 UI 免双 stage）。
- * - `'review'`（resume 入口 suggest/readonly leader 会话）：**不直落**——envelope 留 summary.chapter_accept
- *   返 UI，chapterReviewSlice.runResume stage 进 pendingPatch 人审（mirror leader write_chapter 的
- *   metadata field_patch 路径——resume 车道跑在 leader 工具调用生命周期外，envelope 只能经 resume summary
- *   返 UI；此前无条件直落 = suggest 档绕过人审 + UI 侧零感知）。escalate+ask 档也不加「dogfood 无裁决 UI」
- *   degrade 文案（UI PatchReview 就是裁决面）；accept/escalate 无候选时仍 errors 告知（skipReason 文案）。
- *
- * @param logTag           调用方 channel 名（日志辨识）。
- * @param autoTrustAccept  Story 4.3 Step 6：auto-trust accept 时传 true → escalate chapter_accept 真落盘（design §3.8）。
- * @param mode             #93 P0-2：'direct'（直落，缺省）| 'review'（envelope 返 UI 人审）。兼作 #107 模式门
- *                         （direct 建全文 / review 建骨架）——同档位语义，一源两用。
- * @param autoCreate       #107 R1.1：判定上下文（episodeId + project 数据 + 闭包捕获 runId）。缺省（旧调用方 /
- *                         测试）不自动建，行为零回归。
- */
+async function acceptNativeChapterCandidate(
+  projectPath: string,
+  sessionId: string,
+  candidate: ChapterAcceptArtifact,
+  createPlan?: NonNullable<ReturnType<typeof planAutoCreateChapter>>,
+): Promise<void> {
+  // Historical IPC/checkpoint data is not an ordinary live author occurrence.
+  // The internal sink requires the exact active original and therefore refuses it.
+  await getAgentRuntime().runChapterAuthorAction(
+    sessionId,
+    {
+      chapterId: candidate.chapterId,
+      runId: candidate.runId,
+      candidate: candidate.candidate,
+      ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
+      ...(createPlan ? { createPlan } : {}),
+    },
+    async () =>
+      acceptNativeChapterCandidateHandler({
+        projectDir: projectPath,
+        sessionId,
+        abort: new AbortController().signal,
+        params: {
+          chapterId: candidate.chapterId,
+          runId: candidate.runId,
+          candidate: candidate.candidate,
+          ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
+          ...(createPlan ? { createPlan } : {}),
+        },
+      }),
+  );
+  void import('../graphRag/applicationProduction')
+    .then((m) =>
+      m.scheduleBestEffortSdkNwmPostWriteRefresh({
+        projectPath,
+        reason: `accept_candidate:${candidate.chapterId}`,
+      }),
+    )
+    .catch(() => undefined);
+}
+
+/** Persist chapter_accept (direct write or review envelope) and auto-create missing chapter file if configured. */
 async function persistChapterAcceptIfNeeded(
   projectPath: string,
   summary: RunChapterChainSummary,
@@ -645,7 +749,11 @@ async function persistChapterAcceptIfNeeded(
   // skipReason 兜底 'no-chapter'（mirror describeAcceptSkip 调用点兜底：mock / paused-resume continue
   // 路径闭包未跑但 chapter_accept 缺 + accept/escalate 终态，现实就是章未注册）。no-draft 明确排除。
   let autoCreated = false;
-  if (!summary.chapter_accept && (acceptSkipReason ?? 'no-chapter') === 'no-chapter' && autoCreate) {
+  if (
+    !summary.chapter_accept &&
+    (acceptSkipReason ?? 'no-chapter') === 'no-chapter' &&
+    autoCreate
+  ) {
     const plan = planAutoCreateChapter({
       episodeId: autoCreate.episodeId,
       ...(autoCreate.episodeOutlines ? { episodeOutlines: autoCreate.episodeOutlines } : {}),
@@ -655,24 +763,125 @@ async function persistChapterAcceptIfNeeded(
     });
     if (plan && summary.draftText !== undefined) {
       try {
-        await chapterWriteHandler({
-          params: {
+        const createContent =
+          mode === 'direct'
+            ? autoCreatedChapterFileContent(plan, summary.draftText)
+            : autoCreatedChapterFileContent(plan);
+        const createRunId = autoCreate.runId ?? summary.storySync?.runId;
+        if (!createRunId) throw new Error('native-chapter-operation:author-run-unavailable');
+        await getAgentRuntime().runChapterAuthorAction(
+          autoCreate.sessionId,
+          {
             chapterId: plan.stem,
-            content: mode === 'direct'
-              ? autoCreatedChapterFileContent(plan, summary.draftText)
-              : autoCreatedChapterFileContent(plan),
+            runId: createRunId,
+            candidate: { title: plan.title, content: createContent },
           },
-          projectDir: projectPath,
-          sessionId: 'closure-chain-auto-create',
-          abort: new AbortController().signal,
-        });
+          async (occurrence) =>
+            withProjectLock(projectPath, async () => {
+              await occurrence.assertCurrent();
+              const source = currentNativeToolOccurrence();
+              if (
+                !source ||
+                source.occurrenceKey !== occurrence.occurrenceKey ||
+                nativeSourceHash(source.operation) !== nativeSourceHash(occurrence.operation)
+              ) {
+                throw new Error('native-chapter-operation:author-occurrence-unavailable');
+              }
+              const relativePath = `chapters/${plan.stem}.md`;
+              const target = path.resolve(projectPath, relativePath);
+              assertWithinProject(projectPath, target);
+              const beforeDocument = readNativeChapterProjectDocumentWithSha(projectPath);
+              const beforeProject = beforeDocument.doc;
+              const beforeFile = readNativeConsumedFile(target, projectPath);
+              const beforeBytes = beforeFile.bytes;
+              const written = await chapterWriteHandler({
+                params: { chapterId: plan.stem, content: createContent },
+                projectDir: projectPath,
+                sessionId: autoCreate.sessionId,
+                abort: new AbortController().signal,
+              });
+              await occurrence.assertCurrent();
+              const afterDocument = readNativeChapterProjectDocumentWithSha(projectPath);
+              const afterProject = afterDocument.doc;
+              const afterFile = readNativeConsumedFile(target, projectPath);
+              if (afterFile.bytes === null)
+                throw new Error('native-chapter-operation:created-file-unavailable');
+              const afterBytes = afterFile.bytes;
+              const unchanged =
+                beforeBytes !== null &&
+                beforeBytes.equals(afterBytes) &&
+                nativeSourceHash(beforeProject) === nativeSourceHash(afterProject);
+              if (
+                unchanged &&
+                written.effectEvidence === undefined &&
+                written.metadata?.existedBefore === true &&
+                written.metadata.previousContent === beforeBytes?.toString('utf8')
+              ) {
+                return {
+                  ...written,
+                  metadata: {
+                    ...written.metadata,
+                    nativeLeafDisposition: { status: 'failed-no-effect' },
+                  },
+                };
+              }
+              const mutation = nativeChapterCandidateMutation({
+                chapterId: plan.stem,
+                relativePath,
+                before: {
+                  project: beforeProject,
+                  fileBytes: beforeBytes,
+                  fileSource: beforeFile.source,
+                },
+                after: {
+                  project: afterProject,
+                  fileBytes: afterBytes,
+                  fileSource: afterFile.source,
+                },
+                document: { before: beforeDocument, after: afterDocument },
+              });
+              const reported = nativeChapterSourceMutationSchema.safeParse(
+                written.metadata?.nativeChapterSourceMutation,
+              );
+              if (
+                written.effectEvidence?.adapter !== SHELL_EFFECT_EVIDENCE_ADAPTER ||
+                written.effectEvidence.applied !== true ||
+                written.effectEvidence.verifiedBy !== 'chapter_write' ||
+                !reported.success ||
+                nativeSourceHash(reported.data) !== nativeSourceHash(mutation)
+              ) {
+                throw new Error('native-chapter-operation:author-create-transition-unavailable');
+              }
+              return {
+                ...written,
+                metadata: {
+                  ...written.metadata,
+                  nativeChapterSourceMutation: mutation,
+                  nativeLeafDisposition: {
+                    status: 'confirmed',
+                    evidence: {
+                      kind: 'native-chapter-source-mutation',
+                      version: 1,
+                      operation: occurrence.operation,
+                      occurrenceKey: occurrence.occurrenceKey,
+                      toolId: occurrence.toolId,
+                      paramsHash: occurrence.paramsHash,
+                      manifestRevision: occurrence.manifestRevision,
+                      mutation,
+                    },
+                  },
+                },
+              };
+            }),
+          'create',
+        );
         autoCreated = true;
         // envelope 补产（onAccept 已在链内同步调用过不可重入，入口层组装——directChapterId=stem 语义）。
         // storyDecisions 补产（R1.1c 不降级）：summary.routeDecision.deviation 投影 + 单源构造器。
         const autoStoryDecisions = buildAcceptStoryDecisions({
           routeDecision: summary.routeDecision,
           episodeId: autoCreate.episodeId,
-          runId: autoCreate.runId ?? randomUUID(),
+          runId: createRunId,
           nowISO: new Date().toISOString(),
         });
         const envelope: ChapterAcceptArtifact = {
@@ -684,18 +893,30 @@ async function persistChapterAcceptIfNeeded(
             content: autoCreatedChapterFileContent(plan, summary.draftText),
             ...(summary.draftWordCount !== undefined ? { wordCount: summary.draftWordCount } : {}),
           },
-          runId: autoCreate.runId ?? randomUUID(),
-          ...(autoStoryDecisions && autoStoryDecisions.length > 0 ? { storyDecisions: autoStoryDecisions } : {}),
+          runId: createRunId,
+          ...(autoStoryDecisions && autoStoryDecisions.length > 0
+            ? { storyDecisions: autoStoryDecisions }
+            : {}),
         };
         summary.chapter_accept = envelope;
         getLogger().info(
-          { projectPath, episodeId: autoCreate.episodeId, stem: plan.stem, episodeIndex: plan.episodeIndex, mode },
+          {
+            projectPath,
+            episodeId: autoCreate.episodeId,
+            stem: plan.stem,
+            episodeIndex: plan.episodeIndex,
+            mode,
+          },
           `${logTag}: #107 auto-created chapter file（no-chapter 救场；frontmatter order = 登记载体，磁盘派生注册自动闭环）`,
         );
       } catch (autoErr) {
         // graceful：建文件失败不 fail resume/run——维持现状告警（describeAcceptSkip 文案指路手建）。
         getLogger().warn(
-          { err: autoErr instanceof Error ? autoErr.message : String(autoErr), projectPath, episodeId: autoCreate.episodeId },
+          {
+            err: autoErr instanceof Error ? autoErr.message : String(autoErr),
+            projectPath,
+            episodeId: autoCreate.episodeId,
+          },
           `${logTag}: #107 auto-create chapter file failed → graceful（维持现状告警，不建）`,
         );
       }
@@ -708,32 +929,60 @@ async function persistChapterAcceptIfNeeded(
   }
 
   const isEscalate = summary.routeDecision?.decision === 'escalate_user';
+  const normalizedSummaryCandidates = normalizeCandidateTitles(
+    (summary as { candidateTitles?: unknown }).candidateTitles,
+  );
+  if (normalizedSummaryCandidates.length > 0) {
+    (summary as { candidateTitles?: string[] }).candidateTitles = normalizedSummaryCandidates;
+  }
   if (summary.chapter_accept && (!isEscalate || autoTrustAccept)) {
     const ca = summary.chapter_accept;
     if (mode === 'review') {
       // #93 P0-2：review 档不落盘——envelope 随 summary 返 UI 进 pendingPatch（PatchReview accept 后经
       // applyAgentFieldPatch → acceptChapterCandidateCore 落 chapters/，与 leader 路径同一收口）。
-      // #107：自动建的骨架章此时已注册（建文件 → notifyUI → 300ms debounce 派生；人审节奏 >> 300ms），
-      // acceptChapterCandidateCore 按 id 命中；竞态输了也是 CR-4.1-04 显式 toast 非静默丢。
+      // P1-9：suggest/review 返回包完整保留 candidateTitles，并在章已登记时同步元数据供胶囊栏消费。
+      if (normalizedSummaryCandidates.length > 0) {
+        await persistCandidateTitlesForChapter(
+          projectPath,
+          ca.chapterId,
+          normalizedSummaryCandidates,
+        );
+      }
       getLogger().info(
-        { projectPath, chapterId: ca.chapterId, runId: ca.runId, autoCreated },
+        {
+          projectPath,
+          chapterId: ca.chapterId,
+          runId: ca.runId,
+          autoCreated,
+          candidateTitlesCount: normalizedSummaryCandidates.length,
+        },
         `${logTag}: chapter_accept envelope 返 UI 人审（review 档不直落——mirror write_chapter metadata 路径）`,
       );
       return;
     }
     try {
-      const { acceptChapterCandidate } = await import('@orison/desktop-local-bff');
       // CR-4.1-03：acceptChapterCandidate 经 withProjectLock 串行化（mirror fieldSyncIpc field:apply-agent-patch）。
       // **return promise**：async 落盘异常经 withProjectLock 的 await 传到本 try/catch——块体语句形态
       // 会弃 promise 致 rejection 漂浮 unhandled（下方 catch 的 autoCreated 容忍分支永不触发）。
-      await withProjectLock(projectPath, () =>
-        acceptChapterCandidate(
-          projectPath,
-          ca.chapterId,
-          ca.runId,
-          ca.candidate,
-          ca.storyDecisions,
-        ),
+      if (!autoCreate) throw new Error('native-chapter-operation:author-session-unavailable');
+      const createPlan = autoCreated
+        ? planAutoCreateChapter({
+            episodeId: autoCreate.episodeId,
+            ...(autoCreate.episodeOutlines ? { episodeOutlines: autoCreate.episodeOutlines } : {}),
+            ...(autoCreate.novelChapters ? { novelChapters: autoCreate.novelChapters } : {}),
+            ...(ca.candidate.title ? { title: ca.candidate.title } : {}),
+          })
+        : undefined;
+      await acceptNativeChapterCandidate(
+        projectPath,
+        autoCreate.sessionId,
+        ca,
+        createPlan ?? undefined,
+      );
+      await persistCandidateTitlesForChapter(
+        projectPath,
+        ca.chapterId,
+        (summary as { candidateTitles?: string[] }).candidateTitles,
       );
       // #93 P0-2：落盘去向标记（UI 据此免二次 stage——envelope 在但已落，stage 会双写）。
       summary.chapterPersisted = true;
@@ -749,6 +998,7 @@ async function persistChapterAcceptIfNeeded(
         // 注册等 app 打开项目后由派生补上（与 #107 救场实录一致）；storyDecisions 随下次注册补登。
         // chapterPersisted=true 告知 UI 正文已落（免二次 stage）。
         summary.chapterPersisted = true;
+        summary.errors = [...summary.errors, `chapter acceptance incomplete: ${pmsg}`];
         getLogger().info(
           { projectPath, chapterId: ca.chapterId, err: pmsg },
           `${logTag}: chapter meta persist tolerated — #107 auto-created file is the landing point（注册滞后，派生后补）`,
@@ -765,6 +1015,13 @@ async function persistChapterAcceptIfNeeded(
     if (mode === 'review') {
       // #93 P0-2：review 档 escalate——有候选则随 summary 返 UI（PatchReview accept=接受为真相 / reject=改稿，
       // mirror write_chapter 4.6 呈现语义）；无候选才 errors 告知（UI 终态 toast 消费，不静默）。
+      if (summary.chapter_accept && normalizedSummaryCandidates.length > 0) {
+        await persistCandidateTitlesForChapter(
+          projectPath,
+          summary.chapter_accept.chapterId,
+          normalizedSummaryCandidates,
+        );
+      }
       if (!summary.chapter_accept) {
         summary.errors = [
           ...summary.errors,
@@ -774,12 +1031,20 @@ async function persistChapterAcceptIfNeeded(
       return;
     }
     getLogger().info(
-      { projectPath, hasChapterAccept: !!summary.chapter_accept, autoCreated, findingsCount: summary.escalateFindings?.length ?? 0 },
+      {
+        projectPath,
+        hasChapterAccept: !!summary.chapter_accept,
+        autoCreated,
+        findingsCount: summary.escalateFindings?.length ?? 0,
+      },
       `${logTag}: escalate → not persisting chapter_accept (dogfood no adjudication UI); summary returned`,
     );
-    summary.errors = [...(summary.errors ?? []), autoCreated
-      ? '灰区裁决：自动建章文件已落盘（#107），章节元数据待注册后补——裁决信息在 escalateFindings'
-      : '灰区裁决：chapter_accept 候选未落盘（dogfood IPC 无裁决 UI）；正文在 summary.draftText，裁决信息在 escalateFindings'];
+    summary.errors = [
+      ...(summary.errors ?? []),
+      autoCreated
+        ? '灰区裁决：自动建章文件已落盘（#107），章节元数据待注册后补——裁决信息在 escalateFindings'
+        : '灰区裁决：chapter_accept 候选未落盘（dogfood IPC 无裁决 UI）；正文在 summary.draftText，裁决信息在 escalateFindings',
+    ];
   } else if (summary.routeDecision?.decision === 'accept_as_truth') {
     summary.errors = [
       ...summary.errors,
@@ -788,13 +1053,6 @@ async function persistChapterAcceptIfNeeded(
   }
 }
 
-/**
- * dogfood T1 Stage 6（design §4，r1 坑「dogfood IPC 入口的窗引用」）：链事件发送器构造——
- * 复用 agentIpc 的 `agent:stream-event` 通道 + 载荷形态（{...event, sessionId, projectPath}，
- * S2 起含 projectPath——全局监听项目隔离消费同一形态）。try/catch 窗口关闭守卫照抄
- * agentIpc sendEvent（窗口重建由 getWin 懒解析兜底，mirror registerAgentIpc(getWin) 模式）。
- * getWin 缺省（旧调用方 / 测试）→ 返 undefined（链事件不开，链段行为零变化）。
- */
 function makeChainEventSender(
   getWin: (() => BrowserWindow | null) | undefined,
   sessionId: string,
@@ -810,819 +1068,1811 @@ function makeChainEventSender(
   };
 }
 
-export function registerClosureChainIpc(getWin?: () => BrowserWindow | null) {
-  ipcMain.handle(
-    'closure:run-chapter-chain',
-    async (_, input: RunChapterChainInput): Promise<RunChapterChainSummary> => {
-      // CR-7：IPC 入口 Zod 校验（mirror write_chapter agent tool 的 chapterBriefSchema 校验，两入口一致）。
-      // 复用 runChapterChainInputSchema（chapterBriefSchema.optional() 单源真值）。失败按 spec 模式 A 返
-      // {status:'error', errors:[...]}（非抛——dogfood 调用方收到结构化错误）。
-      const parsed = runChapterChainInputSchema.safeParse(input);
+/** A later derived/checkpoint failure cannot erase a confirmed body write. The
+ * durable candidate selects the existing receipt; neither projection grants a write. */
+async function manualChapterSavedFact(
+  author: import('@closure/shared-contracts').PiNativeManualChapterAuthorRef,
+): Promise<Pick<RunChapterChainSummary, 'chapterPersisted' | 'errors'>> {
+  try {
+    const view = readNativeManualChapterDetached(
+      author.operation,
+      DEFAULT_NATIVE_DIALOGUE_ACTOR,
+      author,
+    );
+    const snapshot = view?.checkpoint?.snapshot as
+      | { artifacts?: Record<string, unknown> }
+      | undefined;
+    const artifacts = snapshot?.artifacts;
+    const candidate = artifacts?.chapter_accept as ChapterAcceptArtifact | undefined;
+    const landing = artifacts?.native_manual_pre_extraction_landing as
+      | { candidate?: unknown }
+      | undefined;
+    if (!view || !candidate || !landing) return { errors: [] };
+    if (nativeSourceHash(landing.candidate) !== nativeSourceHash(candidate))
+      throw new Error('native-manual-chapter-earlier-candidate-mismatch');
+    const receipt = await readNativeManualChapterLandingDetached(
+      {
+        author,
+        params: {
+          chapterId: candidate.chapterId,
+          runId: candidate.runId,
+          candidate: candidate.candidate,
+          ...(candidate.storyDecisions?.length ? { storyDecisions: candidate.storyDecisions } : {}),
+          ...(view.createPlan
+            ? { createPlan: view.createPlan, episodeId: view.request.episodeId }
+            : {}),
+        },
+      },
+      DEFAULT_NATIVE_DIALOGUE_ACTOR,
+    );
+    if (!receipt) throw new Error('native-manual-chapter-earlier-receipt-unavailable');
+    return { chapterPersisted: true, errors: [] };
+  } catch (error) {
+    return { errors: [error instanceof Error ? error.message : String(error)] };
+  }
+}
+
+let registeredResumeChapterChainHandler:
+  | ((event: IpcMainInvokeEvent, input: ResumeChapterChainInput) => Promise<RunChapterChainSummary>)
+  | null = null;
+
+export async function invokeResumeChapterChain(
+  event: IpcMainInvokeEvent,
+  input: ResumeChapterChainInput,
+): Promise<RunChapterChainSummary> {
+  if (!registeredResumeChapterChainHandler) {
+    return { status: 'error', errors: ['closure-chain-ipc-not-registered'] };
+  }
+  return registeredResumeChapterChainHandler(event, input);
+}
+
+export async function checkResumeChapterChainAuthority(
+  projectPath: string,
+  sessionId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    if (
+      !nativeDialoguePorts.readNativeWorkbench ||
+      !nativeDialoguePorts.readNativeWorkbenchPolicy
+    ) {
+      return { ok: false, error: 'authority-revoked:native-authority-unavailable' };
+    }
+    const raw = await nativeDialoguePorts.readNativeWorkbench({ projectPath, sessionId });
+    if (raw === undefined) {
+      return { ok: false, error: 'authority-revoked:discussion-mode' };
+    }
+    const actual = workbenchAuthoritySchema.parse(raw);
+    const policy = await nativeDialoguePorts.readNativeWorkbenchPolicy({ projectPath, sessionId });
+    if (actual.sessionId !== sessionId) {
+      return { ok: false, error: 'authority-revoked:session-mismatch' };
+    }
+    if (actual.state === 'discussion' || policy === 'discussion') {
+      return { ok: false, error: 'authority-revoked:discussion-mode' };
+    }
+    if (actual.grant?.revokedAtMs !== undefined) {
+      return { ok: false, error: 'authority-revoked:grant-revoked' };
+    }
+    if (actual.state !== 'execution' || !actual.grant || policy !== 'execution') {
+      return {
+        ok: false,
+        error: `authority-revoked:${actual.state || policy || 'execution-required'}`,
+      };
+    }
+    return { ok: true };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('workbench-session-not-found') || msg.includes('discussion')) {
+      return { ok: false, error: 'authority-revoked:discussion-mode' };
+    }
+    return { ok: false, error: `authority-revoked:${msg}` };
+  }
+}
+
+export const checkPreWriteReadinessInputSchema = z
+  .object({
+    projectPath: z.string().min(1),
+    episodeId: z.string().min(1),
+    chapterId: z.string().optional(),
+    chapterBrief: chapterBriefSchema.optional(),
+    targetChapterNumber: z.number().int().positive().optional(),
+    outlineDepth: outlineDepthAxisSchema.optional(),
+    skipReadinessValve: z.boolean().optional(),
+    protagonistCardId: z.string().min(1).optional(),
+    povCharacterIds: z.array(z.string().min(1)).optional(),
+    explicitSkippedChapters: z.array(z.number().int().positive()).optional(),
+    previousChapterProseLanded: z.boolean().optional(),
+    previousChapterSkipped: z.boolean().optional(),
+    usesSystemPanel: z.boolean().optional(),
+  })
+  .strict();
+
+export type CheckPreWriteReadinessInput = z.infer<typeof checkPreWriteReadinessInputSchema>;
+
+export interface PreWriteReadinessIpcResult extends PreWriteValveResult {
+  items: PreWriteCheckResult[];
+  remediation: {
+    autoRemediable: PreWriteFailedCheck[];
+    requiresAuthorInput: PreWriteFailedCheck[];
+  };
+}
+
+const runChapterChainExtendedInputSchema = runChapterChainInputSchema.extend({
+  /**
+   * Distinguishes AI draft automation (`ai_draft`, strictly gated by `PreWriteReadinessValve`
+   * before any chapter `.md` auto-creation or model work) from manual author intake (`manual_author`
+   * or omitted native manual intake where the author directly drives chapter authoring).
+   */
+  launchMode: z.enum(['manual_author', 'ai_draft']).optional(),
+  outlineDepth: outlineDepthAxisSchema.optional(),
+  skipReadinessValve: z.boolean().optional(),
+  enforceReadinessValve: z.boolean().optional(),
+});
+
+function sanitizeValveCheckTools<T extends { suggestedTools: string[] }>(check: T): T {
+  const mapTool = (t: string) =>
+    t === 'write_chapter_brief'
+      ? 'write_chapter'
+      : t === 'backfill_world_state'
+        ? 'write_world_events'
+        : t;
+  const normalized = [...new Set(check.suggestedTools.map(mapTool))];
+  return normalized.length === check.suggestedTools.length &&
+    normalized.every((t, i) => t === check.suggestedTools[i])
+    ? check
+    : { ...check, suggestedTools: normalized };
+}
+function toPreWriteReadinessResult(valve: PreWriteValveResult): PreWriteReadinessIpcResult {
+  const checks = valve.checks.map(sanitizeValveCheckTools);
+  const failedChecks = valve.failedChecks.map(sanitizeValveCheckTools);
+  const autoRemediableChecks = valve.autoRemediableChecks.map(sanitizeValveCheckTools);
+  const authorInputChecks = valve.authorInputChecks.map(sanitizeValveCheckTools);
+  return {
+    ...valve,
+    checks,
+    failedChecks,
+    autoRemediableChecks,
+    authorInputChecks,
+    items: checks,
+    remediation: { autoRemediable: autoRemediableChecks, requiresAuthorInput: authorInputChecks },
+  };
+}
+export async function evaluateProjectPreWriteReadiness(
+  projectPath: string,
+  options: Omit<CheckPreWriteReadinessInput, 'projectPath'>,
+): Promise<PreWriteReadinessIpcResult> {
+  const { loadProject } = await import('../sync');
+  const rawDoc = loadProject(projectPath) as Record<string, unknown> | null;
+  if (rawDoc && !isShowcaseSandboxTarget({ projectDir: projectPath })) {
+    recordStorySyncProjectDocBaseline(projectPath, rawDoc);
+  }
+  if (!rawDoc || typeof rawDoc !== 'object') {
+    const failedItem: PreWriteFailedCheck = {
+      domain: 'book_foundation',
+      checkId: 'project.document_readable',
+      passed: false,
+      remediationTrack: 'requires_author_input',
+      summaryZh: '项目设定文件缺失或无法解析（project.yaml），无法执行写前总阀门检查。',
+      suggestedTools: [],
+      authorQuestionHint: '请确认项目目录有效且 project.yaml 可读。',
+    };
+    return {
+      passed: false,
+      nextAction: 'ASK_AUTHOR_ONLY',
+      checks: [failedItem],
+      items: [failedItem],
+      failedChecks: [failedItem],
+      autoRemediableChecks: [],
+      authorInputChecks: [failedItem],
+      summaryZh: failedItem.summaryZh,
+      remediation: { autoRemediable: [], requiresAuthorInput: [failedItem] },
+    };
+  }
+
+  const writingRulesPath = path.join(projectPath, 'settings', 'writing-rules.json');
+  const writingRulesInitialized = existsSync(writingRulesPath);
+  const writingRules = readWritingRulesSync(projectPath) ?? undefined;
+  const styleMdPath = path.join(projectPath, 'settings', 'style.md');
+  const styleMdText = (() => {
+    try {
+      return existsSync(styleMdPath)
+        ? readFileSync(styleMdPath, 'utf-8')
+            .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+            .trim()
+        : '';
+    } catch {
+      return '';
+    }
+  })();
+  const writingStyleEstablished = isWritingStyleEstablished(writingRules, styleMdText);
+
+  const novelObj = (rawDoc.novel && typeof rawDoc.novel === 'object' ? rawDoc.novel : undefined) as
+    | { chapters?: unknown[]; story_decisions?: unknown[] }
+    | undefined;
+  const rawChapters = Array.isArray(novelObj?.chapters)
+    ? (novelObj!.chapters as Array<Record<string, unknown>>)
+    : [];
+  const rawEpisodes = Array.isArray(rawDoc.episode_outlines)
+    ? (rawDoc.episode_outlines as Array<Record<string, unknown>>)
+    : [];
+  const resolvedEpId =
+    options.chapterId && !options.episodeId
+      ? (resolveEpisodeIdForChapter(
+          rawEpisodes as never,
+          rawChapters as never,
+          options.chapterId,
+        ) ?? options.episodeId)
+      : options.episodeId;
+
+  const worldSetting = rawDoc.world_setting as Record<string, unknown> | undefined;
+  const atlasPath = path.join(projectPath, 'maps', 'atlas.json');
+  let atlasWorkspace: PreWriteValveInput['atlasWorkspace'];
+  const atlasFilePresent = existsSync(atlasPath);
+  if (atlasFilePresent) {
+    try {
+      const metaId = (rawDoc.meta as { id?: string } | undefined)?.id ?? 'project';
+      const parsedAtlas = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), metaId);
+      if (parsedAtlas.status === 'ok') {
+        atlasWorkspace = parsedAtlas.workspace;
+      }
+    } catch {
+      // Unreadable atlas leaves atlasWorkspace undefined so validator catches uninitialized state.
+    }
+  }
+  const atlasEnabled = atlasFilePresent || worldSetting?.atlas_enabled === true;
+
+  let projectId: string | undefined;
+  try {
+    projectId = getProject(path.resolve(projectPath))?.projectId;
+  } catch {
+    projectId = undefined;
+  }
+  const summaries = projectId ? listChapterSummaries(projectId) : [];
+  const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
+  const staleSummaryEpisodeIds: string[] = [];
+  for (const row of summaries) {
+    if (
+      typeof row.summary.degradedNote === 'string' &&
+      row.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)
+    ) {
+      staleSummaryEpisodeIds.push(row.episodeId);
+    }
+  }
+
+  const priorDraftedChapters: Array<{
+    chapterNumber: number;
+    episodeId?: string;
+    hasProse: boolean;
+    hasFreshSummary: boolean;
+    hasFreshWorldExtraction: boolean;
+  }> = [];
+  for (let i = 0; i < rawChapters.length; i++) {
+    const ch = rawChapters[i];
+    const chId = typeof ch.id === 'string' ? ch.id : '';
+    const chapterNumber = typeof ch.sort_order === 'number' ? ch.sort_order + 1 : i + 1;
+    const epId = chId
+      ? resolveEpisodeIdForChapter(rawEpisodes as never, rawChapters as never, chId)
+      : undefined;
+    const sections = Array.isArray(ch.sections)
+      ? (ch.sections as Array<{ content_file?: unknown }>)
+      : [];
+    const hasProse = sections.some((sec) => {
+      if (typeof sec?.content_file !== 'string' || !sec.content_file.trim()) return false;
+      const abs = path.resolve(projectPath, sec.content_file);
+      if (!existsSync(abs)) return false;
+      try {
+        return readFileSync(abs, 'utf-8').trim().length > 0;
+      } catch {
+        return false;
+      }
+    });
+    const summaryRow = epId ? summaryByEpisode.get(epId) : undefined;
+    const isStale = Boolean(
+      typeof summaryRow?.summary.degradedNote === 'string' &&
+        summaryRow.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE),
+    );
+    priorDraftedChapters.push({
+      chapterNumber,
+      ...(epId ? { episodeId: epId } : {}),
+      hasProse,
+      hasFreshSummary: Boolean(summaryRow) && !isStale,
+      hasFreshWorldExtraction: Boolean(summaryRow) && !isStale,
+    });
+  }
+
+  const fieldMeta = (
+    rawDoc.field_metadata && typeof rawDoc.field_metadata === 'object'
+      ? rawDoc.field_metadata
+      : undefined
+  ) as Record<string, { stale?: boolean } | undefined> | undefined;
+  const outlineMirrorStale = Boolean(fieldMeta?.outline_v2?.stale || fieldMeta?.outline?.stale);
+  const creativeBrief = rawDoc.creative_brief as PreWriteValveInput['creativeBrief'] | undefined;
+  const outlineDepth =
+    options.outlineDepth ??
+    (rawDoc.outline_depth as PreWriteValveInput['outlineDepth']) ??
+    ((creativeBrief as Record<string, unknown> | undefined)
+      ?.outline_depth as PreWriteValveInput['outlineDepth']);
+
+  const valve = evaluatePreWriteReadinessValve({
+    targetEpisodeId: resolvedEpId,
+    ...(options.targetChapterNumber !== undefined
+      ? { targetChapterNumber: options.targetChapterNumber }
+      : {}),
+    ...(outlineDepth ? { outlineDepth } : {}),
+    ...(options.skipReadinessValve !== undefined
+      ? { skipReadinessValve: options.skipReadinessValve }
+      : {}),
+    ...(creativeBrief ? { creativeBrief } : {}),
+    ...(worldSetting ? { worldSetting: worldSetting as PreWriteValveInput['worldSetting'] } : {}),
+    ...(rawDoc.outline_v2
+      ? { outlineV2: rawDoc.outline_v2 as PreWriteValveInput['outlineV2'] }
+      : {}),
+    ...(rawEpisodes.length
+      ? { episodeOutlines: rawEpisodes as unknown as PreWriteValveInput['episodeOutlines'] }
+      : {}),
+    ...(rawDoc.scene_graph
+      ? { sceneGraph: rawDoc.scene_graph as PreWriteValveInput['sceneGraph'] }
+      : {}),
+    ...(Array.isArray(rawDoc.asset_cards)
+      ? { assetCards: rawDoc.asset_cards as PreWriteValveInput['assetCards'] }
+      : {}),
+    ...(options.chapterBrief ? { chapterBrief: options.chapterBrief } : {}),
+    ...(options.protagonistCardId ? { protagonistCardId: options.protagonistCardId } : {}),
+    ...(options.povCharacterIds ? { povCharacterIds: options.povCharacterIds } : {}),
+    writingRulesInitialized,
+    ...(writingRules ? { writingRules } : {}),
+    writingStyleEstablished,
+    hasExistingChapters: priorDraftedChapters.some((c) => c.hasProse),
+    outlineMirrorStale,
+    ...(atlasEnabled ? { atlasEnabled: true } : {}),
+    ...(atlasWorkspace ? { atlasWorkspace } : {}),
+    ...(options.usesSystemPanel !== undefined ? { usesSystemPanel: options.usesSystemPanel } : {}),
+    ...(options.previousChapterProseLanded !== undefined
+      ? { previousChapterProseLanded: options.previousChapterProseLanded }
+      : {}),
+    ...(options.previousChapterSkipped !== undefined
+      ? { previousChapterSkipped: options.previousChapterSkipped }
+      : {}),
+    ...(options.explicitSkippedChapters
+      ? { explicitSkippedChapters: options.explicitSkippedChapters }
+      : {}),
+    ...(priorDraftedChapters.length ? { priorDraftedChapters } : {}),
+    ...(staleSummaryEpisodeIds.length ? { staleSummaryEpisodeIds } : {}),
+    ...(Array.isArray(novelObj?.story_decisions)
+      ? { storyDecisions: novelObj!.story_decisions as PreWriteValveInput['storyDecisions'] }
+      : {}),
+  });
+
+  return toPreWriteReadinessResult(valve);
+}
+
+export function registerClosureChainIpc(
+  getWin?: () => BrowserWindow | null,
+  captureProject?: (
+    event: IpcMainInvokeEvent | undefined,
+    project: unknown,
+  ) => CapturedNativeProjectAuthorization,
+) {
+  registerGuardedIpc<[unknown], PreWriteReadinessIpcResult>('closure:check-prewrite-readiness', {
+    frame: 'main',
+    handler: async (event, rawInput: unknown): Promise<PreWriteReadinessIpcResult> => {
+      const parsed = checkPreWriteReadinessInputSchema.safeParse(rawInput);
       if (!parsed.success) {
+        const invalidItem: PreWriteFailedCheck = {
+          domain: 'book_foundation',
+          checkId: 'input.valid',
+          passed: false,
+          remediationTrack: 'requires_author_input',
+          summaryZh: `写前总阀门参数校验失败：${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+          suggestedTools: [],
+        };
         return {
-          status: 'error',
-          errors: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
+          passed: false,
+          nextAction: 'ASK_AUTHOR_ONLY',
+          checks: [invalidItem],
+          items: [invalidItem],
+          failedChecks: [invalidItem],
+          autoRemediableChecks: [],
+          authorInputChecks: [invalidItem],
+          summaryZh: invalidItem.summaryZh,
+          remediation: { autoRemediable: [], requiresAuthorInput: [invalidItem] },
         };
       }
-      const { projectPath, episodeId, chapterBrief, chapterId, autonomy } = parsed.data;
-
-      // CR-10：loadProject 前路径守卫（mirror sceneGraphHandlers / closureIndexIpc 等既有 closure IPC 姿态）。
-      // assertSafePath 抛 → catch 路径返回 error（防 IPC 读 OrisonSpace 根外文件）。
+      assertSenderBoundToProject(event, {
+        projectDir: parsed.data.projectPath,
+        channel: 'closure:check-prewrite-readiness',
+      });
       try {
-        assertSafePath(projectPath);
+        assertSafePath(parsed.data.projectPath);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return { status: 'error', errors: [`projectPath rejected: ${msg}`] };
-      }
-
-      // dogfood T1 Stage 3（design §5.4 D4）：同项目单 run 闸——占用时结构化拒绝（errors 首条
-      // 机器可读前缀 project_run_active，含占用者 id + 项目路径）。**释放 = handler finally
-      // （经 acquire 返回的 handle）**。
-      // CR-T1-020：**每次 invoke 生成唯一租约 id**（`${CHAIN_RUN_LEASE_ID}:${uuid}`）——旧常量
-      // id 下同项目两条并发链第二路恒放行（acquire 按 sessionId 判重入）+ 先完成者 finally 删掉
-      // 后者租约。唯一 id 让两路互斥；前缀保留供 UI 识别「链占用」（跳转钮换文案）。
-      const chainLeaseId = `${CHAIN_RUN_LEASE_ID}:${randomUUID()}`;
-      const runGate = acquireProjectRun(projectPath, chainLeaseId);
-      if (!runGate.ok) {
-        getLogger().info(
-          { projectPath, heldBy: runGate.held.sessionId },
-          'closure:run-chapter-chain rejected: another run active in this project',
-        );
+        const reason = err instanceof Error ? err.message : String(err);
+        const pathItem: PreWriteFailedCheck = {
+          domain: 'book_foundation',
+          checkId: 'project.safe_path',
+          passed: false,
+          remediationTrack: 'requires_author_input',
+          summaryZh: `项目路径安全校验失败：${reason}`,
+          suggestedTools: [],
+        };
         return {
-          status: 'error',
-          errors: [`project_run_active|heldBy=${runGate.held.sessionId}|project=${runGate.held.projectPath}`],
+          passed: false,
+          nextAction: 'ASK_AUTHOR_ONLY',
+          checks: [pathItem],
+          items: [pathItem],
+          failedChecks: [pathItem],
+          autoRemediableChecks: [],
+          authorInputChecks: [pathItem],
+          summaryZh: pathItem.summaryZh,
+          remediation: { autoRemediable: [], requiresAuthorInput: [pathItem] },
         };
       }
+      return evaluateProjectPreWriteReadiness(parsed.data.projectPath, parsed.data);
+    },
+  });
+
+  registerGuardedIpc<[RunChapterChainInput], RunChapterChainSummary>('closure:run-chapter-chain', {
+    frame: 'main',
+    extractSandboxTarget: (input) => ({
+      projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+    }),
+    handler: async (event, input: RunChapterChainInput): Promise<RunChapterChainSummary> => {
+      assertNotShowcaseSandboxBilling({
+        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+        event,
+      });
+      const parsed = runChapterChainExtendedInputSchema.safeParse(input);
+      if (!parsed.success)
+        return {
+          status: 'error',
+          errors: parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+        };
+      let association: CapturedNativeProjectAuthorization;
       try {
-        const runtime = getAgentRuntime();
-
-        // Load project via local-bff (migration + schema validation — authoritative read,
-        // mirror sceneGraphHandlers.readSceneGraph). null = corrupt/missing project.
-        let doc: Record<string, unknown> | null;
-        try {
-          const { loadProject } = await import('@orison/desktop-local-bff');
-          doc = loadProject(projectPath) as Record<string, unknown> | null;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          getLogger().error({ err: msg, projectPath }, 'closure:run-chapter-chain: loadProject threw');
-          return { status: 'error', errors: [`loadProject failed: ${msg}`] };
-        }
-        if (!doc) {
-          return {
-            status: 'error',
-            errors: [`project.yaml at ${projectPath} could not be loaded (corrupt or missing)`],
-          };
-        }
-
-        // Create a stub parent session (dogfood has no leader session). dispatchSubagent
-        // inside runChapterChain / runAgentWithExplicitSystem creates the real child session
-        // from this parent. Chain LLM models come from the C3.2 task-model slots
-        // (unconfigured slots → provider default sentinel → shell auto-pick).
-        //
-        // Story 4.5：stub parent 在 assemble 前创建——retrieval dispatch 需要 parentSessionId
-        // （mirror write_chapter agent 路径：leader session 即 retrieval 的 parent）。
-        const parent = runtime.createSession({
-          agentName: 'chapter-chain-dogfood',
-          projectPath,
-          // Story 4.3：stub 用 IPC 传入的 autonomy（default 'auto' 全自动——dogfood 端到端完成零回归；
-          // 传 'suggest'/'readonly' 可测 pause+resume）。mode 经此流入 stub session → deriveCheckpointPolicy
-          // 推（与 leader write_chapter 读 session.permissionMode 一致，KD1）。
-          mode: autonomy,
+        if (!captureProject) throw new Error('native-manual-chapter-project-capture-unavailable');
+        association = captureProject(event, parsed.data.projectPath);
+      } catch (error) {
+        if (isShowcaseSandboxReadonlyError(error)) throw error;
+        return {
+          status: 'error',
+          errors: [error instanceof Error ? error.message : String(error)],
+        };
+      }
+      assertNotShowcaseSandboxBilling({ projectPath: association.projectPath, event });
+      try {
+        assertWritableSafePath(association.projectPath);
+      } catch (error) {
+        if (isShowcaseSandboxReadonlyError(error)) throw error;
+        return {
+          status: 'error',
+          errors: [error instanceof Error ? error.message : String(error)],
+        };
+      }
+      // Enforce pre-write readiness valve for AI draft launches before creating files or running models.
+      const shouldEnforceReadinessValve =
+        !parsed.data.skipReadinessValve &&
+        (parsed.data.launchMode === 'ai_draft' || parsed.data.enforceReadinessValve === true);
+      if (shouldEnforceReadinessValve) {
+        const readiness = await evaluateProjectPreWriteReadiness(association.projectPath, {
+          episodeId: parsed.data.episodeId,
+          ...(parsed.data.chapterId ? { chapterId: parsed.data.chapterId } : {}),
+          ...(parsed.data.chapterBrief ? { chapterBrief: parsed.data.chapterBrief } : {}),
+          ...(parsed.data.outlineDepth ? { outlineDepth: parsed.data.outlineDepth } : {}),
         });
-
-        const initialArtifacts = assembleChapterChainArtifacts(
-          {
-            // doc = loadProject 产出（full ProjectDocument，schema 已校验；含 novel.story_decisions[]，
-            // 4.1 Step 3 design §3.5 落库点）。ChapterChainProjectInput.story_decisions 是 flat 字段
-            // （assemble 统一从此读），故从 doc.novel 抽出注入（mirror write-chapter loadChainProjectInput）。
-            ...(doc as ChapterChainProjectInput),
-            story_decisions: (doc as { novel?: { story_decisions?: StoryDecision[] } }).novel?.story_decisions,
-          },
-          episodeId,
-          chapterBrief,
-        );
-
-        // 4.1 §3.2 运行时 gate：跑链段前算 brief readiness，non-ready 阻断 + 返「缺什么」（mirror write_chapter
-        // agent tool 两入口一致）。computeReadiness 纯函数用 initialArtifacts 直接算，不跑链段。
-        //
-        // **BMad CR P1（Blind+Edge medium）**：gate 在子 agent 派发（裁决器/revision-optimizer）**之前**——
-        // 它们是多步 LLM 调用，non-ready brief 时 gate 阻断会把派发结果整个弃掉，白烧算力。
-        // computeReadiness 只看 scene_graph / settings / goal / episode 匹配，故 gate-first 与派发
-        // 无序耦合——先 gate 安全。用 raw chapterBrief 算 gate，两入口一致（trellis-check #1）。
-        const sceneGraph = initialArtifacts['scene_graph'] as SceneGraph | undefined;
-        const settingsContext = initialArtifacts['settings_context'];
-        const settingsPresent = typeof settingsContext === 'string' && settingsContext.trim().length > 0;
-        const rawLeaderBrief = chapterBrief ?? {};
-        const readiness = computeReadiness(rawLeaderBrief, sceneGraph, episodeId, settingsPresent);
-        try {
-          assertBriefReady({ ...rawLeaderBrief, readiness });
-        } catch (err) {
-          if (err instanceof BriefNotReadyError) {
+        if (!readiness.passed) {
+          return {
+            status: 'blocked',
+            errors: [
+              readiness.summaryZh,
+              ...readiness.authorInputChecks.map(
+                (c) => `[requires_author_input] ${c.checkId}: ${c.summaryZh}`,
+              ),
+              ...readiness.autoRemediableChecks.map(
+                (c) => `[auto_remediable_by_leader] ${c.checkId}: ${c.summaryZh}`,
+              ),
+            ],
+            readinessValve: readiness,
+          } as RunChapterChainSummary & { readinessValve: PreWriteReadinessIpcResult };
+        }
+      }
+      const request = {
+        projectPath: association.projectPath,
+        actionId: parsed.data.actionId,
+        episodeId: parsed.data.episodeId,
+        ...(parsed.data.chapterBrief ? { chapterBrief: parsed.data.chapterBrief } : {}),
+        ...(parsed.data.chapterId ? { chapterId: parsed.data.chapterId } : {}),
+        ...(parsed.data.sceneIds ? { sceneIds: parsed.data.sceneIds } : {}),
+        ...(parsed.data.readContext ? { readContext: parsed.data.readContext } : {}),
+      };
+      const operation = manualChapterOperation(request.projectPath, request.actionId);
+      const prior = readNativeManualChapterDetached(operation, DEFAULT_NATIVE_DIALOGUE_ACTOR);
+      if (prior) {
+        if (nativeSourceHash(prior.request) !== nativeSourceHash(request))
+          return { status: 'error', errors: ['native-manual-chapter-action-conflict'] };
+        const savedFact = await manualChapterSavedFact(prior.author);
+        const snapshot = prior.checkpoint?.snapshot as
+          | import('@closure/desktop-agent').RunSnapshot
+          | undefined;
+        return {
+          ...(snapshot
+            ? summarizeRunSnapshot(snapshot, {
+                pausedStage: isDraftPauseNodeId(snapshot.currentNodeId) ? 'draft' : undefined,
+              })
+            : {}),
+          ...savedFact,
+          status: prior.cancelled ? 'aborted' : prior.result ? 'retained' : 'recovery',
+          manualAuthor: prior.author,
+          runId: prior.checkpoint?.ref.runId,
+          errors: [
+            '原任务与完整候选保留在原生记录中。本次读取不会自动重跑、恢复旧授权或重复未知效果。',
+            ...savedFact.errors,
+          ],
+        };
+      }
+      const runtime = getAgentRuntime();
+      installWorldSimV2ChainArtifactInjector(runtime);
+      installStyleRevisionPairsChainArtifactInjector(runtime);
+      installTemporalFactsChainArtifactInjector(runtime);
+      installTavernSovereigntyChainArtifactInjector(runtime);
+      registerPostWriteSelfEvolutionCallback(recordVerifiedChapterSelfEvolution);
+      // Freeze actual finite role assignments before the first await; UI labels grant nothing.
+      const candidates = runtime.captureChapterRoleToolCandidates('discussion', 'manual-chapter');
+      const roles: Record<string, import('@closure/shared-contracts').PiNativeOperationRoleConfig> =
+        {};
+      for (const slot of [
+        'writer-draft',
+        'writer-selfcheck',
+        'review-judge',
+        'plan-review',
+        'multi-review',
+        'route-judge',
+        'revision-guard',
+        'extraction',
+        'dispatch',
+      ] as const)
+        roles[slot] = {
+          slot,
+          toolCandidates: candidates[slot] ?? [],
+          permissionMode: 'discussion',
+          maxRounds: slot === 'writer-draft' || slot === 'writer-selfcheck' ? 50 : 30,
+        };
+      roles.director = {
+        slot: 'dispatch',
+        toolCandidates: candidates.director ?? [],
+        permissionMode: 'discussion',
+        maxRounds: 30,
+      };
+      roles['chain-mutation'] = {
+        slot: 'writer-draft',
+        toolCandidates: candidates['chain-mutation'] ?? [],
+        permissionMode: 'discussion',
+        maxRounds: 1,
+      };
+      let capture: import('@closure/shared-contracts').PiNativeOperationCapture;
+      try {
+        capture = captureRoutedNativeOperation({
+          projectPath: request.projectPath,
+          authorIntake: true,
+          roles,
+        });
+      } catch (error) {
+        return {
+          status: 'error',
+          errors: [error instanceof Error ? error.message : String(error)],
+        };
+      }
+      return withProjectPersistenceAdmission(
+        request.projectPath,
+        async (): Promise<RunChapterChainSummary> => {
+          const leaseId = `${CHAIN_RUN_LEASE_ID}:${randomUUID()}`;
+          const gate = acquireProjectRun(request.projectPath, leaseId);
+          if (!gate.ok)
             return {
               status: 'error',
-              errors: [`Brief 未就绪，无法开始写章（${err.readiness}）：${err.missing}`],
+              errors: [
+                `project_run_active|heldBy=${gate.held.sessionId}|project=${gate.held.projectPath}`,
+              ],
             };
-          }
-          throw err;
-        }
-
-        // Story 6.6 Phase D：world_state_snapshot 一致基底注入（mirror write_chapter agent 路径）。gate 后取
-        // snapshot（gate 阻断时不浪费 db 查询）。graceful——fetch 失败/无数据/项目未注册 → undefined → 不注入
-        // artifact（Reader-Audit buildPrompt 降级空段，照现有 artifact 缺失处理）。
-        const worldStateSnapshot = await fetchWorldStateSnapshotForIpc(projectPath);
-        if (worldStateSnapshot) {
-          initialArtifacts['world_state_snapshot'] = worldStateSnapshot;
-        }
-
-        // Story 6.2：cognition_snapshot 注入（Reader-Audit 认知状态机维数据源，mirror world_state_snapshot caller 注入 +
-        // mirror write_chapter agent 路径）。gate 后取 snapshot（gate 阻断时不浪费 db 查询）。graceful——fetch 失败/无
-        // cognitive patches/项目未注册 → undefined → 不注入 artifact（Reader-Audit buildPrompt 降级空段）。
-        const cognitionSnapshot = await fetchCognitionSnapshotForIpc(projectPath);
-        if (cognitionSnapshot) {
-          initialArtifacts['cognition_snapshot'] = cognitionSnapshot;
-        }
-
-        // Story 6.4 D1（6.2 DW-1）：presence_signal 注入（info-gap 在场性预筛数据源，mirror cognition_snapshot caller 注入 +
-        // mirror write_chapter agent 路径）。graceful——无 evidenceSceneId cognitive/无 physical presence/失败 → undefined
-        // → 不注入 artifact（info-gap 降级纯语义判，零回归）。
-        const presenceSignal = await fetchPresenceSignalForIpc(projectPath);
-        if (presenceSignal) {
-          initialArtifacts['presence_signal'] = presenceSignal;
-        }
-
-        // 风格卡片 MVP CR-026（08-28 BMad CR auditor#3）：style_context 注入——IPC 孪生入口此前
-        // 漏注（write-chapter.ts B 路注释曾明示 agent-only），dogfood 直跑链写手无风格上下文。
-        // 与 leader write_chapter 路径**同口径**：agent 包 readStyleCardBody + buildStyleContext
-        // 单源直调（零逻辑复制，mirror deriveCheckpointPolicy 导入先例）。无卡/空卡体/读失败 →
-        // undefined → 不注入 artifact（无卡项目 IPC 输出与旧版一致，零回归）；不注入
-        // style_context_brief——planner 派发侧（dispatch-planners）现读现编，非链内 artifact（CR-006）。
-        const styleCardBody = await readStyleCardBody(projectPath);
-        if (styleCardBody) {
-          const styleContext = buildStyleContext(styleCardBody);
-          if (styleContext) initialArtifacts['style_context'] = styleContext;
-        }
-
-        // 4.1 Step 4（CR-15b）：onAccept 闭包——accept 分支产 chapter_accept artifact（不写盘）。闭包捕获
-        // doc 数据（episode_outlines + novel.chapters）做 chapterId 解析（buildChapterAccept）；chapterId 直传优先。
-        // doc = full ProjectDocument（loadProject 产出，含 episode_outlines + novel.chapters），满足 Resolvable 类型。
-        const episodeOutlines = (doc as { episode_outlines?: ResolvableEpisode[] }).episode_outlines;
-        const novelChapters = (doc as { novel?: { chapters?: ResolvableChapter[] } }).novel?.chapters;
-        // CR-4.1-08：onAccept 闭包捕获 skipReason（no-draft/no-chapter/no-nowiso），accept 但 chapter_accept
-        // 缺省时据此出对应文案（非旧统一「章未注册」误导——no-draft 是 draft-writer 没写正文 ≠ 章未注册）。
-        // #107 R1.1c：no-chapter skip 发生时链段 runId 留档——补产 envelope 的 last_run_id /
-        // StoryDecision id 源（与正常路径同构）。
-        let acceptSkipReason: ChapterAcceptSkipReason | undefined;
-        let acceptSkipRunId: string | undefined;
-        const onAccept = (
-          snapshot: { runId: string; artifacts: Record<string, unknown> },
-          ctx: { nowISO: string },
-        ): ChapterAcceptResult => {
-          const result = buildChapterAccept(snapshot, {
-            nowISO: ctx.nowISO,
-            episodeId,
-            ...(episodeOutlines ? { episodeOutlines } : {}),
-            ...(novelChapters ? { novelChapters } : {}),
-            ...(chapterId ? { directChapterId: chapterId } : {}),
-          });
-          if ('skipReason' in result) {
-            acceptSkipReason = result.skipReason;
-            if (result.skipReason === 'no-chapter') acceptSkipRunId = snapshot.runId;
-          }
-          return result;
-        };
-
-        // Story 4.3 Step 3（design §3.5 / §4 映射表）：mode 从 stub parent session.permissionMode 推（KD1）。
-        // stub 默认 'suggest'（createSession 兜底）→ pauseStages=['draft']（dogfood 检视草稿 + resume 续跑）。
-        // 两入口一致：mirror leader write_chapter 从 session.permissionMode 推（design §3.5）。escalateMode 透传，
-        // Step 6 route=escalate 分支消费（auto-trust 采信裁决器建议 / ask 走 4.6 degrade）。
-        const policy = deriveCheckpointPolicy(parent.permissionMode ?? 'suggest');
-
-        // dogfood T1 Stage 6：链事件发送器（sessionId = stub parent——与 leader 路径的 leader 会话
-        // 同语义，事件按 parentSessionId 广播）。getWin 缺省 → undefined（零事件零回归）。
-        const emitChainEvent = makeChainEventSender(getWin, parent.id, projectPath);
-
-        try {
-          // 显式 ipc type（mirror resume handler）：runtime 返 agent RunSnapshotSummary（结构兼容），
-          // 本 handler 要挂 chapterPersisted / derivationStale 等 ipc 侧 additive 字段。
-          let summary: RunChapterChainSummary = await runtime.runChapterChain(parent.id, initialArtifacts, {
-            requirement: episodeId,
-            onAccept,
-            mode: policy,
-            ...(emitChainEvent ? { emitChainEvent } : {}),
-          });
-
-          // Story 4.3 Step 6（design §3.8）：escalate mode-gating。route=escalate_user 时按 policy.escalateMode 分派
-          // （auto-trust 采信裁决器 recommendation / ask 走 4.6 degrade）。两入口一致（mirror write_chapter agent 路径）。
-          // auto-trust accept → 复用 4.6 accept 路径真落盘（autoTrustAccept=true）；revise → redo 重跑；parse 失败 → degrade（不假 pass）。
-          let autoTrustAccept = false;
-          if (summary.routeDecision?.decision === 'escalate_user') {
-            const result = await handleEscalateAutoTrust(
-              runtime,
-              parent.id,
-              summary,
-              policy,
-              episodeId,
-              chapterBrief,
-              onAccept,
-              'closure:run-chapter-chain',
-              emitChainEvent,
+          const abort = new AbortController();
+          let author:
+            | import('@closure/shared-contracts').PiNativeManualChapterAuthorRef
+            | undefined;
+          let preparedChapterId: string | undefined;
+          let result: import('@closure/desktop-agent').ToolResult | undefined;
+          let emit: ReturnType<typeof makeChainEventSender>;
+          try {
+            const parent =
+              runtime.getSession(operation.sessionId, request.projectPath) ??
+              runtime.createSession({
+                id: operation.sessionId,
+                agentName: 'manual-chapter-author',
+                projectPath: request.projectPath,
+                mode: 'discussion',
+              });
+            setChainRunStubSession(request.projectPath, leaseId, parent.id);
+            registerStreamAbortController(parent.id, abort);
+            emit = makeChainEventSender(getWin, parent.id, request.projectPath);
+            association.assertCurrent();
+            if (!nativeDialoguePorts.prepareNativeManualChapter)
+              throw new Error('native-manual-chapter-port-unavailable');
+            const prepared = await nativeDialoguePorts.prepareNativeManualChapter({
+              request,
+              capture,
+            });
+            author = prepared.author;
+            preparedChapterId = prepared.chapterId;
+            association.assertCurrent();
+            abort.signal.addEventListener(
+              'abort',
+              () => {
+                void nativeDialoguePorts
+                  .cancelNativeOperation?.({
+                    operation: prepared.author.operation,
+                    reason: 'Actual manual author cancelled.',
+                  })
+                  .catch((error) =>
+                    getLogger().error({ error, operation }, 'manual chapter cancel failed'),
+                  );
+              },
+              { once: true },
             );
-            summary = result.summary;
-            autoTrustAccept = result.autoTrustAction === 'accept';
-          }
-
-          // 4.1 Step 4（CR-15b）/ Story 4.3 Step 3/6：accept 持久化经共享 helper（resume 入口复用，DRY）。
-          // autoTrustAccept=true → escalate chapter_accept 真落盘（auto-trust accept 复用 4.6 accept 路径）。
-          // #107 R1.1：run 入口恒 direct（#93 拍板——stub 车道无审核面板消费面）→ 自动建章 = 全文直落；
-          // autoCreate 上下文 = 判定输入（doc 数据 + episodeId/chapterId）+ 闭包捕获 runId。
-          await persistChapterAcceptIfNeeded(projectPath, summary, acceptSkipReason, 'closure:run-chapter-chain', autoTrustAccept, 'direct', {
-            episodeId,
-            ...(episodeOutlines ? { episodeOutlines } : {}),
-            ...(novelChapters ? { novelChapters } : {}),
-            ...(chapterId ? { directChapterId: chapterId } : {}),
-            ...(acceptSkipRunId !== undefined ? { runId: acceptSkipRunId } : {}),
-          });
-
-          // ── 链流程重排 W2（R4c / AC2c）：E 段提取失败 post-hoc 落正文（mirror write_chapter 兜底）──
-          //
-          // derivationStale = 终稿已定（route accept）但提取段 error 中断——正文先落盘（终稿不随提取
-          // 中断丢失），章标 stale 随 summary 返 UI（重提取修复通道归 W4）。仅落已注册章（body-only
-          // chapterWriteHandler——preserveChapterFrontmatter 守 frontmatter）；失败/未注册 → summary
-          // 仍带 derivationStale + draftText（观察面如实，正文在链快照中不丢）。
-          if (summary.derivationStale === true && summary.draftText !== undefined) {
-            const staleChapterId = chapterId ?? resolveChapterIdForEpisode(episodeOutlines, novelChapters, episodeId);
-            if (staleChapterId && (novelChapters ?? []).some((ch) => ch?.id === staleChapterId)) {
+            if (prepared.checkpoint || prepared.result || prepared.cancelled)
+              return {
+                status: 'recovery',
+                manualAuthor: author,
+                errors: ['原任务已有检查点或终态，不自动重复。'],
+              };
+            const questionId = `manual-start:${request.actionId}`;
+            const waiter = runtime.questionChannel.register(
+              parent.id,
+              {
+                questionId: `${WORKBENCH_EXECUTION_QUESTION_PREFIX}${questionId}`,
+                projectPath: request.projectPath,
+                createdAt: Date.now(),
+                question: `为 ${request.episodeId} 写作并保存到章节 ${prepared.chapterId}？请核对本次章节、创作决策及反哺字段范围；开始点击本身没有授予写入权限。`,
+              },
+              abort.signal,
+            );
+            try {
+              if (!nativeDialoguePorts.requestNativeWorkbenchExecution)
+                throw new Error('native-manual-chapter-grant-port-unavailable');
+              const state = await nativeDialoguePorts.readNativeWorkbench?.({
+                projectPath: request.projectPath,
+                sessionId: parent.id,
+              });
+              await nativeDialoguePorts.requestNativeWorkbenchExecution({
+                projectPath: request.projectPath,
+                sessionId: parent.id,
+                id: questionId,
+                text: `为 ${request.episodeId} 生成完整章节并执行列明的保存与反哺步骤。`,
+                expectedRevision: state?.revision ?? 0,
+                scope: {
+                  taskId: operation.originalRequestId,
+                  goal: `为 ${request.episodeId} 生成并保存章节 ${prepared.chapterId}；仅本次任务。`,
+                  targets: [
+                    { domain: 'chapter', id: prepared.chapterId },
+                    { domain: 'field', id: 'story_decisions' },
+                    { domain: 'derived', id: request.episodeId },
+                    ...creativeFieldKeys.map((id) => ({ domain: 'field' as const, id })),
+                  ],
+                  toolIds: [
+                    'accept_chapter_candidate',
+                    ...(prepared.createPlan ? ['chapter_write'] : []),
+                    'story_sync_apply',
+                    'write_world_events',
+                    'promise_ledger_update',
+                    'arc_ledger_update',
+                    'record_episode_mentions',
+                    'feedback_ledger_write',
+                    'materialize_chapter_summary',
+                    'relationship_graph_apply',
+                  ],
+                  termination: { kind: 'task', taskId: operation.originalRequestId },
+                },
+              });
+              runtime.questionChannel.refresh?.(
+                parent.id,
+                `${WORKBENCH_EXECUTION_QUESTION_PREFIX}${questionId}`,
+              );
+              const answer = await waiter;
+              abort.signal.throwIfAborted();
+              association.assertCurrent();
+              if (answer.kind === 'aborted')
+                throw new DOMException('Manual author question aborted', 'AbortError');
+            } catch (error) {
+              abort.abort(error);
+              throw error;
+            }
+            const state = await nativeDialoguePorts.readNativeWorkbench?.({
+              projectPath: request.projectPath,
+              sessionId: parent.id,
+            });
+            const manualProj = (() => {
               try {
-                await chapterWriteHandler({
-                  params: { chapterId: staleChapterId, content: summary.draftText },
-                  projectDir: projectPath,
-                  // run 入口的 stub parent 会话 id（resume 入口才直接持 sessionId）。
-                  sessionId: parent.id,
-                  abort: new AbortController().signal,
+                return getProject(path.resolve(request.projectPath));
+              } catch {
+                return undefined;
+              }
+            })();
+            const manualRerankIdentity = manualProj?.projectId
+              ? {
+                  projectId: manualProj.projectId,
+                  requestId: operation.originalRequestId,
+                  logicalQueryId: `reader-audit:${prepared.chapterId}`,
+                  priority: 'background' as const,
+                  signal: abort.signal,
+                }
+              : undefined;
+            if (state?.state !== 'execution') {
+              result = {
+                title: 'manual chapter',
+                output: '作者没有授予本次正式写入范围，未运行模型或写入章节。',
+                metadata: { type: 'workbench-chapter-draft', effectStatus: 'not-dispatched' },
+              };
+            } else
+              result = await runWithModelRetryObserver(
+                {
+                  scope: 'chapter-chain',
+                  targetId: parent.id,
+                  onRetry: (retry) => emit?.({ type: 'model_retry', data: retry }),
+                },
+                () =>
+                  withRetrievalQuerySession(
+                    () =>
+                      runtime.runManualChapter(
+                        prepared,
+                        abort.signal,
+                        association.assertCurrent,
+                        emit,
+                      ),
+                    manualRerankIdentity,
+                  ),
+              );
+            association.assertCurrent();
+            const saved = runtime.getChainSnapshot(parent.id);
+            const draft = saved?.artifacts['draft.initial'] as { text?: unknown } | undefined;
+            const savedFact = await manualChapterSavedFact(author);
+            const savedSummary = saved
+              ? summarizeRunSnapshot(saved, {
+                  pausedStage: isDraftPauseNodeId(saved.currentNodeId) ? 'draft' : undefined,
+                })
+              : undefined;
+            if (savedFact.chapterPersisted && savedSummary?.candidateTitles?.length)
+              await persistCandidateTitlesForChapter(
+                request.projectPath,
+                savedSummary.chapter_accept?.chapterId ?? prepared.chapterId,
+                savedSummary.candidateTitles,
+              );
+            const terminalAuthorContentPause =
+              saved?.status === 'paused' && result.metadata?.authorContentDecision !== undefined;
+            if (saved?.status !== 'paused' || terminalAuthorContentPause)
+              await nativeDialoguePorts.finishNativeManualChapter?.({
+                author,
+                result: nativeSourceJson(result),
+              });
+            const runErrors = [
+              ...(result.metadata?.reason ? [String(result.metadata.reason)] : []),
+              ...savedFact.errors,
+            ];
+            if (!abort.signal.aborted && saved?.status === 'error') {
+              const msg =
+                [...(savedSummary?.errors ?? []), ...runErrors].filter(Boolean).join('；') ||
+                '写章链执行失败';
+              emitChainFail(request.projectPath, operation.sessionId, msg, saved.runId, {
+                persisted: savedFact.chapterPersisted,
+              });
+            }
+            return {
+              ...(savedSummary ?? {}),
+              status:
+                result.metadata?.type === 'workbench-chapter-recovery'
+                  ? 'recovery'
+                  : (saved?.status ?? 'blocked'),
+              manualAuthor: author,
+              runId: saved?.runId,
+              ...(savedFact.chapterPersisted ? { chapterPersisted: true as const } : {}),
+              ...(typeof draft?.text === 'string' ? { draftText: draft.text } : {}),
+              errors: runErrors,
+            };
+          } catch (error) {
+            getLogger().error(
+              { err: error, operation },
+              'manual chapter intake or execution failed',
+            );
+            const reason = error instanceof Error ? error.message : String(error);
+            const rid = runtime.getChainSnapshot(operation.sessionId)?.runId;
+            if (!abort.signal.aborted)
+              emitChainFail(request.projectPath, operation.sessionId, reason, rid);
+            emit?.({
+              type: 'chain-node-done',
+              data: {
+                nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+                status: abort.signal.aborted ? 'aborted' : 'error',
+              },
+            });
+            if (author) {
+              const recovery = {
+                title: 'manual chapter recovery',
+                output: reason,
+                metadata: {
+                  type: 'workbench-chapter-recovery',
+                  effectStatus: 'unverified',
+                  reason,
+                },
+              };
+              try {
+                await nativeDialoguePorts.finishNativeManualChapter?.({
+                  author,
+                  result: nativeSourceJson(recovery),
                 });
-                summary.chapterPersisted = true;
-                getLogger().info(
-                  { projectPath, chapterId: staleChapterId, episodeId },
-                  'closure:run-chapter-chain: derivationStale → post-hoc prose landing（E 段失败正文先落盘）',
-                );
-              } catch (staleErr) {
-                getLogger().warn(
-                  { err: staleErr instanceof Error ? staleErr.message : String(staleErr), projectPath, chapterId: staleChapterId },
-                  'closure:run-chapter-chain: derivationStale post-hoc landing failed → summary only（draftText 在链快照中）',
+              } catch (saveError) {
+                getLogger().error(
+                  { saveError, reason, operation },
+                  'manual result remains uncertain; no automatic replay',
                 );
               }
             }
+            const savedFact = author ? await manualChapterSavedFact(author) : { errors: [] };
+            if (!('chapterPersisted' in savedFact && savedFact.chapterPersisted)) {
+              captureAbortedPartialSwipeBestEffort({
+                projectPath: request.projectPath,
+                chapterId: preparedChapterId,
+                artifacts: runtime.getChainSnapshot(operation.sessionId)?.artifacts,
+              });
+            }
+            return {
+              ...savedFact,
+              status: abort.signal.aborted ? 'aborted' : 'recovery',
+              ...(author ? { manualAuthor: author } : {}),
+              errors: [reason, ...savedFact.errors],
+            };
+          } finally {
+            unregisterStreamAbortController(operation.sessionId, abort);
+            gate.release();
           }
-
-          getLogger().info(
-            {
-              projectPath,
-              episodeId,
-              status: summary.status,
-              routeDecision: summary.routeDecision?.decision,
-              reviewVerdict: summary.reviewVerdict,
-              persisted: !!summary.chapter_accept,
-              autoTrustAccept,
-            },
-            'closure:run-chapter-chain: chain completed',
-          );
-          return summary;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          getLogger().error({ err: msg, projectPath, episodeId }, 'closure:run-chapter-chain: chain failed');
-          // dogfood T1 check：硬 throw 路径（runChain 外围 infra 失败——dispatch/落盘等，
-          // 非 ChainAbortedError）无哨兵终态帧且链车道无 done 事件兜底——补发 error 哨兵，
-          // 防 UI 链卡 + agentRunStates 永久挂 running（isProjectRunActive 全项目闸死）。
-          emitChainEvent?.({ type: 'chain-node-done', data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'error' } });
-          return { status: 'error', errors: [`chapter chain failed: ${msg}`] };
-        }
-
-      } finally {
-        runGate.release();
-      }
+        },
+      );
     },
-  );
+  });
 
-  // ── Story 4.3 Step 3：closure:resume-chapter-chain（resume/redo/abort 结构化 IPC，design §3.5）──
-  //
-  // resume/redo/abort 走结构化 IPC（非 leader LLM 解释用户消息）——mirror 4.6 PatchReview accept/reject 模式。
-  // leader 已决策「写这章」（初始 write_chapter），resume/redo/abort 是该决策的战术续跑，结构化可靠。
-  // sessionId = chainSnapshot 所在 parent 会话（leader session / dogfood stub parent）。
-  //
-  // - continue：runChapterChain({resume}) → 跳已完成节点续跑。
-  // - redo：runChapterChain({resume, redo:{nodeId:'draft-writer-agent', feedback}}) → draft-writer 重跑带 feedback。
-  // - abort：runtime.clearChainSnapshot(sessionId) → 弃链段（返 aborted summary）。
-  ipcMain.handle(
-    'closure:resume-chapter-chain',
-    async (_, input: ResumeChapterChainInput): Promise<RunChapterChainSummary> => {
-      // CR-7 mirror：Zod 校验。失败按 spec 模式 A 返 {status:'error', errors:[...]}。
-      const parsed = resumeChapterChainInputSchema.safeParse(input);
-      if (!parsed.success) {
-        return {
-          status: 'error',
-          errors: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
-        };
-      }
-      const { projectPath, sessionId, chapterId, action, feedback, revisionIntent, guardOverride, editedDraft } = parsed.data;
-
-      // CR-13（09-13 CR 修复批）：whitespace-only editedDraft 拒收——schema min(1) 拦不住空白串（' \n\t'
-      // 可过），而 F1a truthy 判会把它覆写为空白正文 / resume 腿 applyEditedDraft 的 trim 判会静默丢
-      // 编辑（双口径）。IPC 入口统一 trim 判拒（结构化 error 回执——不静默丢编辑也不误写空白）；
-      // schema refine（trim 非空）归 shared-contracts 簇（resumeChapterChainInputSchema）。
-      if (editedDraft !== undefined && editedDraft.trim().length === 0) {
-        return {
-          status: 'error',
-          errors: ['editedDraft 不能为空白——不改正文直接 accept（不带该字段）；想放弃本次修改请 abort 后重跑。'],
-        };
-      }
-
-      // CR-10 mirror：路径守卫。
+  // Structured resume/redo/abort IPC for paused chapter chains.
+  const inFlightChainResumes = new Set<string>();
+  const handleResumeChapterChain = async (
+    event: IpcMainInvokeEvent,
+    input: ResumeChapterChainInput,
+  ): Promise<RunChapterChainSummary> => {
+    assertNotShowcaseSandboxBilling({
+      projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+      event,
+    });
+    // CR-7 mirror：Zod 校验。失败按 spec 模式 A 返 {status:'error', errors:[...]}。
+    const parsed = resumeChapterChainInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        status: 'error',
+        errors: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
+      };
+    }
+    const {
+      projectPath,
+      sessionId,
+      chapterId,
+      expectedRunId,
+      action,
+      feedback,
+      revisionIntent,
+      guardOverride,
+      editedDraft,
+    } = parsed.data;
+    if (sessionId.startsWith('manual-chapter-')) {
+      let retainedAuthor:
+        | import('@closure/shared-contracts').PiNativeManualChapterAuthorRef
+        | undefined;
       try {
-        assertSafePath(projectPath);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return { status: 'error', errors: [`projectPath rejected: ${msg}`] };
-      }
-
-      const runtime = getAgentRuntime();
-
-      // abort：清 chainSnapshot + 返 aborted 确认（不跑链段）。caller 据 status='aborted' 出文案。
-      if (action === 'abort') {
-        const cleared = runtime.clearChainSnapshot(sessionId);
-        getLogger().info(
-          { projectPath, sessionId, hadSnapshot: cleared },
-          'closure:resume-chapter-chain: abort → chainSnapshot cleared',
-        );
-        // dogfood T1 CR-T1-052：abort 补发哨兵终态帧——本分支在 resume 车道 emitChainEvent 构造前
-        // return，链车道零事件 → UI 链卡停在 paused 僵尸态（finalizeChainRun 见 paused 早退，永无
-        // 终态可清）。仅在确有 paused 链被清时发（cleared=false 无链可中止，不误翻既有链态）；
-        // 哨兵形态 mirror run 入口 catch 路径（c2ee0b8 / 批2 error 哨兵）。
-        if (cleared) {
-          makeChainEventSender(getWin, sessionId, projectPath)?.({
-            type: 'chain-node-done',
-            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
+        if (!captureProject) throw new Error('native-manual-chapter-project-capture-unavailable');
+        const current = captureProject(event, projectPath);
+        current.assertCurrent();
+        assertNotShowcaseSandboxBilling({ projectPath: current.projectPath, event });
+        assertWritableSafePath(current.projectPath);
+        const saved = await nativeDialoguePorts.readNativeChapterCheckpoint?.({
+          projectPath: current.projectPath,
+          parentSessionId: sessionId,
+          expectedRunId,
+          forCancellation: true,
+        });
+        current.assertCurrent();
+        if (!saved) throw new Error('native-manual-chapter-checkpoint-unavailable');
+        const manual = await nativeDialoguePorts.readNativeManualChapter?.({
+          operation: saved.operation,
+        });
+        current.assertCurrent();
+        if (!manual) throw new Error('native-manual-chapter-original-unavailable');
+        retainedAuthor = manual.author;
+        if (
+          action === 'continue' &&
+          expectedRunId &&
+          !feedback &&
+          !revisionIntent &&
+          !guardOverride &&
+          editedDraft === undefined
+        ) {
+          return await withProjectPersistenceAdmission(current.projectPath, async () => {
+            const leaseId = `${CHAIN_RUN_LEASE_ID}:${randomUUID()}`;
+            const gate = acquireProjectRun(current.projectPath, leaseId);
+            if (!gate.ok) return { status: 'error', errors: ['project_run_active'] };
+            const abort = new AbortController();
+            try {
+              const runtime = getAgentRuntime();
+              const parent = runtime.getSession(sessionId, current.projectPath);
+              if (!parent) throw new Error('native-manual-chapter-session-unavailable');
+              if (
+                chapterId !== manual.chapterId ||
+                !(await runtime.qualifyChapterLanding(
+                  sessionId,
+                  manual.author,
+                  manual.chapterId,
+                  !!manual.createPlan,
+                ))
+              )
+                throw new Error('native-manual-chapter-resume-execution-required');
+              setChainRunStubSession(current.projectPath, leaseId, parent.id);
+              registerStreamAbortController(parent.id, abort);
+              current.assertCurrent();
+              await runtime.claimChapterSnapshotForResume(
+                sessionId,
+                current.projectPath,
+                expectedRunId,
+              );
+              current.assertCurrent();
+              const resumeProj = (() => {
+                try {
+                  return getProject(path.resolve(current.projectPath));
+                } catch {
+                  return undefined;
+                }
+              })();
+              const resumeRerankIdentity = resumeProj?.projectId
+                ? {
+                    projectId: resumeProj.projectId,
+                    requestId: manual.author.operation.originalRequestId,
+                    logicalQueryId: `reader-audit:${manual.chapterId}`,
+                    priority: 'background' as const,
+                    signal: abort.signal,
+                  }
+                : undefined;
+              const result = await withRetrievalQuerySession(
+                () =>
+                  runtime.runManualChapter(
+                    manual,
+                    abort.signal,
+                    current.assertCurrent,
+                    makeChainEventSender(getWin, parent.id, current.projectPath),
+                    true,
+                  ),
+                resumeRerankIdentity,
+              );
+              current.assertCurrent();
+              const snapshot = runtime.getChainSnapshot(parent.id);
+              const fact = await manualChapterSavedFact(manual.author);
+              const snapshotSummary = snapshot
+                ? summarizeRunSnapshot(snapshot, {
+                    pausedStage: isDraftPauseNodeId(snapshot.currentNodeId) ? 'draft' : undefined,
+                  })
+                : undefined;
+              if (fact.chapterPersisted && snapshotSummary?.candidateTitles?.length)
+                await persistCandidateTitlesForChapter(
+                  current.projectPath,
+                  snapshotSummary.chapter_accept?.chapterId ?? manual.chapterId,
+                  snapshotSummary.candidateTitles,
+                );
+              if (snapshot?.status === 'completed')
+                await nativeDialoguePorts.finishNativeManualChapter?.({
+                  author: manual.author,
+                  result: nativeSourceJson(result),
+                });
+              return {
+                ...(snapshotSummary ?? {}),
+                ...fact,
+                status:
+                  result.metadata?.type === 'workbench-chapter-recovery'
+                    ? 'recovery'
+                    : (snapshot?.status ?? 'recovery'),
+                manualAuthor: manual.author,
+                runId: snapshot?.runId,
+                errors: [...(snapshot?.errors ?? []), ...fact.errors],
+              };
+            } finally {
+              getAgentRuntime().releaseChapterSnapshotResume(sessionId);
+              unregisterStreamAbortController(sessionId, abort);
+              gate.release();
+            }
           });
         }
+        if (action !== 'abort')
+          return {
+            status: 'recovery',
+            errors: ['native-manual-chapter-fresh-checkpoint-claim-required'],
+          };
+        captureAbortedPartialSwipeBestEffort({
+          projectPath: current.projectPath,
+          chapterId: manual.chapterId,
+          artifacts: getAgentRuntime().getChainSnapshot(sessionId)?.artifacts,
+        });
+        await nativeDialoguePorts.cancelNativeOperation?.({
+          operation: manual.author.operation,
+          reason: 'Actual manual author stopped retained chain.',
+        });
         return {
           status: 'aborted',
-          errors: cleared ? [] : ['no paused chain to abort (chainSnapshot absent)'],
+          manualAuthor: manual.author,
+          runId: saved.ref.runId,
+          errors: [],
         };
-      }
-
-      // dogfood T1 Stage 3（D4）：continue/redo 是真 run——同项目单 run 闸（上方 abort 分支不闸：
-      // 清 paused snapshot 非运行）。占用 → 结构化拒绝（机器可读前缀同 run 入口）。
-      // CR-T1-021：resume 用**真实 sessionId** acquire（刻意非唯一链租约 id）——write_chapter
-      // paused 时 leader streamMessage 仍持有项目（同 sessionId），重入语义 + 引用计数让 resume
-      // 放行且互不误释放；释放经 handle（finally）只衰减自己那份。
-      const resumeGate = acquireProjectRun(projectPath, sessionId);
-      if (!resumeGate.ok) {
-        getLogger().info(
-          { projectPath, sessionId, heldBy: resumeGate.held.sessionId },
-          'closure:resume-chapter-chain rejected: another run active in this project',
-        );
+      } catch (error) {
+        if (isShowcaseSandboxReadonlyError(error)) throw error;
+        const fact = retainedAuthor ? await manualChapterSavedFact(retainedAuthor) : { errors: [] };
         return {
-          status: 'error',
-          errors: [`project_run_active|heldBy=${resumeGate.held.sessionId}|project=${resumeGate.held.projectPath}`],
+          ...fact,
+          status: 'recovery',
+          errors: [error instanceof Error ? error.message : String(error), ...fact.errors],
         };
       }
-      try {
-        // continue / redo：需 onAccept 闭包（续跑 accept 分支持久化）。episodeId 从 chainSnapshot 读
-        // （chapter_brief_input.episodeId——链段初始注入，design §3.3「snapshot 是链段状态源」）。
-        // CR-005：continue/redo 是续跑前置 pause 写过 snapshot——snapshot 缺/形态错 → 返明确 error（不调
-        // runChapterChain({})——空 initialArtifacts 致 brief-compiler requiredArtifactKeys 缺 → status='blocked'，
-        // 非 AC7 宣称的「从头跑」；resume 无 snapshot 应是「无可 resume」错非 from-head 尝试）。abort 无 snapshot
-        // 既有处理（上文返 aborted+errors），保持。形态校验 mirror runChapterChain 内部 (:723-728)。
-        const snap = runtime.getChainSnapshot(sessionId);
-        if (
-          !snap ||
-          !Array.isArray(snap.completedNodes) ||
-          !snap.artifacts ||
-          typeof snap.artifacts !== 'object' ||
-          Array.isArray(snap.artifacts)
-        ) {
-          getLogger().warn(
-            { projectPath, sessionId, action },
-            'closure:resume-chapter-chain: no paused chain to resume (chainSnapshot absent) → error',
-          );
-          return {
-            status: 'error',
-            errors: ['no paused chain to resume (chainSnapshot absent)'],
-          };
-        }
-        const briefInput = snap?.artifacts?.['chapter_brief_input'] as
-          | { episodeId?: string; brief?: ChapterBrief }
-          | undefined;
-        const episodeId = briefInput?.episodeId ?? '';
-        // Story 4.3 Step 6：resume 续跑若 escalate，裁决器需原 chapterBrief 判「正文 vs 计划哪个更好」——从 snapshot 读。
-        const chapterBrief = briefInput?.brief;
+    }
 
-        // ── CR-6（09-13 CR 修复批）：legacy verdict 停点废弃拦截（mirror write-chapter isDiscardedLegacyPause
-        // route-agent 分支——单源在 agent tool/write-chapter.ts，两处判据同步）──
-        //
-        // 旧链 verdict 停 = route-agent 停 + **非 escalate-pause + artifacts 带 chapter_accept**（旧
-        // onAccept-先于-pause 产物；新终稿 pause 无候选——onAccept 移 E 段完成后，escalate-pause 的
-        // 候选是裁决材料由 escalatePause 标记区分）。不拦则 action=continue 被下方 isFinalStagePause
-        // 当终稿 accept 直接 F1a `persistMode:'direct'` 落盘——绕过 PatchReview 人审信封（AC7 迁移门
-        // 此前只盖 leader 车道）。处置 mirror write-chapter 同款废弃：清快照 + 结构化 error 提示重跑。
-        const isLegacyVerdictPause =
-          snap.status === 'paused' &&
-          snap.escalatePause !== true &&
-          snap.currentNodeId === 'route-agent' &&
-          Object.prototype.hasOwnProperty.call(snap.artifacts ?? {}, 'chapter_accept');
-        if (isLegacyVerdictPause) {
-          runtime.clearChainSnapshot(sessionId);
+    assertSenderBoundToProject(event, {
+      projectDir: projectPath,
+      channel: 'closure:resume-chapter-chain',
+    });
+    // CR-13：whitespace-only editedDraft 拒收（防覆写为空白正文或静默丢编辑）。
+    if (editedDraft !== undefined && editedDraft.trim().length === 0) {
+      return {
+        status: 'error',
+        errors: [
+          'editedDraft 不能为空白——不改正文直接 accept（不带该字段）；想放弃本次修改请 abort 后重跑。',
+        ],
+      };
+    }
+
+    // CR-10 mirror：路径守卫（升级为写级守卫 + 00000 示范书拒绝）。
+    try {
+      assertWritableSafePath(projectPath);
+    } catch (err) {
+      if (isShowcaseSandboxReadonlyError(err)) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      return { status: 'error', errors: [`projectPath rejected: ${msg}`] };
+    }
+
+    const runtime = getAgentRuntime();
+
+    if (action === 'abort') {
+      captureAbortedPartialSwipeBestEffort({
+        projectPath,
+        chapterId,
+        artifacts: runtime.getChainSnapshot(sessionId)?.artifacts,
+      });
+      await runtime.cancelChapterOperation(sessionId, projectPath, expectedRunId);
+      const cleared = runtime.clearChainSnapshot(sessionId);
+      getLogger().info(
+        { projectPath, sessionId, hadSnapshot: cleared },
+        'closure:resume-chapter-chain: abort → chainSnapshot cleared',
+      );
+      if (cleared) {
+        makeChainEventSender(
+          getWin,
+          sessionId,
+          projectPath,
+        )?.({
+          type: 'chain-node-done',
+          data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
+        });
+      }
+      return {
+        status: 'aborted',
+        errors: cleared ? [] : ['no paused chain to abort (chainSnapshot absent)'],
+      };
+    }
+
+    // Dormant compatibility resume is not an author grant. Historical checkpoints
+    // remain readable; only current native authority can admit a fresh AI continuation.
+    try {
+      if (
+        !nativeDialoguePorts.readNativeWorkbench ||
+        !nativeDialoguePorts.readNativeWorkbenchPolicy
+      )
+        throw new Error('native-authority-unavailable');
+      const actual = workbenchAuthoritySchema.parse(
+        await nativeDialoguePorts.readNativeWorkbench({ projectPath, sessionId }),
+      );
+      if (
+        actual.sessionId !== sessionId ||
+        actual.state !== 'execution' ||
+        !actual.grant ||
+        actual.grant.revokedAtMs !== undefined ||
+        (await nativeDialoguePorts.readNativeWorkbenchPolicy({ projectPath, sessionId })) !==
+          'execution'
+      )
+        throw new Error('current-execution-required');
+    } catch (error) {
+      return {
+        status: 'error',
+        errors: [
+          `workbench-legacy-resume-execution-authority-required: ${error instanceof Error ? error.message : String(error)}`,
+        ],
+      };
+    }
+
+    // Acquire per-project run lease for continue/redo using parent sessionId.
+    return withProjectPersistenceAdmission(
+      projectPath,
+      async (): Promise<RunChapterChainSummary> => {
+        const resumeFlightKey = `${normalizeProjectKey(path.resolve(projectPath))}\0${sessionId}`;
+        if (inFlightChainResumes.has(resumeFlightKey)) {
           getLogger().info(
-            { projectPath, sessionId, action, currentNodeId: snap.currentNodeId },
-            'closure:resume-chapter-chain: legacy verdict pause → snapshot discarded + rerun prompt（旧停点废弃拦截）',
+            { projectPath, sessionId },
+            'closure:resume-chapter-chain rejected: resume already in-flight for this session',
           );
-          // 链卡僵尸态防线（mirror abort 分支哨兵）：paused 链被清 → 补 aborted 终态帧。
-          makeChainEventSender(getWin, sessionId, projectPath)?.({
-            type: 'chain-node-done',
-            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
-          });
           return {
             status: 'error',
-            errors: ['该暂停链停在旧 verdict 停点（链流程重排后已退役）——快照已废弃，请重新发起写章（write_chapter / run-chapter-chain）生成新链。'],
+            errors: [`chain_run_active|heldBy=${sessionId}`],
           };
         }
-
-        // loadProject（onAccept 闭包需 episode_outlines + novel.chapters 做 chapterId 映射；directChapterId 优先）。
-        let doc: Record<string, unknown> | null = null;
+        const resumeGate = acquireProjectRun(projectPath, sessionId);
+        if (!resumeGate.ok) {
+          getLogger().info(
+            { projectPath, sessionId, heldBy: resumeGate.held.sessionId },
+            'closure:resume-chapter-chain rejected: another run active in this project',
+          );
+          return {
+            status: 'error',
+            errors: [
+              `project_run_active|heldBy=${resumeGate.held.sessionId}|project=${resumeGate.held.projectPath}`,
+            ],
+          };
+        }
+        inFlightChainResumes.add(resumeFlightKey);
+        const resumeAbortController = new AbortController();
+        registerStreamAbortController(sessionId, resumeAbortController);
+        resumeAbortController.signal.addEventListener(
+          'abort',
+          () => {
+            void runtime
+              .cancelChapterOperation(sessionId, projectPath)
+              .catch((err) =>
+                getLogger().error({ err, sessionId }, 'native chapter cancellation failed'),
+              );
+          },
+          { once: true },
+        );
         try {
-          const { loadProject } = await import('@orison/desktop-local-bff');
-          doc = loadProject(projectPath) as Record<string, unknown> | null;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          getLogger().error({ err: msg, projectPath }, 'closure:resume-chapter-chain: loadProject threw');
-          return { status: 'error', errors: [`loadProject failed: ${msg}`] };
-        }
-        if (!doc) {
-          return {
-            status: 'error',
-            errors: [`project.yaml at ${projectPath} could not be loaded (corrupt or missing)`],
-          };
-        }
-
-        const episodeOutlines = (doc as { episode_outlines?: ResolvableEpisode[] }).episode_outlines;
-        const novelChapters = (doc as { novel?: { chapters?: ResolvableChapter[] } }).novel?.chapters;
-        // CR-4.1-08 + #107 R1.1c mirror run 入口：skipReason / no-chapter runId 闭包捕获。
-        let acceptSkipReason: ChapterAcceptSkipReason | undefined;
-        let acceptSkipRunId: string | undefined;
-        const onAccept = (
-          snapshot: { runId: string; artifacts: Record<string, unknown> },
-          ctx: { nowISO: string },
-        ): ChapterAcceptResult => {
-          const result = buildChapterAccept(snapshot, {
-            nowISO: ctx.nowISO,
-            episodeId,
-            ...(episodeOutlines ? { episodeOutlines } : {}),
-            ...(novelChapters ? { novelChapters } : {}),
-            ...(chapterId ? { directChapterId: chapterId } : {}),
-          });
-          if ('skipReason' in result) {
-            acceptSkipReason = result.skipReason;
-            if (result.skipReason === 'no-chapter') acceptSkipRunId = snapshot.runId;
-          }
-          return result;
-        };
-
-        // mode 从 sessionId 会话 permissionMode 推（中途切模式反映到续跑 checkpoint 密度）。session 不在内存
-        // （异常 / stub 已逐出）→ 兜底 'suggest'。redo：nodeId 固定 draft-writer-agent（最常见用例，design §3.4
-        // 最小实现；feedback optional）。
-        const session = runtime.getSession(sessionId, projectPath);
-        const mode = deriveCheckpointPolicy(session?.permissionMode ?? 'suggest');
-
-        // ── 链流程重排 W2（R3 终稿 checkpoint / R4c 落盘拆两步）：终稿 accept 的 F1a 立即落正文 ──
-        //
-        // action='accept'（终稿卡专属动作；final-stage continue 兼容旧 caller）= 作者已批正文：
-        // 1. **F1a 立即落正文**（人审成果即时持久，H3——E 段失败不再滞留）：editedDraft 先经
-        //    applyEditedDraft 单源覆写（text + wordCount 机械重算 + 申报类 stale 清理）→ onAccept 组
-        //    chapter_accept 候选 → acceptChapterCandidate 直落（人工已批 = direct 语义，非 envelope）。
-        //    仅落已注册章（novel.chapters 命中）——未注册章（首章冷启动）无 frontmatter 载体，F1a 跳过
-        //    （#107 自动建章路径在 post-persist 兜底）。失败 graceful：跳过 F1a 走 post-persist。
-        // 2. resume 续跑腿携 editedDraft（runChapterChain resume 读回再覆写一次——同一 helper 单源），
-        //    E 段对改后正文提取；E 失败 → 正文已落（F1a）+ derivationStale 章标 + 重提取指路（AC2c）。
-        // 3. F1a 已落 → post-persist 跳过（防 acceptChapterCandidate 双写 + StoryDecision 双登记），
-        //    chapterPersisted=true 告知 UI。
-        const isFinalStagePause =
-          snap.escalatePause !== true && snap.currentNodeId === 'route-agent';
-        const isFinalAccept = action === 'accept' || (action === 'continue' && isFinalStagePause);
-        let finalAcceptLanded = false;
-        if (isFinalAccept) {
-          const acceptSnap = editedDraft
-            ? { runId: snap.runId, artifacts: applyEditedDraft(snap.artifacts, editedDraft) }
-            : { runId: snap.runId, artifacts: snap.artifacts };
-          const acceptResult = onAccept(acceptSnap, { nowISO: new Date().toISOString() });
+          // Load snapshot for continue/redo; missing or malformed snapshot returns structured error.
+          const snap = await runtime.loadChainSnapshotForResume(
+            sessionId,
+            projectPath,
+            expectedRunId,
+          );
           if (
-            'chapterId' in acceptResult &&
-            (novelChapters ?? []).some((ch) => ch?.id === acceptResult.chapterId)
+            !snap ||
+            !Array.isArray(snap.completedNodes) ||
+            !snap.artifacts ||
+            typeof snap.artifacts !== 'object' ||
+            Array.isArray(snap.artifacts)
           ) {
-            try {
-              const { acceptChapterCandidate } = await import('@orison/desktop-local-bff');
-              // CR-4.1-03 同款：acceptChapterCandidate 经 withProjectLock 串行。**return promise**
-              //（async 落盘异常经 withProjectLock 的 await 传到本 try/catch——块体语句形态会弃
-              // promise 致 rejection 漂浮 unhandled，F1a graceful catch 永不触发）。
-              await withProjectLock(projectPath, () =>
-                acceptChapterCandidate(
-                  projectPath,
-                  acceptResult.chapterId,
-                  acceptResult.runId,
-                  acceptResult.candidate,
-                  acceptResult.storyDecisions,
-                ),
-              );
-              finalAcceptLanded = true;
-              getLogger().info(
-                { projectPath, sessionId, chapterId: acceptResult.chapterId, hasEditedDraft: editedDraft !== undefined },
-                'closure:resume-chapter-chain: final accept F1a 立即落正文（人审成果先于 E 段持久）',
-              );
-            } catch (f1aErr) {
-              // graceful：F1a 失败（章注册竞态 / 落盘异常）→ 跳过，post-persist 兜底（review 语义降级可接受）。
-              const msg = f1aErr instanceof Error ? f1aErr.message : String(f1aErr);
-              getLogger().warn(
-                { err: msg, projectPath, sessionId },
-                'closure:resume-chapter-chain: final accept F1a landing failed → fall through to post-persist',
-              );
-            }
-          }
-        }
-
-        // Story 7.1 Route 1：redo 携 revisionIntent（B trigger 选区精修，revision_intent artifact 注入）。
-        // feedback（C trigger 整章自由文本）/ revisionIntent（B trigger 结构化意图）可共存，各走各 artifact。
-        // 两者均从 parsed.data 解构（:673），此处组装 redoOpts。
-        //
-        // Story 7.2 art-mode：guardOverride（force-accept）时 redo.nodeId = 'revision-guard-agent'（只重跑
-        // guard，不动 draft-writer——passageText 已在 snapshot）。soft-violation pause 时 revision-guard 已在
-        // completedNodes（chainRunner 节点 run 完 → 加 completedNodes → 才 checkpoint pause），故 force-accept
-        // 必须 redo 移除 revision-guard 让其重跑（continue 会跳过 guard → splice 不发生）。guardOverride 注入
-        // revision_guard_override artifact → guard 重跑时 force-accept splice。
-        // CR-2c（09-13 CR 修复批）：redo 目标按 pauseKind 分派——规划环停点（brief-reviewer-node：
-        // plan escalate-pause 或 brief stage pause）的 redo 回 A1 重编任务卡（brief-compiler-node——
-        // plan_review hard findings 经 collectRecompileHints 机械投影为重编意图）；其余（终稿/裁决
-        // audit pause 等）维持 draft-writer-agent。redoFrom 落点 = **resume 载荷**（簇 1 workflow
-        // 消费：redo 边界节点移除 + redo 清理集；与 options.redo 可共存——nodeId 同 target 双保险 +
-        // feedback 注入走 redo）。guardOverride 微重跑（只重跑 revision-guard）不携 redoFrom——非环回环。
-        const isPlanLoopPause = snap.currentNodeId === 'brief-reviewer-node';
-        const redoNodeId = guardOverride ? 'revision-guard-agent' : (isPlanLoopPause ? 'brief-compiler-node' : 'draft-writer-agent');
-        const resumeRedoFrom = action === 'redo' && !guardOverride ? redoNodeId : undefined;
-        const redoOpts = action === 'redo'
-          ? {
-              redo: {
-                nodeId: redoNodeId,
-                ...(feedback ? { feedback } : {}),
-                ...(revisionIntent ? { revisionIntent } : {}),
-                ...(guardOverride ? { guardOverride } : {}),
-              },
-            }
-          : {};
-
-        // dogfood T1 Stage 6：resume/redo 重跑同样流链事件（sessionId = 原 parent 会话——seq 计数
-        // 跨 run 递增，redo 重跑的 delta 不与旧流混淆）。声明在 try 外——catch 也要发 error 哨兵
-        //（硬 throw 路径链卡/run 态不得永久挂 running）。
-        const emitChainEvent = makeChainEventSender(getWin, sessionId, projectPath);
-        try {
-          // Story 2.2 WP-E（CR-08-16-201）：显式 ipc 类型——runtime 返 agent RunSnapshotSummary（结构
-          // 兼容），下方 applyStorySyncOnResume 要挂 storySyncReview/storySyncLanded（ipc type 字段）。
-          let summary: RunChapterChainSummary = await runtime.runChapterChain(sessionId, {}, {
-            requirement: episodeId,
-            // W2：final accept 携 editedDraft（resume 读回 applyEditedDraft 覆写 → E 段对改后正文提取）。
-            // CR-2c：resumeRedoFrom（redo 按 pauseKind 分派的目标——plan pause 回 A1 / audit pause 回
-            // draft-writer；簇 1 workflow 消费 redo 边界移除）。
-            resume: {
-              fromSnapshot: true,
-              ...(editedDraft !== undefined ? { editedDraft } : {}),
-              ...(resumeRedoFrom !== undefined ? { redoFrom: resumeRedoFrom } : {}),
-            },
-            onAccept,
-            mode,
-            ...redoOpts,
-            ...(emitChainEvent ? { emitChainEvent } : {}),
-          });
-
-          // Story 4.3 Step 6（design §3.8）：escalate mode-gating（两入口一致，mirror write_chapter agent +
-          // run-chapter-chain）。resume 续跑后若 route=escalate_user，按 mode.escalateMode 分派。
-          // auto-trust accept → 复用 4.6 accept 路径真落盘；revise → redo 重跑；parse 失败 → degrade（不假 pass）。
-          let autoTrustAccept = false;
-          if (summary.routeDecision?.decision === 'escalate_user') {
-            const result = await handleEscalateAutoTrust(
-              runtime,
-              sessionId,
-              summary,
-              mode,
-              episodeId,
-              chapterBrief,
-              onAccept,
-              'closure:resume-chapter-chain',
-              emitChainEvent,
+            getLogger().warn(
+              { projectPath, sessionId, action },
+              'closure:resume-chapter-chain: no paused chain to resume (chainSnapshot absent) → error',
             );
-            summary = result.summary;
-            autoTrustAccept = result.autoTrustAction === 'accept';
+            return {
+              status: 'error',
+              errors: ['no paused chain to resume (chainSnapshot absent)'],
+            };
+          }
+          const briefInput = snap?.artifacts?.['chapter_brief_input'] as
+            | { episodeId?: string; brief?: ChapterBrief }
+            | undefined;
+          const episodeId = briefInput?.episodeId ?? '';
+          const chapterBrief = briefInput?.brief;
+          const isLegacyVerdictPause =
+            snap.status === 'paused' &&
+            snap.escalatePause !== true &&
+            snap.currentNodeId === 'route-agent' &&
+            Object.prototype.hasOwnProperty.call(snap.artifacts ?? {}, 'chapter_accept');
+          if (isLegacyVerdictPause) {
+            runtime.clearChainSnapshot(sessionId);
+            getLogger().info(
+              { projectPath, sessionId, action, currentNodeId: snap.currentNodeId },
+              'closure:resume-chapter-chain: legacy verdict pause → snapshot discarded + rerun prompt（旧停点废弃拦截）',
+            );
+            // 链卡僵尸态防线（mirror abort 分支哨兵）：paused 链被清 → 补 aborted 终态帧。
+            makeChainEventSender(
+              getWin,
+              sessionId,
+              projectPath,
+            )?.({
+              type: 'chain-node-done',
+              data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
+            });
+            return {
+              status: 'error',
+              errors: [
+                '该暂停链停在旧 verdict 停点（链流程重排后已退役）——快照已废弃，请重新发起写章（write_chapter / run-chapter-chain）生成新链。',
+              ],
+            };
           }
 
-          // dogfood R2 #93（P0-2，2026-08-28）：resume 终态 chapter_accept 落盘语义按会话档位分派——
-          // auto 档（dogfood stub 会话 / auto-trust 采信）→ 'direct' 直落（既有行为）；suggest/readonly
-          // （leader 会话）→ 'review' 不直落，envelope 留 summary 返 UI 进 pendingPatch 人审（mirror
-          // write_chapter metadata field_patch 路径）。修复：resume 车道跑在 leader 工具调用生命周期外，
-          // envelope 此前无事件通道通往审核面（accept_as_truth + persisted:false 宿命，章节永不落盘）。
-          // autoTrustAccept 蕴含 auto-trust 档（escalateMode 只在 auto 档产生）→ 归 direct。
-          // check 补：dogfood stub 会话（run 入口建的 chapter-chain-dogfood parent）恒 direct——stub 车道
-          // 无 leader 也无审核面板消费面（链卡 resume 钮 CR-T1-048 只处理 error/busy，不消费 envelope），
-          // review 档返 envelope 无人接 = #93 症状①换道复发（章节永不落盘）。默认 autonomy=auto 已 direct；
-          // 此补覆盖手输 autonomy='suggest'/'readonly' 建的 stub（链卡 resume 走得到）。
-          const isStubChainSession = session?.agentName === 'chapter-chain-dogfood';
-          const persistMode: 'direct' | 'review' =
-            session?.permissionMode === 'auto' || autoTrustAccept || isStubChainSession || isFinalAccept ? 'direct' : 'review';
-          // #107 R1.1：autoCreate 上下文 mirror run 入口（doc 数据 + episodeId/chapterId + 闭包 runId）。
-          // persistMode 兼作模式门（direct 建全文 / review 建骨架——同档位语义一源两用）。
-          // W2：F1a 已落（finalAcceptLanded）→ post-persist 跳过（防 acceptChapterCandidate 双写 +
-          // StoryDecision 双登记），chapterPersisted=true 告知 UI；F1a 未落（失败/未注册章）照常走。
-          if (finalAcceptLanded) {
-            summary.chapterPersisted = true;
-          } else {
-            await persistChapterAcceptIfNeeded(projectPath, summary, acceptSkipReason, 'closure:resume-chapter-chain', autoTrustAccept, persistMode, {
+          // loadProject（onAccept 闭包需 episode_outlines + novel.chapters 做 chapterId 映射；directChapterId 优先）。
+          let doc: Record<string, unknown> | null = null;
+          try {
+            const { loadProject } = await import('../sync');
+            doc = loadProject(projectPath) as Record<string, unknown> | null;
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            getLogger().error(
+              { err: msg, projectPath },
+              'closure:resume-chapter-chain: loadProject threw',
+            );
+            return { status: 'error', errors: [`loadProject failed: ${msg}`] };
+          }
+          if (!doc) {
+            return {
+              status: 'error',
+              errors: [`project.yaml at ${projectPath} could not be loaded (corrupt or missing)`],
+            };
+          }
+
+          const episodeOutlines = (doc as { episode_outlines?: ResolvableEpisode[] })
+            .episode_outlines;
+          const novelChapters = (doc as { novel?: { chapters?: ResolvableChapter[] } }).novel
+            ?.chapters;
+          const projectPostWriteDepth = extractProjectPostWriteDepth(doc.creative_preferences);
+          // CR-4.1-08 + #107 R1.1c mirror run 入口：skipReason / no-chapter runId 闭包捕获。
+          let acceptSkipReason: ChapterAcceptSkipReason | undefined;
+          let acceptSkipRunId: string | undefined;
+          const onAccept = (
+            snapshot: { runId: string; artifacts: Record<string, unknown> },
+            ctx: { nowISO: string },
+          ): ChapterAcceptResult => {
+            const result = buildChapterAccept(snapshot, {
+              nowISO: ctx.nowISO,
               episodeId,
               ...(episodeOutlines ? { episodeOutlines } : {}),
               ...(novelChapters ? { novelChapters } : {}),
               ...(chapterId ? { directChapterId: chapterId } : {}),
-              ...(acceptSkipRunId !== undefined ? { runId: acceptSkipRunId } : {}),
             });
-          }
+            if ('skipReason' in result) {
+              acceptSkipReason = result.skipReason;
+              if (result.skipReason === 'no-chapter') acceptSkipRunId = snapshot.runId;
+            }
+            return result;
+          };
 
-          // Story 2.2 WP-E（CR-08-16-201）：resume 终态 story-sync 反哺消费（详 applyStorySyncOnResume
-          // 块注释——缺省档链段必 pause，终态提取只经此回到落盘点）。mutates summary（storySyncReview /
-          // storySyncLanded 供 UI 路由），失败 graceful 不 fail resume。
-          await applyStorySyncOnResume({
-            summary,
-            projectPath,
-            sessionId,
-            permissionMode: session?.permissionMode ?? 'suggest',
-            chapterId,
-            autoTrustAccepted: autoTrustAccept,
-          });
+          // mode 从 sessionId 会话 permissionMode 推（中途切模式反映到续跑 checkpoint 密度）。session 不在内存
+          // （异常 / stub 已逐出）→ 兜底 'suggest'。redo：nodeId 固定 draft-writer-agent（最常见用例，design §3.4
+          // 最小实现；feedback optional）。
+          const session = runtime.getSession(sessionId, projectPath);
+          const mode = deriveCheckpointPolicy(session?.permissionMode ?? 'suggest');
+          // Consume the exact native pause before either F1a effects or model continuation.
+          // Display metadata and a cached RunSnapshot are not a resume grant.
+          await runtime.claimChapterSnapshotForResume(sessionId, projectPath, expectedRunId);
 
-          getLogger().info(
-            {
-              projectPath,
+          // W2 终稿 accept 的 F1a 立即落正文（人审成果先于 E 段持久；失败 graceful 降级 post-persist）。
+          const isFinalStagePause =
+            snap.escalatePause !== true &&
+            (snap.currentNodeId === 'route-agent' || snap.currentNodeId === 'route-decide');
+          const isFinalAccept = action === 'accept' || (action === 'continue' && isFinalStagePause);
+          let finalAcceptLanded = false;
+          let finalAcceptArtifact: ChapterAcceptArtifact | undefined;
+          let finalAcceptLandedChapterId: string | undefined;
+          const retryDerived =
+            action === 'continue' &&
+            !isFinalStagePause &&
+            (snap.completedNodes.includes('route-agent') ||
+              snap.completedNodes.includes('route-decide')) &&
+            !!snap.artifacts.native_manual_pre_extraction_landing;
+          if (retryDerived) {
+            const candidate = snap.artifacts.chapter_accept as ChapterAcceptArtifact | undefined;
+            const earlier = snap.artifacts.native_manual_pre_extraction_landing as {
+              candidate?: unknown;
+            };
+            if (
+              !candidate ||
+              nativeSourceHash(earlier.candidate) !== nativeSourceHash(candidate) ||
+              editedDraft !== undefined
+            )
+              throw new Error('native-chapter-derived-candidate-mismatch');
+            const createPlan = snap.artifacts.chapter_creation_plan;
+            const landed = await runtime.runChapterAuthorAction<
+              import('@closure/desktop-agent').ToolResult
+            >(
               sessionId,
-              action,
-              status: summary.status,
-              routeDecision: summary.routeDecision?.decision,
-              // #93 P0-2：落盘诊断三元组——envelope 在不在（chapter_accept）、落没落（chapterPersisted）、
-              // 为何没落（acceptSkipReason——no-draft/no-chapter/no-nowiso，此前日志不暴露致 persisted:false 无从归因）。
-              envelope: !!summary.chapter_accept,
-              persisted: summary.chapterPersisted === true,
-              acceptSkipReason: acceptSkipReason ?? null,
-              sessionMode: session?.permissionMode ?? 'suggest(fallback)',
-              autoTrustAccept,
-            },
-            'closure:resume-chapter-chain: action completed',
-          );
-
-          // dogfood R2 #93 追加拍板（2026-08-28）：链完成事件回注 leader——续链跑在 leader 工具调用
-          // 生命周期外（write_chapter 暂停时工具早已返回、leader runLoop 已终结），leader 无从知晓
-          // 完成事实。completed 终态时把结构化事实回注 leader 会话并触发一轮汇报（leader 用自己的
-          // 话向作者总结本章；守卫矩阵详 agent 侧 notifyLeaderChainCompleted）。fire-and-forget：
-          // 失败只记日志，绝不影响既有完成路径（resume summary 照常返 UI——toast/审核卡通道与本
-          // 回注双通道并存）。stub 会话（run 入口建的 chapter-chain-dogfood parent）无 leader 对话
-          // 消费面——跳过。runId 取 chapter_accept / storySync 的稳定 run 标识（都缺则本次唯一——
-          // 幂等守卫降级为仅防同 summary 双发，resume 流程本无同 run 二次完成路径）。
-          if (summary.status === 'completed' && session && session.agentName !== 'chapter-chain-dogfood') {
-            const notifyLeader = (
-              runtime as {
-                notifyLeaderChainCompleted?: (sessionId: string, payload: ChainCompletedEventPayload) => Promise<boolean>;
-              }
-            ).notifyLeaderChainCompleted;
-            if (typeof notifyLeader === 'function') {
-              const resolvedChapterId = chapterId ?? summary.chapter_accept?.chapterId;
-              const notifyPayload: ChainCompletedEventPayload = {
-                runId: summary.chapter_accept?.runId ?? summary.storySync?.runId ?? randomUUID(),
-                ...(summary.draftTitle !== undefined ? { chapterTitle: summary.draftTitle } : {}),
-                ...(resolvedChapterId !== undefined ? { chapterId: resolvedChapterId } : {}),
-                ...(summary.draftWordCount !== undefined ? { wordCount: summary.draftWordCount } : {}),
-                ...(summary.routeDecision
-                  ? { routeDecision: summary.routeDecision.decision, routeReason: summary.routeDecision.reason }
+              {
+                chapterId: candidate.chapterId,
+                runId: candidate.runId,
+                candidate: candidate.candidate,
+                ...(candidate.storyDecisions?.length
+                  ? { storyDecisions: candidate.storyDecisions }
                   : {}),
-                ...(summary.reviewVerdict !== undefined ? { reviewVerdict: summary.reviewVerdict } : {}),
-                ...(summary.chapterPersisted === true ? { chapterPersisted: true } : {}),
-                ...(summary.chapter_accept && summary.chapterPersisted !== true ? { acceptPendingReview: true } : {}),
-                ...(acceptSkipReason !== undefined ? { acceptSkipReason } : {}),
-                ...(summary.storySync?.patches ? { storySyncPatchCount: summary.storySync.patches.length } : {}),
-                ...(summary.storySyncLanded ? { storySyncLandedFields: summary.storySyncLanded.fields } : {}),
-                // W2 完成事实扩展：提取统计（弧节拍数）+ E 段失败章标（leader 汇报如实转达重提取指路）。
-                ...((summary.arcEmergenceBeats ?? []).length > 0 ? { arcBeatCount: summary.arcEmergenceBeats!.length } : {}),
-                ...(summary.derivationStale === true ? { derivationStale: true } : {}),
-                // CR-14：环未收敛接线——渲染分支+单测在位（renderChainCompletedEventMessage /
-                // leader-chain-completed-notify.test）但 payload 从未携带（只加了 arcBeatCount /
-                // derivationStale）。机械信号 = completed 终态 errors 含**自审环** cap 耗尽标记
-                // （escalate-pause 时已入 errors，人/裁决采信 resume 到 completed 携带至今——按
-                // 保守采信语义标「环未收敛」上报）。终弃（chapterAbandoned）无 payload 字段：终弃
-                // 是 write_chapter 入口层处置（清快照 + 非 completed 终态），leader 侧经工具结果行
-                // 同步上报，完成事件车道结构性不可达——payload 契约不设该字段（删不留标记）。
-                ...(
-                  summary.status === 'completed' &&
-                  (summary.errors ?? []).some(isAuditLoopCapErrorIpc)
-                    ? { loopUnconverged: true as const }
-                    : {}
-                ),
-                ...(summary.errors.length > 0 ? { errors: summary.errors } : {}),
-              };
-              // API 契约不抛；Promise.resolve 包一层防形态漂移（旧 runtime/mock 返非 Promise 时
-              // 同步 TypeError 会误伤完成路径），.catch 防 unhandled rejection——handler 不等报告轮；
-              // 失败只 warn（resume 已完成——toast/审核卡通道不受影响，报告轮丢失可归因）。
-              void Promise.resolve(notifyLeader.call(runtime, sessionId, notifyPayload)).catch((notifyErr) => {
-                getLogger().warn(
-                  {
-                    err: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
-                    sessionId,
-                    runId: notifyPayload.runId,
-                  },
-                  'closure:resume-chapter-chain: leader chain-completed notify failed (resume already completed — toast/review channel unaffected)',
-                );
+                ...(createPlan ? { createPlan, episodeId } : {}),
+              },
+              async () => {
+                throw new Error('native-chapter-derived-body-replay-unavailable');
+              },
+              'ordinary-land',
+            );
+            if (
+              landed.metadata?.type !== 'workbench-chapter-landed' ||
+              landed.metadata.applied !== true
+            )
+              throw new Error('native-chapter-derived-body-receipt-required');
+            finalAcceptLanded = true;
+            finalAcceptArtifact = candidate;
+            finalAcceptLandedChapterId = candidate.chapterId;
+          }
+          if (isFinalAccept) {
+            const acceptSnap = editedDraft
+              ? { runId: snap.runId, artifacts: applyEditedDraft(snap.artifacts, editedDraft) }
+              : { runId: snap.runId, artifacts: snap.artifacts };
+            const nowISO = new Date().toISOString();
+            let acceptResult = onAccept(acceptSnap, { nowISO });
+            const createPlan = planAutoCreateChapter({
+              episodeId,
+              ...(episodeOutlines ? { episodeOutlines } : {}),
+              ...(novelChapters ? { novelChapters } : {}),
+              ...(chapterId ? { directChapterId: chapterId } : {}),
+            });
+            if (
+              'skipReason' in acceptResult &&
+              acceptResult.skipReason === 'no-chapter' &&
+              createPlan
+            ) {
+              acceptResult = buildChapterAccept(acceptSnap, {
+                nowISO,
+                episodeId,
+                directChapterId: createPlan.stem,
+                ...(episodeOutlines ? { episodeOutlines } : {}),
+                ...(novelChapters ? { novelChapters } : {}),
               });
-            } else {
-              getLogger().info(
-                { sessionId },
-                'closure:resume-chapter-chain: notifyLeaderChainCompleted unavailable (old runtime) → skip leader report',
-              );
+              if ('chapterId' in acceptResult)
+                acceptResult = {
+                  ...acceptResult,
+                  candidate: {
+                    ...acceptResult.candidate,
+                    content: autoCreatedChapterFileContent(
+                      createPlan,
+                      acceptResult.candidate.content,
+                    ),
+                  },
+                };
+            }
+            if ('chapterId' in acceptResult) {
+              try {
+                await acceptNativeChapterCandidate(
+                  projectPath,
+                  sessionId,
+                  acceptResult,
+                  createPlan ?? undefined,
+                );
+                finalAcceptLanded = true;
+                finalAcceptArtifact = acceptResult;
+                finalAcceptLandedChapterId = acceptResult.chapterId;
+                getLogger().info(
+                  {
+                    projectPath,
+                    sessionId,
+                    chapterId: acceptResult.chapterId,
+                    hasEditedDraft: editedDraft !== undefined,
+                  },
+                  'closure:resume-chapter-chain: final accept F1a 立即落正文（人审成果先于 E 段持久）',
+                );
+              } catch (f1aErr) {
+                // graceful：F1a 失败（章注册竞态 / 落盘异常）→ 跳过，post-persist 兜底（review 语义降级可接受）。
+                const msg = f1aErr instanceof Error ? f1aErr.message : String(f1aErr);
+                getLogger().warn(
+                  { err: msg, projectPath, sessionId },
+                  'closure:resume-chapter-chain: final accept F1a landing failed → fall through to post-persist',
+                );
+              }
             }
           }
-          return summary;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          getLogger().error({ err: msg, projectPath, sessionId, action }, 'closure:resume-chapter-chain: failed');
-          // dogfood T1 check：硬 throw 路径补发 error 哨兵（同 run 入口——resume 车道无
-          // done 事件兜底，run 态/链卡不得永久挂 running）。
-          emitChainEvent?.({ type: 'chain-node-done', data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'error' } });
-          return { status: 'error', errors: [`chapter chain resume failed: ${msg}`] };
-        }
 
-      } finally {
-        resumeGate.release();
-      }
+          // Redo target dispatch by pauseKind (compact 8-step & legacy 23-step compatible).
+          const isCompactSnap =
+            snap.currentNodeId === 'brief-plan' ||
+            snap.currentNodeId === 'draft-write' ||
+            snap.currentNodeId === 'revision-guard' ||
+            snap.currentNodeId === 'route-decide' ||
+            snap.completedNodes.includes('brief-plan');
+          const isPlanLoopPause =
+            snap.currentNodeId === 'brief-reviewer-node' || snap.currentNodeId === 'brief-plan';
+          const redoNodeId = guardOverride
+            ? isCompactSnap
+              ? 'revision-guard'
+              : 'revision-guard-agent'
+            : isPlanLoopPause
+              ? isCompactSnap
+                ? 'brief-plan'
+                : 'brief-compiler-node'
+              : isCompactSnap
+                ? 'draft-write'
+                : 'draft-writer-agent';
+          const resumeRedoFrom = action === 'redo' && !guardOverride ? redoNodeId : undefined;
+          const redoOpts =
+            action === 'redo'
+              ? {
+                  redo: {
+                    nodeId: redoNodeId,
+                    ...(feedback ? { feedback } : {}),
+                    ...(revisionIntent ? { revisionIntent } : {}),
+                    ...(guardOverride ? { guardOverride } : {}),
+                  },
+                }
+              : {};
+
+          // dogfood T1 Stage 6：resume/redo 重跑同样流链事件（sessionId = 原 parent 会话——seq 计数
+          // 跨 run 递增，redo 重跑的 delta 不与旧流混淆）。声明在 try 外——catch 也要发 error 哨兵
+          //（硬 throw 路径链卡/run 态不得永久挂 running）。
+          const emitChainEvent = makeChainEventSender(getWin, sessionId, projectPath);
+          try {
+            // Story 2.2 WP-E（CR-08-16-201）：显式 ipc 类型——runtime 返 agent RunSnapshotSummary（结构
+            // 兼容），下方 applyStorySyncOnResume 要挂 storySyncReview/storySyncLanded（ipc type 字段）。
+            const chainProj = (() => {
+              try {
+                return getProject(path.resolve(projectPath));
+              } catch {
+                return undefined;
+              }
+            })();
+            const chainRerankIdentity = chainProj?.projectId
+              ? {
+                  projectId: chainProj.projectId,
+                  requestId: `chain-resume:${sessionId}:${expectedRunId ?? chapterId}`,
+                  logicalQueryId: `reader-audit:${chapterId}`,
+                  priority: 'background' as const,
+                  signal: resumeAbortController.signal,
+                }
+              : undefined;
+            let summary: RunChapterChainSummary = await runWithModelRetryObserver(
+              {
+                scope: 'chapter-chain',
+                targetId: sessionId,
+                onRetry: (retry) => emitChainEvent?.({ type: 'model_retry', data: retry }),
+              },
+              () =>
+                withRetrievalQuerySession(
+                  () =>
+                    runtime.runChapterChain(
+                      sessionId,
+                      {},
+                      {
+                        abort: resumeAbortController.signal,
+                        nativeOperation: {
+                          basis: snap.artifacts[
+                            'native_chapter_source_basis'
+                          ] as import('@closure/shared-contracts').PiNativeChapterSourceBasis,
+                        },
+                        ...(retryDerived ? { retryDerived: true as const } : {}),
+                        requirement: episodeId,
+                        // W2：final accept 携 editedDraft（resume 读回 applyEditedDraft 覆写 → E 段对改后正文提取）。
+                        // CR-2c：resumeRedoFrom（redo 按 pauseKind 分派的目标——plan pause 回 A1 / audit pause 回
+                        // draft-writer；簇 1 workflow 消费 redo 边界移除）。
+                        resume: {
+                          fromSnapshot: true,
+                          ...(editedDraft !== undefined ? { editedDraft } : {}),
+                          ...(resumeRedoFrom !== undefined ? { redoFrom: resumeRedoFrom } : {}),
+                        },
+                        ...(retryDerived ? {} : { onAccept }),
+                        mode,
+                        ...(projectPostWriteDepth ? { projectPostWriteDepth } : {}),
+                        ...redoOpts,
+                        ...(emitChainEvent ? { emitChainEvent } : {}),
+                      },
+                    ),
+                  chainRerankIdentity,
+                ),
+            );
+
+            // Story 4.3 Step 6（design §3.8）：escalate mode-gating（两入口一致，mirror write_chapter agent +
+            // run-chapter-chain）。resume 续跑后若 route=escalate_user，按 mode.escalateMode 分派。
+            // auto-trust accept → 复用 4.6 accept 路径真落盘；revise → redo 重跑；parse 失败 → degrade（不假 pass）。
+            let autoTrustAccept = false;
+            if (summary.routeDecision?.decision === 'escalate_user') {
+              const result = await handleEscalateAutoTrust(
+                runtime,
+                sessionId,
+                summary,
+                mode,
+                episodeId,
+                chapterBrief,
+                onAccept,
+                'closure:resume-chapter-chain',
+                emitChainEvent,
+                projectPostWriteDepth,
+              );
+              summary = result.summary;
+              autoTrustAccept = result.autoTrustAction === 'accept';
+            }
+
+            // Resume 终态落盘语义：execution/auto 对等直落（WS-2 五态权限契约），suggest/readonly 进审核面。
+            const isStubChainSession = session?.agentName === 'chapter-chain-dogfood';
+            const persistMode: 'direct' | 'review' =
+              (session?.permissionMode !== undefined &&
+                isAuthorizedDirectWriteMode(session.permissionMode)) ||
+              autoTrustAccept ||
+              isStubChainSession ||
+              isFinalAccept
+                ? 'direct'
+                : 'review';
+            if (finalAcceptLanded) {
+              summary.chapterPersisted = true;
+              await persistCandidateTitlesForChapter(
+                projectPath,
+                summary.chapter_accept?.chapterId ?? chapterId,
+                (summary as { candidateTitles?: string[] }).candidateTitles,
+              );
+            } else {
+              await persistChapterAcceptIfNeeded(
+                projectPath,
+                summary,
+                acceptSkipReason,
+                'closure:resume-chapter-chain',
+                autoTrustAccept,
+                persistMode,
+                {
+                  sessionId,
+                  episodeId,
+                  ...(episodeOutlines ? { episodeOutlines } : {}),
+                  ...(novelChapters ? { novelChapters } : {}),
+                  ...(chapterId ? { directChapterId: chapterId } : {}),
+                  ...(acceptSkipRunId !== undefined ? { runId: acceptSkipRunId } : {}),
+                },
+              );
+            }
+
+            // Story 2.2 WP-E（CR-08-16-201）：resume 终态 story-sync 反哺消费（详 applyStorySyncOnResume
+            // 块注释——缺省档链段必 pause，终态提取只经此回到落盘点）。mutates summary（storySyncReview /
+            // storySyncLanded 供 UI 路由），失败 graceful 不 fail resume。
+            await applyStorySyncOnResume({
+              summary,
+              projectPath,
+              sessionId,
+              permissionMode: session?.permissionMode ?? 'suggest',
+              chapterId,
+              autoTrustAccepted: autoTrustAccept,
+            });
+
+            getLogger().info(
+              {
+                projectPath,
+                sessionId,
+                action,
+                status: summary.status,
+                routeDecision: summary.routeDecision?.decision,
+                // #93 P0-2：落盘诊断三元组——envelope 在不在（chapter_accept）、落没落（chapterPersisted）、
+                // 为何没落（acceptSkipReason——no-draft/no-chapter/no-nowiso，此前日志不暴露致 persisted:false 无从归因）。
+                envelope: !!summary.chapter_accept,
+                persisted: summary.chapterPersisted === true,
+                acceptSkipReason: acceptSkipReason ?? null,
+                sessionMode: session?.permissionMode ?? 'suggest(fallback)',
+                autoTrustAccept,
+              },
+              'closure:resume-chapter-chain: action completed',
+            );
+
+            // Notify leader session after resume completes (best-effort; skips stub sessions).
+            if (
+              summary.status === 'completed' &&
+              session &&
+              session.agentName !== 'chapter-chain-dogfood'
+            ) {
+              const notifyLeader = (
+                runtime as {
+                  notifyLeaderChainCompleted?: (
+                    sessionId: string,
+                    payload: ChainCompletedEventPayload,
+                  ) => Promise<boolean>;
+                }
+              ).notifyLeaderChainCompleted;
+              if (typeof notifyLeader === 'function') {
+                const resolvedChapterId = chapterId ?? summary.chapter_accept?.chapterId;
+                const notifyPayload: ChainCompletedEventPayload = {
+                  runId: summary.chapter_accept?.runId ?? summary.storySync?.runId ?? randomUUID(),
+                  ...(projectPath ? { projectPath } : {}),
+                  ...(summary.draftTitle !== undefined ? { chapterTitle: summary.draftTitle } : {}),
+                  ...(resolvedChapterId !== undefined ? { chapterId: resolvedChapterId } : {}),
+                  ...(summary.draftWordCount !== undefined
+                    ? { wordCount: summary.draftWordCount }
+                    : {}),
+                  ...(summary.routeDecision
+                    ? {
+                        routeDecision: summary.routeDecision.decision,
+                        routeReason: summary.routeDecision.reason,
+                      }
+                    : {}),
+                  ...(summary.reviewVerdict !== undefined
+                    ? { reviewVerdict: summary.reviewVerdict }
+                    : {}),
+                  ...(summary.chapterPersisted === true ? { chapterPersisted: true } : {}),
+                  ...(summary.chapter_accept && summary.chapterPersisted !== true
+                    ? { acceptPendingReview: true }
+                    : {}),
+                  ...(acceptSkipReason !== undefined ? { acceptSkipReason } : {}),
+                  ...(summary.storySync?.patches
+                    ? { storySyncPatchCount: summary.storySync.patches.length }
+                    : {}),
+                  ...(summary.storySyncLanded
+                    ? { storySyncLandedFields: summary.storySyncLanded.fields }
+                    : {}),
+                  ...((summary.arcEmergenceBeats ?? []).length > 0
+                    ? { arcBeatCount: summary.arcEmergenceBeats!.length }
+                    : {}),
+                  ...(summary.derivationStale === true ? { derivationStale: true } : {}),
+                  ...(summary.status === 'completed' &&
+                  (summary.errors ?? []).some(isAuditLoopCapErrorIpc)
+                    ? { loopUnconverged: true as const }
+                    : {}),
+                  ...(summary.errors.length > 0 ? { errors: summary.errors } : {}),
+                };
+                await Promise.resolve(notifyLeader.call(runtime, sessionId, notifyPayload)).catch(
+                  (notifyErr) => {
+                    getLogger().warn(
+                      {
+                        err: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+                        sessionId,
+                        runId: notifyPayload.runId,
+                      },
+                      'closure:resume-chapter-chain: leader chain-completed notify failed (resume already completed — toast/review channel unaffected)',
+                    );
+                  },
+                );
+              } else {
+                getLogger().info(
+                  { sessionId },
+                  'closure:resume-chapter-chain: notifyLeaderChainCompleted unavailable (old runtime) → skip leader report',
+                );
+              }
+            }
+            const rid = expectedRunId ?? runtime.getChainSnapshot(sessionId)?.runId;
+            const ro = { resume: true, persisted: finalAcceptLanded };
+            if (!resumeAbortController.signal.aborted && summary.status === 'error') {
+              const errMsg = summary.errors.filter(Boolean).join('；') || '写章链续跑失败';
+              emitChainFail(projectPath, sessionId, errMsg, rid, ro);
+            }
+            return summary;
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            getLogger().error(
+              { err: msg, projectPath, sessionId, action },
+              'closure:resume-chapter-chain: failed',
+            );
+            const rid = expectedRunId ?? runtime.getChainSnapshot(sessionId)?.runId;
+            if (!resumeAbortController.signal.aborted)
+              emitChainFail(projectPath, sessionId, msg, rid, {
+                resume: true,
+                persisted: finalAcceptLanded,
+              });
+            emitChainEvent?.({
+              type: 'chain-node-done',
+              data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'error' },
+            });
+            if (finalAcceptLanded) {
+              const persistedErr: RunChapterChainSummary & { chapterId?: string } = {
+                status: 'error',
+                errors: [`chapter chain resume failed: ${msg}`],
+                chapterPersisted: true,
+                derivationStale: true,
+                ...(finalAcceptArtifact ? { chapter_accept: finalAcceptArtifact } : {}),
+                ...(finalAcceptLandedChapterId ? { chapterId: finalAcceptLandedChapterId } : {}),
+              };
+              return persistedErr;
+            }
+            captureAbortedPartialSwipeBestEffort({
+              projectPath,
+              chapterId,
+              artifacts: runtime.getChainSnapshot(sessionId)?.artifacts,
+            });
+            return { status: 'error', errors: [`chapter chain resume failed: ${msg}`] };
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          getLogger().error(
+            { err: message, projectPath, sessionId, action },
+            'closure:resume-chapter-chain: admission refused',
+          );
+          return { status: 'error', errors: [`chapter chain resume refused: ${message}`] };
+        } finally {
+          inFlightChainResumes.delete(resumeFlightKey);
+          runtime.releaseChapterSnapshotResume(sessionId);
+          resumeGate.release();
+          unregisterStreamAbortController(sessionId, resumeAbortController);
+        }
+      },
+    );
+  };
+  registeredResumeChapterChainHandler = handleResumeChapterChain;
+  registerGuardedIpc<[ResumeChapterChainInput], RunChapterChainSummary>(
+    'closure:resume-chapter-chain',
+    {
+      frame: 'main',
+      extractSandboxTarget: (input) => ({
+        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+      }),
+      handler: handleResumeChapterChain,
     },
   );
 
   // Story 7.1 Route 1：B trigger 选区指挥精修——编译改稿意图（design §1[2] / §4.2）。
   // UI 在 draft checkpoint pause 后用户选段 + 粗指令 → 本 IPC 派 revision-optimizer → 返 RevisionIntent
   // （用户确认关用）OR null（编译失败 graceful）。确认后 UI 调 resumeChapterChain(action=redo, revisionIntent)。
-  ipcMain.handle(
+  registerGuardedIpc<[CompileRevisionIntentInput], CompileRevisionIntentResult>(
     'closure:compile-revision-intent',
-    async (_, input: CompileRevisionIntentInput): Promise<CompileRevisionIntentResult> => {
-      const parsed = compileRevisionIntentInputSchema.safeParse(input);
-      if (!parsed.success) {
-        return {
-          intent: null,
-          error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-        };
-      }
-      const { projectPath } = parsed.data;
-      try {
-        assertSafePath(projectPath);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return { intent: null, error: `projectPath rejected: ${msg}` };
-      }
-      const runtime = getAgentRuntime();
-      const outcome = await dispatchRevisionOptimizerForIpc(runtime, parsed.data);
-      // dogfood R2 #90：error 文本按实际失败因分三类（此前「optimizer 不可用 / dispatch 失败 / parse 失败」
-      // 三因混一句，用户实碰后无法自诊）。UI 侧 intentCompileError 直显本字符串（i18n 模板透传，零 UI 改动）。
-      if (outcome.status === 'optimizer-unavailable') {
-        return { intent: null, error: '意图编译失败：revision-optimizer 不可用（运行时未接线或版本过旧），请重启应用或手改' };
-      }
-      if (outcome.status === 'dispatch-failed') {
-        // err.message 摘要（截 300 字防超长堆栈文本糊死提示行；全文已在 dispatch warn 日志）。
-        const brief = outcome.message.length > 300 ? `${outcome.message.slice(0, 300)}…` : outcome.message;
-        return { intent: null, error: `意图编译失败：优化器派发失败（${brief}），请重试或手改` };
-      }
-      if (outcome.status === 'parse-failed') {
-        return {
-          intent: null,
-          error: `意图编译失败：优化器输出不符合 RevisionIntent 结构（原文 ${outcome.contentLength} 字已截断记入主进程日志，可查日志归因），请重述或手改`,
-        };
-      }
-      return { intent: outcome.intent };
+    {
+      frame: 'main',
+      extractSandboxTarget: (input) => ({
+        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+      }),
+      handler: async (
+        event,
+        input: CompileRevisionIntentInput,
+      ): Promise<CompileRevisionIntentResult> => {
+        assertNotShowcaseSandboxBilling({
+          projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+          event,
+        });
+        const parsed = compileRevisionIntentInputSchema.safeParse(input);
+        if (!parsed.success) {
+          return {
+            intent: null,
+            error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+          };
+        }
+        const { projectPath } = parsed.data;
+        assertSenderBoundToProject(event, {
+          projectDir: projectPath,
+          channel: 'closure:compile-revision-intent',
+        });
+        try {
+          assertWritableSafePath(projectPath);
+        } catch (err) {
+          if (isShowcaseSandboxReadonlyError(err)) throw err;
+          const msg = err instanceof Error ? err.message : String(err);
+          return { intent: null, error: `projectPath rejected: ${msg}` };
+        }
+        const runtime = getAgentRuntime();
+        const outcome = await dispatchRevisionOptimizerForIpc(runtime, parsed.data);
+        // dogfood R2 #90：error 文本按实际失败因分三类（此前「optimizer 不可用 / dispatch 失败 / parse 失败」
+        // 三因混一句，用户实碰后无法自诊）。UI 侧 intentCompileError 直显本字符串（i18n 模板透传，零 UI 改动）。
+        if (outcome.status === 'optimizer-unavailable') {
+          return {
+            intent: null,
+            error:
+              '意图编译失败：revision-optimizer 不可用（运行时未接线或版本过旧），请重启应用或手改',
+          };
+        }
+        if (outcome.status === 'dispatch-failed') {
+          // err.message 摘要（截 300 字防超长堆栈文本糊死提示行；全文已在 dispatch warn 日志）。
+          const brief =
+            outcome.message.length > 300 ? `${outcome.message.slice(0, 300)}…` : outcome.message;
+          return { intent: null, error: `意图编译失败：优化器派发失败（${brief}），请重试或手改` };
+        }
+        if (outcome.status === 'parse-failed') {
+          return {
+            intent: null,
+            error: `意图编译失败：优化器输出不符合 RevisionIntent 结构（原文 ${outcome.contentLength} 字已截断记入主进程日志，可查日志归因），请重述或手改`,
+          };
+        }
+        return { intent: outcome.intent };
+      },
     },
   );
 
-  // ── 链流程重排 W4（R6 / design §5）：closure:re-extract-chapter（链外重提取）──
-  //
-  // 落盘后手改正文的衍生状态修复通道（覆盖：accept 落盘→编辑器改 md 全档位 / auto 档直落盘后手改 /
-  // E 段失败 derivationStale 章标）。流程：盘上读该章正文（剥 frontmatter）→ runtime.reExtractChapter
-  // standalone 跑 E 段（E1-E9，world×5→merge→emotion→promise→arc→summary→storytime→mention→story-sync）
-  // → 幂等写（W0-2：slice.id 替换 / 自然键 upsert / per-episode 全量替换）。
-  //
-  // - **story-sync 反哺档位分流**（plan-review L5）：重提取再产 patches 走 autonomy 档位——auto 直落 /
-  //   suggest+readonly envelope PatchReview 人审（stageStorySyncFeedback 单源，与 resume 终态消费零漂移）。
-  //   重提取无自然 leader 会话可读 permissionMode → autonomy 入参缺省 'suggest'（保守——补丁默认人审）。
-  // - D4 同项目单 run 闸（唯一租约 id，CR-T1-020 同款）——重提取与链 run/resume 互斥（衍生状态写并发
-  //   会交错覆盖）。
-  // - 失败 graceful：章不存在/正文空/映射失败 → runtime 返 {ok:false, reason}（明确报错非静默）；
-  //   handler 外围 catch → reason 透传。
-  // - stub parent session（mirror run 入口）——reExtractChapter 经会话解析 projectPath；session 不入
-  //   leader 对话消费面（不回注 notifyLeaderChainCompleted——重提取是维护动作非章完成事件）。
-  ipcMain.handle(
-    'closure:re-extract-chapter',
-    async (_, input): Promise<ReExtractChapterResult> => {
+  // ── 链流程重排 W4（R6）：closure:re-extract-chapter（链外重提取，D4 同项目单 run 闸）──
+  registerGuardedIpc<[unknown], ReExtractChapterResult>('closure:re-extract-chapter', {
+    frame: 'main',
+    extractSandboxTarget: (input) => ({
+      projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+    }),
+    handler: async (event, input): Promise<ReExtractChapterResult> => {
+      assertNotShowcaseSandboxBilling({
+        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
+        event,
+      });
       const parsed = reExtractChapterInputSchema.safeParse(input);
       if (!parsed.success) {
         return {
@@ -1631,160 +2881,783 @@ export function registerClosureChainIpc(getWin?: () => BrowserWindow | null) {
         };
       }
       const { projectPath, chapterId, autonomy } = parsed.data;
+      assertSenderBoundToProject(event, {
+        projectDir: projectPath,
+        channel: 'closure:re-extract-chapter',
+      });
 
-      // CR-10 mirror：路径守卫。
+      // CR-10 mirror：路径守卫（写级 + 00000 示范书拒绝）。
       try {
-        assertSafePath(projectPath);
+        assertWritableSafePath(projectPath);
       } catch (err) {
+        if (isShowcaseSandboxReadonlyError(err)) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         return { ok: false, reason: `projectPath rejected: ${msg}`, chapterId };
       }
 
       // D4 同项目单 run 闸（唯一租约 id——与 run 入口同款，防并发衍生状态写交错）。
-      const reExtractLeaseId = `${CHAIN_RUN_LEASE_ID}:${randomUUID()}`;
-      const runGate = acquireProjectRun(projectPath, reExtractLeaseId);
-      if (!runGate.ok) {
-        getLogger().info(
-          { projectPath, chapterId, heldBy: runGate.held.sessionId },
-          'closure:re-extract-chapter rejected: another run active in this project',
-        );
-        return {
-          ok: false,
-          reason: `project_run_active|heldBy=${runGate.held.sessionId}|project=${runGate.held.projectPath}`,
-          chapterId,
-        };
-      }
-      try {
-        const runtime = getAgentRuntime();
-        // CR-19①（09-13 CR 修复批）：IPC 建 AbortController → abort signal 透传（workflow
-        // reExtractChapter 签名已收 options.abort——signal 穿透 runChain 的 7+ LLM 调用与 world 写，
-        // 持租约期间可取消；abort 后 reExtractChapter 返 {ok:false, reason:'已中断（abort）'}）。
-        // controller 生命周期 = 本 invoke（finally 随租约一起释放）；注册进 streamAbortControllers
-        // 后用户 agent:abort-run 即为取消触发面（stub 会话 id 既是 abort-run 入参也是注册键）。
-        const abortController = new AbortController();
-        // stub parent（mirror run 入口 chapter-chain-dogfood 形态；mode 只为 createSession 签名完整，
-        // story-sync 分流用 autonomy 显式传 stageStorySyncFeedback）。
-        const parent = runtime.createSession({
-          agentName: 'chapter-reextract',
-          projectPath,
-          mode: autonomy,
-        });
-        // CR-19①取消触发面：controller 注册进 agent:abort-run 的 streamAbortControllers——用户对该
-        // 会话 abort 即取消重提取（agentIpc 导出注册/注销，与 LLM 流 controller 同一取消面）。
-        registerStreamAbortController(parent.id, abortController);
-        try {
-          const result = await runtime.reExtractChapter(parent.id, { chapterId, abort: abortController.signal });
-
-          // story-sync 档位分流（L5）：重提取再产 patches → autonomy 路由挂载（auto landed / 其余 review）。
-          if (result.ok && result.storySync && result.storySync.patches.length > 0) {
-            const staged = await stageStorySyncFeedback({
-              patches: result.storySync.patches,
-              runId: result.storySync.runId,
-              chapterId: result.chapterId ?? chapterId,
-              projectPath,
-              sessionId: parent.id,
-              permissionMode: autonomy,
-            });
-            if (staged?.kind === 'landed') result.storySyncLanded = staged.landed;
-            if (staged?.kind === 'review') result.storySyncReview = staged.review;
-          }
-
-          getLogger().info(
-            { projectPath, chapterId, autonomy, ok: result.ok, reason: result.reason ?? null, stats: result.stats ?? null },
-            'closure:re-extract-chapter: completed',
-          );
-          return result;
-        } finally {
-          // CR-19①注销 + ②stub 会话 finally 删除——每次 invoke 新建（agentName 'chapter-reextract'），
-          // 不删则 session 注册表无界增长。stub 无对话消费面（不回注 leader），删无副作用；
-          // 防御式调用（旧 runtime/mock 缺方法不炸——mirror notifyLeaderChainCompleted typeof 先例）。
-          unregisterStreamAbortController(parent.id, abortController);
-          try {
-            if (typeof runtime.deleteSession === 'function') runtime.deleteSession(parent.id);
-          } catch (delErr) {
-            getLogger().warn(
-              { err: delErr instanceof Error ? delErr.message : String(delErr), sessionId: parent.id },
-              'closure:re-extract-chapter: stub session cleanup failed（best-effort，不影响结果返回）',
+      return withProjectPersistenceAdmission(
+        projectPath,
+        async (): Promise<ReExtractChapterResult> => {
+          const reExtractLeaseId = `${CHAIN_RUN_LEASE_ID}:${randomUUID()}`;
+          const runGate = acquireProjectRun(projectPath, reExtractLeaseId);
+          if (!runGate.ok) {
+            getLogger().info(
+              { projectPath, chapterId, heldBy: runGate.held.sessionId },
+              'closure:re-extract-chapter rejected: another run active in this project',
             );
+            return {
+              ok: false,
+              reason: `project_run_active|heldBy=${runGate.held.sessionId}|project=${runGate.held.projectPath}`,
+              chapterId,
+            };
           }
+          try {
+            const runtime = getAgentRuntime();
+            const abortController = new AbortController();
+            const parent = runtime.createSession({
+              agentName: 'chapter-reextract',
+              projectPath,
+              mode: autonomy,
+            });
+            setChainRunStubSession(projectPath, reExtractLeaseId, parent.id);
+            registerStreamAbortController(parent.id, abortController);
+            let archivePending = false;
+            try {
+              captureStorySyncBaselinesFromDisk(projectPath);
+              const result = await runtime.reExtractChapter(parent.id, {
+                chapterId,
+                abort: abortController.signal,
+              });
+
+              // Retain the actual legacy producer output before deleting its transient runtime stub.
+              if (result.ok && result.storySync && result.storySync.patches.length > 0) {
+                archivePending = true;
+                try {
+                  const staged = await stageStorySyncFeedback({
+                    patches: result.storySync.patches,
+                    producerOutput: result.storySync,
+                    runId: result.storySync.runId,
+                    chapterId: result.chapterId ?? chapterId,
+                    projectPath,
+                    sessionId: parent.id,
+                    permissionMode: autonomy,
+                  });
+                  result.storySyncDraft = staged.draft;
+                  archivePending = false;
+                } catch (error) {
+                  const reason = error instanceof Error ? error.message : String(error);
+                  return {
+                    ...result,
+                    ok: false,
+                    reason: `workbench-legacy-archive-failed: ${reason}`,
+                    archiveRecovery: { sessionId: parent.id, reason },
+                  };
+                }
+              }
+
+              if (result.ok) {
+                await finalizeReExtractedChapterPostWrite({
+                  projectPath,
+                  chapterId,
+                  autonomy,
+                  result,
+                  refreshPrefix: 're_extract',
+                  logLabel: 'closure:re-extract-chapter',
+                });
+              }
+
+              getLogger().info(
+                {
+                  projectPath,
+                  chapterId,
+                  autonomy,
+                  ok: result.ok,
+                  reason: result.reason ?? null,
+                  stats: result.stats ?? null,
+                },
+                'closure:re-extract-chapter: completed',
+              );
+              return result;
+            } finally {
+              unregisterStreamAbortController(parent.id, abortController);
+              try {
+                if (!archivePending && typeof runtime.deleteSession === 'function')
+                  runtime.deleteSession(parent.id);
+              } catch (delErr) {
+                getLogger().warn(
+                  {
+                    err: delErr instanceof Error ? delErr.message : String(delErr),
+                    sessionId: parent.id,
+                  },
+                  'closure:re-extract-chapter: stub session cleanup failed（best-effort，不影响结果返回）',
+                );
+              }
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            getLogger().error(
+              { err: msg, projectPath, chapterId },
+              'closure:re-extract-chapter failed',
+            );
+            return { ok: false, reason: `chapter re-extract failed: ${msg}`, chapterId };
+          } finally {
+            runGate.release();
+          }
+        },
+      );
+    },
+  });
+
+  // Chapter derivation freshness status query (`synopsisStale` + `summaryPresent`).
+  registerGuardedIpc<[unknown], ChapterDerivationStatusResult>(
+    'closure:chapter-derivation-status',
+    {
+      frame: 'main',
+      handler: async (event, input): Promise<ChapterDerivationStatusResult> => {
+        const parsed = chapterDerivationStatusInputSchema.safeParse(input);
+        if (!parsed.success) {
+          return { chapters: [] };
         }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        getLogger().error({ err: msg, projectPath, chapterId }, 'closure:re-extract-chapter failed');
-        return { ok: false, reason: `chapter re-extract failed: ${msg}`, chapterId };
-      } finally {
-        runGate.release();
-      }
+        const { projectPath, chapterId } = parsed.data;
+        assertSenderBoundToProject(event, {
+          projectDir: projectPath,
+          channel: 'closure:chapter-derivation-status',
+        });
+        try {
+          assertSafePath(projectPath);
+        } catch {
+          return { chapters: [] };
+        }
+        try {
+          const { loadProject } = await import('../sync');
+          const doc = loadProject(projectPath) as Record<string, unknown> | null;
+          if (doc === null) return { chapters: [] };
+
+          // episodes/chapters defensive 抽取（mirror mentionLedgerDegrade 抽取形态）。
+          const rawEpisodes = doc.episode_outlines;
+          const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
+          if (!Array.isArray(rawChapters)) return { chapters: [] };
+          const episodes = Array.isArray(rawEpisodes)
+            ? rawEpisodes
+                .map((ep) => ep as { id?: unknown; index?: unknown })
+                .filter(
+                  (ep): ep is { id: string; index: number } =>
+                    typeof ep.id === 'string' && typeof ep.index === 'number',
+                )
+            : [];
+          const chapters = rawChapters
+            .map((ch) => ch as { id?: unknown; derivationStale?: unknown })
+            .filter(
+              (ch): ch is { id: string; derivationStale?: unknown } => typeof ch.id === 'string',
+            );
+
+          // db 章摘要行（projectId 未注册 → 空 = 全章未提取，如实）。
+          const projectId = getProject(path.resolve(projectPath))?.projectId;
+          const summaries = projectId ? listChapterSummaries(projectId) : [];
+          const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
+          const { readChapterDerivationStateMapReadOnly } = await import(
+            '../db/chapterDerivationState'
+          );
+          const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
+
+          const entries = chapters
+            .filter((ch) => chapterId === undefined || ch.id === chapterId)
+            .map((ch) => {
+              const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
+              const row = episodeId !== undefined ? summaryByEpisode.get(episodeId) : undefined;
+              const synopsisStale =
+                typeof row?.summary.degradedNote === 'string' &&
+                row.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE);
+              const summaryPresent = row !== undefined;
+              const sqliteState = derivationStateMap.get(ch.id);
+              const derivationStaleFlag =
+                sqliteState !== undefined ? sqliteState.stale : ch.derivationStale === true;
+              return {
+                chapterId: ch.id,
+                ...(episodeId !== undefined ? { episodeId } : {}),
+                summaryPresent,
+                synopsisStale,
+                stale: synopsisStale || !summaryPresent || derivationStaleFlag,
+              };
+            });
+          return { chapters: entries };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          getLogger().warn(
+            { err: msg, projectPath },
+            'closure:chapter-derivation-status failed → empty (best-effort query)',
+          );
+          return { chapters: [] };
+        }
+      },
     },
   );
 
-  // ── 链流程重排 W4（R6）：closure:chapter-derivation-status（章卡 stale 查询面——UI 归子3）──
-  //
-  // 轻量查询：注册章的衍生状态新鲜度（供子3 章卡「重提取」按钮态）。两个持久信号合成（derivationStale
-  // summary 章标是瞬态——查询面须可判数据源）：
-  // - `synopsisStale`：closure_chapter_summary.summary.degradedNote 含 MENTION_SYNOPSIS_STALE_NOTE
-  //   （degradeMentionLedgerForChapterFile 在**每次**章正文写盘点 fire——手改/落盘后均标，8.7 CR-001 机制）。
-  // - `!summaryPresent`：E6 章摘要从未物化（链前旧章 / E 段失败中断）。
-  // project 未注册 db（无 projectId）→ summaries 空 → 全章 summaryPresent=false（如实：从未提取）。
-  ipcMain.handle(
-    'closure:chapter-derivation-status',
-    async (_, input): Promise<ChapterDerivationStatusResult> => {
-      const parsed = chapterDerivationStatusInputSchema.safeParse(input);
-      if (!parsed.success) {
-        return { chapters: [] };
-      }
-      const { projectPath, chapterId } = parsed.data;
-      try {
-        assertSafePath(projectPath);
-      } catch {
-        return { chapters: [] };
-      }
-      try {
-        const { loadProject } = await import('@orison/desktop-local-bff');
-        const doc = loadProject(projectPath) as Record<string, unknown> | null;
-        if (doc === null) return { chapters: [] };
-
-        // episodes/chapters defensive 抽取（mirror mentionLedgerDegrade 抽取形态）。
-        const rawEpisodes = doc.episode_outlines;
-        const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
-        if (!Array.isArray(rawChapters)) return { chapters: [] };
-        const episodes = Array.isArray(rawEpisodes)
-          ? rawEpisodes
-              .map((ep) => ep as { id?: unknown; index?: unknown })
-              .filter((ep): ep is { id: string; index: number } => typeof ep.id === 'string' && typeof ep.index === 'number')
-          : [];
-        const chapters = rawChapters
-          .map((ch) => ch as { id?: unknown })
-          .filter((ch): ch is { id: string } => typeof ch.id === 'string');
-
-        // db 章摘要行（projectId 未注册 → 空 = 全章未提取，如实）。
-        const projectId = getProject(path.resolve(projectPath))?.projectId;
-        const summaries = projectId ? listChapterSummaries(projectId) : [];
-        const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
-
-        const entries = chapters
-          .filter((ch) => chapterId === undefined || ch.id === chapterId)
-          .map((ch) => {
-            const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
-            const row = episodeId !== undefined ? summaryByEpisode.get(episodeId) : undefined;
-            const synopsisStale =
-              typeof row?.summary.degradedNote === 'string' &&
-              row.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE);
-            const summaryPresent = row !== undefined;
-            return {
-              chapterId: ch.id,
-              ...(episodeId !== undefined ? { episodeId } : {}),
-              summaryPresent,
-              synopsisStale,
-              stale: synopsisStale || !summaryPresent,
-            };
-          });
-        return { chapters: entries };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        getLogger().warn({ err: msg, projectPath }, 'closure:chapter-derivation-status failed → empty (best-effort query)');
-        return { chapters: [] };
-      }
+  // 2A 写后改稿三层防遗忘闭环：持久化 stale 章节清单只读 IPC（冷重启不丢失，供 UI Toast 与写作页提示）。
+  registerGuardedIpc<[string], StaleChapterNoticeItem[]>('closure:list-stale-chapters', {
+    frame: 'main',
+    handler: async (event, projectPath: string): Promise<StaleChapterNoticeItem[]> => {
+      if (typeof projectPath !== 'string' || projectPath.trim().length === 0) return [];
+      assertSenderBoundToProject(event, {
+        projectDir: projectPath,
+        channel: 'closure:list-stale-chapters',
+      });
+      assertSafePath(projectPath);
+      return listStaleChaptersForProject(projectPath);
     },
+  });
+}
+
+export async function prepareChapterChainSessionForIpc(
+  input: PrepareChapterChainSessionInput & {
+    readonly tavernScene?: 'chapter_draft' | 'chapter_revision';
+    readonly revisionIntent?: unknown;
+  },
+): Promise<PrepareChapterChainSessionResult | null> {
+  assertSafePath(input.projectPath);
+  const scene: 'chapter_draft' | 'chapter_revision' =
+    input.tavernScene ??
+    (input.revisionIntent !== undefined ||
+    input.continuation === true ||
+    Boolean(
+      input.chapterBrief &&
+        typeof input.chapterBrief === 'object' &&
+        'revisionIntent' in input.chapterBrief &&
+        (input.chapterBrief as { revisionIntent?: unknown }).revisionIntent,
+    )
+      ? 'chapter_revision'
+      : 'chapter_draft');
+  const targetChapterId = input.chapterId ?? input.landingTarget;
+  const resolvedTavern =
+    input.tavernSovereignty === undefined
+      ? resolveTavernSovereigntyForChapterChain(input.projectPath, {
+          ...(targetChapterId ? { targetChapterId } : {}),
+          scene,
+        })
+      : null;
+  return prepareChapterChainSession(
+    resolvedTavern ? { ...input, tavernSovereignty: resolvedTavern.sovereignty } : input,
   );
 }
+
+function parseTimestampMs(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return raw;
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
+  }
+  return 0;
+}
+
+const STALE_ADULT_ONLY_OPTS = { stripAdultOnly: true, stripAuthorOnly: false } as const;
+
+function resolveStaleSyncAllowAdult(
+  projectPath: string,
+  options?: { allowAdult?: boolean; targetTrack?: EffectiveRatingTrack; readContext?: unknown },
+): { allowAdult: boolean; track: EffectiveRatingTrack } {
+  if (isShowcaseSandboxTarget(projectPath)) {
+    return { allowAdult: false, track: 'all_ages' };
+  }
+  if (options?.targetTrack !== undefined) {
+    return {
+      allowAdult: doesEffectiveRatingTrackAllowAdult(options.targetTrack),
+      track: options.targetTrack,
+    };
+  }
+  const decision = resolveProjectEffectiveRatingTrack(
+    projectPath,
+    options?.readContext ? { readContext: options.readContext } : undefined,
+  );
+  if (options?.allowAdult !== undefined) {
+    return {
+      allowAdult: options.allowAdult === true && decision.allowAdult,
+      track: options.allowAdult === true && decision.allowAdult ? decision.track : 'all_ages',
+    };
+  }
+  return { allowAdult: decision.allowAdult, track: decision.track };
+}
+
+function isChapterExcludedForStaleTrack(
+  projectPath: string,
+  chapterId: string,
+  episodeId: string | undefined,
+  relFile: string,
+  chapterRecord: Record<string, unknown> | undefined,
+  track: EffectiveRatingTrack,
+  adultIds: ReadonlySet<string>,
+  chapterTrackMap: ReadonlyMap<string, ReturnType<typeof readProjectChapterTrackMetadata>>,
+): boolean {
+  if (doesEffectiveRatingTrackAllowAdult(track)) return false;
+  const normalizedChId = normalizeChapterIdParam(chapterId);
+  if (adultIds.has(chapterId) || adultIds.has(normalizedChId)) return true;
+  if (episodeId && adultIds.has(episodeId)) return true;
+  if (chapterRecord && isRestrictedJsonRecord(chapterRecord, STALE_ADULT_ONLY_OPTS)) return true;
+  const trackMeta =
+    chapterTrackMap.get(chapterId) ??
+    chapterTrackMap.get(normalizedChId) ??
+    readProjectChapterTrackMetadata(projectPath, normalizedChId);
+  if (shouldExcludeChapterFromTrack(trackMeta, track)) return true;
+  if (isRestrictedAdultRelativePath(relFile)) return true;
+  try {
+    const absFile = path.resolve(projectPath, relFile);
+    assertWithinProject(projectPath, absFile);
+    if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {
+      return true;
+    }
+  } catch {
+    // Ignore invalid path; handled by caller path guard.
+  }
+  return false;
+}
+
+export async function listStaleChaptersForProject(
+  projectPath: string,
+  options?: { allowAdult?: boolean; targetTrack?: EffectiveRatingTrack; readContext?: unknown },
+): Promise<StaleChapterNoticeItem[]> {
+  try {
+    assertSafePath(projectPath);
+  } catch {
+    return [];
+  }
+  try {
+    const { loadProject } = await import('../sync');
+    const doc = loadProject(projectPath) as Record<string, unknown> | null;
+    if (doc === null) return [];
+
+    const rawEpisodes = doc.episode_outlines;
+    const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
+    if (!Array.isArray(rawChapters)) return [];
+
+    const { allowAdult, track } = resolveStaleSyncAllowAdult(projectPath, options);
+    const adultIds = allowAdult ? new Set<string>() : collectAdultProjectEpisodeIds(projectPath);
+    const chapterTrackMap = allowAdult
+      ? new Map()
+      : buildProjectChapterTrackMap(path.resolve(projectPath));
+
+    const episodes = Array.isArray(rawEpisodes)
+      ? rawEpisodes
+          .map((ep) => ep as { id?: unknown; index?: unknown; title?: unknown })
+          .filter(
+            (ep): ep is { id: string; index: number; title?: string } =>
+              typeof ep.id === 'string' && typeof ep.index === 'number',
+          )
+      : [];
+    const chapters = rawChapters
+      .map(
+        (ch) =>
+          ch as {
+            id?: unknown;
+            title?: unknown;
+            sort_order?: unknown;
+            derivationStale?: unknown;
+            sections?: unknown;
+          },
+      )
+      .filter(
+        (
+          ch,
+        ): ch is {
+          id: string;
+          title?: string;
+          sort_order?: number;
+          derivationStale?: unknown;
+          sections?: unknown;
+        } => typeof ch.id === 'string',
+      );
+
+    const projectId = getProject(path.resolve(projectPath))?.projectId;
+    const summaries = projectId ? listChapterSummaries(projectId) : [];
+    const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
+    const { readChapterDerivationStateMapReadOnly } = await import('../db/chapterDerivationState');
+    const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
+
+    const conservativeMentionByEpisode = new Map<string, number>();
+    if (projectId) {
+      try {
+        const { queryMentionLedger } = await import('../db/mentionLedgerRepository');
+        const mentions = queryMentionLedger(projectId);
+        for (const row of mentions) {
+          if (row.source === 'conservative') {
+            const ts = parseTimestampMs(row.updatedAt);
+            const prev = conservativeMentionByEpisode.get(row.episodeId) ?? 0;
+            if (ts >= prev) conservativeMentionByEpisode.set(row.episodeId, ts);
+          }
+        }
+      } catch {
+        // Best-effort mention table read.
+      }
+    }
+
+    const items: StaleChapterNoticeItem[] = [];
+    for (const ch of chapters) {
+      const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
+      const sections = Array.isArray(ch.sections)
+        ? (ch.sections as Array<{ content_file?: unknown }>)
+        : [];
+      const relFile =
+        typeof sections[0]?.content_file === 'string' && sections[0].content_file.trim().length > 0
+          ? sections[0].content_file.trim()
+          : `chapters/${ch.id}.md`;
+      if (
+        !allowAdult &&
+        isChapterExcludedForStaleTrack(
+          projectPath,
+          ch.id,
+          episodeId,
+          relFile,
+          ch as unknown as Record<string, unknown>,
+          track,
+          adultIds,
+          chapterTrackMap,
+        )
+      ) {
+        continue;
+      }
+
+      const summaryRow = episodeId !== undefined ? summaryByEpisode.get(episodeId) : undefined;
+      const staleReasons: string[] = [];
+      let updatedAt = 0;
+
+      const degradedNote =
+        typeof summaryRow?.summary.degradedNote === 'string'
+          ? summaryRow.summary.degradedNote.trim()
+          : '';
+      if (degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)) {
+        staleReasons.push('summary-stale');
+        updatedAt = Math.max(updatedAt, parseTimestampMs(summaryRow?.updatedAt));
+      } else if (degradedNote.length > 0 && /stale|修改|过期|降档|失败/i.test(degradedNote)) {
+        staleReasons.push('derivation-degraded');
+        updatedAt = Math.max(updatedAt, parseTimestampMs(summaryRow?.updatedAt));
+      }
+
+      if (episodeId !== undefined && conservativeMentionByEpisode.has(episodeId)) {
+        staleReasons.push('mention-degraded');
+        updatedAt = Math.max(updatedAt, conservativeMentionByEpisode.get(episodeId) ?? 0);
+      }
+
+      const sqliteDerivationState = derivationStateMap.get(ch.id);
+      const isDerivationStale =
+        sqliteDerivationState !== undefined
+          ? sqliteDerivationState.stale
+          : ch.derivationStale === true;
+      if (isDerivationStale) {
+        staleReasons.push('derivation-stale');
+        if (sqliteDerivationState && sqliteDerivationState.updatedAtMs > updatedAt) {
+          updatedAt = sqliteDerivationState.updatedAtMs;
+        }
+      }
+
+      if (staleReasons.length === 0) continue;
+
+      try {
+        const absFile = path.resolve(projectPath, relFile);
+        assertWithinProject(projectPath, absFile);
+        if (existsSync(absFile)) {
+          const mtime = Math.floor(statSync(absFile).mtimeMs);
+          if (Number.isSafeInteger(mtime) && mtime > updatedAt) updatedAt = mtime;
+        }
+      } catch {
+        // Ignore stat failures.
+      }
+
+      const title =
+        typeof ch.title === 'string' && ch.title.trim().length > 0
+          ? ch.title.trim()
+          : episodeId
+            ? episodes.find((e) => e.id === episodeId)?.title?.trim()
+            : undefined;
+
+      const parsedItem = staleChapterNoticeItemSchema.safeParse({
+        chapterId: ch.id,
+        ...(episodeId ? { episodeId } : {}),
+        ...(title ? { title: title.slice(0, 512) } : {}),
+        staleReasons: [...new Set(staleReasons)],
+        updatedAt,
+      });
+      if (parsedItem.success) {
+        items.push(parsedItem.data);
+      }
+    }
+
+    return items.sort((a, b) => b.updatedAt - a.updatedAt);
+  } catch (err) {
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), projectPath },
+      'listStaleChaptersForProject failed → empty (best-effort)',
+    );
+    return [];
+  }
+}
+
+async function finalizeReExtractedChapterPostWrite(input: {
+  projectPath: string;
+  chapterId: string;
+  episodeId?: string;
+  autonomy: 'readonly' | 'suggest' | 'auto';
+  result: ReExtractChapterResult;
+  refreshPrefix: 're_extract' | 'sync_chapter_state';
+  logLabel?: string;
+}): Promise<void> {
+  const { projectPath, chapterId, episodeId, autonomy, result, refreshPrefix, logLabel } = input;
+  const resolvedChapterId = result.chapterId ?? chapterId;
+  const resolvedEpisodeId = result.episodeId ?? episodeId;
+  try {
+    const chapterPath = path.join(projectPath, 'chapters', `${resolvedChapterId}.md`);
+    assertWithinProject(projectPath, chapterPath);
+    if (existsSync(chapterPath)) {
+      const bodyText = stripChapterFrontmatter(readFileSync(chapterPath, 'utf-8'));
+      if (bodyText.trim().length > 0) {
+        await writeLintChapterLedger({ projectPath, chapterId: resolvedChapterId, text: bodyText });
+        await settleChapterProseAndEvolution({
+          projectPath,
+          chapterId: resolvedChapterId,
+          ...(resolvedEpisodeId ? { episodeId: resolvedEpisodeId } : {}),
+          text: bodyText,
+          permissionMode: autonomy,
+          onRecordSelfEvolution: recordVerifiedChapterSelfEvolution,
+        });
+      }
+    }
+  } catch (lintErr) {
+    if (logLabel) {
+      getLogger().warn(
+        {
+          err: lintErr instanceof Error ? lintErr.message : String(lintErr),
+          projectPath,
+          chapterId: resolvedChapterId,
+        },
+        `${logLabel}: lint/evolution settlement skipped (best-effort)`,
+      );
+    }
+  }
+  const settled = await settleStorySyncSettingMdPatches(projectPath, resolvedChapterId, result);
+  if (!settled.blocked) {
+    await clearChapterStaleAfterReExtractBestEffort(projectPath, resolvedChapterId);
+  }
+  void import('../graphRag/applicationProduction')
+    .then((m) =>
+      m.scheduleBestEffortSdkNwmPostWriteRefresh({
+        projectPath,
+        reason: `${refreshPrefix}:${resolvedChapterId}`,
+      }),
+    )
+    .catch(() => undefined);
+}
+
+/**
+ * 供 `sync_chapter_state` 工具复用的单源章节状态同步引擎（与 `closure:re-extract-chapter` 等价）。
+ * 在 Leader 活跃会话内调用时以 `callerSessionId` 重入项目租约，避免自锁 `project_run_active`。
+ */
+export async function executeSyncChapterStateForTool(input: {
+  projectPath: string;
+  sessionId?: string;
+  chapterId?: string;
+  episodeId?: string;
+  autoApply?: boolean;
+  permissionMode?: SessionPermissionMode;
+  signal?: AbortSignal;
+  readContext?: unknown;
+  allowAdult?: boolean;
+  targetTrack?: EffectiveRatingTrack;
+}): Promise<{
+  ok: boolean;
+  chapterId?: string;
+  episodeId?: string;
+  reason?: string;
+  result?: ReExtractChapterResult;
+  staleChapters?: StaleChapterNoticeItem[];
+}> {
+  const { projectPath, sessionId, autoApply, permissionMode, signal } = input;
+  assertWritableSafePath(projectPath);
+
+  const { allowAdult, track } = resolveStaleSyncAllowAdult(projectPath, {
+    allowAdult: input.allowAdult,
+    targetTrack: input.targetTrack,
+    readContext: input.readContext,
+  });
+  let chapterId = input.chapterId?.trim() ? normalizeChapterIdParam(input.chapterId) : undefined;
+  let episodeId = input.episodeId?.trim() || undefined;
+
+  const { loadProject } = await import('../sync');
+  const doc = loadProject(projectPath) as Record<string, unknown> | null;
+  const rawEpisodes = Array.isArray(doc?.episode_outlines)
+    ? (doc!.episode_outlines as Array<{ id?: unknown; index?: unknown }>).filter(
+        (ep): ep is { id: string; index: number } =>
+          typeof ep.id === 'string' && typeof ep.index === 'number',
+      )
+    : [];
+  const rawChapters = Array.isArray((doc?.novel as { chapters?: unknown } | undefined)?.chapters)
+    ? (
+        doc!.novel as {
+          chapters: Array<{ id?: unknown; sort_order?: unknown; sections?: unknown }>;
+        }
+      ).chapters.filter(
+        (ch): ch is { id: string; sort_order?: number; sections?: unknown } =>
+          typeof ch.id === 'string',
+      )
+    : [];
+
+  if (!chapterId && episodeId) {
+    chapterId = resolveChapterIdForEpisode(rawEpisodes, rawChapters, episodeId) ?? undefined;
+  }
+
+  if (!chapterId) {
+    const staleList = await listStaleChaptersForProject(projectPath, {
+      allowAdult,
+      targetTrack: track,
+      readContext: input.readContext,
+    });
+    if (staleList.length === 1) {
+      chapterId = staleList[0]!.chapterId;
+      episodeId = episodeId ?? staleList[0]!.episodeId;
+    } else if (staleList.length > 1) {
+      return {
+        ok: false,
+        reason: `当前有 ${staleList.length} 个待同步章节（${staleList.map((s) => s.chapterId).join('、')}），请指定 chapterId 或 episodeId 后同步。`,
+        staleChapters: staleList,
+      };
+    } else {
+      return {
+        ok: false,
+        reason: '未指定 chapterId/episodeId，且当前项目没有待同步的修改章节。',
+        staleChapters: [],
+      };
+    }
+  }
+
+  if (!allowAdult && chapterId) {
+    const adultIds = collectAdultProjectEpisodeIds(projectPath);
+    const chapterTrackMap = buildProjectChapterTrackMap(path.resolve(projectPath));
+    const matchedChapter = rawChapters.find(
+      (c) => normalizeChapterIdParam(c.id) === chapterId || c.id === chapterId,
+    );
+    const resolvedEpId =
+      episodeId ?? resolveEpisodeIdForChapter(rawEpisodes, rawChapters, chapterId);
+    const sections = Array.isArray(matchedChapter?.sections)
+      ? (matchedChapter!.sections as Array<{ content_file?: unknown }>)
+      : [];
+    const relFile =
+      typeof sections[0]?.content_file === 'string' && sections[0].content_file.trim().length > 0
+        ? sections[0].content_file.trim()
+        : `chapters/${chapterId}.md`;
+    if (
+      isChapterExcludedForStaleTrack(
+        projectPath,
+        chapterId,
+        resolvedEpId,
+        relFile,
+        matchedChapter as unknown as Record<string, unknown> | undefined,
+        track,
+        adultIds,
+        chapterTrackMap,
+      )
+    ) {
+      return {
+        ok: false,
+        chapterId,
+        episodeId: resolvedEpId,
+        reason: `rating-track-blocked: 当前非成人轨道（${track}）禁止同步或重提取成人受限章节。`,
+      };
+    }
+  }
+
+  const autonomy: 'readonly' | 'suggest' | 'auto' =
+    autoApply === true &&
+    permissionMode !== undefined &&
+    isAuthorizedDirectWriteMode(permissionMode)
+      ? 'auto'
+      : 'suggest';
+
+  return withProjectPersistenceAdmission(projectPath, async () => {
+    const leaseId = sessionId?.trim() || `${CHAIN_RUN_LEASE_ID}:${randomUUID()}`;
+    const runGate = acquireProjectRun(projectPath, leaseId);
+    if (!runGate.ok) {
+      return {
+        ok: false,
+        chapterId,
+        episodeId,
+        reason: `project_run_active|heldBy=${runGate.held.sessionId}|project=${runGate.held.projectPath}`,
+      };
+    }
+    const runtime = getAgentRuntime();
+    const abortController = new AbortController();
+    const onAbort = () => abortController.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const parent = runtime.createSession({
+      agentName: 'chapter-reextract',
+      projectPath,
+      mode: autonomy,
+    });
+    if (!sessionId?.trim()) {
+      setChainRunStubSession(projectPath, leaseId, parent.id);
+    }
+    registerStreamAbortController(parent.id, abortController);
+    let archivePending = false;
+    try {
+      captureStorySyncBaselinesFromDisk(projectPath);
+      const result = await runtime.reExtractChapter(parent.id, {
+        chapterId,
+        abort: abortController.signal,
+      });
+      if (result.ok && result.storySync && result.storySync.patches.length > 0) {
+        archivePending = true;
+        try {
+          const staged = await stageStorySyncFeedback({
+            patches: result.storySync.patches,
+            producerOutput: result.storySync,
+            runId: result.storySync.runId,
+            chapterId: result.chapterId ?? chapterId,
+            projectPath,
+            sessionId: parent.id,
+            permissionMode: autonomy,
+          });
+          result.storySyncDraft = staged.draft;
+          archivePending = false;
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          return {
+            ok: false,
+            chapterId: result.chapterId ?? chapterId,
+            episodeId: result.episodeId ?? episodeId,
+            reason: `workbench-legacy-archive-failed: ${reason}`,
+            result,
+          };
+        }
+      }
+      if (result.ok) {
+        await finalizeReExtractedChapterPostWrite({
+          projectPath,
+          chapterId,
+          episodeId,
+          autonomy,
+          result,
+          refreshPrefix: 'sync_chapter_state',
+        });
+      }
+      return {
+        ok: result.ok,
+        chapterId: result.chapterId ?? chapterId,
+        episodeId: result.episodeId ?? episodeId,
+        ...(result.reason ? { reason: result.reason } : {}),
+        result,
+      };
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      unregisterStreamAbortController(parent.id, abortController);
+      try {
+        if (!archivePending && typeof runtime.deleteSession === 'function')
+          runtime.deleteSession(parent.id);
+      } catch {
+        // Ignore transient stub cleanup error.
+      }
+      runGate.release();
+    }
+  });
+}
+
+export {
+  reviewExistingChapterForProject,
+  type ReviewExistingChapterResult,
+} from '../runtime/closureChain/standaloneChapterReviewRunner';
+import { withRetrievalQuerySession } from '../db/retrievalQuerySession';

@@ -22,11 +22,8 @@ import {
   type SceneGraph,
   type SceneNodeRole,
   type LineTopologyRole,
-} from '@orison/shared-contracts';
-import {
-  deriveReadIndexByNode,
-  orderLinesByPriority,
-} from '../src/features/structure/layout';
+} from '@closure/shared-contracts';
+import { deriveReadIndexByNode, orderLinesByPriority } from '../src/features/structure/layout';
 import {
   deriveWorkbenchLayout,
   episodeTrackCountOf,
@@ -64,7 +61,7 @@ const scene = (
     role?: SceneNodeRole;
     storyTime?: number;
     title?: string;
-  } = {}
+  } = {},
 ) => ({
   id,
   lineTags,
@@ -94,7 +91,11 @@ describe('resolveSceneChapterRange', () => {
   const byIndex = new Map(eps.map((e) => [e.index, e] as const));
 
   it('presentationSpans multi → min..max range (cross-chapter)', () => {
-    const r = resolveSceneChapterRange(scene('s', [], { spans: [span('e0'), span('e2')] }), byId, byIndex);
+    const r = resolveSceneChapterRange(
+      scene('s', [], { spans: [span('e0'), span('e2')] }),
+      byId,
+      byIndex,
+    );
     expect(r).toEqual({ colStart: 0, colEnd: 2 });
   });
 
@@ -117,7 +118,7 @@ describe('resolveSceneChapterRange', () => {
     const r = resolveSceneChapterRange(
       scene('s', [], { chapter: 99, spans: [span('ghost')] }),
       byId,
-      byIndex
+      byIndex,
     );
     expect(r).toBeNull();
   });
@@ -126,7 +127,7 @@ describe('resolveSceneChapterRange', () => {
     const r = resolveSceneChapterRange(
       scene('s', [], { spans: [span('ghost'), span('e3')] }),
       byId,
-      byIndex
+      byIndex,
     );
     expect(r).toEqual({ colStart: 3, colEnd: 3 });
   });
@@ -173,10 +174,7 @@ describe('deriveReadIndexByNode', () => {
 
   it('identical (chapter,pos) tie-broken by original array order (stable)', () => {
     const nodes = parseGraph({
-      nodes: [
-        scene('s2', [], { chapter: 0, pos: 0 }),
-        scene('s1', [], { chapter: 0, pos: 0 }),
-      ],
+      nodes: [scene('s2', [], { chapter: 0, pos: 0 }), scene('s1', [], { chapter: 0, pos: 0 })],
     }).nodes;
     const idx = deriveReadIndexByNode(nodes);
     expect(idx.get('s2')).toBe(0);
@@ -287,7 +285,7 @@ describe('deriveWorkbenchLayout: slot chips', () => {
     const layout = deriveWorkbenchLayout(graph, eps);
     expect(layout.rows.map((r) => r.lineId)).toEqual(['main', 'side']);
     expect(layout.rows.map((r) => ({ lineId: r.lineId, name: r.name }))).toEqual(
-      orderLinesByPriority(graph.lines)
+      orderLinesByPriority(graph.lines),
     );
   });
 });
@@ -387,7 +385,9 @@ describe('deriveWorkbenchLayout: pending column', () => {
     const eps = parseEpisodes([ep('e0', 0)]);
     const graph = parseGraph({
       lines: [line('main', 'Main')],
-      nodes: [scene('s_ghost', ['main'], { chapter: 42, role: 'core-anchor', title: '深夜的访客' })],
+      nodes: [
+        scene('s_ghost', ['main'], { chapter: 42, role: 'core-anchor', title: '深夜的访客' }),
+      ],
     });
     const layout = deriveWorkbenchLayout(graph, eps);
     const chip = layout.pendingByLine.get('main')![0]!;
@@ -427,10 +427,7 @@ describe('WORKBENCH_GEOMETRY: pending cap single source (R7)', () => {
     const eps = parseEpisodes([ep('e0', 0)]);
     const graph = parseGraph({
       lines: [line('main', 'Main')],
-      nodes: [
-        scene('s_in', ['main'], { chapter: 0 }),
-        scene('s_out', ['main'], { chapter: 42 }),
-      ],
+      nodes: [scene('s_in', ['main'], { chapter: 0 }), scene('s_out', ['main'], { chapter: 42 })],
     });
     const layout = deriveWorkbenchLayout(graph, eps);
     const inChip = layout.slots.get('main|0')![0]!;
@@ -467,19 +464,22 @@ describe('MAX_CHAPTER_TRACKS guard (CR 组1 #125)', () => {
       nodes: [scene('s_far', ['main'], { chapter: far })],
     });
     const layout = deriveWorkbenchLayout(graph, eps);
-    expect(layout.chapterTrackCount).toBe(0);     // 列域内无任何真实章
+    expect(layout.chapterTrackCount).toBe(0); // 列域内无任何真实章
     expect(layout.slots.size).toBe(0);
     expect(layout.pendingByLine.get('main')!.map((c) => c.nodeId)).toEqual(['s_far']);
     expect(layout.causalPending.get(`main|-1`)?.map((c) => c.nodeId)).toEqual(['s_far']);
     // 边锚端点随 pending 化（哨兵 colValue）。
     expect(layout.primaryCellByNode.get('s_far')).toEqual({
-      lineId: 'main', colValue: PENDING_COLUMN_SENTINEL, subIndex: 0,
+      lineId: 'main',
+      colValue: PENDING_COLUMN_SENTINEL,
+      subIndex: 0,
     });
   });
 
   it('episodeTrackCountOf 与派生同界（宿主模板口径不失同步）', () => {
-    expect(episodeTrackCountOf([{ index: 0 }, { index: MAX_CHAPTER_TRACKS - 1 }]))
-      .toBe(MAX_CHAPTER_TRACKS);
+    expect(episodeTrackCountOf([{ index: 0 }, { index: MAX_CHAPTER_TRACKS - 1 }])).toBe(
+      MAX_CHAPTER_TRACKS,
+    );
     expect(episodeTrackCountOf([{ index: MAX_CHAPTER_TRACKS + 900 }])).toBe(0);
     expect(episodeTrackCountOf([{ index: MAX_CHAPTER_TRACKS + 900 }, { index: 5 }])).toBe(6);
     expect(episodeTrackCountOf('nonsense')).toBe(0);
@@ -490,12 +490,14 @@ describe('deriveReadIndexByNode malformed presentationOrder (CR 组1 #121)', () 
   /** 绕过 schema 构造坏形态节点（store cast 的 unknown 注水面）。 */
   const rawNode = (id: string, po: unknown) =>
     ({
-      id, lineTags: [], storyTime: 0, role: 'normal',
+      id,
+      lineTags: [],
+      storyTime: 0,
+      role: 'normal',
       ...(po === undefined ? {} : { presentationOrder: po }),
     }) as unknown as Parameters<typeof deriveReadIndexByNode>[0][number];
 
-  const ordered = (id: string, chapter: number, pos: number) =>
-    rawNode(id, { chapter, pos });
+  const ordered = (id: string, chapter: number, pos: number) => rawNode(id, { chapter, pos });
 
   it('缺字段 / 非对象 / 非有限数字 → 派生 total（全节点入 Map），无 throw 无 NaN', () => {
     const nodes = [
@@ -519,7 +521,9 @@ describe('deriveReadIndexByNode malformed presentationOrder (CR 组1 #121)', () 
       rawNode('bad2', { chapter: 0, pos: Number.NaN }),
       ordered('last-ordered', 9, 9),
     ];
-    const order = [...deriveReadIndexByNode(nodes).entries()].sort((x, y) => x[1] - y[1]).map(([id]) => id);
+    const order = [...deriveReadIndexByNode(nodes).entries()]
+      .sort((x, y) => x[1] - y[1])
+      .map(([id]) => id);
     // 有序段：ch0 < ch9，相对序保持。
     expect(order.slice(0, 2)).toEqual(['first', 'last-ordered']);
     // 无效序整体垫底（稳定末位选型），且相互按原数组序稳定（bad1 先于 bad2）。

@@ -21,7 +21,8 @@
  * 纯 UI 复位，零 patch——落库值不撤销，选新值仍即时落库。
  */
 import { useState } from 'react';
-import type { MaterialImportedItem, MaterialProvenancePatchInput } from '@orison/shared-contracts';
+import type { MaterialImportedItem, MaterialProvenancePatchInput } from '@closure/shared-contracts';
+import { Select } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -85,11 +86,16 @@ export function ImportSourcePicker({ items }: { items: MaterialImportedItem[] })
         return;
       }
       revert();
-      showToast(t('materials.import.sourceSaveFailed', { message: result.message ?? result.error }), 'error');
+      showToast(
+        t('materials.import.sourceSaveFailed', { message: result.message ?? result.error }),
+        'error',
+      );
     } catch (err) {
       revert();
       showToast(
-        t('materials.import.sourceSaveFailed', { message: err instanceof Error ? err.message : String(err) }),
+        t('materials.import.sourceSaveFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
         'error',
       );
     } finally {
@@ -120,33 +126,45 @@ export function ImportSourcePicker({ items }: { items: MaterialImportedItem[] })
         const saving = savingIds[materialId] === true;
         return (
           <div key={materialId} className="materials-sourcerow" data-import-source-row={materialId}>
-            <span className="materials-sourcerow-name" title={item.relPath}>{item.name}</span>
-            <select
+            <span className="materials-sourcerow-name" title={item.relPath}>
+              {item.name}
+            </span>
+            <Select
               className="materials-sourceselect"
               value={draft.medium}
               disabled={saving}
               aria-label={`${item.name} · ${t('materials.provenance.medium')}`}
-              onChange={(e) => selectField(materialId, 'medium', e.target.value, { medium: e.target.value })}
+              onChange={(e) =>
+                selectField(materialId, 'medium', e.target.value, { medium: e.target.value })
+              }
               data-import-source-medium={materialId}
             >
               <option value="">{t('materials.import.source.skipMedium')}</option>
               {MATERIAL_MEDIUM_OPTIONS.map((m) => (
-                <option key={m} value={m}>{t(`materials.medium.${m}`)}</option>
+                <option key={m} value={m}>
+                  {t(`materials.medium.${m}`)}
+                </option>
               ))}
-            </select>
-            <select
+            </Select>
+            <Select
               className="materials-sourceselect"
               value={draft.tier}
               disabled={saving}
               aria-label={`${item.name} · ${t('materials.provenance.tier')}`}
-              onChange={(e) => selectField(materialId, 'tier', e.target.value, { tier: e.target.value as TierValue })}
+              onChange={(e) =>
+                selectField(materialId, 'tier', e.target.value, {
+                  tier: e.target.value as TierValue,
+                })
+              }
               data-import-source-tier={materialId}
             >
               <option value="">{t('materials.import.source.skipTier')}</option>
               {TIER_OPTIONS.map((v) => (
-                <option key={v} value={v}>{t(`materials.tier.${v}`)}</option>
+                <option key={v} value={v}>
+                  {t(`materials.tier.${v}`)}
+                </option>
               ))}
-            </select>
+            </Select>
             {savedIds[materialId] === true && (
               <span className="materials-sourcerow-saved" data-import-source-saved={materialId}>
                 {t('materials.import.source.saved')}

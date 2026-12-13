@@ -85,7 +85,8 @@ describe('CRAFT_CARD_CATEGORIES — 受控 13 大类（R2 红线）', () => {
   it('epics.md:881 关键类在场：人设承接位 renshe + 素材 sucai + 新六类', () => {
     const values = CRAFT_CARD_CATEGORY_VALUES as readonly string[];
     // 原五类
-    for (const v of ['qingxu', 'xinxicha', 'fubi', 'qiaoduan', 'jiegou']) expect(values).toContain(v);
+    for (const v of ['qingxu', 'xinxicha', 'fubi', 'qiaoduan', 'jiegou'])
+      expect(values).toContain(v);
     // 新六类
     for (const v of ['huoke', 'qidaigan', 'jiegoudafa', 'zaogeng', 'shijieguan', 'manzu']) {
       expect(values).toContain(v);
@@ -100,7 +101,14 @@ describe('CRAFT_CARD_CATEGORIES — 受控 13 大类（R2 红线）', () => {
       expect(craftCardCategorySchema.safeParse(v).success, v).toBe(true);
     }
     // 8 类 craft_type 词表里不在 13 大类内的值——分层并存不同 slug 空间，禁互串
-    for (const leaked of ['character', 'uncategorized', 'playbook', 'jiezou', 'liliang', 'shuangdian']) {
+    for (const leaked of [
+      'character',
+      'uncategorized',
+      'playbook',
+      'jiezou',
+      'liliang',
+      'shuangdian',
+    ]) {
       expect(craftCardCategorySchema.safeParse(leaked).success, leaked).toBe(false);
     }
   });
@@ -133,7 +141,9 @@ describe('craftClaimSchema — 四件套', () => {
     expect(() =>
       craftClaimSchema.parse({ condensed: 'x', points: [], scenarios: [], counterexamples: [] }),
     ).not.toThrow();
-    expect(() => craftClaimSchema.parse({ condensed: '', points: [], scenarios: [], counterexamples: [] })).toThrow();
+    expect(() =>
+      craftClaimSchema.parse({ condensed: '', points: [], scenarios: [], counterexamples: [] }),
+    ).toThrow();
   });
 
   it('数组元素非空串（空要点 = 坏条目）', () => {
@@ -160,22 +170,40 @@ describe('craftTeachingSchema — Wikidata statement 形态', () => {
   });
 
   it('teachingId 格式钉死 tea-<12hex>：13 位/大写/无前缀均拒', () => {
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'tea-abc123def456' })).not.toThrow();
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'tea-abc123def4567' })).toThrow();
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'tea-ABC123DEF456' })).toThrow();
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'abc123def456' })).toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'tea-abc123def456' }),
+    ).not.toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'tea-abc123def4567' }),
+    ).toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'tea-ABC123DEF456' }),
+    ).toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, teachingId: 'abc123def456' }),
+    ).toThrow();
   });
 
   it('materialId / materialContentHash 格式沿材料域契约（mat-<12hex> / sha256:<64hex>）', () => {
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, materialId: 'mat-fff000000000' })).not.toThrow();
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, materialId: 'mat-fff00000000' })).toThrow();
     expect(() =>
-      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, materialContentHash: `sha256:${'0'.repeat(63)}` }),
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, materialId: 'mat-fff000000000' }),
+    ).not.toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, materialId: 'mat-fff00000000' }),
+    ).toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({
+        ...SAMPLE_TEACHING,
+        materialContentHash: `sha256:${'0'.repeat(63)}`,
+      }),
     ).toThrow();
   });
 
   it('anchor 半开区间字段：负整数 / 非整数均拒（mirror materialChunkSpan 减 chunkIndex）', () => {
-    const anchor = (patch: Record<string, unknown>) => ({ ...SAMPLE_TEACHING, anchor: { ...SAMPLE_TEACHING.anchor, ...patch } });
+    const anchor = (patch: Record<string, unknown>) => ({
+      ...SAMPLE_TEACHING,
+      anchor: { ...SAMPLE_TEACHING.anchor, ...patch },
+    });
     expect(() => craftTeachingSchema.parse(anchor({}))).not.toThrow();
     expect(() => craftTeachingSchema.parse(anchor({ charStart: -1 }))).toThrow();
     expect(() => craftTeachingSchema.parse(anchor({ paraEnd: 1.5 }))).toThrow();
@@ -183,7 +211,9 @@ describe('craftTeachingSchema — Wikidata statement 形态', () => {
   });
 
   it('author/note nullable 恒在（出处未知 = null 非 undefined 缺键）', () => {
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, author: null, note: null })).not.toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, author: null, note: null }),
+    ).not.toThrow();
     const bad = { ...SAMPLE_TEACHING } as Record<string, unknown>;
     delete bad.author;
     expect(() => craftTeachingSchema.parse(bad)).toThrow();
@@ -211,8 +241,12 @@ describe('craftTeachingSchema — Wikidata statement 形态', () => {
   });
 
   it('originTier 越枚举拒（unspecified/fanfiction 均不入讲法级——absent 表达）', () => {
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, originTier: 'unspecified' })).toThrow();
-    expect(() => craftTeachingSchema.parse({ ...SAMPLE_TEACHING, originTier: 'fanfiction' })).toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, originTier: 'unspecified' }),
+    ).toThrow();
+    expect(() =>
+      craftTeachingSchema.parse({ ...SAMPLE_TEACHING, originTier: 'fanfiction' }),
+    ).toThrow();
   });
 });
 
@@ -243,7 +277,14 @@ describe('craftCardSchema — 卡主体', () => {
   it('teachings 至少一条（无锚即丢的必然——无来源主张不可落卡）', () => {
     expect(() => craftCardSchema.parse(sampleCard({ teachings: [] }))).toThrow();
     expect(() =>
-      craftCardSchema.parse(sampleCard({ teachings: [{ ...SAMPLE_TEACHING }, { ...SAMPLE_TEACHING, teachingId: 'tea-ffffffffffff' }] })),
+      craftCardSchema.parse(
+        sampleCard({
+          teachings: [
+            { ...SAMPLE_TEACHING },
+            { ...SAMPLE_TEACHING, teachingId: 'tea-ffffffffffff' },
+          ],
+        }),
+      ),
     ).not.toThrow();
   });
 
@@ -255,7 +296,9 @@ describe('craftCardSchema — 卡主体', () => {
   });
 
   it('tags 自由数组（任意字符串维度）+ rejectReason nullable', () => {
-    expect(() => craftCardSchema.parse(sampleCard({ tags: ['男频', '都市', '任意自由维度#1'] }))).not.toThrow();
+    expect(() =>
+      craftCardSchema.parse(sampleCard({ tags: ['男频', '都市', '任意自由维度#1'] })),
+    ).not.toThrow();
     expect(() => craftCardSchema.parse(sampleCard({ tags: [] }))).not.toThrow();
     expect(() => craftCardSchema.parse(sampleCard({ rejectReason: '与既有卡重复' }))).not.toThrow();
   });
@@ -317,7 +360,9 @@ describe('CRAFT_TERM_SEEDS — 五白话散并位（epics.md:881 指派全承接
       byCategory.set(s.category, [...(byCategory.get(s.category) ?? []), s.name]);
     }
     expect(byCategory.get('renshe')).toEqual(expect.arrayContaining(['人物对照组', '角色声纹']));
-    expect(byCategory.get('jiegoudafa')).toEqual(expect.arrayContaining(['同类场景变奏', '固定调度模式']));
+    expect(byCategory.get('jiegoudafa')).toEqual(
+      expect.arrayContaining(['同类场景变奏', '固定调度模式']),
+    );
     expect(byCategory.get('qidaigan')).toEqual(['节奏调剂子型']);
   });
 });

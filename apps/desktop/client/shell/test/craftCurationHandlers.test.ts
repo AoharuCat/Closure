@@ -15,7 +15,9 @@ import { rmBestEffort } from './rmBestEffort';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-curation');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-curation',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -46,7 +48,7 @@ import {
 import { _setCraftKbUserDirForTest, getCraftKbUserDir } from '../main/db/craftKbPaths';
 import { parseCraftMd, deriveCraftId } from '../main/db/craftMd';
 
-const CRAFT_DIR = path.join(TEST_HOME, '.orison', 'craft-kb');
+const CRAFT_DIR = path.join(TEST_HOME, '.closure', 'craft-kb');
 const RESEARCH_DIR = path.join(CRAFT_DIR, 'research');
 
 const ctx = (params: Record<string, unknown>) => ({
@@ -95,8 +97,9 @@ describe('slugifyCraftDoc（严格白名单 sanitize）', () => {
 describe('provenance / body 纯函数', () => {
   it('buildCraftSource：URL + 检索日期 ISO 拼串；无 URL 落 agent 策展标注', () => {
     const d = new Date('2026-08-15T10:00:00Z');
-    expect(buildCraftSource('https://zh.moegirl.org.cn/阿米娅', d))
-      .toBe('https://zh.moegirl.org.cn/阿米娅 | 检索 2026-08-15');
+    expect(buildCraftSource('https://zh.moegirl.org.cn/阿米娅', d)).toBe(
+      'https://zh.moegirl.org.cn/阿米娅 | 检索 2026-08-15',
+    );
     expect(buildCraftSource(undefined, d)).toBe('agent 研究策展 | 检索 2026-08-15');
   });
 
@@ -107,7 +110,9 @@ describe('provenance / body 纯函数', () => {
 
   it('coerceSaveCraftDocParams：trim 空串归 undefined；tags 过滤空项', () => {
     const p = coerceSaveCraftDocParams({
-      craft_type: ' shuangdian ', title: '', content: '正文',
+      craft_type: ' shuangdian ',
+      title: '',
+      content: '正文',
       tags: ['爽点', ' ', 42, '先抑后扬'],
     });
     expect(p.craft_type).toBe('shuangdian');
@@ -118,17 +123,24 @@ describe('provenance / body 纯函数', () => {
 
 describe('saveCraftDocHandler 写入 + 索引闭环', () => {
   it('happy path：写 research/<slug>.md + frontmatter（craftMd round-trip 验真）+ 直接 reindex', async () => {
-    const res = await saveCraftDocHandler(ctx({
-      craft_type: 'shuangdian',
-      title: '先抑后扬三段式',
-      content: '## 结构\n即时爽点 → 累积爽点 → 终极爽点。',
-      tags: ['爽点', '结构'],
-      sourceUrl: 'https://example.com/craft',
-      sourceNote: 'CC BY-NC-SA 3.0 转载整理',
-    }));
+    const res = await saveCraftDocHandler(
+      ctx({
+        craft_type: 'shuangdian',
+        title: '先抑后扬三段式',
+        content: '## 结构\n即时爽点 → 累积爽点 → 终极爽点。',
+        tags: ['爽点', '结构'],
+        sourceUrl: 'https://example.com/craft',
+        sourceNote: 'CC BY-NC-SA 3.0 转载整理',
+      }),
+    );
     expect(res.output).toContain('已策展入全局 craft KB');
     expect(res.output).toContain('query_craft 即刻可检回');
-    expect(res.metadata).toMatchObject({ ok: true, craftId: '先抑后扬三段式', craftType: 'shuangdian', indexed: true });
+    expect(res.metadata).toMatchObject({
+      ok: true,
+      craftId: '先抑后扬三段式',
+      craftType: 'shuangdian',
+      indexed: true,
+    });
 
     const filePath = (res.metadata as { filePath: string }).filePath;
     expect(filePath.startsWith(RESEARCH_DIR)).toBe(true);
@@ -139,18 +151,26 @@ describe('saveCraftDocHandler 写入 + 索引闭环', () => {
     expect(frontmatter.id).toBe('先抑后扬三段式');
     expect(frontmatter.craft_type).toBe('shuangdian');
     expect(frontmatter.tags).toEqual(['爽点', '结构']);
-    expect(frontmatter.source).toBe('https://example.com/craft | 检索 ' + new Date().toISOString().slice(0, 10));
+    expect(frontmatter.source).toBe(
+      'https://example.com/craft | 检索 ' + new Date().toISOString().slice(0, 10),
+    );
     expect(body.startsWith('# 先抑后扬三段式\n')).toBe(true); // H1 prepend（无 H1 正文）
     expect(body).toContain('即时爽点');
     expect(deriveCraftId(path.basename(filePath), frontmatter)).toBe('先抑后扬三段式');
 
-    expect(reindexCraftDoc).toHaveBeenCalledWith(filePath, 'user');
+    expect(reindexCraftDoc).toHaveBeenCalledWith(filePath, 'user', {
+      nativeSummaryContext: undefined,
+    });
   });
 
   it('冲突不覆盖：同名文件已存在 -> -2 后缀 + 原文件内容保持', async () => {
-    const first = await saveCraftDocHandler(ctx({ craft_type: 'qiaoduan', title: '桥段笔记', content: '原内容' }));
+    const first = await saveCraftDocHandler(
+      ctx({ craft_type: 'qiaoduan', title: '桥段笔记', content: '原内容' }),
+    );
     const firstPath = (first.metadata as { filePath: string }).filePath;
-    const second = await saveCraftDocHandler(ctx({ craft_type: 'qiaoduan', title: '桥段笔记', content: '新内容' }));
+    const second = await saveCraftDocHandler(
+      ctx({ craft_type: 'qiaoduan', title: '桥段笔记', content: '新内容' }),
+    );
     expect((second.metadata as { craftId: string }).craftId).toBe('桥段笔记-2');
     expect((second.metadata as { filePath: string }).filePath).not.toBe(firstPath);
     // 原文件未被覆盖
@@ -160,10 +180,19 @@ describe('saveCraftDocHandler 写入 + 索引闭环', () => {
 
   it('craft_id 撞车（KB 其他位置同 id 文档，scan 面）-> 后缀避让（user-override-bundled 防误遮）', async () => {
     // 顶层已有一份 id: dup-id 的用户文档（research/ 之外，文件名不同）。
-    writeFileSync(path.join(CRAFT_DIR, 'other.md'), '---\nid: dup-id\ncraft_type: qiaoduan\n---\n# 既有', 'utf-8');
-    const res = await saveCraftDocHandler(ctx({
-      craft_type: 'qiaoduan', title: 'x', content: 'c', filename: 'dup-id.md',
-    }));
+    writeFileSync(
+      path.join(CRAFT_DIR, 'other.md'),
+      '---\nid: dup-id\ncraft_type: qiaoduan\n---\n# 既有',
+      'utf-8',
+    );
+    const res = await saveCraftDocHandler(
+      ctx({
+        craft_type: 'qiaoduan',
+        title: 'x',
+        content: 'c',
+        filename: 'dup-id.md',
+      }),
+    );
     expect((res.metadata as { craftId: string }).craftId).toBe('dup-id-2');
   });
 
@@ -176,7 +205,9 @@ describe('saveCraftDocHandler 写入 + 索引闭环', () => {
 
   it('reindex 失败 -> 文档仍保存 + 降级提示（never un-save），indexed=false', async () => {
     vi.mocked(reindexCraftDoc).mockRejectedValue(new Error('db locked'));
-    const res = await saveCraftDocHandler(ctx({ craft_type: 'jiezou', title: '节奏注', content: '黄金 300 字' }));
+    const res = await saveCraftDocHandler(
+      ctx({ craft_type: 'jiezou', title: '节奏注', content: '黄金 300 字' }),
+    );
     expect(res.output).toContain('已策展入全局 craft KB');
     expect(res.output).toContain('索引重建失败');
     expect(res.output).toContain('watcher'); // 恢复路径提示
@@ -185,10 +216,14 @@ describe('saveCraftDocHandler 写入 + 索引闭环', () => {
   });
 
   it('filename 参数自定义 slug（sanitize 同样生效）', async () => {
-    const res = await saveCraftDocHandler(ctx({
-      craft_type: 'pattern', title: '标题不影响', content: 'c',
-      filename: '../my notes:v2.md',
-    }));
+    const res = await saveCraftDocHandler(
+      ctx({
+        craft_type: 'pattern',
+        title: '标题不影响',
+        content: 'c',
+        filename: '../my notes:v2.md',
+      }),
+    );
     expect((res.metadata as { craftId: string }).craftId).toBe('my-notes-v2');
   });
 });

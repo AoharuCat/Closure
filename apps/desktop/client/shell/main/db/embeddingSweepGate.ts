@@ -23,10 +23,24 @@
  */
 
 let sweepInflight = false;
+let activeSweepPromise: Promise<void> | null = null;
 
 /** CR-T2-014：重建扫是否在途（`closure:index-status` 并入「重建中」面，防降级横幅闪）。 */
 export function isEmbeddingSweepInflight(): boolean {
   return sweepInflight;
+}
+
+/** 返回当前在途后台/同步扫的完成 Promise（无在途任务时为 null，供测试与收口等待）。 */
+export function getActiveEmbeddingSweepPromise(): Promise<void> | null {
+  return activeSweepPromise;
+}
+
+/** 等待当前在途扫完成（无在途任务时立即返回）。 */
+export async function waitForEmbeddingSweepIdle(): Promise<void> {
+  const pending = activeSweepPromise;
+  if (pending) {
+    await pending;
+  }
 }
 
 /**
@@ -34,10 +48,53 @@ export function isEmbeddingSweepInflight(): boolean {
  * 同步返回 fn 的结果。不做排队/合并——重复触发由调用方按上述「拒绝/跳过」策略处理。
  */
 export async function runWithEmbeddingSweepGate<T>(fn: () => Promise<T>): Promise<T> {
+  if (sweepInflight) throw new Error('sweep-in-progress');
   sweepInflight = true;
+  let releaseDone!: () => void;
+  const done = new Promise<void>((resolve) => {
+    releaseDone = resolve;
+  });
+  activeSweepPromise = done;
   try {
     return await fn();
   } finally {
     sweepInflight = false;
+    if (activeSweepPromise === done) activeSweepPromise = null;
+    releaseDone();
   }
+}
+
+/**
+ * 非阻塞后台启动一次受扫闸保护的索引重建/自动补建任务：
+ * - 调用时**同步**占闸（`isEmbeddingSweepInflight()` 在 IPC 返回前立即为 `true`）；
+ * - 实际扫描/SQLite/向量任务经 `setImmediate` 延后至下一个事件循环宏任务执行，
+ *   确保 IPC handler 在 <1ms 内立即非阻塞返回，绝不卡死主进程事件循环与渲染页；
+ * - 任一异常被安全收口至 `onError`（默认静默不抛 unhandledRejection），`finally` 必清闸。
+ *
+ * @returns `true` 表示本次已成功占闸并排入后台；`false` 表示已有在途扫（防重入跳过）。
+ */
+export function startBackgroundEmbeddingSweep(
+  fn: () => Promise<void>,
+  onError?: (err: unknown) => void,
+): boolean {
+  if (sweepInflight) return false;
+  sweepInflight = true;
+  let releaseDone!: () => void;
+  const done = new Promise<void>((resolve) => {
+    releaseDone = resolve;
+  });
+  activeSweepPromise = done;
+  setImmediate(() => {
+    void Promise.resolve()
+      .then(fn)
+      .catch((err) => {
+        onError?.(err);
+      })
+      .finally(() => {
+        sweepInflight = false;
+        if (activeSweepPromise === done) activeSweepPromise = null;
+        releaseDone();
+      });
+  });
+  return true;
 }

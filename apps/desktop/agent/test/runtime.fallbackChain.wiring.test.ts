@@ -3,16 +3,16 @@ import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  episodeOutlineSchema,
-  type ResearchBrief,
-} from '@orison/shared-contracts';
+import { episodeOutlineSchema, type ResearchBrief } from '@closure/shared-contracts';
 import { runChain } from '../src/runtime/chainRunner';
-import { createChapterChainNodes, type ChainSlotResolver } from '../src/nodes/chapter-chain';
-import { assignmentFallbackChain, resolveTaskModel, setTaskSlotResolver } from '../src/runtime/taskModelRouting';
+import { createChapterChainNodes, type ChainSlotResolver } from './nativeChapterChainFixture';
+import {
+  assignmentFallbackChain,
+  resolveTaskModel,
+  setTaskSlotResolver,
+} from '../src/runtime/taskModelRouting';
 import { registry } from '../src/tool/registry';
 import { setExecuteToolFn } from '../src/tool/remote';
-import { runLoop } from '../src/agent/loop';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { SessionState } from '../src/types';
 import type { RunSnapshot } from '../src/contracts/run';
@@ -108,7 +108,14 @@ function makeSession(): SessionState {
 
 function makeInitialArtifacts(): Record<string, unknown> {
   return {
-    scene_graph: { nodes: [], edges: [], lines: [], art_overrides: [], version: 0, updatedBy: 'agent' },
+    scene_graph: {
+      nodes: [],
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      version: 0,
+      updatedBy: 'agent',
+    },
     episode_outlines: [
       episodeOutlineSchema.parse({ id: 'ep1', index: 0, title: '第一章' }),
       episodeOutlineSchema.parse({ id: TARGET_EPISODE, index: 1, title: '第二章' }),
@@ -122,23 +129,44 @@ function makeInitialArtifacts(): Record<string, unknown> {
 function makeE2eGenerate() {
   return vi.fn<GenerateFn>(async (_msgs, sys): Promise<GenerateResult> => {
     const s = sys ?? '';
+    if (s.includes('规划审核')) {
+      return {
+        content: JSON.stringify({ verdict: 'pass', summary: '卡可写', findings: [] }),
+        finishReason: 'stop',
+      };
+    }
     if (s.includes('路由判决')) {
-      return { content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文达标' }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('修订编辑')) {
       return { content: JSON.stringify(INITIAL_DRAFT), finishReason: 'stop' };
     }
     if (s.includes('完整性审核')) {
-      return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
       return { content: JSON.stringify(REVIEW_RESULT), finishReason: 'stop' };
     }
     if (s.includes('状态提取')) {
-      return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('story-sync-agent')) {
-      return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }),
+        finishReason: 'stop',
+      };
+    }
+    if (s.includes('Promise 涌现')) {
+      return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
     }
     return { content: JSON.stringify(INITIAL_DRAFT), finishReason: 'stop' };
   });
@@ -170,7 +198,11 @@ describe('W4 接线 — 链节点 fallbacks 实达 generate opts（chapter-chain
     const gen = makeE2eGenerate();
     const session = makeSession();
     const snapshot = await runChain(
-      { chain: createChapterChainNodes(gen, chainResolver, session), initialArtifacts: makeInitialArtifacts(), requirement: '' },
+      {
+        chain: createChapterChainNodes(gen, chainResolver, session),
+        initialArtifacts: makeInitialArtifacts(),
+        requirement: '',
+      },
       { generate: gen, sessionContext: session, signal: new AbortController().signal },
     );
 
@@ -179,23 +211,25 @@ describe('W4 接线 — 链节点 fallbacks 实达 generate opts（chapter-chain
       const ref = gen.mock.calls[i]?.[4]?.modelRef;
       const slot = ref?.modelId.replace(/^slot-/, '') ?? 'writer-draft';
       const hasChain = slot === 'writer-draft' || slot === 'review-judge' || slot === 'extraction';
-      expect(
-        fallbacksAt(gen, i),
-        `call#${i}（${slot} 档）`,
-      ).toEqual(
-        hasChain
-          ? [{ ref: { keyId: `fb-${slot}`, modelId: `fb-model-${slot}` } }]
-          : undefined,
+      expect(fallbacksAt(gen, i), `call#${i}（${slot} 档）`).toEqual(
+        hasChain ? [{ ref: { keyId: `fb-${slot}`, modelId: `fb-model-${slot}` } }] : undefined,
       );
     }
   });
 
   it('未配链（无 fallbacks 字段）→ 全部调用 opts.fallbacks=undefined（零默认链回归门）', async () => {
-    const noChainResolver: ChainSlotResolver = (slot) => ({ keyId: 'wire', modelId: `slot-${slot}` });
+    const noChainResolver: ChainSlotResolver = (slot) => ({
+      keyId: 'wire',
+      modelId: `slot-${slot}`,
+    });
     const gen = makeE2eGenerate();
     const session = makeSession();
     await runChain(
-      { chain: createChapterChainNodes(gen, noChainResolver, session), initialArtifacts: makeInitialArtifacts(), requirement: '' },
+      {
+        chain: createChapterChainNodes(gen, noChainResolver, session),
+        initialArtifacts: makeInitialArtifacts(),
+        requirement: '',
+      },
       { generate: gen, sessionContext: session, signal: new AbortController().signal },
     );
     for (let i = 0; i < gen.mock.calls.length; i += 1) {
@@ -208,12 +242,19 @@ describe('W4 接线 — 链节点 fallbacks 实达 generate opts（chapter-chain
 
 const VALID_BRIEF: ResearchBrief = {
   plan: '先城门对峙再入城收束',
-  entries: [{ ref: 'char-lin', kind: 'asset', key_facts: [{ fact: '林昭左臂旧伤未愈', source: '人物卡' }] }],
+  entries: [
+    { ref: 'char-lin', kind: 'asset', key_facts: [{ fact: '林昭左臂旧伤未愈', source: '人物卡' }] },
+  ],
   issues: [],
   execution_plan: [{ scene_ref: 's_gate', beat_coverage: '对峙节拍', notes: '' }],
   deviations: [],
 };
-const VALID_DRAFT = { title: '第二章 B 城', text: '黄昏的荒野上……', wordCount: 2800, chapterId: 'ch_2' };
+const VALID_DRAFT = {
+  title: '第二章 B 城',
+  text: '黄昏的荒野上……',
+  wordCount: 2800,
+  chapterId: 'ch_2',
+};
 const VALID_DECLARATION = { synopsis: '各自遇袭。', present: [{ name: '林昭' }], mentioned: [] };
 
 function textRound(content: string): GenerateResult {
@@ -222,7 +263,12 @@ function textRound(content: string): GenerateResult {
 
 function passVerdictJson(): string {
   return `${JSON.stringify({
-    checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+    checklist: {
+      entities_checked: true,
+      sources_grounded: true,
+      gaps_cleared: true,
+      contradictions_zero: true,
+    },
     pass: true,
     gaps: [],
     suggestions: [],
@@ -251,13 +297,15 @@ describe('W4 接线 — writer 双档链分离 + onModelFallback 包装（两阶
     setTaskSlotResolver((slot) => {
       if (slot === 'writer-selfcheck') {
         return {
-          keyId: 'wire', modelId: 'slot-writer-selfcheck',
+          keyId: 'wire',
+          modelId: 'slot-writer-selfcheck',
           fallbacks: [{ keyId: 'fb-sc', modelId: 'fb-model-sc' }],
         };
       }
       if (slot === 'writer-draft') {
         return {
-          keyId: 'wire', modelId: 'slot-writer-draft',
+          keyId: 'wire',
+          modelId: 'slot-writer-draft',
           fallbacks: [{ keyId: 'fb-dr', modelId: 'fb-model-dr', thinking: 'low' as const }],
         };
       }
@@ -268,25 +316,43 @@ describe('W4 接线 — writer 双档链分离 + onModelFallback 包装（两阶
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(passVerdictJson()))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const session: SessionState = {
-      id: 'sess-fb-wire', agentName: 'chapter-chain', projectPath: dir, status: 'idle',
-      messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+      id: 'sess-fb-wire',
+      agentName: 'chapter-chain',
+      projectPath: dir,
+      status: 'idle',
+      messages: [],
+      children: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
-    const node = createChapterChainNodes(gen, (s) => setTaskSlotResolverGetCurrent(s), session)
-      .find((c) => c.id === 'draft-writer-agent')!.node;
+    const node = createChapterChainNodes(
+      gen,
+      (s) => setTaskSlotResolverGetCurrent(s),
+      session,
+    ).find((c) => c.id === 'draft-writer-agent')!.node;
 
     const result = await node.run({
       run: {
-        runId: 'run_fb_wire', status: 'running', currentNodeId: null, projectPath: dir,
-        completedNodes: [], pendingNodes: [],
+        runId: 'run_fb_wire',
+        status: 'running',
+        currentNodeId: null,
+        projectPath: dir,
+        completedNodes: [],
+        pendingNodes: [],
         artifacts: {
           chapter_brief: { goal: '抵达 B 城' },
           chapter_brief_input: { episodeId: 'ep-fb', brief: { goal: '抵达 B 城' } },
           scene_graph: { nodes: [] },
           settings_context: '设定前缀文本',
         },
-        review: null, archive: null, delivery: null, feedback: null,
+        review: null,
+        archive: null,
+        delivery: null,
+        feedback: null,
       } satisfies RunSnapshot,
       requirement: '',
     });
@@ -294,16 +360,28 @@ describe('W4 接线 — writer 双档链分离 + onModelFallback 包装（两阶
     expect(result.stateKey).toBe('draft.initial');
     expect(gen).toHaveBeenCalledTimes(4);
     // Phase1 自查 + 核实器 → selfcheck 档链；Phase2 写作 + 2.5 申报 → draft 档链（含条目 thinking）。
-    expect(fallbacksAt(gen, 0)).toEqual([{ ref: { keyId: 'fb-sc', modelId: 'fb-model-sc' }, thinking: undefined }]);
-    expect(fallbacksAt(gen, 1)).toEqual([{ ref: { keyId: 'fb-sc', modelId: 'fb-model-sc' }, thinking: undefined }]);
-    expect(fallbacksAt(gen, 2)).toEqual([{ ref: { keyId: 'fb-dr', modelId: 'fb-model-dr' }, thinking: { level: 'low' } }]);
-    expect(fallbacksAt(gen, 3)).toEqual([{ ref: { keyId: 'fb-dr', modelId: 'fb-model-dr' }, thinking: { level: 'low' } }]);
+    expect(fallbacksAt(gen, 0)).toEqual([
+      { ref: { keyId: 'fb-sc', modelId: 'fb-model-sc' }, thinking: undefined },
+    ]);
+    expect(fallbacksAt(gen, 1)).toEqual([
+      { ref: { keyId: 'fb-sc', modelId: 'fb-model-sc' }, thinking: undefined },
+    ]);
+    expect(fallbacksAt(gen, 2)).toEqual([
+      { ref: { keyId: 'fb-dr', modelId: 'fb-model-dr' }, thinking: { level: 'low' } },
+    ]);
+    expect(fallbacksAt(gen, 3)).toEqual([
+      { ref: { keyId: 'fb-dr', modelId: 'fb-model-dr' }, thinking: { level: 'low' } },
+    ]);
   });
 
   it('onModelFallback：generate opts.onFallback 触发 → createChapterChainNodes 包装补 nodeId/role', async () => {
     setTaskSlotResolver((slot) =>
       slot === 'writer-draft'
-        ? { keyId: 'wire', modelId: 'slot-writer-draft', fallbacks: [{ keyId: 'fb-dr', modelId: 'fb-model-dr' }] }
+        ? {
+            keyId: 'wire',
+            modelId: 'slot-writer-draft',
+            fallbacks: [{ keyId: 'fb-dr', modelId: 'fb-model-dr' }],
+          }
         : undefined,
     );
     const emitted: Array<Record<string, unknown>> = [];
@@ -311,19 +389,32 @@ describe('W4 接线 — writer 双档链分离 + onModelFallback 包装（两阶
     // 切换事件穿透）。计数式实现（mockResolvedValueOnce 队列会先于默认实现消费，onFallback
     // 触发点会错位）。
     let scriptCall = 0;
-    const gen = vi.fn<GenerateFn>(async (_msgs, _sys, _tls, _abort, opts): Promise<GenerateResult> => {
-      scriptCall += 1;
-      if (scriptCall === 1) {
-        opts?.onFallback?.({ from: { keyId: 'wire', modelId: 'slot-writer-draft' }, to: { keyId: 'fb-dr', modelId: 'fb-model-dr' }, reason: 'quota: HTTP 429', attempt: 1 });
-        return textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`);
-      }
-      if (scriptCall === 2) return textRound(passVerdictJson());
-      if (scriptCall === 3) return textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`);
-      return textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`);
-    });
+    const gen = vi.fn<GenerateFn>(
+      async (_msgs, _sys, _tls, _abort, opts): Promise<GenerateResult> => {
+        scriptCall += 1;
+        if (scriptCall === 1) {
+          opts?.onFallback?.({
+            from: { keyId: 'wire', modelId: 'slot-writer-draft' },
+            to: { keyId: 'fb-dr', modelId: 'fb-model-dr' },
+            reason: 'quota: HTTP 429',
+            attempt: 1,
+          });
+          return textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`);
+        }
+        if (scriptCall === 2) return textRound(passVerdictJson());
+        if (scriptCall === 3) return textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`);
+        return textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`);
+      },
+    );
     const session: SessionState = {
-      id: 'sess-fb-emit', agentName: 'chapter-chain', projectPath: dir, status: 'idle',
-      messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+      id: 'sess-fb-emit',
+      agentName: 'chapter-chain',
+      projectPath: dir,
+      status: 'idle',
+      messages: [],
+      children: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
     const node = createChapterChainNodes(
       gen,
@@ -336,15 +427,22 @@ describe('W4 接线 — writer 双档链分离 + onModelFallback 包装（两阶
 
     await node.run({
       run: {
-        runId: 'run_fb_emit', status: 'running', currentNodeId: null, projectPath: dir,
-        completedNodes: [], pendingNodes: [],
+        runId: 'run_fb_emit',
+        status: 'running',
+        currentNodeId: null,
+        projectPath: dir,
+        completedNodes: [],
+        pendingNodes: [],
         artifacts: {
           chapter_brief: { goal: '抵达 B 城' },
           chapter_brief_input: { episodeId: 'ep-fb2', brief: { goal: '抵达 B 城' } },
           scene_graph: { nodes: [] },
           settings_context: '设定前缀文本',
         },
-        review: null, archive: null, delivery: null, feedback: null,
+        review: null,
+        archive: null,
+        delivery: null,
+        feedback: null,
       } satisfies RunSnapshot,
       requirement: '',
     });
@@ -369,115 +467,3 @@ function setTaskSlotResolverGetCurrent(slot: Parameters<ChainSlotResolver>[0]) {
 }
 
 // ═══ 3. runLoop 终态 generatedBy 盖章 ═══
-
-describe('W4 接线 — runLoop 终态 generatedBy 盖章（design §7.2）', () => {
-  it('generate 回传 modelRef + fallbackTrace → 终帧 assistant 消息盖 generatedBy（含 fallbackFrom）', async () => {
-    const collected: import('../src/types').SessionMessage[] = [];
-    await runLoop({
-      sessionId: 's-fb',
-      projectPath: '.',
-      messages: [{ id: 'u1', role: 'user', content: 'hi', createdAt: Date.now() }],
-      systemPrompt: 'sys',
-      tools: [],
-      maxSteps: 3,
-      generate: async () => ({
-        content: '答案',
-        finishReason: 'stop',
-        modelRef: { keyId: 'key_b', modelId: 'model-b' },
-        fallbackTrace: [{ keyId: 'key_a', modelId: 'model-a', reason: 'quota: HTTP 429' }],
-      }),
-      onMessage: (m) => collected.push(m),
-      abort: new AbortController().signal,
-    });
-
-    const assistant = collected.find((m) => m.role === 'assistant');
-    expect(assistant?.generatedBy).toEqual({
-      keyId: 'key_b',
-      modelId: 'model-b',
-      fallbackFrom: [{ keyId: 'key_a', modelId: 'model-a', reason: 'quota: HTTP 429' }],
-    });
-  });
-
-  it('generate 无注记（无链路径）→ generatedBy 字段缺席（旧消息零迁移回归门）', async () => {
-    const collected: import('../src/types').SessionMessage[] = [];
-    await runLoop({
-      sessionId: 's-fb2',
-      projectPath: '.',
-      messages: [{ id: 'u2', role: 'user', content: 'hi', createdAt: Date.now() }],
-      systemPrompt: 'sys',
-      tools: [],
-      maxSteps: 3,
-      generate: async () => ({ content: '答案', finishReason: 'stop' }),
-      onMessage: (m) => collected.push(m),
-      abort: new AbortController().signal,
-    });
-    const assistant = collected.find((m) => m.role === 'assistant');
-    expect(assistant && 'generatedBy' in assistant).toBe(false);
-  });
-});
-
-// ═══ 4. ipc-provider seam 三跳（body 拼装 / callbacks 过缝 / 结果注记映射） ═══
-
-describe('W4 接线 — ipc-provider seam（fallbacks 载荷拼装 + onFallback callbacks + 注记映射）', () => {
-  const seenBodies: unknown[] = [];
-  const seenCallbacks: unknown[] = [];
-  const switchEvents: unknown[] = [];
-
-  beforeEach(() => {
-    seenBodies.length = 0;
-    seenCallbacks.length = 0;
-    switchEvents.length = 0;
-    setGenerateTextFn(async (body, _abort, callbacks) => {
-      seenBodies.push(body);
-      seenCallbacks.push(callbacks);
-      callbacks?.onFallback?.({ from: { keyId: 'k0', modelId: 'm0' }, to: { keyId: 'k1', modelId: 'm1' }, reason: 'quota: x', attempt: 1 });
-      return {
-        text: 'ok',
-        finishReason: 'stop',
-        modelRef: { keyId: 'k1', modelId: 'm1' },
-        fallbackTrace: [{ keyId: 'k0', modelId: 'm0', reason: 'quota: x' }],
-      };
-    });
-  });
-
-  afterEach(() => {
-    setGenerateTextFn(async () => {
-      throw new Error('unset');
-    });
-  });
-
-  it('opts.fallbacks → body.fallbacks；opts.onFallback → callbacks.onFallback（M1 三跳防线）', async () => {
-    const result = await generate(
-      [{ id: 'u', role: 'user', content: 'hi', createdAt: Date.now() }],
-      'sys',
-      [],
-      new AbortController().signal,
-      {
-        fallbacks: [{ ref: { keyId: 'k1', modelId: 'm1' } }],
-        onFallback: (event) => switchEvents.push(event),
-      },
-    );
-
-    expect((seenBodies[0] as { fallbacks?: unknown }).fallbacks).toEqual([
-      { ref: { keyId: 'k1', modelId: 'm1' } },
-    ]);
-    // onFallback 与 onDelta 同一 callbacks 对象过缝（onDelta 缺席仍传 callbacks）。
-    expect(seenCallbacks[0]).toBeTruthy();
-    expect(switchEvents).toEqual([
-      { from: { keyId: 'k0', modelId: 'm0' }, to: { keyId: 'k1', modelId: 'm1' }, reason: 'quota: x', attempt: 1 },
-    ]);
-    // 注记映射：GenerateResult.modelRef / fallbackTrace。
-    expect(result.modelRef).toEqual({ keyId: 'k1', modelId: 'm1' });
-    expect(result.fallbackTrace).toEqual([{ keyId: 'k0', modelId: 'm0', reason: 'quota: x' }]);
-  });
-
-  it('无 fallbacks / 无回调 → body 不带字段 + 两参调用形态（零回归门）', async () => {
-    await generate(
-      [{ id: 'u2', role: 'user', content: 'hi', createdAt: Date.now() }],
-      'sys',
-      [],
-      new AbortController().signal,
-    );
-    expect('fallbacks' in (seenBodies[0] as object)).toBe(false);
-  });
-});

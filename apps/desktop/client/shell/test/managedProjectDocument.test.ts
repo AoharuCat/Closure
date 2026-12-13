@@ -30,11 +30,13 @@ describe('managed project document guard', () => {
     const projectDir = mkdtempSync(path.join(os.tmpdir(), 'orison-managed-project-'));
     tempDirs.push(projectDir);
 
-    await expect(writeFileHandler({
-      params: { filePath: 'project.yaml', content: 'meta: {}' },
-      projectDir,
-      sessionId: 'session',
-      abort: new AbortController().signal,
-    })).rejects.toThrow(/managed project document/i);
+    await expect(
+      writeFileHandler({
+        params: { filePath: 'project.yaml', content: 'meta: {}' },
+        projectDir,
+        sessionId: 'session',
+        abort: new AbortController().signal,
+      }),
+    ).rejects.toThrow(/managed project document/i);
   });
 });

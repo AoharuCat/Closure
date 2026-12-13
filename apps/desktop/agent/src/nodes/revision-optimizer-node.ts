@@ -1,70 +1,297 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import {
   buildSelectionAnchor,
-  parseRevisionIntent,
+  formatWorldSimulationSheetForRevision,
   REVIEW_ATTRIBUTION_VALUES,
+  UNIFIED_RETRIEVAL_TOOL_IDS,
   type EscalateFinding,
+  type GenerateFallbackEntry,
   type ReusableAgentNodeContract,
   type RevisionIntent,
+  type RevisionScope,
   type SelectionAnchor,
-} from '@orison/shared-contracts';
-import { createLlmNode, type LlmNodeDeps } from './llm-node';
-import { readRevisionIntent } from './chapter-nodes';
+  type ThinkingControl,
+  type WorldSimulationSheet,
+} from '@closure/shared-contracts';
+import { parseRevisionIntent } from '@closure/shared-contracts/agent-tools';
+import { isAbortError, type GenerateFn, type LlmNodeDeps } from './llm-node';
+import { readRevisionIntent, resolveWriterChapterRulesFromRun } from './chapter-nodes';
+import { artifactAsRecord, resolveEpisodeId, scalarOf } from './nodeArtifactHelpers';
+import { loadAgentPrompt } from '../prompt/agentPrompt';
+import { renderTemplate } from '../prompt/template';
+import { formatCompactPromptKv } from '../utils/compactPromptKv';
+import { registry } from '../tool/registry';
+import { sanitizeOutputForNativeReadContext } from '../tool/unified-retrieval';
+import { executeChainToolCall } from '../gateway';
+import { currentNativeChapterOperation } from './native-chapter-operation';
 import { logger } from '../logger';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
+import type { GenerationDelta } from '../provider/ipc-provider';
+import type {
+  SessionMessage,
+  ToolCallResult,
+  ToolContext,
+  ToolDefinition,
+  ToolResult,
+} from '../types';
+import {
+  clearConsumedEphemeralRevisionNoteSync,
+  compileConditionalFeedbackFromRun,
+  compileRevisionPolishRules,
+  extractChapterRuleOverrides,
+  loadProjectWritingRulesSync,
+  resolveWholeChapterReshapeDirective,
+} from '../writing-rules';
+import { compileSovereignAntiAiWorkshopBlock } from '../runtime/storyContextCompiler';
+import { readTavernSovereigntyFromArtifacts } from '../runtime/tavernSovereignty';
+import {
+  applyQualityRevisionPatches,
+  extractUniqueDialogueQuotes,
+  freezeQualityRevisionPlan,
+  type QualityRevisionApplyResult,
+  type QualityRevisionPlan,
+} from './protectedQuotesRevision';
+import {
+  annotateParagraphsForSurgicalRewrite,
+  applySurgicalParagraphRewrites,
+  buildSurgicalRewriteRequest,
+  type SurgicalRewriteApplyResult,
+} from './paragraphSurgicalRewrite';
+import type { QualityReviewArtifact } from './anchorQualityReview';
+import { extractJson } from './extract-json';
+import { resolveRunAllowAdult } from './epistemicWorldPatchFallback';
 
-// ── 链流程重排 W1c（task 09-13-chain-flow-restructure）：自审环 C1 位节点工厂 ──
-//
-// revision-optimizer-node = 改稿意图编译的 **in-chain 化**（design §2：7.4 候选④ leader 驱动 redo 的
-// 「revision-optimizer 编译 RevisionIntent」段收进链内）。读 review.latest findings + chapter_brief +
-// draft → 产 `revision_intent` artifact（RevisionIntent schema 既有，shared-contracts）。
-//
-// **复用既有 prompts/revision-optimizer-agent.yaml**（ADR-4 单契约源，不新建）——vars 形态
-// selectedPassage/userInstruction/chapterContext/auditFindings 与 leader 侧 A-trigger
-// （write-chapter.ts dispatchRevisionOptimizer）对齐：userInstruction=机械指令（A-trigger 非人指令，
-// audit-finding source 在 rationale 标注）。**selectedPassage 差异（CR-4）**：leader 侧 A-trigger 传整稿；
-// 本节点机械定位 findings quote 命中段落作 selectedPassage（定位不到才降级整稿）——「scope 由系统构造」
-// 的 in-chain 落地。差异：leader 侧是带 query_story 工具的子 agent（runAgentWithExplicitSystem），本节点是链内单发
-// generate（createLlmNode 骨架，无工具——意图编译主输入已全在 vars，查设定增强缺省可接受）。
-//
-// **消费侧已全 artifact 化**（W0-6）：draft-writer（buildDraftWriterVars 的 formatRevisionIntent）
-// 与 revision-guard 均读 run.artifacts['revision_intent']——本节点以 stateKey='revision_intent'
-// 产出即接通，C2/C3 零改动。chainRunner :177 对 run.artifacts 赋值与 redo 注入同视。
-//
-// **no-op 直通**（design §2 / M2 + W0-6 + CR-20）三条件：
-//  1. 无 review.latest（首圈直通——C1 在链序上先于 C5 multi-review，首轮 review 未产）。
-//  2. revision_intent 已为外部预置（rationale.source ≠ 'audit-finding'——终稿/裁决 redo 注入
-//     'user-directive'/'redo-feedback'）→ 不二次编译稀释人指令。
-//  3. draft.initial 正文为空/缺（CR-20——corrupt resume 快照下 review.latest 在而正文空：不驱动
-//     空态段落编译，skip 让 C2 走无 intent 整章首写路径恢复）。
-// 命中任一 → 跳过 LLM 直通（外部预置原样透传不覆盖；其余 → no-op 标记）。
-//
-// **scope 机械构造（CR-4）**：design「scope 由系统构造」落地——findings quote 在 draft.initial.text
-// 中机械定位（首次命中），引文所在段（\n 边界扩展）为段落级改稿单元，经 buildSelectionAnchor（F2
-// 既有纯代码单源）构造 scope.anchor；selectedPassage 同源命中段。C2 写手据 anchor 做段落级改稿、
-// C3 guard 有 anchor 真跑护栏（L1+L2+splice）——环体主路径每圈有护栏覆盖（AC6 红 2）。降级链：
-// 全部 findings quote 不可定位（LLM 引文非逐字）→ anchorless 整章路径维持（guard skip 语义留），
-// intent 附注 anchorless 机械降级原因（可观测）。
-//
-// **编译失败 graceful**：初试+重试均败 → 产 `optimizer_failed` 信号 artifact（route 据此升级
-// escalate，永不静默——R6① 不假 pass：绝不编造 RevisionIntent 填给 C2，错误意图比无意图更害改稿，
-// mirror tool/revision-optimizer.ts graceful 哲学）。**信号消费归 W1a 环机制**，本节点只产信号。
-//
-// expected_downstream_consumers:
-// - W1d（chapter-chain.ts）：装配自审环 C1 位（loops 数组 from='revision-optimizer-node'）。
-// - W1a（chainRunner）：optimizer_failed → route 升级 escalate；no-op 判据测试钉死（M3 环计数重置）。
-// - C2 draft-writer / C3 revision-guard：读 revision_intent（既有消费面零改动）。
+export const REVISION_OPTIMIZER_ALLOWED_TOOLS: readonly string[] = [...UNIFIED_RETRIEVAL_TOOL_IDS];
+const MAX_OPTIMIZER_PARSE_ATTEMPTS = 2;
+export const MAX_IN_CHAIN_READONLY_TOOL_ROUNDS = 6;
+
+export interface InChainReadonlyLoopRequest {
+  nodeId: string;
+  childRole: string;
+  systemPrompt: string;
+  messages: readonly SessionMessage[];
+  tools: readonly ToolDefinition[];
+  abortSignal: AbortSignal;
+  modelRef?: { keyId: string; modelId: string };
+  thinking?: ThinkingControl;
+  fallbacks?: GenerateFallbackEntry[];
+  onDelta?: (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => void;
+  maxRounds?: number;
+}
+
+export type InChainReadonlyLoopRunner = (
+  req: InChainReadonlyLoopRequest,
+) => Promise<{ content: string }>;
+
+const inChainReadonlyLoopStorage = new AsyncLocalStorage<InChainReadonlyLoopRunner>();
+
+export function runWithInChainReadonlyLoopRunner<T>(
+  runner: InChainReadonlyLoopRunner,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return inChainReadonlyLoopStorage.run(runner, fn);
+}
+
+export function currentInChainReadonlyLoopRunner(): InChainReadonlyLoopRunner | undefined {
+  return inChainReadonlyLoopStorage.getStore();
+}
+
+export async function runBoundedInChainReadonlyToolLoop(params: {
+  nodeId: string;
+  childRole: string;
+  projectPath: string;
+  artifacts: Record<string, unknown>;
+  allowedToolIds: readonly string[];
+  messages: SessionMessage[];
+  system: string;
+  generate: GenerateFn;
+  abortSignal: AbortSignal;
+  genOpts: Parameters<GenerateFn>[4];
+  maxToolRounds?: number;
+}): Promise<{ content: string }> {
+  const {
+    nodeId,
+    childRole,
+    projectPath,
+    artifacts,
+    allowedToolIds,
+    messages,
+    system,
+    generate,
+    abortSignal,
+    genOpts,
+    maxToolRounds = MAX_IN_CHAIN_READONLY_TOOL_ROUNDS,
+  } = params;
+
+  const throwIfAborted = (): void => {
+    if (!abortSignal?.aborted) return;
+    const err = new Error(`${nodeId}: readonly tool loop aborted`);
+    err.name = 'AbortError';
+    throw err;
+  };
+  throwIfAborted();
+
+  const readonlyTools: ToolDefinition[] = allowedToolIds
+    .map((id) => registry.getPublic(id))
+    .filter((t): t is ToolDefinition => Boolean(t));
+  const allowedSet = new Set(allowedToolIds);
+  const chapterOp = currentNativeChapterOperation();
+  const hasActiveNativeChapterOp = Boolean(chapterOp);
+  const nativeLoopRunner = currentInChainReadonlyLoopRunner();
+
+  // Production PiDurable Chapter Chain: execute multi-turn child loop via NativeChapterOperation.child(childRole)
+  // when the root chapter operation ref is already bound (`chapterOp.operation !== undefined`).
+  if (chapterOp?.operation !== undefined && nativeLoopRunner && readonlyTools.length > 0) {
+    return nativeLoopRunner({
+      nodeId,
+      childRole,
+      systemPrompt: system,
+      messages,
+      tools: readonlyTools,
+      abortSignal,
+      modelRef: genOpts?.modelRef,
+      thinking: genOpts?.thinking,
+      fallbacks: genOpts?.fallbacks,
+      maxRounds: maxToolRounds,
+      ...(genOpts?.onDelta
+        ? {
+            onDelta: (d) => genOpts.onDelta!({ type: d.channel, delta: d.delta }),
+          }
+        : {}),
+    });
+  }
+
+  const maxRounds = Math.max(0, Math.floor(maxToolRounds));
+  for (let toolRounds = 0; toolRounds <= maxRounds; toolRounds += 1) {
+    throwIfAborted();
+    // When NativeChapterOperation is active without a bound root or child loop runner (e.g. root admission call or minimal one-shot stub),
+    // pass tools=[] so operation.generate never rejects with one-shot-tools.
+    const isFinalNoToolRound = toolRounds >= maxRounds;
+    const toolsThisRound = !hasActiveNativeChapterOp && !isFinalNoToolRound ? readonlyTools : [];
+    const result = await generate(messages, system, toolsThisRound, abortSignal, genOpts);
+    if (!result.toolCalls || result.toolCalls.length === 0) {
+      return { content: result.content };
+    }
+    if (isFinalNoToolRound) {
+      throw new Error(
+        `${nodeId}: readonly tool loop reached maxToolRounds (${maxRounds}) and model still emitted toolCalls in final no-tool round`,
+      );
+    }
+    messages.push({
+      id: randomUUID(),
+      role: 'assistant',
+      content: result.content,
+      toolCalls: result.toolCalls,
+      ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+      createdAt: Date.now(),
+    });
+
+    const activeOp = currentNativeChapterOperation();
+    let opScope:
+      | ReturnType<NonNullable<ReturnType<typeof currentNativeChapterOperation>>['readToolContext']>
+      | undefined;
+    if (activeOp?.projectPath === projectPath) {
+      try {
+        opScope = activeOp.readToolContext();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          msg !== 'read-context-chain-cancellation-unavailable' &&
+          msg !== 'read-context-chain-unavailable' &&
+          msg !== 'read-context-chain-original-unavailable'
+        ) {
+          throw err;
+        }
+      }
+    }
+    const artifactReadCtx = artifacts['read_context'] as ToolContext['readContext'] | undefined;
+    const effectiveReadContext = opScope?.readContext ?? activeOp?.readContext ?? artifactReadCtx;
+    const effectiveTurnRef =
+      opScope?.nativeTurnReference ??
+      (artifacts['native_turn_reference'] as ToolContext['nativeTurnReference'] | undefined);
+
+    const toolResults: ToolCallResult[] = [];
+    for (const call of result.toolCalls) {
+      throwIfAborted();
+      const tool = allowedSet.has(call.name) ? registry.getPublic(call.name) : undefined;
+      if (!tool) {
+        toolResults.push({
+          toolCallId: call.id,
+          toolName: call.name,
+          output: `工具 "${call.name}" 不在 ${nodeId} 只读白名单或未注册，已拒绝执行。`,
+          metadata: { ok: false, reason: 'tool-not-allowed' },
+        });
+        continue;
+      }
+      let parsedArgs: unknown = {};
+      try {
+        parsedArgs = call.arguments ? JSON.parse(call.arguments) : {};
+      } catch {
+        toolResults.push({
+          toolCallId: call.id,
+          toolName: call.name,
+          output: `参数 JSON 解析失败: ${call.arguments}`,
+          metadata: { ok: false, reason: 'invalid-tool-arguments' },
+        });
+        continue;
+      }
+      const callCtx: ToolContext = {
+        sessionId: opScope?.sessionId ?? '',
+        projectPath,
+        ...(effectiveReadContext ? { readContext: effectiveReadContext } : {}),
+        ...(effectiveTurnRef ? { nativeTurnReference: effectiveTurnRef } : {}),
+        abort: opScope ? AbortSignal.any([opScope.abort, abortSignal]) : abortSignal,
+      };
+      try {
+        const res: ToolResult = await executeChainToolCall({
+          tool,
+          toolId: call.name,
+          params: parsedArgs,
+          ctx: callCtx,
+        });
+        const cleanOutput = sanitizeOutputForNativeReadContext(res.output, effectiveReadContext);
+        toolResults.push({
+          toolCallId: call.id,
+          toolName: call.name,
+          output: cleanOutput,
+          ...(res.metadata ? { metadata: res.metadata } : {}),
+        });
+      } catch (err) {
+        if (isAbortError(err) || abortSignal?.aborted) throw err;
+        toolResults.push({
+          toolCallId: call.id,
+          toolName: call.name,
+          output: err instanceof Error ? err.message : String(err),
+          metadata: { ok: false, reason: 'tool-execution-failed' },
+        });
+      }
+    }
+    messages.push({
+      id: randomUUID(),
+      role: 'tool',
+      content: '',
+      toolResults,
+      createdAt: Date.now(),
+    });
+    if (toolRounds + 1 >= maxRounds) {
+      messages.push({
+        id: randomUUID(),
+        role: 'user',
+        content: '只读查证回合已达上限，请停止调用工具并直接输出最终符合契约的纯 JSON 对象。',
+        createdAt: Date.now(),
+      });
+    }
+  }
+  throw new Error(`${nodeId}: readonly tool loop exhausted maxToolRounds (${maxRounds})`);
+}
 
 /** revision_intent artifact key（与 redo 注入路径同 key——chainRunner 视角同源）。 */
 export const REVISION_INTENT_KEY = 'revision_intent';
 /** optimizer_failed 信号 artifact key（W1a route 消费：编译失败 → 升级 escalate）。 */
 export const OPTIMIZER_FAILED_KEY = 'optimizer_failed';
 
-/**
- * optimizer_failed 信号形态（机械信号非语义——「编译失败」纯代码可判，W1a 环判据消费）。
- *
- * 产此信号时 revision_intent **不被本节点改写**（保持上一轮产物或缺省）——失败圈内 C2 是否
- * 消费 stale intent / 是否提前 break，归 W1a 环机制决断（本节点只产信号，不越权清账）。
- */
+/** Signal artifact when revision-optimizer fails; never silently clears prior revision_intent. */
 export interface OptimizerFailedSignal {
   optimizer_failed: true;
   nodeId: string;
@@ -85,10 +312,6 @@ const REVISION_OPTIMIZER_CONTRACT: ReusableAgentNodeContract = {
   displayName: 'Revision Optimizer Node',
   inputSchemaName: 'revisionOptimizerInput',
   outputSchemaName: 'revisionIntentSchema',
-  // 链流程重排 W1d 位调整：C1 在链序上位于 draft-writer **前**（环 from——写手单位置进环体的前提，
-  // chapter-chain.ts 文件头注），首圈 no-op（无 review.latest）不读稿 → draft.initial 不进 required
-  // （进则首圈 DAG blocked 断链）。环回圈 review.latest 在时 buildPrompt 才读 draft.initial——
-  // 届时写手上一圈已产稿，恒在场。chapter_brief optional graceful。
   requiredArtifactKeys: [],
   // may-produce（mirror revision_guard 声明惯例，非「每次都写」）：编译成功 → 'revision_intent'；
   // no-op 直通 → 'revision_intent'（透传/标记）；编译失败 → 'optimizer_failed'。
@@ -97,17 +320,6 @@ const REVISION_OPTIMIZER_CONTRACT: ReusableAgentNodeContract = {
 };
 
 // ── helpers（mirror chapter-nodes / world-extractor 本地小件惯例）──
-
-function artifactAsRecord(run: RunSnapshot, key: string): Record<string, unknown> | undefined {
-  const raw = run.artifacts[key];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  return raw as Record<string, unknown>;
-}
-
-function scalarOf(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  return String(value);
-}
 
 /**
  * revision_intent 是否外部预置（no-op 判据 2）：合法 RevisionIntent shape 且 rationale.source ≠
@@ -121,54 +333,132 @@ function isExternallyPlacedIntent(raw: unknown): boolean {
 
 /** auditFindings 控量上限（mirror chainRunner extractEscalateFindings cap 8——防编译 prompt 爆）。 */
 const MAX_AUDIT_FINDINGS = 8;
+/** 单轮自动修订最多批处理的不重叠定位点数（P2-2）。 */
+const MAX_BATCH_REVISION_POINTS = 3;
+
+const QUOTE_PUNCT_SRC = '，。：；？！（）【】《》、·—－–―“”‘’「」『』';
+const QUOTE_PUNCT_DST = ',.:;?!()[]<>,.----""\'\'""""';
+const QUOTE_PUNCT_ALIAS: Record<string, string> = Object.fromEntries(
+  Array.from(QUOTE_PUNCT_SRC).map((ch, idx) => [ch, QUOTE_PUNCT_DST[idx]!]),
+);
+
+function normalizeQuoteWithMap(text: string): { norm: string; map: number[] } {
+  let norm = '';
+  const map: number[] = [];
+  let lastWasDash = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (/\s/.test(ch)) continue;
+    const code = ch.charCodeAt(0);
+    let mapped = ch;
+    if (code >= 0xff01 && code <= 0xff5e) {
+      mapped = String.fromCharCode(code - 0xfee0);
+    } else if (QUOTE_PUNCT_ALIAS[ch] !== undefined) {
+      mapped = QUOTE_PUNCT_ALIAS[ch]!;
+    }
+    if (mapped === '-') {
+      if (lastWasDash) continue;
+      lastWasDash = true;
+    } else {
+      lastWasDash = false;
+    }
+    norm += mapped;
+    map.push(i);
+  }
+  return { norm, map };
+}
+
+interface LocatedRevisionBatch {
+  anchor: SelectionAnchor;
+  passage: string;
+  findings: EscalateFinding[];
+}
+
+function locateSingleFindingSpan(
+  draftText: string,
+  draftNormalized: { norm: string; map: number[] },
+  quote: string,
+): { from: number; to: number } | undefined {
+  if (quote.trim().length < 2) return undefined;
+  let rawFrom = draftText.indexOf(quote);
+  let rawEnd = rawFrom >= 0 ? rawFrom + quote.length : -1;
+  if (rawFrom < 0) {
+    const qNorm = normalizeQuoteWithMap(quote).norm;
+    if (qNorm.length < 2) return undefined;
+    const normIdx = draftNormalized.norm.indexOf(qNorm);
+    if (normIdx < 0) return undefined;
+    rawFrom = draftNormalized.map[normIdx]!;
+    rawEnd = draftNormalized.map[normIdx + qNorm.length - 1]! + 1;
+  }
+  const from = draftText.lastIndexOf('\n', rawFrom) + 1;
+  const nlAfter = draftText.indexOf('\n', Math.max(rawFrom, rawEnd - 1));
+  const to = nlAfter === -1 ? draftText.length : nlAfter;
+  if (draftText.slice(from, to).trim().length === 0) return undefined;
+  return { from, to };
+}
 
 /** draft.initial.text 读取（CR-20 空稿守卫 + CR-4 机械定位共用）。 */
 function draftTextOf(run: RunSnapshot): string {
   return scalarOf(artifactAsRecord(run, 'draft.initial')?.text);
 }
 
-/**
- * CR-4（W-CR 批）：从 review.latest findings 机械定位段落级选区——design「scope 由系统构造」落地。
- *
- * 遍历 projectAuditFindings（block/warn + grounding 已滤的 actionable findings），取**首个 quote 可在
- * draft.initial.text 中逐字定位（indexOf 首次命中）**的 finding——引文命中处所在段落（`\n` 边界扩展；
- * 引文跨段时含全部涉及段）即段落级改稿单元 + 合理上下文窗，经 buildSelectionAnchor（F2 既有纯代码
- * 单源：quote + prefix/suffix 消歧 + rangeHint）构造 scope.anchor。纯机械（quote 字面命中判源，
- * 零语义判断——范式判据 ADR-3：「哪段需要改」的定位权留纯代码记账，意图编译仍归 LLM）。
- *
- * 全部 findings 的 quote 均不可定位（LLM 引文非逐字 / stale snapshot）→ undefined（caller 降级
- * anchorless 整章路径——guard skip 语义留，intent 附注降级原因）。
- *
- * expected_downstream_consumers:
- * - buildPrompt（selectedPassage = 命中段落）+ parseOutput（scope.anchor 构造）——同输入确定性
- *   双算（字符串 ops，廉），不改 yaml 契约（optimizer 仍不产 scope）。
- */
-function locateAuditFindingPassage(
-  run: RunSnapshot,
-): { anchor: SelectionAnchor; passage: string } | undefined {
+/** Mechanically locate contiguous audit finding spans in draft.initial.text. */
+function locateAuditFindingPassage(run: RunSnapshot): LocatedRevisionBatch | undefined {
   const draftText = draftTextOf(run);
   if (!draftText) return undefined;
+  const draftNormalized = normalizeQuoteWithMap(draftText);
+  const locatedItems: Array<{ span: { from: number; to: number }; finding: EscalateFinding }> = [];
   for (const finding of projectAuditFindings(run.artifacts['review.latest'])) {
-    const idx = draftText.indexOf(finding.quote);
-    if (idx < 0) continue; // 引文非逐字命中 → 试下一个 finding（首个「可定位」的 actionable finding）
-    // 段落边界扩展（命中段落 + 上下文窗）：命中处向前到段首、向后到段尾（跨段引文含全部涉及段）。
-    const from = draftText.lastIndexOf('\n', idx) + 1;
-    const nlAfter = draftText.indexOf('\n', idx + finding.quote.length);
-    const to = nlAfter === -1 ? draftText.length : nlAfter;
-    const passage = draftText.slice(from, to);
-    if (passage.trim().length === 0) continue; // 防御：空段（理论不可达——quote 命中在段内）
-    return { anchor: buildSelectionAnchor(draftText, passage, from, to), passage };
+    const span = locateSingleFindingSpan(draftText, draftNormalized, finding.quote);
+    if (!span) continue;
+    const overlaps = locatedItems.some(
+      (existing) => !(span.to <= existing.span.from || span.from >= existing.span.to),
+    );
+    if (overlaps) continue;
+    locatedItems.push({ span, finding });
   }
-  return undefined;
+  if (locatedItems.length === 0) return undefined;
+
+  // Prefer the first blocking finding as primary anchor; merge only contiguous adjacent spans
+  // (whitespace/newline gap only) and never bridge unrelated intervening prose paragraphs.
+  const primary =
+    locatedItems.find((item) => item.finding.severity === 'block') ?? locatedItems[0]!;
+  let clusterFrom = primary.span.from;
+  let clusterTo = primary.span.to;
+  const selectedFindings: EscalateFinding[] = [primary.finding];
+  const used = new Set([primary]);
+
+  let expanded = true;
+  while (expanded && selectedFindings.length < MAX_BATCH_REVISION_POINTS) {
+    expanded = false;
+    for (const candidate of locatedItems) {
+      if (used.has(candidate)) continue;
+      const isAdjacentAfter =
+        candidate.span.from >= clusterTo &&
+        draftText.slice(clusterTo, candidate.span.from).trim().length === 0;
+      const isAdjacentBefore =
+        candidate.span.to <= clusterFrom &&
+        draftText.slice(candidate.span.to, clusterFrom).trim().length === 0;
+      if (!isAdjacentAfter && !isAdjacentBefore) continue;
+      clusterFrom = Math.min(clusterFrom, candidate.span.from);
+      clusterTo = Math.max(clusterTo, candidate.span.to);
+      selectedFindings.push(candidate.finding);
+      used.add(candidate);
+      expanded = true;
+      break;
+    }
+  }
+
+  const passage = draftText.slice(clusterFrom, clusterTo);
+  if (passage.trim().length === 0) return undefined;
+  return {
+    anchor: buildSelectionAnchor(draftText, passage, clusterFrom, clusterTo),
+    passage,
+    findings: selectedFindings,
+  };
 }
 
-/**
- * review.latest → auditFindings 投影（block/warn drop info + grounding 硬要求 + cap 8）。
- *
- * **机械投影 mirror chainRunner extractEscalateFindings**（刻意不 import：chainRunner 是 W1a 改造区，
- * 本节点自带投影防跨波文件耦合——两处 shape 同源 EscalateFinding 契约，W1a 环改造后如收止单源再并）。
- * 输入形态对齐退役前的 leader 侧 A-trigger（auditFindings var 同投影产物，yaml 契约零改的代价）。
- */
+/** Project actionable block/warn findings from review.latest (capped at MAX_AUDIT_FINDINGS). */
 function projectAuditFindings(reviewArt: unknown): EscalateFinding[] {
   if (!reviewArt || typeof reviewArt !== 'object') return [];
   const review = reviewArt as { dimensions?: unknown };
@@ -202,132 +492,389 @@ function projectAuditFindings(reviewArt: unknown): EscalateFinding[] {
   return findings;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // 节点工厂
-// ════════════════════════════════════════════════════════════════════════════
 
-/**
- * revision-optimizer 节点工厂（C1 in-chain 化）。
- *
- * - no-op 直通（shouldSkip）：无 review.latest **或** revision_intent 外部预置（source≠'audit-finding'）
- *   **或** draft.initial 正文空（CR-20 corrupt resume 守卫）→ skipResult：预置意图原样透传（identity
- *   写不覆盖不稀释）；其余 → no-op 标记（非 RevisionIntent shape，下游 readRevisionIntent → undefined
- *   → C2 走无 intent 路径）。
- * - 编译路径：单次 generate（复用 revision-optimizer-agent.yaml）→ parseRevisionIntent（三路径
- *   鲁棒）→ **source 机械盖戳 'audit-finding'**（不信 LLM 标注——mirror world-extractor axis 强制
- *   注入：本节点唯一职能是 A-trigger 编译，no-op 判别不变式依赖此值）→ **scope 机械构造（CR-4）**：
- *   findings quote 命中段落经 buildSelectionAnchor 构 anchor（LLM 自报 scope 覆盖）；定位不到 →
- *   anchorless + compilerNote 附注降级原因 → revision_intent artifact。
- * - 编译失败 graceful wrapper（mirror world-extractor CR-E3）：createLlmNode 兜底 error artifact →
- *   转 optimizer_failed 信号（stateKey='optimizer_failed'，route 据此升级 escalate 永不静默）。
- *   AbortError 在 createLlmNode 内重抛（取消语义不吞成信号）。
- *
- * @param deps LLM deps（generate/modelRef/signal/thinking/fallbacks/taskType，createLlmNode 用）。
- */
+function resolveRevisionScopeFromRun(run: RunSnapshot): RevisionScope {
+  const fromIntent = readRevisionIntent(run.artifacts['revision_intent'])?.revisionScope;
+  const fromArtifact = run.artifacts['revision_scope'];
+  const fromBriefInput = artifactAsRecord(run, 'chapter_brief_input')?.revisionScope;
+  return fromIntent === 'whole_chapter_reshape' ||
+    fromArtifact === 'whole_chapter_reshape' ||
+    fromBriefInput === 'whole_chapter_reshape'
+    ? 'whole_chapter_reshape'
+    : 'surgical';
+}
+
+/** In-chain revision-optimizer node factory. */
 export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
-  const innerNode = createLlmNode(
-    {
-      nodeId: 'revision-optimizer-node',
-      role: 'revision-optimizer-agent',
-      contract: REVISION_OPTIMIZER_CONTRACT,
-      shouldSkip: (run: RunSnapshot) =>
-        !run.artifacts['review.latest'] ||
-        isExternallyPlacedIntent(run.artifacts['revision_intent']) ||
-        draftTextOf(run).trim().length === 0,
-      skipResult: (run: RunSnapshot): NodeResult => {
-        const existing = readRevisionIntent(run.artifacts['revision_intent']);
-        if (existing) {
-          // 外部预置（终稿/裁决 redo 注入）原样透传——同值回写（identity），不编译不稀释（M2）。
-          return { stateKey: REVISION_INTENT_KEY, artifact: existing };
-        }
-        // 无 review.latest（首圈直通）或正文空（CR-20 corrupt resume 守卫）→ no-op 标记
-        // （非 RevisionIntent shape：readRevisionIntent 守卫 → undefined → C2/C3 当无 intent
-        // 处理，draft-writer 整章路径）。
-        return {
-          stateKey: REVISION_INTENT_KEY,
-          artifact: {
-            optimizerNoOp: true,
-            nodeId: 'revision-optimizer-node',
-            reason: run.artifacts['review.latest'] ? 'empty-draft-initial' : 'no-review-latest',
-          },
-        };
-      },
-      buildPrompt: (run: RunSnapshot) => {
-        // CR-4：selectedPassage = 机械定位的命中段落（findings quote 所在段——段落级改稿单元 +
-        // 上下文窗）；定位不到（全部引文非逐字）→ 降级整稿（anchorless 整章路径，C2 整章重写）。
-        const located = locateAuditFindingPassage(run);
-        return {
-          selectedPassage: located?.passage ?? draftTextOf(run),
-          // 机械指令（A-trigger 非人指令——与 leader 侧逐字对齐，audit-finding source 标真实来源）。
-          userInstruction: '据 Reader-Audit 审核发现修订本章明确缺陷（auto_revise route decision）',
-          chapterContext: JSON.stringify(run.artifacts['chapter_brief'] ?? {}),
-          auditFindings: JSON.stringify(projectAuditFindings(run.artifacts['review.latest'])),
-        };
-      },
-      parseOutput: (content: string, run: RunSnapshot) => {
-        const intent = parseRevisionIntent(content);
-        if (!intent) {
-          // 三路径鲁棒解析（fence/brace/whole）后仍无合法 RevisionIntent → 抛触发 createLlmNode
-          // 重试（错误回灌）；重试仍败 → wrapper 转 optimizer_failed（永不编造 intent）。
-          throw new Error('parseRevisionIntent 返 null（无合法 RevisionIntent JSON 或 shape 不符）');
-        }
-        // CR-4：scope 由本节点机械构造——LLM 自报 scope 一律不信（F2 范式订正：yaml 契约「不产
-        // scope」，LLM 无 draft body / 字符坐标，自报 anchor 是幻觉源）。命中 → 机械 anchor 覆盖；
-        // 定位不到 → 剥 scope（anchorless 整章路径）+ provenance.compilerNote 附注机械降级原因
-        // （〔机械附注〕前缀与 LLM 编译说明区分，可观测非静默）。
-        const { scope: _llmScope, ...rest } = intent;
-        void _llmScope;
-        // source 机械盖戳（no-op 判别不变式：C1 自产恒 'audit-finding'——LLM 误标 'user-directive'
-        // 会让下圈误判「外部预置」跳过编译，破坏环；机械控制信号归一，mirror axis 强制注入先例）。
-        const located = locateAuditFindingPassage(run);
-        const artifact: RevisionIntent = located
-          ? {
-              ...rest,
-              rationale: { ...rest.rationale, source: 'audit-finding' },
-              scope: { anchor: located.anchor },
-            }
-          : {
-              ...rest,
-              rationale: { ...rest.rationale, source: 'audit-finding' },
-              provenance: {
-                ...rest.provenance,
-                compilerNote: `${rest.provenance.compilerNote}〔机械附注〕findings 引文未能在正文逐字定位段落选区——降级整章改稿路径（revision-guard 整章 skip 语义）`,
-              },
-            };
-        return { stateKey: REVISION_INTENT_KEY, artifact };
-      },
-    },
-    deps,
-  );
+  const { generate, modelRef, thinking, signal, fallbacks, taskType, onDelta } = deps;
 
-  // graceful wrapper：编译失败（error artifact）→ optimizer_failed 信号（route 升级 escalate 的
-  // 机械依据；本节点绝不假信心编造 intent——R6①）。
-  return {
-    contract: innerNode.contract,
-    async run(input: NodeRunInput): Promise<NodeResult> {
-      const result = await innerNode.run(input);
-      const artifact = result.artifact;
-      if (
-        Boolean(artifact) &&
-        typeof artifact === 'object' &&
-        (artifact as { error?: unknown }).error === true
-      ) {
-        const message =
-          typeof (artifact as { message?: unknown }).message === 'string'
-            ? (artifact as { message: string }).message
-            : 'unknown error';
-        logger.warn(
-          { nodeId: 'revision-optimizer-node', message },
-          'revision-optimizer: LLM failed after retries → optimizer_failed signal (route escalates, never silent)',
-        );
-        const signal: OptimizerFailedSignal = {
-          optimizer_failed: true,
-          nodeId: 'revision-optimizer-node',
-          message,
-        };
-        return { stateKey: OPTIMIZER_FAILED_KEY, artifact: signal };
+  const shouldSkip = (run: RunSnapshot): boolean =>
+    !run.artifacts['review.latest'] ||
+    isExternallyPlacedIntent(run.artifacts['revision_intent']) ||
+    draftTextOf(run).trim().length === 0;
+
+  const skipResult = (run: RunSnapshot): NodeResult => {
+    const existing = readRevisionIntent(run.artifacts['revision_intent']);
+    if (existing) {
+      // 外部预置（终稿/裁决 redo 注入）原样透传——同值回写（identity），不编译不稀释（M2）。
+      return { stateKey: REVISION_INTENT_KEY, artifact: existing };
+    }
+    return {
+      stateKey: REVISION_INTENT_KEY,
+      artifact: {
+        optimizerNoOp: true,
+        nodeId: 'revision-optimizer-node',
+        reason: run.artifacts['review.latest'] ? 'empty-draft-initial' : 'no-review-latest',
+      },
+    };
+  };
+
+  const buildPrompt = (
+    run: RunSnapshot,
+  ): { vars: Record<string, string>; ephemeralApplied: boolean; chapterId?: string } => {
+    const revisionScope = resolveRevisionScopeFromRun(run);
+    const isWholeChapterReshape = revisionScope === 'whole_chapter_reshape';
+    const located = isWholeChapterReshape ? undefined : locateAuditFindingPassage(run);
+    const isWholeChapterFallback = !isWholeChapterReshape && located === undefined;
+    const baseInstruction = isWholeChapterReshape
+      ? '按受护栏整章重塑档位（whole_chapter_reshape）重排本章场景节奏、结构与叙事张力（允许适度放宽局部字数/段落改写比例，但严格保持已确立事实、时间线、P0 认知边界与分级双轨守恒）'
+      : isWholeChapterFallback
+        ? '据 Reader-Audit 审核发现修订本章明确缺陷（引文未命中原文，已降级为整章安全修订范围；保持未受缺陷影响情节与设定不变）'
+        : located!.findings.length > 1
+          ? `据 Reader-Audit 审核发现批处理修订本章 ${located!.findings.length} 处不重叠缺陷（auto_revise route decision；保持选区内未命中缺陷的中间段落原文不变）`
+          : '据 Reader-Audit 审核发现修订本章明确缺陷（auto_revise route decision）';
+    const rulesConfig = loadProjectWritingRulesSync(run.projectPath, run.artifacts);
+    const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
+    const chapterOverrides = extractChapterRuleOverrides(run.artifacts, {
+      projectPath: run.projectPath,
+      episodeId,
+    });
+    const allowAdult = resolveRunAllowAdult(run, episodeId);
+    const polishBlock = compileRevisionPolishRules(rulesConfig, { chapterOverrides });
+    const conditionalFeedback = compileConditionalFeedbackFromRun({
+      artifacts: run.artifacts,
+      applyTo: 'revise',
+      projectPath: run.projectPath,
+      rulesConfig,
+      chapterOverrides,
+      allowAdult,
+      episodeId,
+      includeEphemeralNote: true,
+    });
+    const reshapeDirective = resolveWholeChapterReshapeDirective(revisionScope);
+    const fullChapterRules = resolveWriterChapterRulesFromRun(run);
+    const briefWorldSim =
+      typeof run.artifacts['chapter_brief'] === 'object' && run.artifacts['chapter_brief'] !== null
+        ? (
+            run.artifacts['chapter_brief'] as {
+              worldSimulationSheet?: Partial<WorldSimulationSheet>;
+            }
+          ).worldSimulationSheet
+        : undefined;
+    const worldSim =
+      (run.artifacts['world_simulation_sheet'] as Partial<WorldSimulationSheet> | undefined) ??
+      briefWorldSim;
+    const formattedWorldSim = formatWorldSimulationSheetForRevision(worldSim, { allowAdult });
+    const worldSimBlock =
+      formattedWorldSim.length > 0 ? `【写前世界与局势推演简报】\n${formattedWorldSim}` : '';
+    const draftText = draftTextOf(run);
+    const protectedQuotes = draftText ? extractUniqueDialogueQuotes(draftText) : [];
+    const annotated = draftText ? annotateParagraphsForSurgicalRewrite(draftText) : null;
+    const antiAiBlock = compileSovereignAntiAiWorkshopBlock({
+      enabled: true,
+      dimensions: ['faithful', 'rhythm', 'detail', 'voice'],
+      tavernSovereignty: readTavernSovereigntyFromArtifacts(run.artifacts),
+    });
+    const anchorReport = run.artifacts['anchor_quality_review_artifact'] as
+      | QualityReviewArtifact
+      | undefined;
+    let promptSpanHint = '';
+    if (draftText && anchorReport && anchorReport.issues.length > 0) {
+      try {
+        const previewPlan = freezeQualityRevisionPlan({
+          chapterId: resolveEpisodeId(run.artifacts['chapter_brief_input']) ?? 'chapter',
+          report: anchorReport,
+          originalText: draftText,
+          selectedIssueIds: anchorReport.issues.slice(0, 5).map((i) => i.id),
+          protectedQuotes,
+        });
+        promptSpanHint = `【锚点范围补丁允许修改区间】\n${previewPlan.allowedSpans.map((s) => `${s.id}: ${s.text.slice(0, 60)}`).join('\n')}`;
+      } catch {
+        promptSpanHint = '';
       }
-      return result;
+    }
+    const protectedHint =
+      protectedQuotes.length > 0
+        ? `【受保护对白原句（严禁改写或删除）】\n${protectedQuotes.slice(0, 12).join('\n')}`
+        : '';
+    const combinedRulesBlock = [
+      fullChapterRules?.stablePrefixRulesBlock ?? '',
+      fullChapterRules?.phase1SelfCheckBlock ?? '',
+      fullChapterRules ? fullChapterRules.buildPhase2DynamicSupplement() : '',
+      polishBlock,
+      conditionalFeedback.promptBlock,
+      reshapeDirective,
+      antiAiBlock,
+      promptSpanHint,
+      protectedHint,
+      worldSimBlock,
+    ]
+      .filter((part) => part.trim().length > 0)
+      .join('\n\n');
+    const targetFindings =
+      located?.findings ?? projectAuditFindings(run.artifacts['review.latest']);
+    return {
+      vars: {
+        selectedPassage: located ? located.passage : (annotated?.annotatedText ?? draftText),
+        userInstruction: combinedRulesBlock
+          ? `${baseInstruction}\n\n${combinedRulesBlock}`
+          : baseInstruction,
+        chapterContext: formatCompactPromptKv({
+          ...(typeof run.artifacts['chapter_brief'] === 'object' &&
+          run.artifacts['chapter_brief'] !== null
+            ? (run.artifacts['chapter_brief'] as Record<string, unknown>)
+            : {}),
+          ...(worldSimBlock ? { worldSimulationSheet: formattedWorldSim } : {}),
+        }),
+        auditFindings: formatCompactPromptKv(targetFindings),
+      },
+      ephemeralApplied: conditionalFeedback.ephemeralApplied,
+      chapterId: conditionalFeedback.context.chapterId ?? undefined,
+    };
+  };
+
+  const parseOutput = (content: string, run: RunSnapshot): NodeResult => {
+    const intent = parseRevisionIntent(content);
+    if (!intent)
+      throw new Error('parseRevisionIntent 返 null（无合法 RevisionIntent JSON 或 shape 不符）');
+    const { scope: _llmScope, ...rest } = intent;
+    void _llmScope;
+    const located = locateAuditFindingPassage(run);
+    const draftText = draftTextOf(run);
+    if (draftText) {
+      const chapterId = resolveEpisodeId(run.artifacts['chapter_brief_input']) ?? 'chapter';
+      const protectedQuotes = extractUniqueDialogueQuotes(draftText);
+      const sixDim = run.artifacts['lint_six_dim_slop'] as
+        | { flaggedParagraphIds?: string[] }
+        | undefined;
+      const anchorReport = run.artifacts['anchor_quality_review_artifact'] as
+        | QualityReviewArtifact
+        | undefined;
+      const flaggedIds =
+        Array.isArray(sixDim?.flaggedParagraphIds) && sixDim.flaggedParagraphIds.length > 0
+          ? sixDim.flaggedParagraphIds
+          : anchorReport?.issues?.length
+            ? [...new Set(anchorReport.issues.slice(0, 6).map((i) => `P${i.paragraph}`))]
+            : [];
+      let surgicalPlan: ReturnType<typeof buildSurgicalRewriteRequest>['plan'] | null = null;
+      if (flaggedIds.length > 0) {
+        try {
+          const paraMap = new Map(
+            annotateParagraphsForSurgicalRewrite(draftText).paragraphs.map((p) => [
+              p.paragraphId,
+              p.text,
+            ]),
+          );
+          surgicalPlan = buildSurgicalRewriteRequest({
+            chapterId,
+            chapterText: draftText,
+            targets: flaggedIds.slice(0, 6).map((pid) => {
+              const pText = paraMap.get(pid.trim().toUpperCase()) ?? '';
+              const localQuotes = protectedQuotes.filter((q) => pText.includes(q));
+              return {
+                paragraphId: pid,
+                instruction: rest.change.summary,
+                ...(localQuotes.length > 0 ? { protectedQuotes: localQuotes } : {}),
+              };
+            }),
+          }).plan;
+        } catch {
+          surgicalPlan = null;
+        }
+      }
+      let frozenQuotesPlan: QualityRevisionPlan | null = null;
+      if (anchorReport && anchorReport.issues.length > 0) {
+        try {
+          frozenQuotesPlan = freezeQualityRevisionPlan({
+            chapterId,
+            report: anchorReport,
+            originalText: draftText,
+            selectedIssueIds: anchorReport.issues.slice(0, 5).map((i) => i.id),
+            protectedQuotes,
+          });
+        } catch {
+          frozenQuotesPlan = null;
+        }
+      }
+      const asRec = (v: unknown): Record<string, unknown> | undefined =>
+        v !== null && typeof v === 'object' && !Array.isArray(v)
+          ? (v as Record<string, unknown>)
+          : undefined;
+      const parseRawJson = (raw: unknown): Record<string, unknown> | undefined => {
+        if (typeof raw !== 'string') return asRec(raw);
+        try {
+          return asRec(JSON.parse(extractJson(raw)));
+        } catch {
+          return undefined;
+        }
+      };
+      const parsedRaw = parseRawJson(content) ?? parseRawJson(run.artifacts['revision_patch_raw']);
+      let patchResult:
+        | (QualityRevisionApplyResult & { mode: 'protected-quotes' })
+        | (SurgicalRewriteApplyResult & { mode: 'surgical-paragraph' })
+        | null = null;
+      if (frozenQuotesPlan && Array.isArray(parsedRaw?.edits) && parsedRaw.edits.length > 0) {
+        const applied = applyQualityRevisionPatches({
+          plan: frozenQuotesPlan,
+          originalText: draftText,
+          raw: JSON.stringify({ edits: parsedRaw.edits }),
+        });
+        patchResult = { ...applied, mode: 'protected-quotes' };
+      } else if (
+        surgicalPlan &&
+        Array.isArray(parsedRaw?.rewrites) &&
+        parsedRaw.rewrites.length > 0
+      ) {
+        const applied = applySurgicalParagraphRewrites({
+          plan: surgicalPlan,
+          originalText: draftText,
+          raw: JSON.stringify({ rewrites: parsedRaw.rewrites }),
+        });
+        patchResult = { ...applied, mode: 'surgical-paragraph' };
+      }
+      if (patchResult?.ok && patchResult.outputText !== draftText) {
+        const baseDraft = asRec(run.artifacts['draft.initial']) ?? {};
+        run.artifacts['draft.revised'] = { ...baseDraft, text: patchResult.outputText };
+      } else {
+        delete run.artifacts['draft.revised'];
+      }
+      run.artifacts['revision_protected_quotes_plan'] = {
+        protectedQuotes,
+        surgicalTargetIds: surgicalPlan?.targetIds ?? [],
+        frozenQuotesPlan,
+        appliedPatchResult: patchResult,
+      };
+    }
+    const revisionScope = resolveRevisionScopeFromRun(run);
+    const effectiveScope =
+      rest.revisionScope === 'whole_chapter_reshape' || revisionScope === 'whole_chapter_reshape'
+        ? ('whole_chapter_reshape' as const)
+        : undefined;
+    const resolvedScopeAnchor =
+      effectiveScope === 'whole_chapter_reshape' && draftText
+        ? buildSelectionAnchor(draftText, draftText, 0, draftText.length)
+        : located?.anchor;
+    const artifact: RevisionIntent = {
+      ...rest,
+      rationale: { ...rest.rationale, source: 'audit-finding' },
+      ...(effectiveScope ? { revisionScope: effectiveScope } : {}),
+      ...(resolvedScopeAnchor ? { scope: { anchor: resolvedScopeAnchor } } : {}),
+    };
+    return { stateKey: REVISION_INTENT_KEY, artifact };
+  };
+
+  return {
+    contract: REVISION_OPTIMIZER_CONTRACT,
+    async run(input: NodeRunInput): Promise<NodeResult> {
+      if (shouldSkip(input.run)) {
+        return skipResult(input.run);
+      }
+      delete input.run.artifacts['draft.revised'];
+      delete input.run.artifacts['revision_protected_quotes_plan'];
+
+      const { vars, ephemeralApplied, chapterId } = buildPrompt(input.run);
+      const { system, userTemplate } = await loadAgentPrompt('revision-optimizer-agent');
+      const userPrompt = renderTemplate(userTemplate, vars);
+      const messages: SessionMessage[] = [
+        {
+          id: randomUUID(),
+          role: 'user',
+          content: userPrompt,
+          createdAt: Date.now(),
+        },
+      ];
+      const abortSignal = signal ?? new AbortController().signal;
+
+      let lastErr: unknown = null;
+      for (let attempt = 1; attempt <= MAX_OPTIMIZER_PARSE_ATTEMPTS; attempt += 1) {
+        try {
+          const invocationKey = `node:revision-optimizer-node:revision-optimizer-agent:revision:${input.run.revisionCount ?? 0}`;
+          const attemptMessageId = randomUUID();
+          const genOpts = {
+            modelRef,
+            thinking,
+            taskType,
+            invocation: { key: invocationKey, attempt },
+            ...(fallbacks?.length ? { fallbacks } : {}),
+            ...(onDelta
+              ? {
+                  onDelta: (d: GenerationDelta) => {
+                    if (d.type === 'tool') return;
+                    onDelta({ messageId: attemptMessageId, channel: d.type, delta: d.delta });
+                  },
+                }
+              : {}),
+          };
+
+          const loopOut = await runBoundedInChainReadonlyToolLoop({
+            nodeId: 'revision-optimizer-node',
+            childRole: 'review-judge',
+            projectPath: input.run.projectPath,
+            artifacts: input.run.artifacts,
+            allowedToolIds: REVISION_OPTIMIZER_ALLOWED_TOOLS,
+            messages: [...messages],
+            system,
+            generate,
+            abortSignal,
+            genOpts,
+          });
+          const parsedResult = parseOutput(loopOut.content, input.run);
+          if (ephemeralApplied) {
+            clearConsumedEphemeralRevisionNoteSync({
+              projectPath: input.run.projectPath,
+              artifacts: input.run.artifacts,
+              chapterId,
+            });
+          }
+          return parsedResult;
+        } catch (err) {
+          if (isAbortError(err)) throw err;
+          lastErr = err;
+          logger.warn(
+            {
+              nodeId: 'revision-optimizer-node',
+              role: 'revision-optimizer-agent',
+              attempt,
+              err: err instanceof Error ? err.message : String(err),
+            },
+            'revision-optimizer-node.run: attempt failed',
+          );
+          if (attempt < MAX_OPTIMIZER_PARSE_ATTEMPTS) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            messages.push({
+              id: randomUUID(),
+              role: 'user',
+              content: `你上次的输出无法解析为有效 JSON（错误：${errMsg}）。请只输出符合契约的纯 JSON 对象，不要包含任何解释文字、markdown 代码围栏或多余内容。`,
+              createdAt: Date.now(),
+            });
+          }
+        }
+      }
+
+      const message =
+        lastErr instanceof Error ? lastErr.message : String(lastErr ?? 'unknown error');
+      const wrappedMsg = `LLM node "revision-optimizer-node" failed after ${MAX_OPTIMIZER_PARSE_ATTEMPTS} attempts: ${message}`;
+      logger.warn(
+        { nodeId: 'revision-optimizer-node', message: wrappedMsg },
+        'revision-optimizer: LLM failed after retries → optimizer_failed signal (route escalates, never silent)',
+      );
+      const signalArtifact: OptimizerFailedSignal = {
+        optimizer_failed: true,
+        nodeId: 'revision-optimizer-node',
+        message: wrappedMsg,
+      };
+      return { stateKey: OPTIMIZER_FAILED_KEY, artifact: signalArtifact };
     },
   };
 }

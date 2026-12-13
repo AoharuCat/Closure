@@ -3,13 +3,45 @@ import { isRemoteProxyTool } from './remote';
 
 class ToolRegistry {
   private tools = new Map<string, ToolDefinition>();
+  /**
+   * Retired legacy read tools retained strictly for programmatic internal delegation
+   * (e.g. chain nodes / unified retrieval facades). NEVER returned by `all()`, `ids()`,
+   * or `getPublic()`, and NEVER exposed to any LLM tool face.
+   */
+  private internalDelegates = new Map<string, ToolDefinition>();
 
   register(tool: ToolDefinition): void {
+    this.internalDelegates.delete(tool.id);
     this.tools.set(tool.id, tool);
   }
 
+  /**
+   * Register an internal-only retired legacy read delegate.
+   * Visible to programmatic `registry.get(id)` / `registry.getInternalDelegate(id)` callers
+   * so existing chain nodes keep functioning, while completely absent from `registry.all()`,
+   * `registry.ids()`, and every LLM-exposed tool surface.
+   */
+  registerInternalDelegate(tool: ToolDefinition): void {
+    this.tools.delete(tool.id);
+    this.internalDelegates.set(tool.id, tool);
+  }
+
   get(id: string): ToolDefinition | undefined {
+    return this.tools.get(id) ?? this.internalDelegates.get(id);
+  }
+
+  /** Lookup strictly among public LLM-callable tools (excludes all 38 retired legacy read tools). */
+  getPublic(id: string): ToolDefinition | undefined {
     return this.tools.get(id);
+  }
+
+  /** Lookup strictly among retired internal-only delegates. */
+  getInternalDelegate(id: string): ToolDefinition | undefined {
+    return this.internalDelegates.get(id);
+  }
+
+  isRetiredLegacyReadTool(id: string): boolean {
+    return this.internalDelegates.has(id);
   }
 
   /**
@@ -20,17 +52,29 @@ class ToolRegistry {
    * 第二份本地工具 id 清单（防漂移；枚举基准留档 research/g6 §1.1）。
    */
   getLocalToolDefinition(id: string): ToolDefinition | undefined {
-    const tool = this.tools.get(id);
+    const tool = this.tools.get(id) ?? this.internalDelegates.get(id);
     if (tool === undefined || isRemoteProxyTool(tool)) return undefined;
     return tool;
   }
 
+  /** All public LLM-callable tools (excludes all 38 retired legacy read delegates). */
   all(): ToolDefinition[] {
     return [...this.tools.values()];
   }
 
+  /** All public LLM-callable tool IDs (excludes all 38 retired legacy read delegates). */
   ids(): string[] {
     return [...this.tools.keys()];
+  }
+
+  /** IDs of all retired legacy read delegates registered for internal programmatic delegation only. */
+  retiredDelegateIds(): string[] {
+    return [...this.internalDelegates.keys()];
+  }
+
+  /** Diagnostic/internal view combining public tools and retired internal delegates. */
+  allIncludingInternalDelegates(): ToolDefinition[] {
+    return [...this.tools.values(), ...this.internalDelegates.values()];
   }
 
   /**
@@ -42,6 +86,7 @@ class ToolRegistry {
    */
   __clearForTest(): void {
     this.tools.clear();
+    this.internalDelegates.clear();
   }
 }
 

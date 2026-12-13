@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  LINT_L2_FINDING_LIMITS,
-  projectLintReportForL2,
-} from '../src/lint/lintL2Signal';
-import type { LintChapterReport } from '@orison/shared-contracts';
+import { LINT_L2_FINDING_LIMITS, projectLintReportForL2 } from '../src/lint/lintL2Signal';
+import type { LintChapterReport } from '@closure/shared-contracts';
 
 // ── C1.2 Step 5：lint_report → L2 prompt 软信号投影单测（mirror 上游 collectRepairFindings 聚合语义）──
 //
@@ -11,7 +8,12 @@ import type { LintChapterReport } from '@orison/shared-contracts';
 // 每规则封顶 / 规则数封顶 + truncated 标注 / density 样本收窄 / 缺位与坏形态 → null。
 
 function makeReport(
-  issues: Array<{ ruleId: string; title: string; review?: 'agent' | 'human' | 'none'; match: string }>,
+  issues: Array<{
+    ruleId: string;
+    title: string;
+    review?: 'agent' | 'human' | 'none';
+    match: string;
+  }>,
   density: Array<{ ruleId: string; hits: number; perKilo: number; samples: string[] }> = [],
 ): LintChapterReport {
   return {
@@ -126,9 +128,17 @@ describe('projectLintReportForL2 聚合', () => {
   it('density 投影：样本收窄 ≤3 + 截断 40 码点', () => {
     const long = '样'.repeat(60);
     const projection = projectLintReportForL2(
-      makeReport([], [
-        { ruleId: 'density.r', hits: 9, perKilo: 8.5, samples: ['样本一', long, '样本二', '样本三', '样本四'] },
-      ]),
+      makeReport(
+        [],
+        [
+          {
+            ruleId: 'density.r',
+            hits: 9,
+            perKilo: 8.5,
+            samples: ['样本一', long, '样本二', '样本三', '样本四'],
+          },
+        ],
+      ),
     )!;
 
     expect(projection.densityIssues).toHaveLength(1);
@@ -175,7 +185,7 @@ describe('projectLintReportForL2 聚合', () => {
 });
 
 describe('projectLintReportForL2 降级', () => {
-  it('undefined / 非对象 / 坏形态（issues 非数组）→ null（caller ?? \'\' 空段）', () => {
+  it("undefined / 非对象 / 坏形态（issues 非数组）→ null（caller ?? '' 空段）", () => {
     expect(projectLintReportForL2(undefined)).toBeNull();
     expect(projectLintReportForL2('lint report')).toBeNull();
     expect(projectLintReportForL2({ issues: 'not-array', densityIssues: [] })).toBeNull();

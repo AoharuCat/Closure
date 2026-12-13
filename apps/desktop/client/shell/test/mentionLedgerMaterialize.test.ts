@@ -2,11 +2,14 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ChapterStateSummary } from '@orison/shared-contracts';
+import type { ChapterStateSummary } from '@closure/shared-contracts';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror mentionLedgerRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-mention-materialize');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-mention-materialize',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -30,15 +33,18 @@ const CARDS_DOC = {
     { id: 'card-sword', type: 'item', name: '青锋剑' },
   ],
 };
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => CARDS_DOC),
 }));
 
 import { closeDb, getDb } from '../main/db/index';
-import { listRecentEpisodeMentionSignals, queryMentionLedger } from '../main/db/mentionLedgerRepository';
+import {
+  listRecentEpisodeMentionSignals,
+  queryMentionLedger,
+} from '../main/db/mentionLedgerRepository';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
 import { insertWorldSlice, upsertChapterSummary } from '../main/db/worldStateRepository';
-import { loadProject } from '@orison/desktop-local-bff';
+import { loadProject } from '../main/sync';
 
 // better-sqlite3 ABI gate (mirror mentionLedgerRepository.test.ts): skip under
 // plain-Node vitest. Electron-as-Node real-run command (testing-discipline Pattern):
@@ -88,7 +94,13 @@ function seedWorldState(): void {
       { subjectId: 'mob-01', path: '/mood', op: 'replace', value: '慌乱', axis: 'emotional' },
     ],
     [
-      { id: 'hero', type: 'character', name: '李玄', sourceCardId: 'card-li', firstSeenStoryTime: 100 },
+      {
+        id: 'hero',
+        type: 'character',
+        name: '李玄',
+        sourceCardId: 'card-li',
+        firstSeenStoryTime: 100,
+      },
       { id: 'mob-01', type: 'group', firstSeenStoryTime: 100 }, // 无卡桥——不入账（design §1.1 已知限制）
     ],
     'derived',
@@ -179,7 +191,12 @@ describe.skipIf(!sqliteUsable)('recordEpisodeMentionsCore (Story 8.7 S8, design 
     // Story 8.7 S9：信号随 upsert 同事务持久化（closure_mention_signals——leader 注入段消费的落表值）。
     const persisted = listRecentEpisodeMentionSignals(PID, 5);
     expect(persisted).toEqual([
-      { episodeId: 'ep-1', signals: [{ kind: 'alias_suggestion', episodeId: 'ep-1', name: '三师叔', entryId: 'card-li' }] },
+      {
+        episodeId: 'ep-1',
+        signals: [
+          { kind: 'alias_suggestion', episodeId: 'ep-1', name: '三师叔', entryId: 'card-li' },
+        ],
+      },
     ]);
   });
 
@@ -240,7 +257,9 @@ describe.skipIf(!sqliteUsable)('recordEpisodeMentionsCore (Story 8.7 S8, design 
 
   it('无 summary 行（bypass/直调）→ mention 账照常落，synopsis 记 no_summary_row + degradedReason', async () => {
     seedWorldState();
-    getDb().prepare('DELETE FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?').run(PID, 'ep-1');
+    getDb()
+      .prepare('DELETE FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
+      .run(PID, 'ep-1');
     const result = await recordEpisodeMentionsCore(PID, TEST_HOME, 'ep-1', {
       declaration: { synopsis: '两人遇袭。', present: [], mentioned: [] },
       draftText: '',
@@ -284,19 +303,25 @@ describe.skipIf(!sqliteUsable)('recordEpisodeMentionsCore (Story 8.7 S8, design 
       expect(result.synopsis).toBe('skipped');
       expect(result.degradedReasons).toEqual(['summary_row_null']);
       const row = db
-        .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
+        .prepare(
+          'SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+        )
         .get(PID, 'ep-1') as { summary: string | null };
       expect(row.summary).toBeNull(); // 列保持 NULL（没写成也不破坏）
     } finally {
       db.prepare('DROP TABLE closure_chapter_summary').run();
-      db.prepare('ALTER TABLE closure_chapter_summary_real RENAME TO closure_chapter_summary').run();
+      db.prepare(
+        'ALTER TABLE closure_chapter_summary_real RENAME TO closure_chapter_summary',
+      ).run();
     }
   });
 
   it('BMad CR-009 邻接：坏 summary JSON（可达形态）→ json_set 抛 → catch 降级（synopsis_backfill_failed），mention 账照常', async () => {
     seedWorldState();
     getDb()
-      .prepare('UPDATE closure_chapter_summary SET summary = ? WHERE project_id = ? AND episode_id = ?')
+      .prepare(
+        'UPDATE closure_chapter_summary SET summary = ? WHERE project_id = ? AND episode_id = ?',
+      )
       .run('{malformed', PID, 'ep-1');
     const result = await recordEpisodeMentionsCore(PID, TEST_HOME, 'ep-1', {
       declaration: { synopsis: '两人遇袭。', present: [], mentioned: [] },

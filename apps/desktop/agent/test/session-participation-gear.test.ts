@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -47,10 +48,14 @@ describe('Story 3.5 — session participation gear', () => {
   });
 
   it('setSessionParticipationGear：合法值持久化到 meta（balanced 圈类别 + trustAdjudication）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getSession } = await import('../src/agent/session');
     const runtime = createWorkflowRuntime({ generate: vi.fn() });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, participationGear: 'steer' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      participationGear: 'steer',
+    });
     expect(session.participationGear).toBe('steer');
 
     const ok = runtime.setSessionParticipationGear(session.id, 'balanced', {
@@ -59,18 +64,24 @@ describe('Story 3.5 — session participation gear', () => {
     });
     expect(ok).toBe(true);
     expect(getSession(session.id)?.participationGear).toBe('balanced');
-    expect(getSession(session.id)?.balancedAskCategories).toEqual(['protagonist_safety', 'direction_turn']);
+    expect(getSession(session.id)?.balancedAskCategories).toEqual([
+      'protagonist_safety',
+      'direction_turn',
+    ]);
     expect(getSession(session.id)?.trustAdjudication).toBe(true);
 
     // meta 磁盘持久化（additive optional 字段进 SessionMetaState）。
-    const metaRaw = readFileSync(path.join(projectPath, '.orison', 'sessions', `${session.id}.meta.json`), 'utf-8');
+    const metaRaw = readFileSync(
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions', `${session.id}.meta.json`),
+      'utf-8',
+    );
     const meta = JSON.parse(metaRaw);
     expect(meta.participationGear).toBe('balanced');
     expect(meta.trustAdjudication).toBe(true);
   });
 
   it('setSessionParticipationGear：垃圾 gear / 垃圾圈类别 / 非 boolean trust → false（运行时校验双防线）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({ generate: vi.fn() });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
 
@@ -81,20 +92,22 @@ describe('Story 3.5 — session participation gear', () => {
       }),
     ).toBe(false);
     expect(
-      runtime.setSessionParticipationGear(session.id, 'hands_off', { trustAdjudication: 'yes' as never }),
+      runtime.setSessionParticipationGear(session.id, 'hands_off', {
+        trustAdjudication: 'yes' as never,
+      }),
     ).toBe(false);
     // 未修改。
     expect(runtime.getSession(session.id)?.participationGear).toBe('smart');
   });
 
   it('setSessionParticipationGear：session 缺 → false（mirror setSessionBehaviorMode）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({ generate: vi.fn() });
     expect(runtime.setSessionParticipationGear('no-such-session', 'steer')).toBe(false);
   });
 
   it('loadSession 从磁盘恢复三字段（进程重启 / evict 后）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { evictSession } = await import('../src/agent/session');
     const runtime = createWorkflowRuntime({ generate: vi.fn() });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
@@ -111,7 +124,12 @@ describe('Story 3.5 — session participation gear', () => {
     // 手写一个无 participationGear 的 meta + 空 jsonl（模拟 3.5 之前的会话）。
     const { createSession, evictSession } = await import('../src/agent/session');
     const session = createSession({ agentName: 'writer', projectPath });
-    const metaPath = path.join(projectPath, '.orison', 'sessions', `${session.id}.meta.json`);
+    const metaPath = path.join(
+      projectPath,
+      WORKSPACE_DIRECTORY_NAME,
+      'sessions',
+      `${session.id}.meta.json`,
+    );
     const meta = JSON.parse(readFileSync(metaPath, 'utf-8'));
     delete meta.participationGear;
     delete meta.balancedAskCategories;
@@ -119,7 +137,7 @@ describe('Story 3.5 — session participation gear', () => {
     writeFileSync(metaPath, JSON.stringify(meta), 'utf-8');
     evictSession(session.id);
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({ generate: vi.fn() });
     expect(runtime.getSession(session.id, projectPath)?.participationGear).toBe('smart');
   });

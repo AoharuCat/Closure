@@ -2,8 +2,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 // CR-006：mock @orison/shared-contracts 让 computeCompletenessCandidates 可控（默认 delegate 到 actual，
 // 不影响其他测试；L1 throw 测试用 mockImplementationOnce 局部覆盖）。vi.mock hoist 到所有 import 前。
-vi.mock('@orison/shared-contracts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/shared-contracts')>();
+vi.mock('@closure/shared-contracts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shared-contracts')>();
   return {
     ...actual,
     computeCompletenessCandidates: vi.fn(actual.computeCompletenessCandidates),
@@ -17,6 +17,7 @@ let mockGet: ((id: string) => unknown) | undefined;
 vi.mock('../src/tool/registry', () => ({
   registry: {
     get: (id: string) => mockGet?.(id),
+    getPublic: (id: string) => mockGet?.(id),
   },
 }));
 
@@ -24,7 +25,7 @@ import {
   computeCompletenessCandidates,
   COMPLETENESS_VERIFY_RESULT_KEY,
   completenessVerifyResultSchema,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { createCompletenessVerifyNode } from '../src/nodes/completeness-verify-node';
 import { MAX_ATTEMPTS } from '../src/nodes/llm-node';
 import type { GenerateFn } from '../src/nodes/llm-node';
@@ -107,15 +108,15 @@ describe('completeness-verify-node — L1→L2 happy path', () => {
     await node.run({
       run: makeRun({
         'draft.initial': { text: '本章正文 XYZ' },
-        'chapter_brief_input': { episodeId: 'ep_target', brief: { goal: 'g' } },
+        chapter_brief_input: { episodeId: 'ep_target', brief: { goal: 'g' } },
         // episode_outlines 条目含 index（episodeOutlineSchema required）——deriveWrittenEpisodeIds 按
         // index <= currentEpisodeId.index 派生已写集（mirror 5.3 isDeadlinePassed index 排序哲学）。
         // ep_other index=0 < ep_target index=1 → ep_other 也是已写（之前的章）；两 id 均进 writtenChapters。
-        'episode_outlines': [
+        episode_outlines: [
           { id: 'ep_other', index: 0, title: '前章' },
           { id: 'ep_target', index: 1, title: '本章' },
         ],
-        'growth_curve': [
+        growth_curve: [
           {
             character_id: 'char-1',
             start_state: '起点',
@@ -149,8 +150,8 @@ describe('completeness-verify-node — L1→L2 happy path', () => {
       run: makeRun({
         'draft.initial': { text: '正文' },
         // current = ep_now（index=1）；ep_past（index=0）已写；ep_future（index=2）未来未写。
-        'chapter_brief_input': { episodeId: 'ep_now' },
-        'episode_outlines': [
+        chapter_brief_input: { episodeId: 'ep_now' },
+        episode_outlines: [
           { id: 'ep_past', index: 0, title: '过去章' },
           { id: 'ep_now', index: 1, title: '本章' },
           { id: 'ep_future', index: 2, title: '未来章' },
@@ -174,7 +175,9 @@ describe('completeness-verify-node — L1→L2 happy path', () => {
 
 describe('completeness-verify-node — AC6 fallback', () => {
   it('L2 持续 parse 失败 → fallback artifact（findings=[] + degraded=true，mirror R6① 永不假 pass）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => makeOkResult({ random: 'not the expected shape' }));
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({ random: 'not the expected shape' }),
+    );
     const node = createCompletenessVerifyNode({ generate });
 
     const result = await node.run({
@@ -198,21 +201,23 @@ describe('completeness-verify-node — AC6 fallback', () => {
   });
 
   it('L2 返非法 category → schema 拒 → 重试 → fallback', async () => {
-    const generate = vi.fn<GenerateFn>(async () => makeOkResult({
-      findings: [
-        {
-          category: 'custom-not-in-enum', // 非封闭 enum
-          verdict: 'missing',
-          entityId: 'x',
-          entityLabel: 'x',
-          quote: 'q',
-          location: 'l',
-          explanation: 'e',
-          suggestedFix: 'f',
-        },
-      ],
-      summary: 's',
-    }));
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({
+        findings: [
+          {
+            category: 'custom-not-in-enum', // 非封闭 enum
+            verdict: 'missing',
+            entityId: 'x',
+            entityLabel: 'x',
+            quote: 'q',
+            location: 'l',
+            explanation: 'e',
+            suggestedFix: 'f',
+          },
+        ],
+        summary: 's',
+      }),
+    );
     const node = createCompletenessVerifyNode({ generate });
 
     const result = await node.run({
@@ -255,7 +260,9 @@ describe('completeness-verify-node — graceful degradation', () => {
     const node = createCompletenessVerifyNode({ generate });
 
     await node.run({
-      run: makeRun({ /* 无 draft.initial */ }),
+      run: makeRun({
+        /* 无 draft.initial */
+      }),
       requirement: '',
     });
 
@@ -405,22 +412,53 @@ describe('completeness-verify-node — L1 throw fallback（CR-006）', () => {
 const S9_SCENE_GRAPH = {
   lines: [],
   nodes: [
-    { id: 's1', lineTags: [], storyTime: 100, presentationOrder: { chapter: 9, pos: 0 }, episodeId: 'ep_now' },
+    {
+      id: 's1',
+      lineTags: [],
+      storyTime: 100,
+      presentationOrder: { chapter: 9, pos: 0 },
+      episodeId: 'ep_now',
+    },
   ],
 };
 
 /** 注册三取数工具（出场账/章摘要/世界状态——metadata 形态 mirror shell handlers 实产）。 */
-function registerS9Tools(opts: { mentionRows?: Array<Record<string, unknown>>; summaries?: Array<Record<string, unknown>>; patches?: unknown[] }): void {
+function registerS9Tools(opts: {
+  mentionRows?: Array<Record<string, unknown>>;
+  summaries?: Array<Record<string, unknown>>;
+  patches?: unknown[];
+}): void {
   mockGet = (id: string) => {
     const exec = async (params: Record<string, unknown>) => {
       if (id === 'query_mentions') {
-        return { title: id, output: '', metadata: { ok: true, view: 'ledger', count: opts.mentionRows?.length ?? 0, rows: opts.mentionRows ?? [] } };
+        return {
+          title: id,
+          output: '',
+          metadata: {
+            ok: true,
+            view: 'ledger',
+            count: opts.mentionRows?.length ?? 0,
+            rows: opts.mentionRows ?? [],
+          },
+        };
       }
       if (id === 'query_chapter_summary') {
         void params;
-        return { title: id, output: '', metadata: { ok: true, count: opts.summaries?.length ?? 0, summaries: opts.summaries ?? [] } };
+        return {
+          title: id,
+          output: '',
+          metadata: {
+            ok: true,
+            count: opts.summaries?.length ?? 0,
+            summaries: opts.summaries ?? [],
+          },
+        };
       }
-      return { title: id, output: '', metadata: { ok: true, count: 1, slices: [{ patches: opts.patches ?? [] }] } };
+      return {
+        title: id,
+        output: '',
+        metadata: { ok: true, count: 1, slices: [{ patches: opts.patches ?? [] }] },
+      };
     };
     return { id, description: `fake ${id}`, parameters: {}, execute: exec };
   };
@@ -435,22 +473,43 @@ describe('completeness-verify-node — S9 L1 出场间隔计数（纯计数信�
     registerS9Tools({
       mentionRows: [
         {
-          projectId: '00001', episodeId: 'ep-2', entryId: 'char-mei', presence: 'mentioned',
-          declared: 1, presenceShot: 0, coarseHit: 1, planLinked: 0, coarseCount: 1, stateChanged: 0,
-          source: 'full', updatedAt: '2026-08-19 00:00:00',
+          projectId: '00001',
+          episodeId: 'ep-2',
+          entryId: 'char-mei',
+          presence: 'mentioned',
+          declared: 1,
+          presenceShot: 0,
+          coarseHit: 1,
+          planLinked: 0,
+          coarseCount: 1,
+          stateChanged: 0,
+          source: 'full',
+          updatedAt: '2026-08-19 00:00:00',
         },
       ],
-      summaries: [{ episodeId: 'ep-2', episodeIndex: 2, storyTimeEnd: 40, summary: { storyTimeStart: 30 }, tokenEstimate: 10, truncated: false, patchRowidHigh: 0 }],
+      summaries: [
+        {
+          episodeId: 'ep-2',
+          episodeIndex: 2,
+          storyTimeEnd: 40,
+          summary: { storyTimeStart: 30 },
+          tokenEstimate: 10,
+          truncated: false,
+          patchRowidHigh: 0,
+        },
+      ],
       patches: [],
     });
-    const generate = vi.fn<GenerateFn>(async () => makeOkResult({ findings: [], summary: '无缺漏' }));
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({ findings: [], summary: '无缺漏' }),
+    );
     const node = createCompletenessVerifyNode({ generate });
 
     await node.run({
       run: makeRun({
         'draft.initial': { text: '正文' },
-        'chapter_brief_input': { episodeId: 'ep_now' },
-        'scene_graph': S9_SCENE_GRAPH,
+        chapter_brief_input: { episodeId: 'ep_now' },
+        scene_graph: S9_SCENE_GRAPH,
       }),
       requirement: '',
     });
@@ -458,23 +517,25 @@ describe('completeness-verify-node — S9 L1 出场间隔计数（纯计数信�
     const userContent = generate.mock.calls[0][0][0]?.content ?? '';
     // appearanceGaps 字段出现 + 机械事实四件（纯计数断言——字段即事实，无 verdict/judgment 字段）。
     expect(userContent).toContain('appearanceGaps');
-    expect(userContent).toContain('"entryId":"char-mei"');
-    expect(userContent).toContain('"lastEpisodeId":"ep-2"');
-    expect(userContent).toContain('"storyTimeGap":60'); // anchor 100 - 窗 end 40
-    expect(userContent).toContain('"basis":"mention"');
+    expect(userContent).toContain('entryId:char-mei');
+    expect(userContent).toContain('lastEpisodeId:ep-2');
+    expect(userContent).toContain('storyTimeGap:60'); // anchor 100 - 窗 end 40
+    expect(userContent).toContain('basis:mention');
     // 红线：L1 输入不含判断词（「该出场/遗忘」归 L2——candidates 只携带机械字段）。
-    expect(userContent).not.toContain('appearanceGaps":[{"entryId":"char-mei","verdict"');
+    expect(userContent).not.toMatch(/entryId:\s*char-mei[^\n]*verdict/);
   });
 
   it('工具环境不可用（registry 空）+ anchor 在 → appearanceGapNote 如实标注（查不了≠查了没有）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => makeOkResult({ findings: [], summary: '无缺漏' }));
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({ findings: [], summary: '无缺漏' }),
+    );
     const node = createCompletenessVerifyNode({ generate });
 
     await node.run({
       run: makeRun({
         'draft.initial': { text: '正文' },
-        'chapter_brief_input': { episodeId: 'ep_now' },
-        'scene_graph': S9_SCENE_GRAPH,
+        chapter_brief_input: { episodeId: 'ep_now' },
+        scene_graph: S9_SCENE_GRAPH,
       }),
       requirement: '',
     });
@@ -482,19 +543,21 @@ describe('completeness-verify-node — S9 L1 出场间隔计数（纯计数信�
     const userContent = generate.mock.calls[0][0][0]?.content ?? '';
     expect(userContent).toContain('appearanceGapNote');
     expect(userContent).toContain('出场间隔统计不可用');
-    // ⚠ 用 JSON 键精确标记（'"appearanceGaps":'）——yaml user 模板的 appearanceGaps 说明段也含裸词
+    // ⚠ 用 KV 键精确标记（行首 'appearanceGaps:'）——yaml user 模板的 appearanceGaps 说明段也含裸词
     // 「appearanceGaps」，裸子串断言会误命中模板文本。
-    expect(userContent).not.toContain('"appearanceGaps":');
+    expect(userContent).not.toMatch(/^\s*appearanceGaps:/m);
   });
 
   it('scene_graph 缺（anchor 不可解析）→ 零打扰：无 appearanceGaps 也无 note（既有行为零回归）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => makeOkResult({ findings: [], summary: '无缺漏' }));
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({ findings: [], summary: '无缺漏' }),
+    );
     const node = createCompletenessVerifyNode({ generate });
 
     await node.run({
       run: makeRun({
         'draft.initial': { text: '正文' },
-        'chapter_brief_input': { episodeId: 'ep_now' },
+        chapter_brief_input: { episodeId: 'ep_now' },
         // 无 scene_graph → resolveAnchorStoryTime undefined → 不取数不加字段。
       }),
       requirement: '',
@@ -503,5 +566,198 @@ describe('completeness-verify-node — S9 L1 出场间隔计数（纯计数信�
     const userContent = generate.mock.calls[0][0][0]?.content ?? '';
     expect(userContent).not.toContain('"appearanceGaps":');
     expect(userContent).not.toContain('"appearanceGapNote"');
+  });
+});
+
+describe('completeness-verify-node — P2-3 readContext.h 基线与反剧透 Promise 隔离', () => {
+  const HASH64 = 'a'.repeat(64);
+  function makeBoundedReadContext(targetOrdinal: number, orderedEpisodeIds: string[]) {
+    return {
+      version: 1,
+      projectPath: '/test/project',
+      sessionId: 'sess-1',
+      workId: 'work-1',
+      originalRequestId: 'req-1',
+      target: {
+        episodeId: orderedEpisodeIds[targetOrdinal],
+        chapterId: `ch-${targetOrdinal + 1}`,
+        targetOrdinal,
+      },
+      presentationOrder: {
+        orderedEpisodeIds,
+        witnessSha256: HASH64,
+      },
+      h: {
+        kind: 'chapter-bounded',
+        targetOrdinal,
+        includeTargetPreEdit: true,
+      },
+      t: { kind: 'ordinal-bound', ceiling: 10 },
+      pov: { kind: 'author' },
+      provenance: { source: 'manual-chapter', manualActionId: 'act-1' },
+      contextSha256: HASH64,
+    };
+  }
+
+  it('第 1 章（targetOrdinal=0）：writtenEpisodeIds 兼容为空 []；第 3 章（targetOrdinal=2）：仅纳入 readContext.h 视野内已物化前章', async () => {
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({ findings: [], summary: '无缺漏' }),
+    );
+    const node = createCompletenessVerifyNode({ generate });
+    const outlines = [
+      { id: 'ep-1', index: 0, title: '第一章：雪夜启程', purpose: '开篇', core_event: '接密令' },
+      { id: 'ep-2', index: 1, title: '第二章：渡口潜行', purpose: '推进', core_event: '渡河' },
+      { id: 'ep-3', index: 2, title: '第三章：孤城对峙', purpose: '当前章', core_event: '对峙' },
+      {
+        id: 'ep-4',
+        index: 3,
+        title: '第四章：未写未来章',
+        purpose: '未来',
+        core_event: '未来秘密伏笔',
+      },
+    ];
+    const novelChapters = [
+      {
+        id: 'ch-1',
+        sort_order: 0,
+        status: 'published',
+        sections: [{ id: 's1', content_file: 'chapters/ch-1.md' }],
+      },
+      {
+        id: 'ch-2',
+        sort_order: 1,
+        status: 'accepted',
+        sections: [{ id: 's2', content_file: 'chapters/ch-2.md' }],
+      },
+      { id: 'ch-3', sort_order: 2, status: 'draft', sections: [] },
+    ];
+
+    // 1. 第 1 章冷启动边界：targetOrdinal = 0 → writtenEpisodeIds 为 []
+    await node.run({
+      run: makeRun({
+        'draft.initial': { text: '第一章正文' },
+        chapter_brief_input: { episodeId: 'ep-1' },
+        episode_outlines: outlines,
+        novel_chapters: novelChapters,
+        read_context: { context: makeBoundedReadContext(0, ['ep-1', 'ep-2', 'ep-3', 'ep-4']) },
+      }),
+      requirement: '',
+    });
+    const ch1Prompt = generate.mock.calls[0][0][0]?.content ?? '';
+    expect(ch1Prompt).toContain('writtenEpisodeIds: []');
+    expect(ch1Prompt).toContain(
+      'writtenChapterCoverage: status:qualified basis:read-context-h targetOrdinal:0 count:0',
+    );
+
+    // 2. 第 3 章：targetOrdinal = 2 → 仅已物化前章 ['ep-1', 'ep-2']，不含 ep-3/ep-4
+    await node.run({
+      run: makeRun({
+        'draft.initial': { text: '第三章正文' },
+        chapter_brief_input: { episodeId: 'ep-3' },
+        episode_outlines: outlines,
+        novel_chapters: novelChapters,
+        read_context: { context: makeBoundedReadContext(2, ['ep-1', 'ep-2', 'ep-3', 'ep-4']) },
+      }),
+      requirement: '',
+    });
+    const ch3Prompt = generate.mock.calls[1][0][0]?.content ?? '';
+    expect(ch3Prompt).toContain('writtenEpisodeIds: ep-1 ep-2');
+    expect(ch3Prompt).toContain(
+      'writtenChapterCoverage: status:qualified basis:read-context-h targetOrdinal:2 count:2',
+    );
+    expect(ch3Prompt).not.toContain('第四章：未写未来章');
+    expect(ch3Prompt).not.toContain('未来秘密伏笔');
+  });
+
+  it('传入经过反剧透过滤的 promiseRegistry 基线到 candidates.promise，并与 actualInputs.promise + emotion_verify_result 职责隔离', async () => {
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({ findings: [], summary: '无缺漏' }),
+    );
+    const node = createCompletenessVerifyNode({ generate });
+    const outlines = [
+      { id: 'ep-1', index: 0, title: '第一章', purpose: '埋线', core_event: '捡到钥匙' },
+      { id: 'ep-2', index: 1, title: '第二章', purpose: '当前', core_event: '密室试锁' },
+      { id: 'ep-3', index: 2, title: '第三章', purpose: '未来', core_event: '揭开真相' },
+    ];
+    await node.run({
+      run: makeRun({
+        'draft.initial': { text: '林昭掏出铜钥匙。' },
+        chapter_brief_input: { episodeId: 'ep-2' },
+        episode_outlines: outlines,
+        scene_graph: {
+          nodes: [
+            {
+              id: 'scene-1',
+              episodeId: 'ep-1',
+              title: '废宅',
+              storyTime: 1,
+              lineTags: ['main'],
+              presentationOrder: { chapter: 0, pos: 0 },
+            },
+            {
+              id: 'scene-2',
+              episodeId: 'ep-2',
+              title: '密室',
+              storyTime: 2,
+              lineTags: ['main'],
+              presentationOrder: { chapter: 1, pos: 0 },
+            },
+            {
+              id: 'scene-3',
+              episodeId: 'ep-3',
+              title: '地宫',
+              storyTime: 3,
+              lineTags: ['main'],
+              presentationOrder: { chapter: 2, pos: 0 },
+            },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: {
+          promises: [
+            {
+              id: 'p-key',
+              title: '铜钥匙之谜',
+              summary: '废宅铜钥匙能开启地宫石门',
+              status: 'open',
+              deadlineEpisodeId: 'ep-1',
+            },
+          ],
+          beats: [
+            { id: 'b1', promiseId: 'p-key', sceneRef: 'scene-1', episodeId: 'ep-1', kind: 'plant' },
+            {
+              id: 'b-future',
+              promiseId: 'p-key',
+              sceneRef: 'scene-3',
+              episodeId: 'ep-3',
+              kind: 'payoff',
+              grounding: '未来剧透句',
+            },
+          ],
+        },
+        emotion_verify_result: {
+          degraded: false,
+          flags: ['character_setpoint_violation'],
+          dtwDistance: 0.42,
+        },
+        read_context: { context: makeBoundedReadContext(1, ['ep-1', 'ep-2', 'ep-3']) },
+      }),
+      requirement: '',
+    });
+
+    const userContent = generate.mock.calls[0][0][0]?.content ?? '';
+    expect(userContent).toContain('id: p-key');
+    expect(userContent).toContain('deadlinePassed: true');
+    // 未来章节的 payoff beat 被反剧透过滤，不进入 candidates.promise 或 promisePlans
+    expect(userContent).not.toContain('未来剧透句');
+    expect(userContent).not.toContain('b-future');
+    // actualInputs.promise 职责保持独立
+    expect(userContent).toContain('actualInputs:');
+    expect(userContent).toContain(
+      'promise: status:unavailable reason:chapter-actual-input-context-unavailable',
+    );
+    // emotion_verify_result 流通顺进入 candidates.emotionArc
+    expect(userContent).toContain('character_setpoint_violation');
   });
 });

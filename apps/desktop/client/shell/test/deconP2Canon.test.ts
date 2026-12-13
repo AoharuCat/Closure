@@ -1,14 +1,27 @@
 import { createHash } from 'node:crypto';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeconCanonEntry, DeconChapterFacts, DeconEntity, DeconFacts, DeconSpan, Material } from '@orison/shared-contracts';
+import type {
+  DeconCanonEntry,
+  DeconChapterFacts,
+  DeconEntity,
+  DeconFacts,
+  DeconSpan,
+  Material,
+} from '@closure/shared-contracts';
 
 // E10.3a W5：P2 canon 六域装配测试——纯函数面（召回/画像/时间线解析 + 回退扫描 + 归纳锚定核验）
 // + db 编排面（六域非空全锚定/幻觉实体排除/别名归 canonical 关系对/intentional_loose 与
 // conflict 两档分开/P1c 门/per-domain 断点 skip/LLM 不可用挂起）。
 // ABI 门控 + throwaway home（mirror deconP1Aggregate.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p2');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p2',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -31,8 +44,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', () => ({ resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/desktop-agent', () => ({
+  resolveTaskModel: vi.fn(),
+  assignmentThinkingControl: vi.fn(),
+}));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -75,7 +95,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -105,7 +128,10 @@ const P2_BODIES = [
   ].join('\n\n'),
 ];
 
-function composeFixture(bodies: readonly string[]): { derived: string; chapters: Material['chapters'] } {
+function composeFixture(bodies: readonly string[]): {
+  derived: string;
+  chapters: Material['chapters'];
+} {
   // 章间用空行分隔（镜像真实派生 .md 形态——末段不与下章标记行粘连成块，块严格落章内）。
   const normalized = bodies.join('\n\n');
   let off = 0;
@@ -181,7 +207,13 @@ function mkMaterial(): Material {
 
 function blockSpan(chapterIndex: number, k: number) {
   const i = chapterIndex * 3 + k;
-  return { chapterIndex, charStart: BLOCKS[i]!.start, charEnd: BLOCKS[i]!.end, paraStart: i, paraEnd: i + 1 };
+  return {
+    chapterIndex,
+    charStart: BLOCKS[i]!.start,
+    charEnd: BLOCKS[i]!.end,
+    paraStart: i,
+    paraEnd: i + 1,
+  };
 }
 
 function mkFacts(over: {
@@ -192,9 +224,22 @@ function mkFacts(over: {
 }): DeconFacts {
   return {
     synopsis: `第${over.chapterIndex}章概要。`,
-    entities: over.entities.map(([name, type]) => ({ name, type: type as DeconFacts['entities'][number]['type'], span: blockSpan(over.chapterIndex, 0) })),
-    events: over.events.map((e) => ({ what: e.what, span: blockSpan(over.chapterIndex, e.k), ...(e.kernel ? { kernel: true } : {}) })),
-    relationshipEdges: over.edges.map((e) => ({ from: e.from, to: e.to, kind: e.kind, span: blockSpan(over.chapterIndex, e.k) })),
+    entities: over.entities.map(([name, type]) => ({
+      name,
+      type: type as DeconFacts['entities'][number]['type'],
+      span: blockSpan(over.chapterIndex, 0),
+    })),
+    events: over.events.map((e) => ({
+      what: e.what,
+      span: blockSpan(over.chapterIndex, e.k),
+      ...(e.kernel ? { kernel: true } : {}),
+    })),
+    relationshipEdges: over.edges.map((e) => ({
+      from: e.from,
+      to: e.to,
+      kind: e.kind,
+      span: blockSpan(over.chapterIndex, e.k),
+    })),
     foreshadowPlanted: [],
     infoGap: [],
   };
@@ -254,7 +299,13 @@ function seedFacts(): void {
   for (const row of rows) upsertDeconChapterFacts(row);
 }
 
-function mkEntity(name: string, type: DeconEntity['type'], aliases: string[] = [], hallucinated = false, mentions: Array<[number, number]> = [[0, 1]]): DeconEntity {
+function mkEntity(
+  name: string,
+  type: DeconEntity['type'],
+  aliases: string[] = [],
+  hallucinated = false,
+  mentions: Array<[number, number]> = [[0, 1]],
+): DeconEntity {
   return {
     materialRef: MAT_REF,
     derivedHash: DERIVED_HASH,
@@ -268,9 +319,20 @@ function mkEntity(name: string, type: DeconEntity['type'], aliases: string[] = [
 
 function seedEntities(): void {
   replaceDeconEntities(MAT_REF, DERIVED_HASH, [
-    mkEntity('李逍遥', 'person', [], false, [[0, 1], [1, 1], [2, 1]]),
-    mkEntity('赵灵儿', 'person', ['灵儿', '赵灵兒'], false, [[0, 1], [1, 2], [2, 1]]),
-    mkEntity('青云观', 'place', [], false, [[0, 1], [2, 1]]),
+    mkEntity('李逍遥', 'person', [], false, [
+      [0, 1],
+      [1, 1],
+      [2, 1],
+    ]),
+    mkEntity('赵灵儿', 'person', ['灵儿', '赵灵兒'], false, [
+      [0, 1],
+      [1, 2],
+      [2, 1],
+    ]),
+    mkEntity('青云观', 'place', [], false, [
+      [0, 1],
+      [2, 1],
+    ]),
     mkEntity('古碑', 'item', [], false, [[1, 1]]),
     mkEntity('老道人', 'person', [], false, [[2, 1]]),
     mkEntity('幻影真人', 'person', [], true, [[0, 1]]),
@@ -313,7 +375,10 @@ function parseTimelineEvents(user: string): Array<{ id: string; what: string }> 
 interface P2MockStats {
   calls: { slot: string; system: string }[];
 }
-function mkP2Generate(timelineVariant: 'flashback' | 'no-device', stats: P2MockStats): DeconGenerateText {
+function mkP2Generate(
+  timelineVariant: 'flashback' | 'no-device',
+  stats: P2MockStats,
+): DeconGenerateText {
   return async (input) => {
     stats.calls.push({ slot: input.slot, system: input.system ?? '' });
     const system = input.system ?? '';
@@ -390,15 +455,16 @@ function mkP2Generate(timelineVariant: 'flashback' | 'no-device', stats: P2MockS
   };
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   if (sqliteUsable) {
     rmBestEffort(TEST_HOME);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
   }
 });
 
-afterAll(() => {
-  clean();
+afterAll(async () => {
+  await clean();
 });
 
 const maybe = sqliteUsable ? describe : describe.skip;
@@ -409,7 +475,12 @@ describe('parseDeconRecallResponse（归纳解析——条目级容错）', () =
   it('合法条目解析 + 坏形状丢条计数', () => {
     const raw = JSON.stringify({
       entries: [
-        { name: '青云观', summary: '山间道观', paraRanges: [{ start: 1, end: 2 }], quote: '青云观' },
+        {
+          name: '青云观',
+          summary: '山间道观',
+          paraRanges: [{ start: 1, end: 2 }],
+          quote: '青云观',
+        },
         { name: '', summary: '无名条', paraRanges: [{ start: 1, end: 2 }] },
         { name: '坏区间', summary: '无区间', paraRanges: [] },
         { name: '纯归纳', summary: '无引文也合法', paraRanges: [{ start: 3, end: 4 }] },
@@ -438,7 +509,11 @@ describe('parseDeconPortraitResponse（画像解析——集外名整体拒收 +
         {
           name: '李逍遥',
           identity: '观中弟子',
-          traits: [{ name: '侠义', mutability: 'immutable' }, { name: '坏档', mutability: '玄学' }, { name: 123, mutability: 'evolvable' }],
+          traits: [
+            { name: '侠义', mutability: 'immutable' },
+            { name: '坏档', mutability: '玄学' },
+            { name: 123, mutability: 'evolvable' },
+          ],
           pillars: null,
         },
       ],
@@ -461,14 +536,23 @@ describe('scanDeconTimelineInversions（回退检出 + 章内/跨章分类 + dev
   const events = [
     { eventId: 'e0', chapterIndex: 0, annotation: { storyTimeLabel: '第1日', timeOrder: 1 } },
     { eventId: 'e1', chapterIndex: 1, annotation: { storyTimeLabel: '第2日', timeOrder: 2 } },
-    { eventId: 'e2', chapterIndex: 1, annotation: { storyTimeLabel: '十年前', timeOrder: 0, device: 'flashback' as const } },
+    {
+      eventId: 'e2',
+      chapterIndex: 1,
+      annotation: { storyTimeLabel: '十年前', timeOrder: 0, device: 'flashback' as const },
+    },
     { eventId: 'e3', chapterIndex: 2, annotation: { storyTimeLabel: '当年当夜', timeOrder: 1 } },
   ];
 
   it('带 device 的回退进复核队列；无 device 的进真矛盾；章内/跨章分类正确', () => {
     const { inversions, unexplained } = scanDeconTimelineInversions(events);
     expect(inversions).toHaveLength(1);
-    expect(inversions[0]).toMatchObject({ eventId: 'e2', chapterIndex: 1, withinChapter: true, device: 'flashback' });
+    expect(inversions[0]).toMatchObject({
+      eventId: 'e2',
+      chapterIndex: 1,
+      withinChapter: true,
+      device: 'flashback',
+    });
     expect(unexplained).toHaveLength(1);
     expect(unexplained[0]).toMatchObject({ eventId: 'e3', chapterIndex: 2, withinChapter: false });
   });
@@ -491,16 +575,33 @@ describe('parseDeconTimelineAnnotationResponse / parseDeconTimelineReviewRespons
     expect(ok).not.toBeNull();
     expect(ok!.get('e0')!.timeOrder).toBe(1);
     expect(ok!.get('e1')!.device).toBeUndefined();
-    expect(parseDeconTimelineAnnotationResponse('{"events":[{"id":"e9","storyTimeLabel":"x","timeOrder":1}]}', new Set(['e0']))).toBeNull();
-    expect(parseDeconTimelineAnnotationResponse('{"events":[{"id":"e0","storyTimeLabel":"x","timeOrder":"一"}]}', new Set(['e0']))).toBeNull();
+    expect(
+      parseDeconTimelineAnnotationResponse(
+        '{"events":[{"id":"e9","storyTimeLabel":"x","timeOrder":1}]}',
+        new Set(['e0']),
+      ),
+    ).toBeNull();
+    expect(
+      parseDeconTimelineAnnotationResponse(
+        '{"events":[{"id":"e0","storyTimeLabel":"x","timeOrder":"一"}]}',
+        new Set(['e0']),
+      ),
+    ).toBeNull();
   });
 
   it('复核：合法解析；集外 id / 坏 intentional 拒收', () => {
-    const ok = parseDeconTimelineReviewResponse('[{"id":"e2","intentional":true}]', new Set(['e2']));
+    const ok = parseDeconTimelineReviewResponse(
+      '[{"id":"e2","intentional":true}]',
+      new Set(['e2']),
+    );
     expect(ok).not.toBeNull();
     expect(ok!.get('e2')).toBe(true);
-    expect(parseDeconTimelineReviewResponse('[{"id":"zz","intentional":true}]', new Set(['e2']))).toBeNull();
-    expect(parseDeconTimelineReviewResponse('[{"id":"e2","intentional":"yes"}]', new Set(['e2']))).toBeNull();
+    expect(
+      parseDeconTimelineReviewResponse('[{"id":"zz","intentional":true}]', new Set(['e2'])),
+    ).toBeNull();
+    expect(
+      parseDeconTimelineReviewResponse('[{"id":"e2","intentional":"yes"}]', new Set(['e2'])),
+    ).toBeNull();
   });
 });
 
@@ -515,10 +616,20 @@ describe('buildDeconRecallEntries（锚定核验——无锚即丢）', () => {
       'job-x',
       'world',
       [
-        { name: '青云观', summary: '山间道观', paraRanges: [{ start: 0, end: 1 }], quote: '青云观的后院' },
+        {
+          name: '青云观',
+          summary: '山间道观',
+          paraRanges: [{ start: 0, end: 1 }],
+          quote: '青云观的后院',
+        },
         { name: '归纳条', summary: '纯归纳', paraRanges: [{ start: 1, end: 2 }], quote: null },
         { name: '集外条', summary: '编造段号', paraRanges: [{ start: 5, end: 6 }], quote: null },
-        { name: '编造引文', summary: '引文不在锚定文本', paraRanges: [{ start: 0, end: 1 }], quote: '完全不存在的引文' },
+        {
+          name: '编造引文',
+          summary: '引文不在锚定文本',
+          paraRanges: [{ start: 0, end: 1 }],
+          quote: '完全不存在的引文',
+        },
       ],
       paragraphs,
       '青云观的后院李逍遥醒来',
@@ -528,21 +639,33 @@ describe('buildDeconRecallEntries（锚定核验——无锚即丢）', () => {
     expect(built.droppedNoAnchor).toBe(2);
     expect(built.entries[0]).toMatchObject({ domain: 'world', name: '青云观' });
     expect(built.entries[0]!.payload.evidence).toBe('exact');
-    expect(built.entries[0]!.anchors[0]).toMatchObject({ chapterIndex: 0, paraStart: 0, paraEnd: 1, charStart: 0, charEnd: 10 });
+    expect(built.entries[0]!.anchors[0]).toMatchObject({
+      chapterIndex: 0,
+      paraStart: 0,
+      paraEnd: 1,
+      charStart: 0,
+      charEnd: 10,
+    });
     expect(built.entries[1]!.payload.evidence).toBe('inferred');
   });
 });
 
 describe('buildDeconAliasMap / recallDeconCandidateParagraphs / mapDeconBlocksToChapters（纯代码面）', () => {
   it('aliasMap 含别名、排除幻觉簇；sample 均匀采样；块到章映射', () => {
-    const aliasMap = buildDeconAliasMap([mkEntity('赵灵儿', 'person', ['灵儿']), mkEntity('幻影真人', 'person', [], true)]);
+    const aliasMap = buildDeconAliasMap([
+      mkEntity('赵灵儿', 'person', ['灵儿']),
+      mkEntity('幻影真人', 'person', [], true),
+    ]);
     expect(aliasMap.get('灵儿')).toBe('赵灵儿');
     expect(aliasMap.has('幻影真人')).toBe(false);
     const chapterOf = mapDeconBlocksToChapters(BLOCKS, FIXTURE.chapters);
     expect(chapterOf).toHaveLength(BLOCKS.length);
     expect(chapterOf[0]).toBe(0);
     expect(chapterOf[4]).toBe(1);
-    const sampled = recallDeconCandidateParagraphs(DERIVED, BLOCKS, chapterOf, { kind: 'sample', max: 3 });
+    const sampled = recallDeconCandidateParagraphs(DERIVED, BLOCKS, chapterOf, {
+      kind: 'sample',
+      max: 3,
+    });
     expect(sampled).toHaveLength(3);
     const keywords = recallDeconCandidateParagraphs(DERIVED, BLOCKS, chapterOf, {
       kind: 'keywords',
@@ -566,7 +689,21 @@ describe('buildDeconAliasMap / recallDeconCandidateParagraphs / mapDeconBlocksTo
   });
 
   it('CR-6 题材中性红线：world/rule 召回词表不含仙侠武侠题材词（硬编码词表退役）', () => {
-    const genreWords = ['门派', '宗门', '世家', '帮派', '教派', '秘境', '江湖', '朝廷', '境界', '修炼', '功法', '戒律', '皇朝'];
+    const genreWords = [
+      '门派',
+      '宗门',
+      '世家',
+      '帮派',
+      '教派',
+      '秘境',
+      '江湖',
+      '朝廷',
+      '境界',
+      '修炼',
+      '功法',
+      '戒律',
+      '皇朝',
+    ];
     for (const word of genreWords) {
       expect(DECON_P2_WORLD_KEYWORDS).not.toContain(word);
       expect(DECON_P2_RULE_KEYWORDS).not.toContain(word);
@@ -632,11 +769,22 @@ maybe('runDeconP2（db 编排）', () => {
     // slot 纪律：归纳/画像/标注 = extraction；复核 = review-judge。
     const slots = new Set(stats.calls.map((c) => c.slot));
     expect(slots).toEqual(new Set(['extraction', 'review-judge']));
-    expect(stats.calls.filter((c) => c.slot === 'review-judge').every((c) => c.system.includes('矛盾复核'))).toBe(true);
+    expect(
+      stats.calls
+        .filter((c) => c.slot === 'review-judge')
+        .every((c) => c.system.includes('矛盾复核')),
+    ).toBe(true);
 
     // 六域产物。
     const byDomain = new Map(listDeconCanonEntries(jobId).map((e) => [e.domain, e]));
-    for (const domain of ['world', 'rule', 'character', 'tone', 'timeline', 'relationship'] as const) {
+    for (const domain of [
+      'world',
+      'rule',
+      'character',
+      'tone',
+      'timeline',
+      'relationship',
+    ] as const) {
       expect(byDomain.get(domain), `域 ${domain} 非空`).toBeDefined();
     }
 
@@ -661,13 +809,20 @@ maybe('runDeconP2（db 编排）', () => {
       { name: '侠义心', mutability: 'immutable' },
       { name: '重情', mutability: 'evolvable', note: '随师门变故演变' },
     ]);
-    expect((zhao.payload as { relationships?: unknown[] }).relationships).toContainEqual({ with: '李逍遥', kind: '相识' });
+    expect((zhao.payload as { relationships?: unknown[] }).relationships).toContainEqual({
+      with: '李逍遥',
+      kind: '相识',
+    });
 
     // relationship：别名（灵儿/赵灵兒）经 aliasMap 归 canonical 赵灵儿——单一角色对条目。
     // 主导方向 = 赵灵儿→李逍遥（2/3 边）；主导 kind 三种各 1 票 → 码点序最小「同行」（确定性）。
     const relations = listDeconCanonEntries(jobId, 'relationship');
     expect(relations.map((r) => r.name)).toEqual(['李逍遥 × 赵灵儿']);
-    expect(relations[0]!.payload.pair).toMatchObject({ from: '赵灵儿', to: '李逍遥', kind: '同行' });
+    expect(relations[0]!.payload.pair).toMatchObject({
+      from: '赵灵儿',
+      to: '李逍遥',
+      kind: '同行',
+    });
     expect(relations[0]!.payload.evidence).toBe('exact');
 
     // world/rule/tone：候选供给式条目（exact + inferred 各一）。
@@ -686,8 +841,18 @@ maybe('runDeconP2（db 编排）', () => {
     expect(timeline.payload.conflictNote).toContain('0 处真矛盾');
 
     // per-domain pass_state done 同事务落库。
-    for (const domain of ['world', 'rule', 'character', 'tone', 'timeline', 'relationship'] as const) {
-      expect(getDeconPassState(jobId, 'p2', domain)).toMatchObject({ status: 'done', outputRef: `canon:${domain}` });
+    for (const domain of [
+      'world',
+      'rule',
+      'character',
+      'tone',
+      'timeline',
+      'relationship',
+    ] as const) {
+      expect(getDeconPassState(jobId, 'p2', domain)).toMatchObject({
+        status: 'done',
+        outputRef: `canon:${domain}`,
+      });
     }
     expect(getDeconJob(jobId)?.cost.byPass.p2?.calls).toBeGreaterThan(0);
   });
@@ -718,11 +883,19 @@ maybe('runDeconP2（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     const stats = { calls: [] as { slot: string; system: string }[] };
-    await runDeconP2(jobId, { generateText: mkP2Generate('flashback', stats), readDerivedText: () => DERIVED, now: () => NOW });
+    await runDeconP2(jobId, {
+      generateText: mkP2Generate('flashback', stats),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     const firstCalls = stats.calls.length;
     expect(firstCalls).toBeGreaterThan(0);
 
-    const second = await runDeconP2(jobId, { generateText: mkP2Generate('flashback', stats), readDerivedText: () => DERIVED, now: () => NOW });
+    const second = await runDeconP2(jobId, {
+      generateText: mkP2Generate('flashback', stats),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(second.status).toBe('done');
     if (second.status !== 'done') return;
     expect(second.stats.skippedDomains).toBe(6);
@@ -745,7 +918,11 @@ maybe('runDeconP2（db 编排）', () => {
       }
       return base(input);
     };
-    const paused = await runDeconP2(jobId, { generateText: pausesMidDomain, readDerivedText: () => DERIVED, now: () => NOW });
+    const paused = await runDeconP2(jobId, {
+      generateText: pausesMidDomain,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(paused.status).toBe('paused');
     if (paused.status !== 'paused') return;
     expect(getDeconJob(jobId)?.status).toBe('paused'); // job 行保持 paused（不误翻 failed）
@@ -758,12 +935,23 @@ maybe('runDeconP2（db 编排）', () => {
 
     // resume：paused → running；world 域断点 skip，余五域续跑。
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
-    const resumed = await runDeconP2(jobId, { generateText: base, readDerivedText: () => DERIVED, now: () => NOW });
+    const resumed = await runDeconP2(jobId, {
+      generateText: base,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(resumed.status).toBe('done');
     if (resumed.status !== 'done') return;
     expect(resumed.stats.skippedDomains).toBe(1);
     expect(stats.calls.length).toBeGreaterThan(callsWhenPaused);
-    for (const domain of ['world', 'rule', 'character', 'tone', 'timeline', 'relationship'] as const) {
+    for (const domain of [
+      'world',
+      'rule',
+      'character',
+      'tone',
+      'timeline',
+      'relationship',
+    ] as const) {
       expect(getDeconPassState(jobId, 'p2', domain)).toMatchObject({ status: 'done' });
     }
   });
@@ -778,7 +966,11 @@ maybe('runDeconP2（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     const stats = { calls: [] as { slot: string; system: string }[] };
-    const result = await runDeconP2(jobId, { generateText: mkP2Generate('flashback', stats), readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP2(jobId, {
+      generateText: mkP2Generate('flashback', stats),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('failed');
     if (result.status === 'failed') expect(result.message).toContain('P1c');
     expect(stats.calls).toHaveLength(0);
@@ -797,13 +989,20 @@ maybe('runDeconP2（db 编排）', () => {
   });
 
   it('capped：小预算画像调用挂起（不烧 token）→ 调预算续跑完成', async () => {
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse', budget: { totalTokens: 1, perPass: {} } }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', budget: { totalTokens: 1, perPass: {} } },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     const stats = { calls: [] as { slot: string; system: string }[] };
-    const first = await runDeconP2(jobId, { generateText: mkP2Generate('flashback', stats), readDerivedText: () => DERIVED, now: () => NOW });
+    const first = await runDeconP2(jobId, {
+      generateText: mkP2Generate('flashback', stats),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(first.status).toBe('capped');
     expect(stats.calls).toHaveLength(0); // 预算门前置不烧 token
     expect(getDeconJob(jobId)?.status).toBe('capped');
@@ -815,7 +1014,11 @@ maybe('runDeconP2（db 编排）', () => {
     if (jobRow === null) return;
     upsertDeconJob({ ...jobRow, budget: { totalTokens: 100_000_000, perPass: {} } });
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
-    const second = await runDeconP2(jobId, { generateText: mkP2Generate('flashback', stats), readDerivedText: () => DERIVED, now: () => NOW });
+    const second = await runDeconP2(jobId, {
+      generateText: mkP2Generate('flashback', stats),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(second.status).toBe('done');
     if (second.status !== 'done') return;
     expect(second.stats.skippedDomains).toBe(0); // capped 域重跑（world 未落库）
@@ -876,7 +1079,11 @@ maybe('runDeconP2（db 编排）', () => {
       }
       return base(input);
     };
-    const result = await runDeconP2(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP2(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('failed'); // P2 截断语义 = failed（半程产物不可续），非 capped
     if (result.status === 'failed') {
       expect(result.message).toContain('截断');
@@ -890,7 +1097,11 @@ maybe('runDeconP2（db 编排）', () => {
 
   it('CR-3：画像分批——10 锚定角色 → 2 批串行（每批 ≤8）且全员带画像（单 prompt 装 25+ 角色的 length 炸域防线）', async () => {
     const persons = Array.from({ length: 10 }, (_, i) => `角色${i}`);
-    replaceDeconEntities(MAT_REF, DERIVED_HASH, persons.map((name, i) => mkEntity(name, 'person', [], false, [[i % 3, 1]])));
+    replaceDeconEntities(
+      MAT_REF,
+      DERIVED_HASH,
+      persons.map((name, i) => mkEntity(name, 'person', [], false, [[i % 3, 1]])),
+    );
     for (let ci = 0; ci < 3; ci++) {
       upsertDeconChapterFacts({
         materialRef: MAT_REF,
@@ -898,7 +1109,9 @@ maybe('runDeconP2（db 编排）', () => {
         chapterIndex: ci,
         facts: mkFacts({
           chapterIndex: ci,
-          entities: persons.filter((_, i) => i % 3 === ci).map((n) => [n, 'person'] as [string, string]),
+          entities: persons
+            .filter((_, i) => i % 3 === ci)
+            .map((n) => [n, 'person'] as [string, string]),
           events: [{ what: `第${ci}章事件`, k: 1 }],
           edges: [],
         }),
@@ -910,7 +1123,11 @@ maybe('runDeconP2（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     const stats = { calls: [] as { slot: string; system: string }[] };
-    const result = await runDeconP2(jobId, { generateText: mkP2Generate('flashback', stats), readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP2(jobId, {
+      generateText: mkP2Generate('flashback', stats),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
     expect(stats.calls.filter((c) => c.system.includes('角色档案整理器'))).toHaveLength(2); // 8 + 2
@@ -936,7 +1153,11 @@ maybe('runDeconP2（db 编排）', () => {
       }
       return base(input);
     };
-    const result = await runDeconP2(jobId, { generateText: badPortrait, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP2(jobId, {
+      generateText: badPortrait,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done'); // 降级非 fail
     if (result.status !== 'done') return;
     expect(result.stats.audit?.portraitDegradedCharacters).toBe(3); // 三角色一批全降级
@@ -948,7 +1169,10 @@ maybe('runDeconP2（db 编排）', () => {
     }
     const zhao = characters.find((c) => c.name === '赵灵儿')!;
     expect(zhao.payload.aliases).toEqual(['灵儿', '赵灵兒']);
-    expect((zhao.payload as { relationships?: unknown[] }).relationships).toContainEqual({ with: '李逍遥', kind: '相识' });
+    expect((zhao.payload as { relationships?: unknown[] }).relationships).toContainEqual({
+      with: '李逍遥',
+      kind: '相识',
+    });
   });
 
   it('CR-4：归纳条目同域重名 → 写侧去重不炸 PK 落库事务 + 审计计数（保首）', async () => {
@@ -968,15 +1192,28 @@ maybe('runDeconP2（db 编排）', () => {
         return {
           text: JSON.stringify({
             entries: [
-              { name: '重名条目', summary: '第一份', paraRanges: [{ start: first.p, end: first.p + 1 }], quote: first.text.slice(0, 10) },
-              { name: '重名条目', summary: '第二份（重名——PK 违约源）', paraRanges: [{ start: second.p, end: second.p + 1 }] },
+              {
+                name: '重名条目',
+                summary: '第一份',
+                paraRanges: [{ start: first.p, end: first.p + 1 }],
+                quote: first.text.slice(0, 10),
+              },
+              {
+                name: '重名条目',
+                summary: '第二份（重名——PK 违约源）',
+                paraRanges: [{ start: second.p, end: second.p + 1 }],
+              },
             ],
           }),
         };
       }
       return base(input);
     };
-    const result = await runDeconP2(jobId, { generateText: dupRecall, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP2(jobId, {
+      generateText: dupRecall,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done'); // 旧实现：INSERT 撞 PK(job,domain,name) 炸落库事务 → 域 failed
     if (result.status !== 'done') return;
     for (const domain of ['world', 'rule', 'tone'] as const) {
@@ -1010,12 +1247,20 @@ maybe('runDeconP2（db 编排）', () => {
       }
       return base(input);
     };
-    const result = await runDeconP2(jobId, { generateText: partial, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP2(jobId, {
+      generateText: partial,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
     expect(result.stats.audit?.timelineUnannotated).toBe(1);
     const timeline = listDeconCanonEntries(jobId, 'timeline')[0]!;
-    const events = timeline.payload.events as Array<{ chapterIndex: number; storyTimeLabel?: string; unannotated?: boolean }>;
+    const events = timeline.payload.events as Array<{
+      chapterIndex: number;
+      storyTimeLabel?: string;
+      unannotated?: boolean;
+    }>;
     expect(events).toHaveLength(4); // 全部 selected 按章序保留（旧实现静默丢成 3）
     expect(events[0]).toMatchObject({ chapterIndex: 0, unannotated: true }); // 漏答项带标记、无 storyTimeLabel
     expect('storyTimeLabel' in events[0]!).toBe(false);
@@ -1052,7 +1297,11 @@ maybe('runDeconP2（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     const stats = { calls: [] as { slot: string; system: string }[] };
-    const result = await runDeconP2(jobId, { generateText: mkP2Generate('flashback', stats), readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP2(jobId, {
+      generateText: mkP2Generate('flashback', stats),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
     expect(result.stats.audit?.ghostPairEdgesDropped).toBe(1);

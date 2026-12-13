@@ -9,8 +9,8 @@ import type {
   DeconProductRow,
   DeconReportRow,
   DeconReviewRow,
-} from '@orison/shared-contracts';
-import { deconMaterialRef, parseDeconMaterialRef } from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { deconMaterialRef, parseDeconMaterialRef } from '@closure/shared-contracts';
 
 // E10.3a W1+W2：拆解表族 repository 往返 + createDeconJob 编排（在途守卫/P1 继承/双指纹
 // stale/done 幂等）+ 级联四清。ABI 门控 + throwaway home（mirror closureCraftCardRepository.test.ts）。
@@ -18,7 +18,9 @@ import { deconMaterialRef, parseDeconMaterialRef } from '@orison/shared-contract
 // E10.3b W1：+ child B 三表（product/report/review）往返 + 写侧 zod 门 + 级联三处
 // （deleteDeconJobCascade / materials:delete / resetDeconRerunState——stale→rerun 复位语义）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-repo');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-repo',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -128,12 +130,7 @@ const depsOther = {
 };
 
 function insertMaterialRow(
-  over: {
-    materialId?: string;
-    status?: string;
-    chaptersJson?: string;
-    contentHash?: string;
-  } = {},
+  over: { materialId?: string; status?: string; chaptersJson?: string; contentHash?: string } = {},
 ): void {
   const chapters =
     over.chaptersJson ??

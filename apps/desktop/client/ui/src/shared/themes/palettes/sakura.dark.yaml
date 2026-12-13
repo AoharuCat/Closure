@@ -1,0 +1,9 @@
+# 樱霞 — Dark（只写覆盖键；语义色禁止出现）
+# 暗色强调为浅樱粉，填充按钮上改用深色字（白字在浅粉上不足 4.5:1）。
+accent: "#f29bbe"
+accent-strong: "#f7b6d0"
+accent-soft: "rgba(242, 155, 190, 0.2)"
+accent-2: "#c3a8f0"
+active-indicator: "rgba(242, 155, 190, 0.16)"
+notice-bg: "rgba(242, 155, 190, 0.1)"
+on-accent: "#2b0f1d"

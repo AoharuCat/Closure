@@ -1,7 +1,18 @@
 import { useAppStore } from '../../shared/store/appStore';
+import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { useOverlayDismiss } from '../../shared/hooks/useOverlayDismiss';
 import { useShallow } from 'zustand/react/shallow';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+} from '../../shared/components/fluent';
+import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 
 type Props = {
   fileName: string;
@@ -9,6 +20,12 @@ type Props = {
   onClose: () => void;
 };
 
+/**
+ * F5（09-27-fluent2-writing-reviews D2）：迁 Fluent Dialog——旧自制 overlay
+ * （topbar-new-dialog-overlay + useOverlayDismiss）退役，F1 shared DialogSurface 承载
+ * 表面/遮罩/Escape/焦点回收。业务契约不变：**保存成功（saveFile 返 true）才关 tab**；
+ * 丢弃路径直接关；取消只收起对话框。
+ */
 export function ConfirmCloseDialog({ fileName, filePath, onClose }: Props) {
   const { locale, saveFile, closeFile } = useAppStore(
     useShallow((s) => ({
@@ -18,7 +35,8 @@ export function ConfirmCloseDialog({ fileName, filePath, onClose }: Props) {
     })),
   );
   const { t } = useI18n(locale);
-  const overlayDismiss = useOverlayDismiss(onClose);
+  const motion = useDialogMotion(true);
+  useModalStackRegistration('confirm-close-dialog', true, 'confirm', onClose);
 
   const handleSaveAndClose = async () => {
     const ok = await saveFile(filePath);
@@ -34,31 +52,41 @@ export function ConfirmCloseDialog({ fileName, filePath, onClose }: Props) {
   };
 
   return (
-    <div className="topbar-new-dialog-overlay" {...overlayDismiss}>
-      <div className="settings-dialog settings-dialog-sm" onClick={(e) => e.stopPropagation()}>
-        <div className="settings-dialog-header">
-          <h2 className="settings-dialog-title">{t('fileEditor.confirmCloseTitle')}</h2>
-          <button type="button" className="settings-dialog-close" onClick={onClose} aria-label="Close">
-            <span className="material-symbols-outlined">close</span>
-          </button>
-        </div>
-        <div className="settings-dialog-body about-dialog-body">
-          <p className="about-dialog-desc">
-            {t('fileEditor.confirmCloseDesc').replace('{name}', fileName)}
-          </p>
-          <div className="update-actions">
-            <button type="button" className="update-btn-secondary" onClick={onClose}>
-              {t('fileEditor.cancel')}
-            </button>
-            <button type="button" className="update-btn-secondary" onClick={handleDiscard}>
-              {t('fileEditor.dontSave')}
-            </button>
-            <button type="button" className="update-btn-primary" onClick={handleSaveAndClose}>
+    <Dialog
+      open
+      {...motion.dialog}
+      onOpenChange={(_, data) => {
+        if (!data.open) onClose();
+      }}
+    >
+      <DialogSurface {...motion.surface} className="closure-global-dialog confirm-close-dialog">
+        <DialogBody>
+          <DialogTitle
+            action={
+              <Button
+                appearance="subtle"
+                icon={<FluentIcon name="close" />}
+                onClick={onClose}
+                aria-label={t('fileEditor.cancel')}
+              />
+            }
+          >
+            {t('fileEditor.confirmCloseTitle')}
+          </DialogTitle>
+          <DialogContent>
+            <p className="confirm-close-desc">
+              {t('fileEditor.confirmCloseDesc', { name: fileName })}
+            </p>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={onClose}>{t('fileEditor.cancel')}</Button>
+            <Button onClick={handleDiscard}>{t('fileEditor.dontSave')}</Button>
+            <Button appearance="primary" onClick={handleSaveAndClose}>
               {t('fileEditor.save')}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

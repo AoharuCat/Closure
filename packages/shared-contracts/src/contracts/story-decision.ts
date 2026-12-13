@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { sourceRefSchema } from './source-lifecycle';
+import { workbenchDiscussionRefSchema, workbenchDraftRefSchema } from './workbench';
 
 // ── Story 2.6 / 4.1 Step 3：StoryDecision 创作决策 ADR 数据层（design §3.5 / conclusions §3.5/3.9）──
 //
@@ -88,6 +90,10 @@ export const storyDecisionSchema = z.object({
   risk: z.string().min(1),
   status: storyDecisionStatusSchema.default('open'),
   source: storyDecisionSourceSchema.default('accept_as_truth'),
+  sourceRefs: z.array(sourceRefSchema).max(200).optional(),
+  discussionRefs: z.array(workbenchDiscussionRefSchema).max(200).optional(),
+  draftRefs: z.array(workbenchDraftRefSchema).max(200).optional(),
+  authorEntryId: z.string().min(1).optional(),
   landingState: z.string().optional(),
   supersededBy: z.string().optional(),
   relatedEpisodeId: z.string().optional(),
@@ -111,7 +117,9 @@ export type StoryDecision = z.infer<typeof storyDecisionSchema>;
  *   supersede：旧 -> superseded + 新 open）
  * - superseded / dropped = 终态（历史不可抹；再决策 = register 新 id）
  */
-const STORY_DECISION_TRANSITIONS: Readonly<Record<StoryDecisionStatus, readonly StoryDecisionStatus[]>> = {
+const STORY_DECISION_TRANSITIONS: Readonly<
+  Record<StoryDecisionStatus, readonly StoryDecisionStatus[]>
+> = {
   open: ['open', 'decided', 'superseded', 'dropped'],
   decided: ['superseded', 'dropped'],
   superseded: [],
@@ -133,7 +141,9 @@ export interface DanglingSupersededRef {
  * 找出 supersededBy 悬空引用的决策（mirror findDanglingLineTags 哲学：纯代码结构校验，写入方
  * （story_decisions_update handler 更新后重算）报 warning 回 tool output，不抛、不阻断）。
  */
-export function findDanglingSuperseded(decisions: readonly StoryDecision[]): DanglingSupersededRef[] {
+export function findDanglingSuperseded(
+  decisions: readonly StoryDecision[],
+): DanglingSupersededRef[] {
   const ids = new Set(decisions.map((d) => d.id));
   return decisions
     .filter((d) => d.supersededBy !== undefined && !ids.has(d.supersededBy))
@@ -152,7 +162,12 @@ export function findDanglingSuperseded(decisions: readonly StoryDecision[]): Dan
  */
 export function collectRelevantDecisions(
   decisions: readonly StoryDecision[] | undefined,
-  opts: { status: StoryDecisionStatus; episodeId?: string; newestFirst?: boolean; includeEpisodeScoped?: boolean },
+  opts: {
+    status: StoryDecisionStatus;
+    episodeId?: string;
+    newestFirst?: boolean;
+    includeEpisodeScoped?: boolean;
+  },
 ): StoryDecision[] {
   if (!decisions || decisions.length === 0) return [];
   const relevant = decisions.filter((d) => {
@@ -165,7 +180,9 @@ export function collectRelevantDecisions(
     return d.relatedEpisodeId === opts.episodeId;
   });
   if (opts.newestFirst) {
-    return [...relevant].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+    return [...relevant].sort((a, b) =>
+      a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
+    );
   }
   return relevant;
 }
@@ -186,7 +203,11 @@ export const storyDecisionActionSchema = z.discriminatedUnion('op', [
   // register：新登记（id 不得撞既有）或对既有 id 重登记（open->open 更新 / open->decided 拍板，经 assertTransition）。
   z.object({ op: z.literal('register'), decision: storyDecisionDraftSchema }),
   // supersede：旧决策 -> superseded（supersededBy 指新 id）+ 新决策入列（decided 或 open）。
-  z.object({ op: z.literal('supersede'), oldId: z.string().min(1), decision: storyDecisionDraftSchema }),
+  z.object({
+    op: z.literal('supersede'),
+    oldId: z.string().min(1),
+    decision: storyDecisionDraftSchema,
+  }),
   // drop：放弃决策（终态，dropReason 留痕）。
   z.object({ op: z.literal('drop'), id: z.string().min(1), reason: z.string().min(1) }),
 ]);
@@ -242,16 +263,25 @@ export function applyDecisionActions(
     if (action.op === 'register') {
       const draft = action.decision;
       if (draft.status !== 'open' && draft.status !== 'decided') {
-        return { ok: false, error: `register 决策 status 须 open|decided，收到 '${draft.status}'（id=${draft.id}）` };
+        return {
+          ok: false,
+          error: `register 决策 status 须 open|decided，收到 '${draft.status}'（id=${draft.id}）`,
+        };
       }
       const existing = findById(draft.id);
       if (existing) {
         // 重登记：转换合法性 + user-source 保护（AI 不得擅自改写 author 拍板的决策内容）。
         if (existing.source === 'user' && !opts.force) {
-          return { ok: false, error: `决策 '${draft.id}' 是作者拍板（source:'user'）--改写须显式 force` };
+          return {
+            ok: false,
+            error: `决策 '${draft.id}' 是作者拍板（source:'user'）--改写须显式 force`,
+          };
         }
         if (!assertTransition(existing.status, draft.status)) {
-          return { ok: false, error: `决策 '${draft.id}' 不允许 ${existing.status}->${draft.status}（编辑走 supersede，重议走 supersede+新 open）` };
+          return {
+            ok: false,
+            error: `决策 '${draft.id}' 不允许 ${existing.status}->${draft.status}（编辑走 supersede，重议走 supersede+新 open）`,
+          };
         }
         const idx = next.indexOf(existing);
         // 重登记 = 字段级合并非整条覆盖（2.6 CR-B02/E02：拍板 flow 只发 status/reason 等，未提及的
@@ -261,6 +291,10 @@ export function applyDecisionActions(
         next[idx] = {
           ...existing,
           ...draft,
+          sourceRefs: draft.sourceRefs ?? existing.sourceRefs,
+          discussionRefs: draft.discussionRefs ?? existing.discussionRefs,
+          draftRefs: draft.draftRefs ?? existing.draftRefs,
+          authorEntryId: draft.authorEntryId ?? existing.authorEntryId,
           alternatives: draft.alternatives.length > 0 ? draft.alternatives : existing.alternatives,
           relatedEpisodeId: draft.relatedEpisodeId ?? existing.relatedEpisodeId,
           landingState: draft.landingState ?? existing.landingState,
@@ -275,17 +309,29 @@ export function applyDecisionActions(
       const old = findById(action.oldId);
       if (!old) return { ok: false, error: `supersede 目标 '${action.oldId}' 不存在` };
       if (old.source === 'user' && !opts.force) {
-        return { ok: false, error: `决策 '${action.oldId}' 是作者拍板（source:'user'）--取代须显式 force` };
+        return {
+          ok: false,
+          error: `决策 '${action.oldId}' 是作者拍板（source:'user'）--取代须显式 force`,
+        };
       }
       if (!assertTransition(old.status, 'superseded')) {
-        return { ok: false, error: `决策 '${action.oldId}'（${old.status}）不可再 superseded（终态不可抹，再决策 register 新 id）` };
+        return {
+          ok: false,
+          error: `决策 '${action.oldId}'（${old.status}）不可再 superseded（终态不可抹，再决策 register 新 id）`,
+        };
       }
       const draft = action.decision;
       if (draft.status !== 'open' && draft.status !== 'decided') {
-        return { ok: false, error: `supersede 新决策 status 须 open|decided，收到 '${draft.status}'（id=${draft.id}）` };
+        return {
+          ok: false,
+          error: `supersede 新决策 status 须 open|decided，收到 '${draft.status}'（id=${draft.id}）`,
+        };
       }
       if (draft.id === action.oldId) {
-        return { ok: false, error: `supersede 新决策 id 不得等于 oldId（'${draft.id}'）--取代者是新决策` };
+        return {
+          ok: false,
+          error: `supersede 新决策 id 不得等于 oldId（'${draft.id}'）--取代者是新决策`,
+        };
       }
       if (findById(draft.id)) {
         return { ok: false, error: `supersede 新决策 id '${draft.id}' 已存在--id 须唯一` };
@@ -297,10 +343,16 @@ export function applyDecisionActions(
       const target = findById(action.id);
       if (!target) return { ok: false, error: `drop 目标 '${action.id}' 不存在` };
       if (target.source === 'user' && !opts.force) {
-        return { ok: false, error: `决策 '${action.id}' 是作者拍板（source:'user'）--放弃须显式 force` };
+        return {
+          ok: false,
+          error: `决策 '${action.id}' 是作者拍板（source:'user'）--放弃须显式 force`,
+        };
       }
       if (!assertTransition(target.status, 'dropped')) {
-        return { ok: false, error: `决策 '${action.id}'（${target.status}）不可再 dropped（终态）` };
+        return {
+          ok: false,
+          error: `决策 '${action.id}'（${target.status}）不可再 dropped（终态）`,
+        };
       }
       target.status = 'dropped';
       target.dropReason = action.reason;
@@ -312,4 +364,3 @@ export function applyDecisionActions(
   );
   return { ok: true, next, warnings };
 }
-
